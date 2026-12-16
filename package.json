@@ -38,6 +38,5 @@
     "typescript": "^5.2.2",
     "vite": "^5.0.0",
     "@types/qrcode": "^1.5.5"
-  },
-  "packageManager": "pnpm@10.0.0"
+  }
 }
