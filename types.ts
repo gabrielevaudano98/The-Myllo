@@ -1,0 +1,135 @@
+export enum SurfaceType {
+  WALLS = 'PARETI',
+  CEILING = 'SOFFITTO',
+  ALL = 'TUTTO'
+}
+
+export enum QuoteType {
+  INTERNI = 'INTERNI',
+  ESTERNI = 'ESTERNI',
+  GENERICA = 'GENERICA'
+}
+
+export interface Dimensions {
+  length: number;
+  width: number;
+  height: number;
+}
+
+export interface ExtraItem {
+  id: string;
+  name: string;
+  price: number;
+  type: 'per_sqm' | 'fixed' | 'per_hour';
+  appliedSurface?: 'all' | 'walls' | 'ceiling' | 'custom';
+  manualArea?: number;
+  quantity?: number;
+}
+
+export interface ReferencePhoto {
+  id: string;
+  dataUrl: string;
+  name: string;
+}
+
+export interface RenderingPhoto {
+  id: string;
+  dataUrl: string;
+  description?: string;
+}
+
+export interface CalculatedRoom {
+  id: string;
+  name: string;
+  surfaceType: SurfaceType;
+  priceMode: 'unified' | 'split';
+  paintType: string;
+  paintCostPerSqm: number;
+  ceilingPaintType?: string;
+  ceilingPaintCost?: number;
+  dimensions: Dimensions;
+  areaWalls: number;
+  areaCeiling: number;
+  totalArea: number;
+  extras: ExtraItem[];
+  roomTotalCost: number;
+  internalNotes?: string;
+  clientNotes?: string;
+  referencePhotos?: ReferencePhoto[];
+}
+
+export interface CustomModule {
+  id: string;
+  title?: string;
+  content: string;
+  appliesTo?: QuoteType[];
+}
+
+export interface QuoteModuleInstance {
+  id: string;
+  title?: string;
+  content: string;
+}
+
+export interface WorkItem {
+  id: string;
+  name: string;
+  title?: string;
+  price: number;
+  billing: 'fixed' | 'per_sqm' | 'per_hour';
+  qty?: number;
+  subtotal?: number;
+}
+
+export interface ClientInfo {
+  id: string;
+  name: string;
+  address: string;
+  city: string;
+  zip: string;
+  province: string;
+  taxId: string;
+  email: string;
+  phone: string;
+  createdAt: string;
+  pdfLanguage?: string;
+}
+
+export interface Quote {
+  id: string;
+  quoteNumber?: string;
+  date: string;
+  type: QuoteType;
+  rooms: CalculatedRoom[];
+  discount: number;
+  totalCost: number;
+  subject?: string;
+  customModules?: QuoteModuleInstance[];
+  externalArea?: number;
+  workItems?: WorkItem[];
+  pdfLanguage?: string;
+  renderingPhotos?: RenderingPhoto[];
+  showImages?: boolean;
+  notes?: string;
+}
+
+export interface Client {
+  info: ClientInfo;
+  quotes: Quote[];
+}
+
+export interface CompanySettings {
+  name: string;
+  address: string;
+  city: string;
+  vat: string;
+  cf: string;
+  email: string;
+  phone: string;
+  website: string;
+  disclaimer: string;
+  bankInfo?: string;
+  savedModules?: CustomModule[];
+  footnote?: string;
+  pdfLanguage?: string;
+}

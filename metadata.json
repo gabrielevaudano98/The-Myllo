@@ -1,0 +1,5 @@
+{
+  "name": "ArtiMillo App",
+  "description": "Applicazione mobile-first per tinteggiatori professionisti. Calcola superfici, gestisce costi extra e genera preventivi PDF istantanei.",
+  "requestFramePermissions": []
+}

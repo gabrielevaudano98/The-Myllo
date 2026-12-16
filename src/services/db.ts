@@ -1,0 +1,201 @@
+import { supabase } from '../integrations/supabase/client';
+import { Client, ClientInfo, Quote, QuoteType } from '../../types';
+
+const sanitizeQuoteForDb = (quote: Quote): Quote => {
+  const sanitizedRooms = (quote.rooms || []).map((room: any) => {
+    const sanitizedPhotos = (room.referencePhotos || []).map((p: any) => ({
+      id: p.id,
+      name: p.name,
+    }));
+    return {
+      ...room,
+      referencePhotos: sanitizedPhotos.length > 0 ? sanitizedPhotos : undefined,
+    };
+  });
+
+  return {
+    ...quote,
+    rooms: sanitizedRooms,
+  };
+};
+
+export const getClientsWithQuotes = async (userId: string): Promise<Client[]> => {
+  const { data: clientsData, error: clientsError } = await supabase
+    .from('clients')
+    .select('id, name, address, city, zip, province, tax_id, email, phone, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (clientsError) throw clientsError;
+
+  const { data: quotesData, error: quotesError } = await supabase
+    .from('quotes')
+    .select('id, client_id, quote_data, quote_number, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (quotesError) throw quotesError;
+
+  const quotesByClient: Record<string, Quote[]> = {};
+  (quotesData || []).forEach((q: any) => {
+    const clientId = q.client_id;
+    const quoteData = q.quote_data;
+    const mapped: Quote = {
+      id: quoteData?.id || q.id,
+      quoteNumber: q.quote_number,
+      date: quoteData?.date || (q.created_at ? new Date(q.created_at).toLocaleDateString('it-IT') : ''),
+      type: quoteData?.type || QuoteType.INTERNI,
+      rooms: quoteData?.rooms || [],
+      discount: quoteData?.discount || 0,
+      totalCost: quoteData?.totalCost || 0,
+      subject: quoteData?.subject,
+      customModules: quoteData?.customModules || [],
+      externalArea: quoteData?.externalArea,
+      workItems: quoteData?.workItems,
+      pdfLanguage: quoteData?.pdfLanguage
+    };
+    if (!quotesByClient[clientId]) quotesByClient[clientId] = [];
+    quotesByClient[clientId].push(mapped);
+  });
+
+  const clients: Client[] = (clientsData || []).map((c: any) => ({
+    info: {
+      id: c.id,
+      name: c.name || '',
+      address: c.address || '',
+      city: c.city || '',
+      zip: c.zip || '',
+      province: c.province || '',
+      taxId: c.tax_id || '',
+      email: c.email || '',
+      phone: c.phone || '',
+      createdAt: c.created_at ? new Date(c.created_at).toISOString() : new Date().toISOString()
+    } as ClientInfo,
+    quotes: quotesByClient[c.id] || []
+  }));
+
+  return clients;
+};
+
+export const createClient = async (client: ClientInfo, userId: string) => {
+  const payload = {
+    id: client.id,
+    user_id: userId,
+    name: client.name,
+    address: client.address,
+    city: client.city,
+    zip: client.zip,
+    province: client.province,
+    tax_id: client.taxId,
+    email: client.email,
+    phone: client.phone,
+    created_at: client.createdAt
+  };
+
+  const { data, error } = await supabase.from('clients').insert(payload).select().single();
+  if (error) throw error;
+  return data;
+};
+
+export const updateClient = async (client: ClientInfo, userId: string) => {
+  const payload = {
+    name: client.name,
+    address: client.address,
+    city: client.city,
+    zip: client.zip,
+    province: client.province,
+    tax_id: client.taxId,
+    email: client.email,
+    phone: client.phone,
+  };
+
+  const { data, error } = await supabase
+    .from('clients')
+    .update(payload)
+    .match({ id: client.id, user_id: userId })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+};
+
+export const deleteClient = async (clientId: string, userId: string) => {
+  // delete related quotes first (best-effort)
+  await supabase.from('quotes').delete().match({ client_id: clientId, user_id: userId });
+
+  const { data, error } = await supabase.from('clients').delete().match({ id: clientId, user_id: userId }).select();
+  if (error) throw error;
+  return data && data.length > 0 ? data[0] : null;
+};
+
+export const createQuote = async (clientId: string, quote: Quote, userId: string) => {
+  const { data: clientRow, error: clientError } = await supabase
+    .from('clients')
+    .select('id')
+    .eq('id', clientId)
+    .eq('user_id', userId)
+    .single();
+
+  if (clientError || !clientRow) {
+    throw new Error('Invalid client: client not found or not owned by the current user.');
+  }
+
+  const sanitizedQuote = sanitizeQuoteForDb(quote);
+
+  const payload = {
+    id: sanitizedQuote.id,
+    client_id: clientId,
+    user_id: userId,
+    quote_data: sanitizedQuote
+    // quote_number gestito dal trigger DB
+  };
+  
+  const { data, error } = await supabase.from('quotes').insert(payload).select('id, quote_number').single();
+  if (error) throw error;
+  return data;
+};
+
+export const updateQuote = async (quote: Quote, userId: string) => {
+  const sanitizedQuote = sanitizeQuoteForDb(quote);
+
+  const payload = {
+    quote_data: sanitizedQuote
+  };
+  const { data, error } = await supabase.from('quotes').update(payload).match({ id: quote.id, user_id: userId }).select().single();
+  if (error) throw error;
+  return data;
+};
+
+export const deleteQuote = async (quoteId: string, userId: string) => {
+  const { data, error } = await supabase.from('quotes').delete().match({ id: quoteId, user_id: userId }).select();
+  if (error) throw error;
+  return data && data.length > 0 ? data[0] : null;
+};
+
+export const getCompanySettings = async (userId: string) => {
+  const { data, error } = await supabase
+    .from('company_settings')
+    .select('settings')
+    .eq('user_id', userId)
+    .single();
+
+  if (error && error.code !== 'PGRST116') throw error;
+  return data?.settings || null;
+};
+
+export const upsertCompanySettings = async (userId: string, settings: any) => {
+  const payload = {
+    user_id: userId,
+    settings: settings
+  };
+
+  const { data, error } = await supabase
+    .from('company_settings')
+    .upsert(payload, { onConflict: 'user_id' })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+};
