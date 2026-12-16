@@ -10,7 +10,7 @@ import { PdfViewerModal } from './PdfViewerModal';
 import { LanguageSelectModal } from './LanguageSelectModal';
 import { RenderingPhotosSection } from './RenderingPhotosSection';
 import toast from 'react-hot-toast';
-import { supabase } from '../integrations/supabase/client';
+import { supabase } from '../integrations/neon/client';
 
 interface QuotePreviewProps {
   rooms: CalculatedRoom[];
