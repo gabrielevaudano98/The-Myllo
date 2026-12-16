@@ -1,20 +1,38 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# The Myllo
 
-# Run and deploy your AI Studio app
+The Myllo is a quote builder for small renovation and interior-work businesses. It manages customers and quotes, generates PDFs, and supports offline editing.
 
-This contains everything you need to run your app locally.
+## Stack
 
-View your app in AI Studio: https://ai.studio/apps/drive/1cxpx5M-PYQnuEMlmVfsNSMu3H0OlIoev
+- React, TypeScript, Vite, Tailwind CSS compiled at build time
+- Neon Auth and Neon Data API for sign-in and database access
+- PostgreSQL with per-user row-level security
+- Vercel for hosting and serverless endpoints
+- Resend for delivering quote PDFs
+- IndexedDB for account-scoped offline work
 
-## Run Locally
+## Local setup
 
-**Prerequisites:**  Node.js
+1. Install Node.js 20 or later and pnpm 10.
+2. Run `pnpm install`.
+3. Set the environment values in `.env.local`:
+   - `VITE_NEON_AUTH_URL`
+   - `VITE_NEON_DATA_API_URL`
+   - `RESEND_API_KEY` (server only)
+   - `RESEND_FROM_EMAIL` (server only; e.g. `The Myllo <preventivi@mail.tyave.com>`)
+   - `GEMINI_API_KEY` (optional; enables remote translation)
+4. Run `pnpm dev`.
 
+Do not prefix server-only keys with `VITE_`. Do not commit `.env.local`.
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## Email
+
+The quote PDF is sent to the email address saved on the selected customer. The Vercel endpoint checks the active Neon session and confirms the customer and quote are visible to that user before sending. Configure a Resend sending-only API key restricted to `mail.tyave.com` after the domain is verified.
+
+## Database
+
+The database schema is created in Neon. Row-level security policies restrict customer, quote, and settings rows to the authenticated user. See [the technical audit and launch checklist](docs/TECHNICAL_AUDIT.md).
+
+## Deployment
+
+The production site is `https://the-myllo.vercel.app`. Preview builds are generated from branches in this repository. Neon endpoint URLs are public configuration; Resend and Gemini keys must be stored as encrypted Vercel environment variables.
