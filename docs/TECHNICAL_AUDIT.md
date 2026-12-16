@@ -43,9 +43,10 @@ Still required:
 
 1. Add the four Resend records from the current Resend domain details to the DNS zone for `tyave.com`. Names are relative to the zone: `resend._domainkey.mail`, `send.mail`, and `rsend.mail`.
 2. After Resend marks `mail.tyave.com` verified, create a sending-only API key restricted to that subdomain and add it in Vercel as encrypted `RESEND_API_KEY` for production and preview. Redeploy after adding it.
-3. Test sign-up/login, customer creation, quote save/reload, account switch with queued offline writes, PDF generation, and email delivery to a test customer.
-4. Review the launch branch and merge it to `main` when the preview build is ready.
+3. Create a new account in the deployed app; no accounts or customer data were copied from Supabase.
+4. Test customer creation, quote save/reload, account switching with queued offline writes, PDF generation, and sending to a test customer after DNS and the Resend key are configured.
+5. Add `GEMINI_API_KEY` in Vercel only if remote AI translation is needed; local translation works without it.
 
 ## Validation status
 
-The unmodified source deployed successfully on Vercel. The Neon/Resend launch branch is being built as a preview. Quote email delivery will return a clear configuration error until the DNS records are verified and `RESEND_API_KEY` is set. Do not treat the first raw-site deployment as the Neon cutover.
+The production deployment at `https://the-myllo.vercel.app` is READY from `main`. The Vercel build completed with zero TypeScript diagnostics. Neon tables, RLS policies, and authenticated/anonymous privileges were checked; anonymous users cannot read client rows. The app code now uses Neon Auth and the Neon Data API.\n\nEmail delivery is implemented but has not been exercised end to end: `mail.tyave.com` is waiting for DNS verification and `RESEND_API_KEY` is not set. Sign-up, quote creation, offline account switching, and actual mail delivery still need a user-side smoke test after setup.
