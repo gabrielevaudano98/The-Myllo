@@ -8,7 +8,6 @@ type VercelResponse = {
   json: (body: unknown) => void;
 };
 
-const jsonHeaders = { 'Content-Type': 'application/json' };
 const safeFileName = (value: string) => value.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
