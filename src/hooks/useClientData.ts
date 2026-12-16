@@ -53,6 +53,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
     const initialize = async () => {
       setIsDataLoading(true);
+      await offline.setUserScope(isAuthenticated && userId ? userId : undefined);
       await offline.initDB();
 
       // 1) If online and authenticated: prefer remote -> fetch remote and persist locally -> set state from remote

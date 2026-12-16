@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Download, Printer } from 'lucide-react';
+import { X, Download, Printer, Mail } from 'lucide-react';
 import { Button } from './Button';
 import Portal from './Portal';
 
@@ -8,6 +8,9 @@ interface PdfViewerModalProps {
   pdfDoc: any | null; // jsPDF object
   fileName: string;
   onClose: () => void;
+  clientEmail?: string;
+  onSendEmail?: () => void | Promise<void>;
+  isSending?: boolean;
 }
 
 export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
@@ -15,6 +18,9 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   pdfDoc,
   fileName,
   onClose,
+  clientEmail,
+  onSendEmail,
+  isSending = false,
 }) => {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
 
@@ -63,6 +69,16 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
             <div className="flex gap-2">
               <Button variant="secondary" onClick={handlePrint} className="p-2" aria-label="Stampa">
                 <Printer size={16} />
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => void onSendEmail?.()}
+                className="p-2"
+                aria-label={clientEmail ? `Invia preventivo a ${clientEmail}` : 'Aggiungi email al cliente per inviare'}
+                title={clientEmail || 'Email cliente non impostata'}
+                disabled={!clientEmail || isSending || !onSendEmail}
+              >
+                <Mail size={16} />
               </Button>
               <Button onClick={handleDownload} className="p-2" aria-label="Scarica">
                 <Download size={16} />

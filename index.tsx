@@ -1,4 +1,5 @@
 import ReactDOM from 'react-dom/client';
+import './src/index.css';
 import { App } from './src/App';
 import { SessionProvider } from './src/contexts/SessionContext';
 

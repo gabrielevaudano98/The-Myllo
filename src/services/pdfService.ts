@@ -2,23 +2,16 @@ import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
 import { loadImage, addFontFromUrl, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
 import { translateHtmlViaGemini } from './translation';
-
-/* global jspdf */
-
-declare const jspdf: any;
+import { jsPDF } from 'jspdf';
+import 'jspdf-autotable';
+import QRCode from 'qrcode';
 
 export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean }): Promise<any | undefined> => {
-  if (typeof jspdf === 'undefined') {
-    alert("Errore: Libreria PDF non caricata.");
-    return undefined;
-  }
-
   const lang = (quote.pdfLanguage || client.pdfLanguage || settings.pdfLanguage || 'it') as string;
   const hideFooterBanner = options?.hideFooter || false;
   const showDetailsColumn = options?.showDetails !== false;
   const includeImages = options?.showImages !== false;
 
-  const { jsPDF } = jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
 
   await Promise.all([
@@ -65,10 +58,8 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   if (!hideFooterBanner) {
     try {
       const site = settings.website || '';
-      if (site && (globalThis as any).QRCode) {
-        qrDataUrl = await new Promise<string>((resolve) => {
-          (globalThis as any).QRCode.toDataURL(site, { width: 150, margin: 1 }, (_err: any, url: string) => resolve(url));
-        });
+      if (site) {
+        qrDataUrl = await QRCode.toDataURL(site, { width: 150, margin: 1 });
       }
     } catch { qrDataUrl = null; }
   }

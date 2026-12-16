@@ -1,4 +1,4 @@
-import { supabase } from '../integrations/supabase/client';
+import { supabase } from '../integrations/neon/client';
 import { Client, ClientInfo, Quote, QuoteType } from '../../types';
 
 const sanitizeQuoteForDb = (quote: Quote): Quote => {
