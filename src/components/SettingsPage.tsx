@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ArrowLeft, Moon, Sun, Smartphone, Building2, ShieldCheck, Info, Globe, FileText, CheckCircle2, LogOut } from 'lucide-react';
 import { Button } from './Button';
 import { CompanySettings } from '../types';
-import { supabase } from '../integrations/supabase/client';
+import { supabase } from '../integrations/neon/client';
 import toast from 'react-hot-toast';
 
 interface SettingsPageProps {
