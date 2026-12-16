@@ -3,13 +3,14 @@
 import React, { useState, useEffect } from 'react';
 import { Quote, CalculatedRoom, ClientInfo, CompanySettings, RenderingPhoto } from '../types';
 import { Button } from './Button';
-import { FileDown, Briefcase, Trash2 } from 'lucide-react';
+import { FileDown, Briefcase, Trash2, Mail } from 'lucide-react';
 import { generatePDF } from '../services/pdfService';
 import { NumberInput } from './ui/NumberInput';
 import { PdfViewerModal } from './PdfViewerModal';
 import { LanguageSelectModal } from './LanguageSelectModal';
 import { RenderingPhotosSection } from './RenderingPhotosSection';
 import toast from 'react-hot-toast';
+import { supabase } from '../integrations/supabase/client';
 
 interface QuotePreviewProps {
   rooms: CalculatedRoom[];
@@ -44,6 +45,7 @@ export const QuotePreview: React.FC<QuotePreviewProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [pdfDocument, setPdfDocument] = useState<any>(null);
   const [pdfFileName, setPdfFileName] = useState('');
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [localDiscount, setLocalDiscount] = useState<number>(discount || 0);
 
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
@@ -79,6 +81,39 @@ export const QuotePreview: React.FC<QuotePreviewProps> = ({
     } catch (err) {
       console.error('PDF generation error', err);
       toast.error('Errore critico nella generazione del PDF.', { id: loadingToast });
+    }
+  };
+
+  const handleSendEmail = async () => {
+    if (!pdfDocument || !quote) return;
+    setIsSendingEmail(true);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const accessToken = data?.session?.access_token;
+      if (!accessToken) throw new Error('La sessione è scaduta. Accedi di nuovo.');
+
+      const dataUrl = pdfDocument.output('datauristring') as string;
+      const pdfBase64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      const response = await fetch('/api/send-quote', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          clientId: clientInfo.id,
+          quoteId: quote.id,
+          pdfBase64,
+          fileName: pdfFileName,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Invio email non riuscito.');
+      toast.success(`Preventivo inviato a ${clientInfo.email}.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Invio email non riuscito.');
+    } finally {
+      setIsSendingEmail(false);
     }
   };
 
@@ -166,7 +201,7 @@ export const QuotePreview: React.FC<QuotePreviewProps> = ({
       </div>
 
       <LanguageSelectModal isOpen={isLangModalOpen} onClose={() => setIsLangModalOpen(false)} onConfirm={handlePreviewWithLang} initialShowImages={quote?.showImages} />
-      <PdfViewerModal isOpen={isModalOpen} pdfDoc={pdfDocument} fileName={pdfFileName} onClose={() => setIsModalOpen(false)} />
+      <PdfViewerModal isOpen={isModalOpen} pdfDoc={pdfDocument} fileName={pdfFileName} onClose={() => setIsModalOpen(false)} clientEmail={clientInfo.email} onSendEmail={handleSendEmail} isSending={isSendingEmail} />
     </div>
   );
 };
