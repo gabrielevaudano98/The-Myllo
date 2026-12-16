@@ -4,15 +4,16 @@
 
 import * as remoteDb from './db'; // used only in some helper flows if needed (not required here)
 
-const DB_NAME = 'artimillo_offline';
+const DB_NAME_PREFIX = 'the_myllo_offline_';
 const DB_VERSION = 1;
+let activeUserScope = 'guest';
 let dbPromise: Promise<IDBDatabase> | null = null;
 let onlineHandler: ((e?: any) => void) | null = null;
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(`${DB_NAME_PREFIX}${activeUserScope}`, DB_VERSION);
     req.onupgradeneeded = (ev) => {
       const idb = (ev.target as IDBOpenDBRequest).result;
       if (!idb.objectStoreNames.contains('clients')) {
@@ -37,6 +38,16 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 // Basic helpers
+export const setUserScope = async (userId?: string) => {
+  const nextScope = userId ? encodeURIComponent(userId) : 'guest';
+  if (nextScope === activeUserScope) return;
+  if (dbPromise) {
+    try { (await dbPromise).close(); } catch { /* ignore a failed open */ }
+  }
+  dbPromise = null;
+  activeUserScope = nextScope;
+};
+
 export const initDB = async () => {
   await openDb();
 };
