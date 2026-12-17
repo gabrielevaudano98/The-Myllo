@@ -4,6 +4,7 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      fontFamily: { sans: ['"Work Sans"', 'system-ui', 'sans-serif'] },
       colors: {
         brand: { 50: '#f7faf6', 100: '#edf3ec', 300: '#b5d4b0', 500: '#247665', 600: '#105347', 700: '#4a5d48', 900: '#2d382c' },
         accent: { 50: '#f8fbf8', 100: '#f0f4ef', 300: '#b5d4b0', 500: '#6fb46f', 700: '#32723b', 900: '#1b4728' },
