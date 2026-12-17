@@ -255,7 +255,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
             </button>
             
             <div className="text-center pt-4 border-t border-slate-100 dark:border-slate-700">
-            <p className="text-xs text-slate-400">Sviluppata con ❤️ per Millo Arti</p>
+            <p className="text-xs text-slate-400">The Myllo</p>
             </div>
         </div>
       </div>

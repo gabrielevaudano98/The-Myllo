@@ -1,10 +1,11 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { totals, priced, money } from '../domain/quote';
+import React, { useEffect, useState, useCallback } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import QuoteWizardStep1 from '../components/QuoteWizardStep1';
 import { QuotePreview } from '../components/QuotePreview';
 import { RoomForm } from '../../components/RoomForm';
 import { Button } from '../components/Button';
-import { X, Download, FileDown } from 'lucide-react';
+import { Download, FileDown } from 'lucide-react';
 import { PdfViewerModal } from '../components/PdfViewerModal';
 import { LanguageSelectModal } from '../components/LanguageSelectModal';
 import { generatePDF } from '../services/pdfService';
@@ -41,35 +42,17 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const [pdfDoc, setPdfDoc] = useState<any>(null);
   const [pdfName, setPdfName] = useState('');
 
-  useEffect(() => { 
-    if (selectedQuote.id !== localQuote.id) setLocalQuote(selectedQuote); 
-  }, [selectedQuote.id, localQuote.id]);
+  // A room is edited outside the wizard. Keep the current notes and modules.
+  useEffect(() => {
+    setLocalQuote(prev => priced({ ...prev, rooms: selectedQuote.rooms }));
+  }, [selectedQuote.rooms]);
 
-  const { subtotal, totalCost } = useMemo(() => {
-    let sub = 0;
-    if (localQuote.type === QuoteType.INTERNI) {
-      sub = (localQuote.rooms || []).reduce((acc, r) => acc + (r.roomTotalCost || 0), 0);
-    } else {
-      sub = (localQuote.workItems || []).reduce((acc, w) => acc + ((w.price || 0) * (w.qty || 1)), 0);
-    }
-    return { subtotal: sub, totalCost: Math.max(0, sub - (localQuote.discount || 0)) };
-  }, [localQuote.rooms, localQuote.workItems, localQuote.type, localQuote.discount]);
-
+  const { subtotal, totalCost } = totals(localQuote);
   const updateQuoteData = useCallback((patch: Partial<Quote>) => {
-    setLocalQuote(prev => {
-      const updated = { ...prev, ...patch };
-      let sub = 0;
-      if (updated.type === QuoteType.INTERNI) {
-        sub = (updated.rooms || []).reduce((acc, r) => acc + (updated.rooms.find(rm => rm.id === r.id)?.roomTotalCost || 0), 0);
-      } else {
-        sub = (updated.workItems || []).reduce((acc, w) => acc + ((w.price || 0) * (w.qty || 1)), 0);
-      }
-      updated.totalCost = Math.max(0, sub - (updated.discount || 0));
-      
-      if (onUpdateQuote) onUpdateQuote(updated);
-      return updated;
-    });
-  }, [onUpdateQuote]);
+    const next = priced({ ...localQuote, ...patch });
+    setLocalQuote(next);
+    onUpdateQuote?.(next);
+  }, [localQuote, onUpdateQuote]);
 
   const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean }) => {
     setIsLangModalOpen(false);
@@ -82,28 +65,25 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         setPdfName(`Preventivo_${localQuote.quoteNumber || localQuote.id.slice(0, 6)}.pdf`);
         setIsPdfModalOpen(true);
         toast.success("PDF pronto!", { id: loadingToast });
-      } else toast.error("Errore generazione.");
+      } else toast.error('PDF non creato. Riprova.', { id: loadingToast });
     } catch (error) {
       console.error("PDF Error", error);
-      toast.error("Errore critico.");
+      toast.error('PDF non creato. Riprova.', { id: loadingToast });
     }
   };
 
-  const EditorHeader = () => (
-    <div className="bg-white dark:bg-slate-800 p-3 md:p-4 rounded-2xl md:rounded-3xl border border-slate-100 dark:border-slate-700 flex items-center justify-between shadow-sm mb-4 gap-4">
-      <button onClick={onBack} className="text-slate-500 w-10 h-10 bg-slate-50 dark:bg-slate-900 rounded-xl flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"><X size={18} /></button>
-      <div className="flex bg-slate-100 dark:bg-slate-900 rounded-xl p-1 gap-1">
-        <button onClick={() => setStep(1)} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${step === 1 ? 'bg-white dark:bg-slate-700 text-brand-600' : 'text-slate-400 hover:text-slate-600'}`}>1. Moduli</button>
-        <button onClick={() => setStep(2)} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${step === 2 ? 'bg-white dark:bg-slate-700 text-brand-600' : 'text-slate-400 hover:text-slate-600'}`}>2. Dati</button>
-        <button onClick={() => setStep(3)} className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase transition-all ${step === 3 ? 'bg-white dark:bg-slate-700 text-brand-600' : 'text-slate-400 hover:text-slate-600'}`}>3. Note</button>
-      </div>
-      <button onClick={() => setIsLangModalOpen(true)} className="w-10 h-10 flex items-center justify-center rounded-xl bg-brand-600 text-white shadow-lg shadow-brand-500/20 active:scale-95 transition-all"><Download size={18} /></button>
-    </div>
-  );
-
   return (
-    <div className="h-full flex flex-col pb-4 px-2 md:px-0">
-      <EditorHeader />
+    <div className="flex flex-col pb-4">
+      <div className="line">
+        <button className="quiet" onClick={onBack}>‹ Cliente</button>
+        <strong className="truncate">{selectedClientInfo.name}</strong>
+        <button className="action" onClick={() => setIsLangModalOpen(true)}><Download size={17}/> PDF</button>
+      </div>
+      <nav className="steps" aria-label="Fasi del preventivo">
+        {(['Moduli','Lavori','Note'] as const).map((name,i) =>
+          <button key={name} aria-current={step === i+1 ? 'step' : undefined}
+            onClick={() => setStep((i+1) as 1|2|3)}>{i+1} · {name}</button>)}
+      </nav>
       <div className="flex-1 overflow-hidden">
         {step === 1 ? (
           <div className="h-full overflow-auto no-scrollbar">
@@ -116,11 +96,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
               (isRoomFormActive || !!editingRoomId) ? (
                 <RoomForm 
                   initialData={editingRoomId ? localQuote.rooms.find(r => r.id === editingRoomId) : undefined} 
-                  onSave={(room) => { 
-                    onSaveRoom(room); 
-                    const rooms = localQuote.rooms.findIndex(r => r.id === room.id) >= 0 ? localQuote.rooms.map(r => r.id === room.id ? room : r) : [room, ...localQuote.rooms];
-                    updateQuoteData({ rooms }); 
-                  }} 
+                  onSave={onSaveRoom}
                   onCancel={onCancelRoom} 
                 />
               ) : (
@@ -128,7 +104,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
                   rooms={localQuote.rooms} onAddRoom={onAddRoom} onEditRoom={onEditRoom} onRemoveRoom={onRemoveRoom} 
                   clientInfo={selectedClientInfo} discount={localQuote.discount} onBack={() => setStep(1)} 
                   companySettings={companySettings} onChangeDiscount={(v) => updateQuoteData({ discount: v })} 
-                  quote={localQuote} onUpdateQuote={onUpdateQuote} onNext={() => setStep(3)}
+                  quote={localQuote} onUpdateQuote={updateQuoteData} onNext={() => setStep(3)}
                 />
               )
             ) : (
@@ -153,7 +129,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
                       <div className="space-y-3">
                          <div className="flex justify-between items-center text-sm font-bold">
                             <span className="text-slate-500">Imponibile</span>
-                            <span className="text-slate-900 dark:text-white">€ {subtotal.toFixed(2)}</span>
+                            <span className="text-slate-900 dark:text-white">{money(subtotal)}</span>
                          </div>
                          <div className="flex justify-between items-center text-sm font-bold">
                             <span className="text-red-500">Sconto Cassa</span>
@@ -166,7 +142,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
                     </div>
                     <div className="bg-slate-900 dark:bg-brand-50 p-5 rounded-2xl text-center shadow-inner">
                        <span className="text-[10px] font-black uppercase text-slate-400 dark:text-brand-600 tracking-[0.2em] mb-1 block">Netto a Pagare</span>
-                       <div className="text-3xl font-black text-white dark:text-slate-900 tracking-tighter">€ {totalCost.toFixed(2)}</div>
+                       <div className="text-3xl font-black text-white dark:text-slate-900 tracking-tighter">{money(totalCost)}</div>
                     </div>
                   </div>
                   <Button onClick={() => setStep(3)} fullWidth className="mt-8 py-4 shadow-xl shadow-brand-600/20 active:scale-95">Prosegui alle Note <FileDown size={18} className="ml-2" /></Button>
@@ -197,7 +173,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
               <div className="mt-8 flex flex-col md:flex-row gap-4 items-center justify-between bg-slate-50 dark:bg-slate-900/50 p-6 rounded-2xl border border-slate-100 dark:border-slate-700">
                 <div className="text-left">
                   <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest block mb-1">Totale da pagare</span>
-                  <span className="text-2xl font-black text-slate-900 dark:text-white tracking-tighter">€ {totalCost.toFixed(2)}</span>
+                  <span className="text-2xl font-black text-slate-900 dark:text-white tracking-tighter">{money(totalCost)}</span>
                 </div>
                 <Button 
                   onClick={() => setIsLangModalOpen(true)} 

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">artimillo</string>
-    <string name="title_activity_main">artimillo</string>
+    <string name="app_name">The Myllo</string>
+    <string name="title_activity_main">The Myllo</string>
     <string name="package_name">com.example.artimillo</string>
     <string name="custom_url_scheme">com.example.artimillo</string>
 </resources>

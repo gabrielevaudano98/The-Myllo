@@ -1,3 +1,4 @@
+import { Brand } from '../components/Header';
 import React from 'react';
 import { Auth } from '@supabase/auth-ui-react';
 import { ThemeSupa } from '@supabase/auth-ui-shared';
@@ -6,29 +7,15 @@ import { supabase } from '../integrations/neon/client';
 export const Login: React.FC = () => {
   const themeMode = typeof document !== 'undefined' && document.documentElement.classList.contains('dark') ? 'dark' : 'light';
 
-  // Application brand colors based on #b5d4b0 Sage Green
-  const BRAND = {
-    50: '#f7faf6',
-    100: '#edf3ec',
-    300: '#b5d4b0',
-    500: '#8ca988',
-    600: '#6fb46f',
-    700: '#4a5d48',
-    ACCENT: '#6fb46f'
-  };
-
+  const BRAND = {50:'#f9faf8',100:'#e9efeb',300:'#1a534c',500:'#145248',600:'#103f39',ACCENT:'#21645a'};
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-4">
-      <div className="w-full max-w-md bg-white dark:bg-slate-800 p-8 rounded-2xl shadow-2xl border border-slate-100 dark:border-slate-700 animate-fade-in">
-        
-        <div className="text-center mb-6">
-          <img 
-            src="/assets/logo-intro.png" 
-            alt="Arti Millo Logo" 
-            className="w-24 h-auto mx-auto mb-4 object-contain"
-          />
-        </div>
-
+    <div className="welcome">
+      <aside><Brand/><h1>Dal primo contatto<br/>al preventivo.</h1>
+        <p>Organizza i clienti, descrivi il lavoro e condividi la tua proposta in PDF.</p>
+        <div className="paper" aria-hidden="true"><div/><div/><div/></div>
+      </aside>
+      <div className="access">
+        <h2>Area di lavoro</h2>
         <Auth
           supabaseClient={supabase}
           providers={[]}

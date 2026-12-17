@@ -18,6 +18,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
       if (!isAuthenticated || !userId || !navigator.onLine) return null;
       try {
         const remoteClients = await remoteDb.getClientsWithQuotes(userId);
+        if (!mounted) return null;
         // Persist remote authoritative copy into local IndexedDB
         try {
           await offline.replaceClientsAndQuotes(remoteClients);
@@ -29,15 +30,14 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
         try {
           let remoteSettings = await remoteDb.getCompanySettings(userId);
           if (!remoteSettings) {
-            remoteSettings = DEFAULT_SETTINGS;
-            remoteSettings.savedModules = DEFAULT_SAVED_MODULES;
+            remoteSettings = { ...DEFAULT_SETTINGS, savedModules: [...DEFAULT_SAVED_MODULES] };
             try {
               await remoteDb.upsertCompanySettings(userId, remoteSettings);
             } catch {
               // ignore
             }
           }
-          await offline.saveSettings(remoteSettings);
+          if (mounted) await offline.saveSettings(remoteSettings);
           if (mounted) onSettingsLoaded(remoteSettings);
         } catch (e) {
           // eslint-disable-next-line no-console
@@ -138,7 +138,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
       try {
         const remoteSettings = await remoteDb.getCompanySettings(userId);
         if (remoteSettings) {
-          await offline.saveSettings(remoteSettings);
+          if (mounted) await offline.saveSettings(remoteSettings);
           if (mounted) onSettingsLoaded(remoteSettings);
         }
       } catch (e) {

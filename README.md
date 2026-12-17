@@ -35,4 +35,4 @@ The database schema is created in Neon. Row-level security policies restrict cus
 
 ## Deployment
 
-The production site is `https://the-myllo.vercel.app`. Preview builds are generated from branches in this repository. Neon endpoint URLs are public configuration; Resend and Gemini keys must be stored as encrypted Vercel environment variables.
+The production site is `https://myllo.tyave.com`. Preview builds are generated from branches in this repository. Neon endpoint URLs are public configuration; Resend and Gemini keys must be stored as encrypted Vercel environment variables.

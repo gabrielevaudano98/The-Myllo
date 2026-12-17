@@ -20,6 +20,10 @@ export const LoginQuoteTypeModal: React.FC<Props> = ({ isOpen, onClose, onSelect
           <p className="text-sm text-slate-500 mb-6">Scegli il tipo di preventivo da creare:</p>
 
           <div className="grid gap-3 mb-6">
+            <button onClick={() => onSelect(QuoteType.GENERICA)} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-left hover:border-brand-500 transition-all">
+              <div className="font-bold">Servizi e prodotti</div>
+              <div className="text-xs text-slate-500">Voci libere, ore e importi a corpo</div>
+            </button>
             <button onClick={() => onSelect(QuoteType.INTERNI)} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-left hover:border-brand-500 transition-all">
               <div className="font-bold">Interni</div>
               <div className="text-xs text-slate-500">Gestione stanza per stanza</div>
@@ -30,10 +34,7 @@ export const LoginQuoteTypeModal: React.FC<Props> = ({ isOpen, onClose, onSelect
               <div className="text-xs text-slate-500">Metratura totale + lavorazioni</div>
             </button>
 
-            <button onClick={() => onSelect(QuoteType.GENERICA)} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-left hover:border-brand-500 transition-all">
-              <div className="font-bold">Generico</div>
-              <div className="text-xs text-slate-500">Voci di lavoro libere</div>
-            </button>
+
           </div>
 
           <div className="flex justify-end">

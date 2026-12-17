@@ -1,4 +1,5 @@
 "use client";
+import { totals } from '../domain/quote';
 
 import React, { useState, useEffect } from 'react';
 import { Quote, CalculatedRoom, ClientInfo, CompanySettings, RenderingPhoto } from '../types';
@@ -54,8 +55,7 @@ export const QuotePreview: React.FC<QuotePreviewProps> = ({
     setLocalDiscount(typeof discount === 'number' ? discount : 0);
   }, [discount]);
 
-  const subTotal = rooms.reduce((acc, r) => acc + r.roomTotalCost, 0);
-  const totalCost = Math.max(0, subTotal - (isNaN(discount) ? 0 : discount));
+  const { subtotal: subTotal, totalCost } = totals({ ...quote, type: 'INTERNI', rooms, discount } as Quote);
 
   const onPreviewClick = () => {
     setIsLangModalOpen(true);
