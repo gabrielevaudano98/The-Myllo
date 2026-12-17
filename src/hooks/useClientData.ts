@@ -17,8 +17,10 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
     const fetchRemoteAndPersist = async () => {
       if (!isAuthenticated || !userId || !navigator.onLine) return null;
       try {
+        await offline.processQueue(userId);
+        if (!mounted || (await offline.peekQueue()).length) return null;
         const remoteClients = await remoteDb.getClientsWithQuotes(userId);
-        if (!mounted) return null;
+        if (!mounted || (await offline.peekQueue()).length) return null;
         // Persist remote authoritative copy into local IndexedDB
         try {
           await offline.replaceClientsAndQuotes(remoteClients);
@@ -101,58 +103,27 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
         }
       }
 
-      // start background queue processing and auto-sync
-      offline.startAutoSync(() => userId || undefined);
-
-      setIsDataLoading(false);
+      if (mounted) setIsDataLoading(false);
     };
 
-    initialize();
-
-    // When network becomes online, attempt to reconcile by fetching remote and replacing local
-    const handleOnlineRefresh = async () => {
-      if (!isAuthenticated || !userId) return;
-      try {
-        // First process queued operations (so local pending writes go upstream)
-        await offline.processQueue(userId);
-      } catch (e) {
-        // eslint-disable-next-line no-console
-        console.warn('[useClientData] processQueue on online failed', e);
-      }
-      // Then fetch remote authoritative state and persist locally
-      const remoteClients = await remoteDb.getClientsWithQuotes(userId).catch((e) => {
-        // eslint-disable-next-line no-console
-        console.warn('[useClientData] online fetch failed', e);
-        return null;
+    // One listener owns replay and refresh. Coalesce reconnects during initialization.
+    let pending = initialize();
+    const handleOnlineRefresh = () => {
+      pending = pending.catch(() => undefined).then(async () => {
+        if (!mounted || !navigator.onLine) return;
+        const snapshot = await fetchRemoteAndPersist();
+        if (mounted && snapshot) setClients(snapshot);
       });
-      if (remoteClients) {
-        try {
-          await offline.replaceClientsAndQuotes(remoteClients);
-        } catch (e) {
-          // eslint-disable-next-line no-console
-          console.warn('[useClientData] failed to replace local db with remote', e);
-        }
-        if (mounted) setClients(remoteClients);
-      }
-      // refresh settings from remote as well
-      try {
-        const remoteSettings = await remoteDb.getCompanySettings(userId);
-        if (remoteSettings) {
-          if (mounted) await offline.saveSettings(remoteSettings);
-          if (mounted) onSettingsLoaded(remoteSettings);
-        }
-      } catch (e) {
-        // eslint-disable-next-line no-console
-        console.warn('[useClientData] failed to refresh settings on online', e);
-      }
     };
-
+    void pending.catch(() => {
+      if (mounted) setIsDataLoading(false);
+    });
     window.addEventListener('online', handleOnlineRefresh);
 
     return () => {
       mounted = false;
       window.removeEventListener('online', handleOnlineRefresh);
-      offline.stopAutoSync();
+
     };
   }, [isAuthenticated, userId, onSettingsLoaded]);
 

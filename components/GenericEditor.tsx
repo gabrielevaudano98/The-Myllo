@@ -87,16 +87,16 @@ export const GenericEditor: React.FC<Props> = ({ workItems = [], setWorkItems })
                 </tr>
               ) : (
                 workItems.map(item => {
-                  const qty = item.qty || 1;
+                  const qty = item.qty ?? 1;
                   const rowTotal = (item.price || 0) * qty;
 
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-colors group">
                       <td className="px-3 py-2 border-r border-slate-100 dark:border-slate-700/50">
-                        <input type="text" placeholder="es. Pareti Salotto" value={item.title || ''} onChange={(e) => updateItem(item.id, { title: e.target.value })} className={inputClasses} />
+                        <input type="text" placeholder="es. Progetto iniziale" value={item.title || ''} onChange={(e) => updateItem(item.id, { title: e.target.value })} className={inputClasses} />
                       </td>
                       <td className="px-3 py-2 border-r border-slate-100 dark:border-slate-700/50">
-                        <input type="text" placeholder="es. Tinteggiatura" value={item.name} onChange={(e) => updateItem(item.id, { name: e.target.value })} className={inputClasses} />
+                        <input type="text" placeholder="es. Consulenza" value={item.name} onChange={(e) => updateItem(item.id, { name: e.target.value })} className={inputClasses} />
                       </td>
                       <td className="px-3 py-2 border-r border-slate-100 dark:border-slate-700/50">
                         <select value={item.billing} onChange={(e) => updateItem(item.id, { billing: e.target.value as any })} className={selectClasses}>

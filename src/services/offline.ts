@@ -336,9 +336,12 @@ const getQueueEntries = async (): Promise<{ key: IDBValidKey; value: any }[]> =>
 export const processQueue = async (userId?: string) => {
   if (!navigator.onLine) return;
 
+  const scope = activeUserScope;
+  if (!userId || encodeURIComponent(userId) !== scope) return;
   const entries = await getQueueEntries();
 
   for (const entry of entries) {
+    if (activeUserScope !== scope) return;
     const { key, value } = entry;
     const { type, payload } = value;
 
@@ -350,33 +353,34 @@ export const processQueue = async (userId?: string) => {
     try {
       if (type === 'createClient') {
         await remoteDb.createClient(payload.client, userId!);
-        await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key);
       } else if (type === 'updateClient') {
         await remoteDb.updateClient(payload.client, userId!);
-        await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key);
       } else if (type === 'deleteClient') {
         await remoteDb.deleteClient(payload.clientId, userId!);
-        await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key);
       } else if (type === 'createQuote') {
         await remoteDb.createQuote(payload.clientId, payload.quote, userId!);
-        await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key);
       } else if (type === 'updateQuote') {
         await remoteDb.updateQuote(payload.quote, userId!);
-        await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key);
       } else if (type === 'deleteQuote') {
         await remoteDb.deleteQuote(payload.quoteId, userId!);
-        await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key);
       } else if (type === 'upsertCompanySettings') {
         await remoteDb.upsertCompanySettings(userId!, payload.settings);
-        await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key);
       } else {
         // Unknown operation -> remove to avoid infinite loop
-        await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key);
       }
     } catch (err) {
       // Leave the queue item to retry later.
       // eslint-disable-next-line no-console
       console.warn('[offline] sync operation failed, will retry later', type, err);
+      break; // Preserve ordering when later operations depend on this one.
     }
   }
 };

@@ -137,6 +137,7 @@ const Workspace: React.FC = () => {
     };
   }, [isAuthenticated, userId]);
 
+  const [documents, setDocuments] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<SortOption>('newest');
 
@@ -295,7 +296,7 @@ const Workspace: React.FC = () => {
     <AppLayout onOpenSettings={() => setScreen(Screen.SETTINGS)}>
       <main className="max-w-full md:max-w-7xl mx-0 md:mx-auto px-2 md:px-4 py-2 h-full safe-main">
         {screen === Screen.DASHBOARD && (
-          <Dashboard
+          <Dashboard documents={documents} setDocuments={setDocuments}
             onOpenQuote={handleOpenQuote}
             filteredClients={filteredClients}
             searchTerm={searchTerm}

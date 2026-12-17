@@ -9,7 +9,7 @@ SessionProvider → Workspace per identità → useClientData → IndexedDB e Ne
 - Per chi lavora da telefono, accesso diretto ai documenti per oggetto, numero o cliente. Le azioni distruttive sono separate dall'apertura. Riferimenti di progetto su GitHub: Nutlope/hallmark, midday-ai/midday, invoiceninja/web.
 
 ## Rischi e prossime modifiche
-1. Sincronizzazione. Il caricamento remoto sostituisce la cache. Prima di aumentare gli utenti, serializzare per documento, introdurre revisioni lato DB e impedire che il refresh sovrascriva modifiche pendenti. Simulare due schede e una disconnessione durante il salvataggio.
+1. Sincronizzazione. Al caricamento e al ritorno online si tenta prima di svuotare la coda. Se restano operazioni, la copia locale viene conservata. Una prima operazione bloccata richiede diagnosi prima che le successive possano proseguire. Prima di aumentare gli utenti, serializzare per documento, introdurre revisioni lato DB e impedire che il refresh sovrascriva modifiche pendenti. Simulare due schede e una disconnessione durante il salvataggio.
 2. Scalabilità. getClientsWithQuotes carica anche i dettagli. Separare indice paginato (cliente, numero, oggetto, totale, data) e dettaglio, poi spostare foto in storage privato con URL temporanei. Misurare i byte trasferiti prima della migrazione.
 3. Sicurezza. Il controllo del prefisso PDF filtra errori di formato. Il contenuto resta generato dal browser. Prima di aprire registrazioni su larga scala, introdurre quote di invio per utente, idempotenza, PDF generato da dati validati sul server e sanificazione centralizzata del rich text.
 4. Compatibilità. Mantenere gli identificatori di pacchetto nativi fino alla decisione sulla distribuzione. Verificare icone e splash su binari separati.

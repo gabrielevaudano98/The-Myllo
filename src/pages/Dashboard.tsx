@@ -5,6 +5,8 @@ import { dateKey, money, quoteKey, quoteLabel, matchKey } from '../domain/quote'
 
 type Sort = 'newest' | 'oldest' | 'alphabetical' | 'alphabetical_reverse';
 interface DashboardProps {
+  documents: boolean;
+  setDocuments: (value: boolean) => void;
   onOpenQuote: (id: string, client: string) => void;
   filteredClients: Client[];
   searchTerm: string;
@@ -17,7 +19,7 @@ interface DashboardProps {
 }
 
 export const Dashboard: React.FC<DashboardProps> = ({
-  onOpenQuote, filteredClients,
+  documents, setDocuments, onOpenQuote, filteredClients,
   searchTerm,
   setSearchTerm,
   sortOption,
@@ -27,7 +29,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onDeleteClient
 }) => {
 
-  const [documents, setDocuments] = React.useState(false);
+
   const term = matchKey(searchTerm);
   const rows = React.useMemo(() => {
     if (!documents) return [];
