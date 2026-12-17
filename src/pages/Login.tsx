@@ -10,8 +10,8 @@ export const Login: React.FC = () => {
   const BRAND = {50:'#f9faf8',100:'#e9efeb',300:'#1a534c',500:'#145248',600:'#103f39',ACCENT:'#21645a'};
   return (
     <div className="welcome">
-      <aside><Brand/><h1>Dal primo contatto<br/>al preventivo.</h1>
-        <p>Organizza i clienti, descrivi il lavoro e condividi la tua proposta in PDF.</p>
+      <aside><Brand/><h1>Dal sopralluogo<br/>al preventivo.</h1>
+        <p>Misura pareti e soffitti, scegli le finiture e prepara il preventivo in PDF per il cliente.</p>
         <div className="paper" aria-hidden="true"><div/><div/><div/></div>
       </aside>
       <div className="access">

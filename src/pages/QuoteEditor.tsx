@@ -80,14 +80,14 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         <button className="action" onClick={() => setIsLangModalOpen(true)}><Download size={17}/> PDF</button>
       </div>
       <nav className="steps" aria-label="Fasi del preventivo">
-        {(['Moduli','Lavori','Note'] as const).map((name,i) =>
+        {(['Descrizione','Lavori','Note'] as const).map((name,i) =>
           <button key={name} aria-current={step === i+1 ? 'step' : undefined}
             onClick={() => setStep((i+1) as 1|2|3)}>{i+1} · {name}</button>)}
       </nav>
       <div className="flex-1 overflow-hidden">
         {step === 1 ? (
           <div className="h-full overflow-auto no-scrollbar">
-            <QuoteWizardStep1 quote={localQuote} templates={companySettings.savedModules || []} onChange={updateQuoteData} />
+            <QuoteWizardStep1 quote={localQuote} templates={(companySettings.savedModules || []).filter(t => !t.id.startsWith("myllo-") || !t.appliesTo?.length || t.appliesTo.includes(localQuote.type))} onChange={updateQuoteData} />
             <div className="mt-6 flex justify-end"><Button onClick={() => setStep(2)} className="px-8 py-3 uppercase text-xs tracking-widest">Prosegui ai Dati</Button></div>
           </div>
         ) : step === 2 ? (

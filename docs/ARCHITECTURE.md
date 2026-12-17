@@ -1,11 +1,11 @@
-# The Myllo · Architettura e revisione
+# Myllo · Architettura e revisione
 
 ## Percorso di un preventivo
 SessionProvider → Workspace per identità → useClientData → IndexedDB e Neon Data API con RLS. Il browser usa la sessione Neon. Il server Vercel controlla la visibilità di cliente e preventivo con lo stesso token e ricava il destinatario dal cliente. La chiave Resend è solo server.
 
 - App gestisce navigazione e conferme. Il cambio di utente ricrea il workspace. La cache aziendale condivisa è stata rimossa.
 - src/domain/quote.ts definisce importi e ricerca. Interni somma i costi per stanza, gli altri tipi moltiplicano prezzo per quantità. Ogni riga viene arrotondata ai centesimi prima dello sconto. Quantità assente vale uno, zero resta zero. Verificare anche la convenzione nei singoli editor di riga.
-- Il PDF usa l'identità in Impostazioni. I nuovi account partono vuoti. Verificare e correggere manualmente eventuali dati ereditati negli account già inizializzati. Nessuna riscrittura dello storico.
+- Il PDF usa l'identità in Impostazioni. I nuovi account partono con anagrafica vuota e cinque modelli modificabili per il cantiere. Verificare e correggere manualmente eventuali dati ereditati negli account già inizializzati. Nessuna riscrittura dello storico.
 - Per chi lavora da telefono, accesso diretto ai documenti per oggetto, numero o cliente. Le azioni distruttive sono separate dall'apertura. Riferimenti di progetto su GitHub: Nutlope/hallmark, midday-ai/midday, invoiceninja/web.
 
 ## Rischi e prossime modifiche

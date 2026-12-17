@@ -1,7 +1,7 @@
 {
-  "name": "The Myllo",
-  "short_name": "The Myllo",
-  "description": "Clienti, servizi e preventivi PDF per la tua attività.",
+  "name": "Myllo",
+  "short_name": "Myllo",
+  "description": "Preventivi per tinteggiature, decorazioni e ristrutturazioni.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

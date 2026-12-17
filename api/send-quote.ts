@@ -91,7 +91,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
 
-    const sender = process.env.RESEND_FROM_EMAIL || 'The Myllo <preventivi@mail.tyave.com>';
+    const sender = process.env.RESEND_FROM_EMAIL?.replace(/^The Myllo\s*</i, 'Myllo <') || 'Myllo <preventivi@mail.tyave.com>';
     const number = quote.quote_number ? `#${quote.quote_number}` : '';
     const subject = `Il tuo preventivo ${number}`.trim();
     const escapedName = client.name.replace(/[&<>"']/g, (char) => ({
@@ -105,8 +105,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         from: sender,
         to: [client.email],
         subject,
-        text: `Ciao ${client.name}, in allegato trovi il tuo preventivo ${number}.\n\nThe Myllo`,
-        html: `<p>Ciao ${escapedName},</p><p>in allegato trovi il tuo preventivo ${number.replace(/[<>&]/g, "")}.</p><p>The Myllo</p>`,
+        text: `Ciao ${client.name}, in allegato trovi il tuo preventivo ${number}.\n\nMyllo`,
+        html: `<p>Ciao ${escapedName},</p><p>in allegato trovi il tuo preventivo ${number.replace(/[<>&]/g, "")}.</p><p>Myllo</p>`,
         attachments: [{ filename: safeFileName(fileName.replace(/\.pdf$/i, "")) + ".pdf", content: pdfBase64 }],
       }),
     });
