@@ -1,3 +1,4 @@
+import type { Client, Quote } from '../../types';
 // Lightweight IndexedDB helper + sync queue for offline-first support.
 // Stores: clients, quotes, settings, queue
 // Queue entries are objects: { id(auto), type: string, payload: any, ts: number }
@@ -8,7 +9,6 @@ const DB_NAME_PREFIX = 'the_myllo_offline_';
 const DB_VERSION = 1;
 let activeUserScope = 'guest';
 let dbPromise: Promise<IDBDatabase> | null = null;
-let onlineHandler: ((e?: any) => void) | null = null;
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
@@ -74,7 +74,7 @@ export const getAllClientsWithQuotes = async (): Promise<any[]> => {
         quotes.forEach((q: any) => {
           const cid = q.client_id;
           if (!byClient[cid]) byClient[cid] = [];
-          byClient[cid].push(q.quote_data || q.quote_data);
+          byClient[cid].push(q.quote_data);
         });
 
         const result = clients.map((c: any) => ({
@@ -85,11 +85,11 @@ export const getAllClientsWithQuotes = async (): Promise<any[]> => {
             city: c.city || '',
             zip: c.zip || '',
             province: c.province || '',
-            taxId: c.tax_id || '',
+            taxId: c.taxId ?? c.tax_id ?? '',
             email: c.email || '',
             phone: c.phone || '',
             createdAt: c.createdAt || c.created_at || new Date().toISOString(),
-            pdfLanguage: c.pdf_language || 'it'
+            pdfLanguage: c.pdfLanguage ?? c.pdf_language ?? 'it'
           },
           quotes: (byClient[c.id] || []).map((q: any) => q || { id: undefined, date: '', rooms: [], discount: 0, totalCost: 0 })
         }));
@@ -198,72 +198,56 @@ export const saveSettings = async (data: any) => {
 
 // Replace entire clients + quotes stores with remote authoritative copy.
 // This is used when the app fetches remote data and wants the local DB to mirror it.
-export const replaceClientsAndQuotes = async (remoteClients: any[]) => {
+// Replace both stores atomically. Keep local-only photo data for matching references.
+export const replaceClientsAndQuotes = async (remoteClients: Client[]) => {
   const idb = await openDb();
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction(['clients', 'quotes'], 'readwrite');
-    const clientsStore = tx.objectStore('clients');
-    const quotesStore = tx.objectStore('quotes');
-
-    // clear both stores
-    const clearClientsReq = clientsStore.clear();
-    const clearQuotesReq = quotesStore.clear();
-
-    clearClientsReq.onerror = () => reject(clearClientsReq.error);
-    clearQuotesReq.onerror = () => reject(clearQuotesReq.error);
-
-    // after clearing, add new entries
-    tx.oncomplete = () => {
-      // Re-open a new transaction for insertion to ensure consistent state across browsers.
-      openDb().then((db) => {
-        const tx2 = db.transaction(['clients', 'quotes'], 'readwrite');
-        const cs = tx2.objectStore('clients');
-        const qs = tx2.objectStore('quotes');
-
-        try {
-          for (const c of remoteClients) {
-            const info = c.info || {};
-            cs.put({
-              id: info.id,
-              name: info.name,
-              address: info.address,
-              city: info.city,
-              zip: info.zip,
-              province: info.province,
-              tax_id: info.taxId,
-              email: info.email,
-              phone: info.phone,
-              createdAt: info.createdAt,
-              pdf_language: info.pdfLanguage || 'it'
-            });
-            const qlist = c.quotes || [];
-            for (const q of qlist) {
-              qs.put({
-                id: q.id,
-                client_id: info.id,
-                quote_data: q
-              });
+    const clients = tx.objectStore('clients');
+    const quotes = tx.objectStore('quotes');
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('Aggiornamento locale annullato'));
+    const read = quotes.getAll();
+    read.onsuccess = () => {
+      try {
+        const cache = new Map<string, Quote>(read.result.map(row => [row.id, row.quote_data]));
+        clients.clear();
+        quotes.clear();
+        for (const {info, quotes: documents} of remoteClients) {
+          clients.put(info);
+          for (const q of documents) {
+            const previous = cache.get(q.id);
+            for (const room of q.rooms ?? []) {
+              if (!room.referencePhotos?.length) continue;
+              const saved = previous?.rooms?.find(r => r.id === room.id)?.referencePhotos;
+              for (const photo of room.referencePhotos) {
+                const url = saved?.find(p => p.id === photo.id)?.dataUrl;
+                if (!photo.dataUrl && url) photo.dataUrl = url;
+              }
             }
+            quotes.put({id: q.id, client_id: info.id, quote_data: q});
           }
-        } catch (e) {
-          // ignore individual put errors but ensure tx finalization
-          // eslint-disable-next-line no-console
-          console.warn('[offline] replaceClientsAndQuotes insertion warning', e);
         }
-
-        tx2.oncomplete = () => resolve();
-        tx2.onerror = () => reject(tx2.error);
-        tx2.onabort = () => reject(tx2.error);
-      }).catch(reject);
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
     };
-
-    // For some implementations, oncomplete of clears triggers immediately; to be safe, set a fallback timeout
-    // but the primary path is tx.oncomplete above.
-    setTimeout(() => {
-      // nothing; keep the original flow
-    }, 0);
   });
 };
+
+function notifyQueue() {
+  window.dispatchEvent(new Event('myllo:queue'));
+}
+
+export async function pendingCount() {
+  const db = await openDb();
+  return new Promise<number>((resolve,reject) => {
+    const req = db.transaction('queue').objectStore('queue').count();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
 
 // Queue helpers
 export const enqueueOperation = async (op: { type: string; payload: any; ts?: number }) => {
@@ -272,7 +256,7 @@ export const enqueueOperation = async (op: { type: string; payload: any; ts?: nu
     const tx = idb.transaction('queue', 'readwrite');
     const store = tx.objectStore('queue');
     store.add({ ...op, ts: op.ts || Date.now() });
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => { notifyQueue(); resolve(); };
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
   });
@@ -333,7 +317,48 @@ const getQueueEntries = async (): Promise<{ key: IDBValidKey; value: any }[]> =>
 };
 
 // Process queue: fetch all entries first, then execute remote operations one by one (outside the cursor transaction).
-export const processQueue = async (userId?: string) => {
+// Local snapshot and its pending upload must commit together.
+export async function stageQuote(clientId: string, quote: Quote) {
+  const db = await openDb();
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['quotes','queue'], 'readwrite');
+    tx.oncomplete = () => { notifyQueue(); resolve(); };
+    tx.onabort = () => reject(tx.error);
+    try {
+      tx.objectStore('quotes').put({ id: quote.id, client_id: clientId, quote_data: quote });
+      const queue = tx.objectStore('queue');
+      const last = queue.openCursor(null, 'prev');
+      last.onsuccess = () => {
+        const previous = last.result;
+        // Acknowledge by unique key so an older upload cannot clear this version.
+        if (previous?.value.type === 'updateQuote' && previous.value.payload.quote.id === quote.id) {
+          previous.delete();
+        }
+        queue.add({type: 'updateQuote', payload: {quote}, ts: Date.now()});
+      };
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+
+let syncTimer: ReturnType<typeof setTimeout>;
+let tail = Promise.resolve();
+export function processQueue(userId?: string) {
+  const next = tail.then(() => replay(userId)).finally(notifyQueue);
+  tail = next.catch(() => undefined);
+  return next;
+}
+
+export function scheduleSync(userId: string) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    void processQueue(userId).catch(() => console.warn('Sincronizzazione in sospeso'));
+  }, 400);
+}
+
+const replay = async (userId?: string) => {
   if (!navigator.onLine) return;
 
   const scope = activeUserScope;
@@ -385,25 +410,3 @@ export const processQueue = async (userId?: string) => {
   }
 };
 
-// Start/stop auto-sync handlers
-export const startAutoSync = (getUserId: () => string | undefined) => {
-  if (onlineHandler) return; // already started
-  onlineHandler = () => {
-    const uid = getUserId();
-    if (navigator.onLine) {
-      processQueue(uid).catch((e) => {
-        // eslint-disable-next-line no-console
-        console.warn('[offline] processQueue failed', e);
-      });
-    }
-  };
-  window.addEventListener('online', onlineHandler);
-  // also attempt immediate sync
-  onlineHandler();
-};
-
-export const stopAutoSync = () => {
-  if (!onlineHandler) return;
-  window.removeEventListener('online', onlineHandler);
-  onlineHandler = null;
-};

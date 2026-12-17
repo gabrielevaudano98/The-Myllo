@@ -194,8 +194,10 @@ const Workspace: React.FC = () => {
   };
 
   const handleCreateClient = async (info: ClientInfo) => {
-    await createClient(info);
-    setScreen(Screen.DASHBOARD);
+    const client = await createClient(info);
+    setSearchTerm('');
+    setDocuments(false);
+    openClientDetails(client.id);
   };
 
   const handleUpdateClient = async (info: ClientInfo) => {
@@ -206,7 +208,7 @@ const Workspace: React.FC = () => {
   const requestDeleteClient = (clientId: string) => {
     const clientToDelete = clients.find(c => c.info.id === clientId);
     if (!clientToDelete) return;
-    showConfirm('Elimina Cliente', `Sei sicuro di voler eliminare "${clientToDelete.info.name}"?`, async () => {
+    showConfirm('Elimina Cliente', `Eliminare "${clientToDelete.info.name}" e tutti i suoi preventivi (${clientToDelete.quotes.length})?`, async () => {
       await deleteClient(clientId);
       if (selectedClientId === clientId) {
         setSelectedClientId(null);

@@ -1,3 +1,4 @@
+import { useQuoteEmail } from '../hooks/useQuoteEmail';
 import { totals, priced, money } from '../domain/quote';
 import React, { useEffect, useState, useCallback } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
@@ -41,6 +42,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
   const [pdfName, setPdfName] = useState('');
+  const { handleSendEmail, isSendingEmail } = useQuoteEmail(pdfDoc, pdfName, selectedClientInfo, localQuote);
 
   // A room is edited outside the wizard. Keep the current notes and modules.
   useEffect(() => {
@@ -74,7 +76,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
 
   return (
     <div className="flex flex-col pb-4">
-      <div className="line">
+      {!isRoomFormActive && <><div className="line">
         <button className="quiet" onClick={onBack}>‹ Cliente</button>
         <strong className="truncate">{selectedClientInfo.name}</strong>
         <button className="action" onClick={() => setIsLangModalOpen(true)}><Download size={17}/> PDF</button>
@@ -83,12 +85,12 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         {(['Descrizione','Lavori','Note'] as const).map((name,i) =>
           <button key={name} aria-current={step === i+1 ? 'step' : undefined}
             onClick={() => setStep((i+1) as 1|2|3)}>{i+1} · {name}</button>)}
-      </nav>
+      </nav></>}
       <div className="flex-1 overflow-hidden">
         {step === 1 ? (
           <div className="h-full overflow-auto no-scrollbar">
             <QuoteWizardStep1 quote={localQuote} templates={(companySettings.savedModules || []).filter(t => !t.id.startsWith("myllo-") || !t.appliesTo?.length || t.appliesTo.includes(localQuote.type))} onChange={updateQuoteData} />
-            <div className="mt-6 flex justify-end"><Button onClick={() => setStep(2)} className="px-8 py-3 uppercase text-xs tracking-widest">Prosegui ai Dati</Button></div>
+            <div className="mt-6 flex justify-end"><Button onClick={() => setStep(2)} className="px-8 py-3 uppercase text-xs tracking-widest">Prosegui ai lavori</Button></div>
           </div>
         ) : step === 2 ? (
           <div className="h-full overflow-hidden">
@@ -172,7 +174,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
               
               <div className="mt-8 flex flex-col md:flex-row gap-4 items-center justify-between bg-slate-50 dark:bg-slate-900/50 p-6 rounded-2xl border border-slate-100 dark:border-slate-700">
                 <div className="text-left">
-                  <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest block mb-1">Totale da pagare</span>
+                  <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest block mb-1">Totale preventivo</span>
                   <span className="text-2xl font-black text-slate-900 dark:text-white tracking-tighter">{money(totalCost)}</span>
                 </div>
                 <Button 
@@ -187,7 +189,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         )}
       </div>
       <LanguageSelectModal isOpen={isLangModalOpen} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} />
-      <PdfViewerModal isOpen={isPdfModalOpen} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
+      <PdfViewerModal clientEmail={selectedClientInfo.email} onSendEmail={handleSendEmail} isSending={isSendingEmail} isOpen={isPdfModalOpen} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
     </div>
   );
 };

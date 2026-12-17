@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import toast from 'react-hot-toast';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Client, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
 import * as remoteDb from '../services/db';
 import * as offline from '../services/offline';
@@ -8,6 +9,7 @@ import { DEFAULT_SETTINGS, DEFAULT_SAVED_MODULES } from '../constants/defaults';
 export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) => {
   const { isAuthenticated, userId } = useAuth();
 
+  const revision = useRef(0);
   const [clients, setClients] = useState<Client[]>([]);
   const [isDataLoading, setIsDataLoading] = useState(true);
 
@@ -18,9 +20,11 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
       if (!isAuthenticated || !userId || !navigator.onLine) return null;
       try {
         await offline.processQueue(userId);
-        if (!mounted || (await offline.peekQueue()).length) return null;
+        if (!mounted || (await offline.pendingCount())) return null;
+        const version = revision.current;
         const remoteClients = await remoteDb.getClientsWithQuotes(userId);
-        if (!mounted || (await offline.peekQueue()).length) return null;
+        if (!mounted || (await offline.pendingCount())) return null;
+        if (version !== revision.current) return null;
         // Persist remote authoritative copy into local IndexedDB
         try {
           await offline.replaceClientsAndQuotes(remoteClients);
@@ -45,7 +49,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
           // eslint-disable-next-line no-console
           console.warn('[useClientData] failed to persist remote settings locally', e);
         }
-        return remoteClients;
+        return version === revision.current ? remoteClients : null;
       } catch (e) {
         // eslint-disable-next-line no-console
         console.warn('[useClientData] remote fetch failed', e);
@@ -129,6 +133,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
   // Create client
   const handleCreateClient = useCallback(async (info: ClientInfo) => {
+    revision.current++;
     const id = crypto?.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 11);
     const createdAt = new Date().toISOString();
     const client: ClientInfo = { ...info, id, createdAt, pdfLanguage: info.pdfLanguage || 'it' };
@@ -159,10 +164,12 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
     } else {
       await offline.enqueueOperation({ type: 'createClient', payload: { client } });
     }
+    return client;
   }, [isAuthenticated, userId]);
 
   // Update client
   const handleUpdateClient = useCallback(async (info: ClientInfo) => {
+    revision.current++;
     const payload = {
       id: info.id, name: info.name, address: info.address, city: info.city, zip: info.zip,
       province: info.province, tax_id: info.taxId, email: info.email, phone: info.phone,
@@ -185,22 +192,17 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
   // Delete client
   const handleDeleteClient = useCallback(async (clientId: string) => {
+    revision.current++;
     await offline.deleteClient(clientId);
     setClients(prev => prev.filter(c => c.info.id !== clientId));
 
-    if (navigator.onLine && isAuthenticated && userId) {
-      try {
-        await remoteDb.deleteClient(clientId, userId);
-      } catch {
-        await offline.enqueueOperation({ type: 'deleteClient', payload: { clientId } });
-      }
-    } else {
-      await offline.enqueueOperation({ type: 'deleteClient', payload: { clientId } });
-    }
+    await offline.enqueueOperation({ type: 'deleteClient', payload: { clientId } });
+    if (navigator.onLine && userId) await offline.processQueue(userId);
   }, [isAuthenticated, userId]);
 
   // Create quote
   const handleCreateQuote = useCallback(async (clientId: string, type: QuoteType = QuoteType.INTERNI, subject?: string, language?: string) => {
+    revision.current++;
     const quote: Quote = {
       id: crypto?.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 11),
       date: new Date().toLocaleDateString('it-IT'),
@@ -242,34 +244,27 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
   // Update quote
   const handleUpdateQuote = useCallback(async (clientId: string, updatedQuote: Quote) => {
-    await offline.saveQuote(clientId, updatedQuote);
-    setClients(prev => prev.map(c => c.info.id === clientId ? { ...c, quotes: c.quotes.map(q => q.id === updatedQuote.id ? updatedQuote : q) } : c));
-
-    if (navigator.onLine && isAuthenticated && userId) {
-      try {
-        await remoteDb.updateQuote(updatedQuote, userId);
-      } catch {
-        await offline.enqueueOperation({ type: 'updateQuote', payload: { quote: updatedQuote } });
-      }
-    } else {
-      await offline.enqueueOperation({ type: 'updateQuote', payload: { quote: updatedQuote } });
+    revision.current++;
+    if (!isAuthenticated || !userId) return;
+    try {
+      await offline.stageQuote(clientId, updatedQuote);
+    } catch {
+      toast.error('Salvataggio sul dispositivo non riuscito. Verifica lo spazio libero prima di uscire.', {id: 'save-failed'});
+      return;
     }
+    setClients(prev => prev.map(c => c.info.id === clientId
+      ? { ...c, quotes: c.quotes.map(q => q.id === updatedQuote.id ? updatedQuote : q) } : c));
+    if (navigator.onLine) offline.scheduleSync(userId);
   }, [isAuthenticated, userId]);
 
   // Delete quote
   const handleDeleteQuote = useCallback(async (clientId: string, quoteId: string) => {
+    revision.current++;
     await offline.deleteQuote(quoteId);
     setClients(prev => prev.map(c => c.info.id === clientId ? { ...c, quotes: c.quotes.filter(q => q.id !== quoteId) } : c));
 
-    if (navigator.onLine && isAuthenticated && userId) {
-      try {
-        await remoteDb.deleteQuote(quoteId, userId);
-      } catch {
-        await offline.enqueueOperation({ type: 'deleteQuote', payload: { quoteId } });
-      }
-    } else {
-      await offline.enqueueOperation({ type: 'deleteQuote', payload: { quoteId } });
-    }
+    await offline.enqueueOperation({ type: 'deleteQuote', payload: { quoteId } });
+    if (navigator.onLine && userId) await offline.processQueue(userId);
   }, [isAuthenticated, userId]);
 
   return {

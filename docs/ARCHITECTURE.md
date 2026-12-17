@@ -16,3 +16,10 @@ SessionProvider → Workspace per identità → useClientData → IndexedDB e Ne
 
 ## Controlli prima del rilascio
 Accesso e cambio utente con due aziende, ricerca da telefono, creazione dei tre tipi, aggiunta e rimozione stanza, quantità zero, sconto oltre il totale, riapertura offline, confronto PDF e riepilogo, invio a casella controllata. Verificare contrasto e tastiera anche in tema scuro. Rollback tramite deploy precedente, senza migrazioni DB.
+
+## Integrazione
+
+- stageQuote salva documento e operazione nello stesso commit IndexedDB. Aggiornamenti consecutivi dello stesso preventivo sostituiscono la coda più recente con una nuova chiave. Il replay è serializzato nella singola scheda e parte dopo 400 ms di inattività. La barra di stato consente di riprovare.
+- La sostituzione di clienti e preventivi usa una sola transazione. Le foto di riferimento sono locali e vengono riassociate per ID. Le immagini di rendering e le note vengono lette da quote_data.
+- useQuoteEmail serve tutte le anteprime. Controlla sessione e dimensione prima dell'invio. Il destinatario effettivo viene letto dal server. I dati della scheda devono essere sincronizzati.
+- Per le anteprime usare l'alias di ramo autorizzato in Neon. Le URL temporanee delle singole build non sono autorizzate automaticamente.

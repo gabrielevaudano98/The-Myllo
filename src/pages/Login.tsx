@@ -55,7 +55,7 @@ export const Login: React.FC = () => {
                 password_label: 'Password',
                 password_input_placeholder: 'Inserisci la tua password',
                 button_label: 'Accedi',
-                link_text: 'Non hai un account? Registrati',
+                link_text: 'Hai già un account? Accedi',
               },
               sign_up: {
                 email_label: 'Email',
@@ -63,7 +63,7 @@ export const Login: React.FC = () => {
                 password_label: 'Password',
                 password_input_placeholder: 'Scegli una password sicura',
                 button_label: 'Registrati',
-                link_text: 'Hai già un account? Accedi',
+                link_text: 'Non hai un account? Registrati',
               },
               forgotten_password: {
                 link_text: 'Password dimenticata?',
