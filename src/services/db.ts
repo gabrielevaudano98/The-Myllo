@@ -52,6 +52,9 @@ export const getClientsWithQuotes = async (userId: string): Promise<Client[]> =>
       customModules: quoteData?.customModules || [],
       externalArea: quoteData?.externalArea,
       workItems: quoteData?.workItems,
+      notes: quoteData?.notes,
+      renderingPhotos: quoteData?.renderingPhotos,
+      showImages: quoteData?.showImages,
       pdfLanguage: quoteData?.pdfLanguage
     };
     if (!quotesByClient[clientId]) quotesByClient[clientId] = [];

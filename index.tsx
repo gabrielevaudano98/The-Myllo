@@ -1,3 +1,4 @@
+import { Toaster } from 'react-hot-toast';
 import ReactDOM from 'react-dom/client';
 import './src/index.css';
 import { App } from './src/App';
@@ -12,5 +13,6 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <SessionProvider>
     <App />
+    <Toaster position="bottom-center" />
   </SessionProvider>
 );

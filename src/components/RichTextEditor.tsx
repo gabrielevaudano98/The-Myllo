@@ -2,6 +2,21 @@ import React, { useRef, useEffect } from 'react';
 import { Bold, Italic, List, Heading3 } from 'lucide-react';
 import { insertUnorderedList } from '../utils/editor';
 
+// Rebuild only formatting supported by the editor, without attributes or URLs.
+function formattedText(html: string) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const allowed = new Set(['P','BR','B','STRONG','I','EM','U','UL','OL','LI','H1','H2','H3','DIV','SPAN']);
+  for (const element of Array.from(template.content.querySelectorAll('*')).reverse()) {
+    if (!allowed.has(element.tagName)) {
+      element.replaceWith(...Array.from(element.childNodes));
+    } else {
+      for (const attribute of Array.from(element.attributes)) element.removeAttribute(attribute.name);
+    }
+  }
+  return template.content;
+}
+
 interface RichTextEditorProps {
   content: string;
   onChange: (html: string) => void;
@@ -18,7 +33,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
 
   useEffect(() => {
     if (editorRef.current && editorRef.current.innerHTML !== content) {
-      editorRef.current.innerHTML = content || '<p><br></p>';
+      editorRef.current.replaceChildren(formattedText(content || '<p><br></p>'));
     }
   }, []);
 
@@ -175,6 +190,14 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       {/* Editor Area */}
       <div 
         ref={editorRef}
+        role="textbox"
+        aria-label="Descrizione del lavoro"
+        aria-multiline="true"
+        onPaste={event => {
+          event.preventDefault();
+          document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
+        }}
+        onDrop={event => event.preventDefault()}
         contentEditable
         onInput={handleInput}
         className="p-4 outline-none prose prose-sm max-w-full dark:prose-invert text-slate-800 dark:text-slate-200"

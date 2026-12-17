@@ -1,25 +1,19 @@
 {
-  "name": "Arti Millo Preventivatore",
-  "short_name": "ArtiMillo",
-  "description": "Applicazione mobile-first per tinteggiatori professionisti. Calcola superfici, gestisce costi extra e genera preventivi PDF istantanei.",
+  "name": "Myllo",
+  "short_name": "Myllo",
+  "description": "Preventivi per tinteggiature, decorazioni e ristrutturazioni.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f8fafc",
-  "theme_color": "#0ea5e9",
+  "background_color": "#f8f8f3",
+  "theme_color": "#103f39",
   "icons": [
     {
-      "src": "/icons/icon-192.webp",
-      "sizes": "192x192",
-      "type": "image/webp",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-512.webp",
-      "sizes": "512x512",
-      "type": "image/webp",
-      "purpose": "any maskable"
+      "src": "/mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { totals } from '../domain/quote';
 import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
 import { loadImage, addFontFromUrl, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
@@ -29,30 +30,11 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
 
   const COLORS = {
     primary: [15, 23, 42],
-    accent: [140, 169, 136], 
+    accent: [16, 63, 57], 
     accentLight: [237, 243, 236],
     textMed: [71, 85, 105],
     divider: [203, 213, 225]
   };
-
-  const rawLogo = await loadImage('/assets/logo-preventivo.png');
-  let whiteLogoUrl: string | null = null;
-
-  if (rawLogo) {
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = rawLogo.width;
-      canvas.height = rawLogo.height;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(rawLogo, 0, 0);
-        ctx.globalCompositeOperation = 'source-in';
-        ctx.fillStyle = 'white';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        whiteLogoUrl = canvas.toDataURL('image/png');
-      }
-    } catch (e) { console.warn("Logo processing failed", e); }
-  }
 
   let qrDataUrl: string | null = null;
   if (!hideFooterBanner) {
@@ -124,15 +106,8 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   doc.rect(0, 0, pageWidth, 65, 'F');
   let currentY = 18; 
 
-  if (whiteLogoUrl && rawLogo) {
-    const maxWidth = 81; 
-    const maxHeight = 44;
-    const ratio = rawLogo.height / rawLogo.width;
-    let finalW = maxWidth;
-    let finalH = finalW * ratio;
-    if (finalH > maxHeight) { finalH = maxHeight; finalW = finalH / ratio; }
-    doc.addImage(whiteLogoUrl, 'PNG', margin, currentY - 4, finalW, finalH);
-  }
+  doc.setFont(FONT, 'bold').setFontSize(15).setTextColor(255,255,255);
+  doc.text(settings.name || '', margin, currentY + 12, { maxWidth: 80 });
 
   doc.setFont(FONT, 'bold').setFontSize(sizes.title).setTextColor(255, 255, 255);
   doc.text(translateLabel(lang, 'PREVENTIVO'), pageWidth - margin, currentY + 12, { align: 'right' });
@@ -314,9 +289,9 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   if (currentY > pageHeight - 150) { doc.addPage(); currentY = 25; }
 
   // Summary Box
-  const subtotalValue = quote.totalCost + (quote.discount || 0);
+  const subtotalValue = totals(quote).subtotal;
   const discountValue = quote.discount || 0;
-  const finalTotal = quote.totalCost;
+  const finalTotal = totals(quote).totalCost;
   const totalsBoxHeight = 62;
   doc.setFillColor(...COLORS.accentLight);
   doc.roundedRect(margin, currentY, contentWidth, totalsBoxHeight, 4, 4, 'F');
@@ -451,7 +426,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
       doc.setFont(FONT, 'bold').setFontSize(10).setTextColor(...COLORS.primary);
       doc.text(settings.name || '', qrDataUrl ? margin + 30 : margin, footerY + 11);
       doc.setFont(FONT, 'normal').setFontSize(8.5).setTextColor(...COLORS.textMed);
-      if (settings.website) doc.text(`Portfolio: ${settings.website.replace('https://', '')}`, qrDataUrl ? margin + 30 : margin, footerY + 17);
+      if (settings.website) doc.text(`Web: ${settings.website.replace('https://', '')}`, qrDataUrl ? margin + 30 : margin, footerY + 17);
       doc.text(`${settings.email || ''}  |  Tel: ${settings.phone || ''}`, qrDataUrl ? margin + 30 : margin, footerY + 23);
       doc.setFontSize(sizes.footer).setTextColor(...COLORS.textMed);
       doc.text(translateLabel(lang, 'PAGE_OF', { page: String(i), total: String(totalPages) }), pageWidth - margin, pageHeight - 6, { align: 'right' });

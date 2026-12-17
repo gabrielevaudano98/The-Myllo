@@ -1,3 +1,4 @@
+import { matchKey, quoteKey, priced } from './domain/quote';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, CustomModule } from '../types';
 import AppLayout from './components/AppLayout';
@@ -32,14 +33,16 @@ enum Screen {
 type SortOption = 'newest' | 'oldest' | 'alphabetical' | 'alphabetical_reverse';
 
 export const App: React.FC = () => {
+  const { userId } = useAuth();
+  return <Workspace key={userId || 'guest'} />;
+};
+
+const Workspace: React.FC = () => {
   useMobileEnhancements();
 
   const { isAuthenticated, isLoading: isAuthLoading, userId } = useAuth();
 
-  const [companySettings, setCompanySettings] = useState<CompanySettings>(() => {
-    const saved = localStorage.getItem('artimillo_settings_minimal');
-    return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_SETTINGS;
-  });
+  const [companySettings, setCompanySettings] = useState<CompanySettings>(() => ({ ...DEFAULT_SETTINGS }));
 
   const handleSettingsLoaded = useCallback((loadedSettings: CompanySettings) => {
     setCompanySettings(prev => ({ ...prev, ...loadedSettings }));
@@ -116,7 +119,8 @@ export const App: React.FC = () => {
           
           offline.saveSettings(updatedSettings).catch(() => {});
           if (isAuthenticated && userId && navigator.onLine) {
-            remoteDb.upsertCompanySettings(userId, updatedSettings).catch(() => {});
+            remoteDb.upsertCompanySettings(userId, updatedSettings).catch(() =>
+              offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } }));
           } else {
             offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } });
           }
@@ -133,6 +137,7 @@ export const App: React.FC = () => {
     };
   }, [isAuthenticated, userId]);
 
+  const [documents, setDocuments] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<SortOption>('newest');
 
@@ -154,10 +159,7 @@ export const App: React.FC = () => {
     return (localStorage.getItem('theme') as 'light' | 'dark') || 'light';
   });
 
-  useEffect(() => {
-    const { savedModules, ...safeSettings } = companySettings;
-    localStorage.setItem('artimillo_settings_minimal', JSON.stringify(safeSettings));
-  }, [companySettings]);
+  useEffect(() => { localStorage.removeItem('artimillo_settings_minimal'); }, []);
 
   useEffect(() => {
     if (theme === 'dark') document.documentElement.classList.add('dark');
@@ -169,14 +171,10 @@ export const App: React.FC = () => {
   const selectedQuote = selectedClient?.quotes.find(q => q.id === selectedQuoteId) || null;
 
   const filteredClients = useMemo(() => {
-    const searchLower = searchTerm.toLowerCase();
-    const result = clients.filter(client => {
-      return (
-        client.info.name.toLowerCase().includes(searchLower) ||
-        (client.info.city || '').toLowerCase().includes(searchLower)
-      );
-    });
-
+    const term = matchKey(searchTerm);
+    const result = clients.filter(({ info, quotes }) =>
+      matchKey([info.name, info.city, info.phone, info.email].join(' ')).includes(term) ||
+      quotes.some(q => quoteKey(q).includes(term)));
     return result.sort((a, b) => {
       const dateA = new Date(a.info.createdAt || 0).getTime();
       const dateB = new Date(b.info.createdAt || 0).getTime();
@@ -196,8 +194,10 @@ export const App: React.FC = () => {
   };
 
   const handleCreateClient = async (info: ClientInfo) => {
-    await createClient(info);
-    setScreen(Screen.DASHBOARD);
+    const client = await createClient(info);
+    setSearchTerm('');
+    setDocuments(false);
+    openClientDetails(client.id);
   };
 
   const handleUpdateClient = async (info: ClientInfo) => {
@@ -208,7 +208,7 @@ export const App: React.FC = () => {
   const requestDeleteClient = (clientId: string) => {
     const clientToDelete = clients.find(c => c.info.id === clientId);
     if (!clientToDelete) return;
-    showConfirm('Elimina Cliente', `Sei sicuro di voler eliminare "${clientToDelete.info.name}"?`, async () => {
+    showConfirm('Elimina Cliente', `Eliminare "${clientToDelete.info.name}" e tutti i suoi preventivi (${clientToDelete.quotes.length})?`, async () => {
       await deleteClient(clientId);
       if (selectedClientId === clientId) {
         setSelectedClientId(null);
@@ -242,8 +242,7 @@ export const App: React.FC = () => {
     if (!selectedQuote || !selectedClient) return;
     const existingIndex = selectedQuote.rooms.findIndex(r => r.id === room.id);
     const newRooms = existingIndex >= 0 ? selectedQuote.rooms.map(r => r.id === room.id ? room : r) : [...selectedQuote.rooms, room];
-    const subTotal = newRooms.reduce((acc, r) => acc + r.roomTotalCost, 0);
-    const updatedQuote: Quote = { ...selectedQuote, rooms: newRooms, totalCost: Math.max(0, subTotal - selectedQuote.discount) };
+    const updatedQuote = priced({ ...selectedQuote, rooms: newRooms });
     updateQuote(selectedClient.info.id, updatedQuote);
     setEditingRoomId(null);
     setScreen(Screen.QUOTE_EDITOR);
@@ -255,8 +254,7 @@ export const App: React.FC = () => {
     if (!room) return;
     showConfirm('Elimina Stanza', `Vuoi eliminare "${room.name}" dal preventivo?`, async () => {
       const newRooms = selectedQuote.rooms.filter(r => r.id !== roomId);
-      const subTotal = newRooms.reduce((acc, r) => acc + r.roomTotalCost, 0);
-      const updatedQuote: Quote = { ...selectedQuote, rooms: newRooms, totalCost: Math.max(0, subTotal - selectedQuote.discount) };
+      const updatedQuote = priced({ ...selectedQuote, rooms: newRooms });
       updateQuote(selectedClient.info.id, updatedQuote);
     }, true, 'Elimina');
   };
@@ -300,7 +298,8 @@ export const App: React.FC = () => {
     <AppLayout onOpenSettings={() => setScreen(Screen.SETTINGS)}>
       <main className="max-w-full md:max-w-7xl mx-0 md:mx-auto px-2 md:px-4 py-2 h-full safe-main">
         {screen === Screen.DASHBOARD && (
-          <Dashboard
+          <Dashboard documents={documents} setDocuments={setDocuments}
+            onOpenQuote={handleOpenQuote}
             filteredClients={filteredClients}
             searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
@@ -334,7 +333,7 @@ export const App: React.FC = () => {
         )}
 
         {(screen === Screen.QUOTE_EDITOR || screen === Screen.ADD_ROOM_MODAL) && selectedQuote && selectedClient && (
-          <QuoteEditor
+          <QuoteEditor key={selectedQuote.id}
             selectedQuote={selectedQuote}
             selectedClientInfo={selectedClient.info}
             companySettings={companySettings}

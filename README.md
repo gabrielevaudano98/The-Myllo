@@ -1,6 +1,6 @@
-# The Myllo
+# Myllo
 
-The Myllo is a quote builder for small renovation and interior-work businesses. It manages customers and quotes, generates PDFs, and supports offline editing.
+Myllo is a quote builder for small renovation and interior-work businesses. It manages customers and quotes, generates PDFs, and supports offline editing.
 
 ## Stack
 
@@ -19,7 +19,7 @@ The Myllo is a quote builder for small renovation and interior-work businesses. 
    - `VITE_NEON_AUTH_URL`
    - `VITE_NEON_DATA_API_URL`
    - `RESEND_API_KEY` (server only)
-   - `RESEND_FROM_EMAIL` (server only; e.g. `The Myllo <preventivi@mail.tyave.com>`)
+   - `RESEND_FROM_EMAIL` (server only; e.g. `Myllo <preventivi@mail.tyave.com>`)
    - `GEMINI_API_KEY` (optional; enables remote translation)
 4. Run `pnpm dev`.
 
@@ -35,4 +35,4 @@ The database schema is created in Neon. Row-level security policies restrict cus
 
 ## Deployment
 
-The production site is `https://the-myllo.vercel.app`. Preview builds are generated from branches in this repository. Neon endpoint URLs are public configuration; Resend and Gemini keys must be stored as encrypted Vercel environment variables.
+The production site is `https://myllo.tyave.com`. Preview builds are generated from branches in this repository. Neon endpoint URLs are public configuration; Resend and Gemini keys must be stored as encrypted Vercel environment variables.

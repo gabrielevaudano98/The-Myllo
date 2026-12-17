@@ -36,7 +36,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const body = req.body as { clientId?: string; quoteId?: string; pdfBase64?: string; fileName?: string } | undefined;
   const { clientId, quoteId, pdfBase64, fileName } = body || {};
-  if (!clientId || !quoteId || !pdfBase64 || !fileName) {
+  if (typeof clientId !== 'string' || typeof quoteId !== 'string' ||
+      typeof pdfBase64 !== 'string' || typeof fileName !== 'string' || !fileName.trim()) {
     res.status(400).json({ error: 'Mancano i dati del preventivo.' });
     return;
   }
@@ -44,7 +45,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.status(400).json({ error: 'Identificativo non valido.' });
     return;
   }
-  if (pdfBase64.length > 3_500_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdfBase64)) {
+  if (!pdfBase64.startsWith('JVBERi0') && !pdfBase64.startsWith('JVBERi1')) {
+    res.status(400).json({ error: 'Il documento non ha intestazione PDF.' });
+    return;
+  }
+  if (pdfBase64.length % 4 !== 0 || pdfBase64.length > 3_500_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdfBase64)) {
     res.status(413).json({ error: 'Il PDF è troppo grande o non valido.' });
     return;
   }
@@ -86,7 +91,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
 
-    const sender = process.env.RESEND_FROM_EMAIL || 'The Myllo <preventivi@mail.tyave.com>';
+    const sender = process.env.RESEND_FROM_EMAIL?.replace(/^The Myllo\s*</i, 'Myllo <') || 'Myllo <preventivi@mail.tyave.com>';
     const number = quote.quote_number ? `#${quote.quote_number}` : '';
     const subject = `Il tuo preventivo ${number}`.trim();
     const escapedName = client.name.replace(/[&<>"']/g, (char) => ({
@@ -100,9 +105,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         from: sender,
         to: [client.email],
         subject,
-        text: `Ciao ${client.name}, in allegato trovi il tuo preventivo ${number}.\n\nThe Myllo`,
-        html: `<p>Ciao ${escapedName},</p><p>in allegato trovi il tuo preventivo ${number}.</p><p>The Myllo</p>`,
-        attachments: [{ filename: safeFileName(fileName), content: pdfBase64 }],
+        text: `Ciao ${client.name}, in allegato trovi il tuo preventivo ${number}.\n\nMyllo`,
+        html: `<p>Ciao ${escapedName},</p><p>in allegato trovi il tuo preventivo ${number.replace(/[<>&]/g, "")}.</p><p>Myllo</p>`,
+        attachments: [{ filename: safeFileName(fileName.replace(/\.pdf$/i, "")) + ".pdf", content: pdfBase64 }],
       }),
     });
     if (!resendResponse.ok) {

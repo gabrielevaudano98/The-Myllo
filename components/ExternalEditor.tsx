@@ -22,7 +22,7 @@ export const ExternalEditor: React.FC<Props> = ({ externalArea = 0, workItems = 
       name: '', 
       price: 0, 
       billing: 'per_sqm', 
-      qty: externalArea || 1 
+      qty: externalArea ?? 1 
     }]);
   };
 
@@ -30,7 +30,7 @@ export const ExternalEditor: React.FC<Props> = ({ externalArea = 0, workItems = 
     setWorkItems(workItems.map(w => {
       if (w.id !== id) return w;
       const newItem = { ...w, ...patch };
-      if (patch.billing === 'per_sqm') newItem.qty = externalArea || 1;
+      if (patch.billing === 'per_sqm') newItem.qty = externalArea ?? 1;
       if (typeof newItem.qty !== 'number' || isNaN(newItem.qty) || newItem.qty < 0) newItem.qty = 1;
       return newItem;
     }));
@@ -102,9 +102,9 @@ export const ExternalEditor: React.FC<Props> = ({ externalArea = 0, workItems = 
                     <div className="inline-flex items-center justify-end w-full space-x-1"><span className="text-slate-400 font-bold text-xs">€</span><NumberInput value={item.price || 0} onChange={(v) => updateItem(item.id, { price: v })} className={numberInputClasses} /></div>
                   </td>
                   <td className="px-3 py-2 text-center border-r border-slate-100 dark:border-slate-700/50">
-                    <NumberInput value={item.qty || 1} onChange={(v) => updateItem(item.id, { qty: v })} className="w-full text-center bg-transparent outline-none font-bold text-sm" />
+                    <NumberInput value={item.qty ?? 1} onChange={(v) => updateItem(item.id, { qty: v })} className="w-full text-center bg-transparent outline-none font-bold text-sm" />
                   </td>
-                  <td className="px-3 py-2 text-right bg-slate-50/20 dark:bg-slate-900/10"><div className="font-black text-slate-900 dark:text-white text-sm">€ {((item.price || 0) * (item.qty || 1)).toFixed(2)}</div></td>
+                  <td className="px-3 py-2 text-right bg-slate-50/20 dark:bg-slate-900/10"><div className="font-black text-slate-900 dark:text-white text-sm">€ {((item.price || 0) * (item.qty ?? 1)).toFixed(2)}</div></td>
                   <td className="px-3 py-2 text-center"><button onClick={() => setConfirmRemove(item.id)} className="p-2 rounded-md bg-red-600 text-white hover:bg-red-700"><Trash2 size={18} /></button></td>
                 </tr>
               ))}

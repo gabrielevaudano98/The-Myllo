@@ -31,7 +31,7 @@ const LABELS: Record<string, Record<string, string>> = {
     NET_TOTAL: 'TOTALE NETTO PREVENTIVATO',
     TERMS: 'NOTE E CONDIZIONI GENERALI',
     PAGE_OF: 'Pagina {page} di {total}',
-    PROVIDER_NAME_DEFAULT: 'MILLO ARTI'
+    PROVIDER_NAME_DEFAULT: ''
   },
   en: {
     PREVENTIVO: 'QUOTE',
@@ -54,7 +54,7 @@ const LABELS: Record<string, Record<string, string>> = {
     NET_TOTAL: 'NET TOTAL',
     TERMS: 'TERMS & CONDITIONS',
     PAGE_OF: 'Page {page} of {total}',
-    PROVIDER_NAME_DEFAULT: 'MILLO ARTI'
+    PROVIDER_NAME_DEFAULT: ''
   },
   fr: {
     PREVENTIVO: 'DEVIS',
@@ -77,7 +77,7 @@ const LABELS: Record<string, Record<string, string>> = {
     NET_TOTAL: 'TOTAL NET',
     TERMS: 'MENTIONS & CONDITIONS',
     PAGE_OF: 'Page {page} sur {total}',
-    PROVIDER_NAME_DEFAULT: 'MILLO ARTI'
+    PROVIDER_NAME_DEFAULT: ''
   },
   es: {
     PREVENTIVO: 'PRESUPUESTO',
@@ -100,7 +100,7 @@ const LABELS: Record<string, Record<string, string>> = {
     NET_TOTAL: 'TOTAL NETO',
     TERMS: 'NOTAS Y CONDICIONES',
     PAGE_OF: 'Página {page} de {total}',
-    PROVIDER_NAME_DEFAULT: 'MILLO ARTI'
+    PROVIDER_NAME_DEFAULT: ''
   },
   de: {
     PREVENTIVO: 'ANGEBOT',
@@ -123,7 +123,7 @@ const LABELS: Record<string, Record<string, string>> = {
     NET_TOTAL: 'NETTO GESAMTBETRAG',
     TERMS: 'BEDINGUNGEN',
     PAGE_OF: 'Seite {page} von {total}',
-    PROVIDER_NAME_DEFAULT: 'MILLO ARTI'
+    PROVIDER_NAME_DEFAULT: ''
   },
   pl: {
     PREVENTIVO: 'OFERTA',
@@ -146,7 +146,7 @@ const LABELS: Record<string, Record<string, string>> = {
     NET_TOTAL: 'SUMA NETTO',
     TERMS: 'WARUNKI I POSTANOWIENIA',
     PAGE_OF: 'Strona {page} z {total}',
-    PROVIDER_NAME_DEFAULT: 'MILLO ARTI'
+    PROVIDER_NAME_DEFAULT: ''
   }
 };
 

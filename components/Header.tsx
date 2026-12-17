@@ -23,7 +23,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
               <Paintbrush size={20} />
             </div>
             <span className="text-xl font-bold text-slate-800 dark:text-white tracking-tight hidden sm:block">
-              Arti Millo <span className="text-brand-500">Preventivatore</span>
+              Myllo <span className="text-brand-500">Preventivatore</span>
             </span>
           </a>
 

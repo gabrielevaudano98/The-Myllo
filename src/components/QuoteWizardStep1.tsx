@@ -177,8 +177,7 @@ const QuoteWizardStep1: React.FC<Props> = ({ quote, templates, onChange }) => {
                               <h4 className="font-bold text-slate-900 dark:text-white truncate uppercase tracking-tight text-xs">{s.title || 'Senza titolo'}</h4>
                               <div 
                                 className="text-[10px] text-slate-400 line-clamp-1 mt-0.5 leading-relaxed pointer-events-none opacity-80"
-                                dangerouslySetInnerHTML={{ __html: s.content }}
-                              />
+                                >{new DOMParser().parseFromString(s.content, 'text/html').body.textContent}</div>
                            </div>
                         </div>
                         <div className="flex gap-1 shrink-0">
