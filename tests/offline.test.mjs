@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { build } from 'esbuild';
+import 'fake-indexeddb/auto';
+
+Object.defineProperty(globalThis, 'window', { value: new EventTarget(), configurable: true });
+Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
+const calls = [];
+globalThis.__mylloTestRemote = (...args) => { calls.push(args); return Promise.resolve(); };
+const module = await build({
+  entryPoints: ['src/services/offline.ts'], bundle: true, write: false, format: 'esm',
+  plugins: [{
+    name: 'stub-remote-db',
+    setup(build) {
+      build.onResolve({ filter: /^\.\/db$/ }, () => ({ path: 'stub', namespace: 'test' }));
+      build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({
+        contents: ['createClient', 'updateClient', 'deleteClient', 'createQuote', 'updateQuote', 'deleteQuote', 'upsertCompanySettings']
+          .map(name => `export const ${name} = (...args) => globalThis.__mylloTestRemote(${JSON.stringify(name)}, ...args);`).join('\n'),
+        loader: 'js',
+      }));
+    },
+  }],
+});
+const offline = await import('data:text/javascript;base64,' + Buffer.from(module.outputFiles[0].text).toString('base64'));
+
+test('account changes isolate local records and reject stale writes', async () => {
+  await offline.setUserScope('user-a');
+  await offline.saveClient({ id: 'a', name: 'Client A' }, 'user-a');
+  const first = offline.setUserScope('user-b');
+  const last = offline.setUserScope('user-a');
+  await Promise.all([first, last]);
+  assert.equal((await offline.getAllClientsWithQuotes('user-a'))[0].info.name, 'Client A');
+  await offline.setUserScope('user-b');
+  await assert.rejects(offline.enqueueOperation({ type: 'createClient', payload: {} }, 'user-a'), /OFFLINE_SCOPE_CHANGED/);
+  assert.equal(await offline.pendingCount('user-b'), 0);
+  assert.deepEqual(await offline.getAllClientsWithQuotes('user-b'), []);
+});
+
+test('unknown operations are retained and block dependent operations', async () => {
+  await offline.setUserScope('queue-case');
+  await offline.enqueueOperation({ type: 'future-operation', payload: { version: 2 } }, 'queue-case');
+  await offline.enqueueOperation({ type: 'deleteClient', payload: { clientId: 'old' } }, 'queue-case');
+  await offline.processQueue('queue-case');
+  assert.equal(await offline.pendingCount('queue-case'), 2);
+  assert.deepEqual(await offline.queueStatus('queue-case'), { count: 2, hasUnsupportedOperation: true });
+  assert.equal(calls.length, 0);
+});
+
+test('saving quote and queue is atomic and latest consecutive quote edits coalesce', async () => {
+  await offline.setUserScope('stage-case');
+  await offline.saveClient({ id: 'c', name: 'Client' }, 'stage-case');
+  await offline.stageQuote('c', { id: 'q', subject: 'Initial' }, 'stage-case');
+  await offline.stageQuote('c', { id: 'q', subject: 'Latest' }, 'stage-case');
+  const queue = await offline.peekQueue('stage-case');
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].value.payload.quote.subject, 'Latest');
+  const [client] = await offline.getAllClientsWithQuotes('stage-case');
+  assert.equal(client.quotes[0].subject, 'Latest');
+  await offline.processQueue('stage-case');
+  assert.equal(await offline.pendingCount('stage-case'), 0);
+  assert.equal(calls.at(-1)[0], 'updateQuote');
+});
+
+test('creating a customer stages the record and upload together', async () => {
+  await offline.setUserScope('customer-case');
+  await offline.stageClient({ id: 'c', name: 'New customer', pdfLanguage: 'fr' }, 'createClient', 'customer-case');
+  const [record] = await offline.getAllClientsWithQuotes('customer-case');
+  assert.equal(record.info.pdfLanguage, 'fr');
+  const [entry] = await offline.peekQueue('customer-case');
+  assert.equal(entry.value.type, 'createClient');
+  assert.equal(entry.value.payload.client.id, record.info.id);
+});
+
+test('a queued quote receives a number without replacing later local edits', async () => {
+  await offline.setUserScope('number-case');
+  await offline.stageClient({ id: 'c', name: 'Customer' }, 'createClient', 'number-case');
+  await offline.stageNewQuote('c', { id: 'q', subject: 'Initial' }, 'number-case');
+  await offline.stageQuote('c', { id: 'q', subject: 'Edited locally' }, 'number-case');
+  globalThis.__mylloTestRemote = (...args) => {
+    calls.push(args);
+    return Promise.resolve(args[0] === 'createQuote' ? { quote_number: 42 } : undefined);
+  };
+  await offline.processQueue('number-case');
+  const [record] = await offline.getAllClientsWithQuotes('number-case');
+  assert.equal(record.quotes[0].quoteNumber, '42');
+  assert.equal(record.quotes[0].subject, 'Edited locally');
+  assert.equal(await offline.pendingCount('number-case'), 0);
+});

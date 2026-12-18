@@ -7,9 +7,11 @@ interface SubjectModalProps {
   initial?: string;
   onCancel: () => void;
   onConfirm: (subject: string) => void;
+  isBusy?: boolean;
+  error?: string;
 }
 
-export const SubjectModal: React.FC<SubjectModalProps> = ({ isOpen, initial = '', onCancel, onConfirm }) => {
+export const SubjectModal: React.FC<SubjectModalProps> = ({ isOpen, initial = '', onCancel, onConfirm, isBusy = false, error }) => {
   const [value, setValue] = useState(initial);
   const maxLen = 55;
 
@@ -39,7 +41,7 @@ export const SubjectModal: React.FC<SubjectModalProps> = ({ isOpen, initial = ''
           <p className="text-sm text-slate-500 mb-4">Inserisci l'oggetto del preventivo (massimo {maxLen} caratteri). Questo testo verrà mostrato nella lista dei preventivi.</p>
 
           <input
-            id="subject-input"
+            id="subject-input" aria-label="Oggetto preventivo" disabled={isBusy}
             type="text"
             maxLength={maxLen}
             value={value}
@@ -49,9 +51,10 @@ export const SubjectModal: React.FC<SubjectModalProps> = ({ isOpen, initial = ''
           />
           <div className="text-xs text-slate-400 mb-4">{value.length}/{maxLen}</div>
 
+          {error && <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
           <div className="flex gap-3 justify-end">
-            <Button variant="secondary" onClick={onCancel}>Annulla</Button>
-            <Button onClick={handleConfirm} disabled={!value.trim()} className="bg-brand-600 text-white">Crea Preventivo</Button>
+            <Button variant="secondary" onClick={onCancel} disabled={isBusy}>Annulla</Button>
+            <Button onClick={handleConfirm} disabled={!value.trim() || isBusy} className="bg-brand-600 text-white">{isBusy ? "Creazione…" : "Crea preventivo"}</Button>
           </div>
         </div>
       </div>

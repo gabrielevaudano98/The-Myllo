@@ -2,6 +2,7 @@ import React from 'react';
 import { Calculator, PencilLine, MoveVertical, Box, ArrowUpFromLine, Check } from 'lucide-react';
 import { Dimensions, SurfaceType } from '../../types';
 import { CalculationMode } from '../../hooks/useRoomFormLogic';
+import type { MeasureField } from '../../src/utils/roomMeasures';
 import { NumberInput } from '../ui/NumberInput';
 
 interface DimensionsSectionProps {
@@ -14,16 +15,14 @@ interface DimensionsSectionProps {
   manualCeiling: number;
   setManualCeiling: (val: number) => void;
   surfaceType: SurfaceType;
+  previewArea: number;
+  errors: Partial<Record<MeasureField, string>>;
 }
 
 export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
-  calcMode, setCalcMode, dims, setDims, manualWalls, setManualWalls, manualCeiling, setManualCeiling, surfaceType
+  calcMode, setCalcMode, dims, setDims, manualWalls, setManualWalls, manualCeiling, setManualCeiling, surfaceType, previewArea, errors
 }) => {
   
-  const previewArea = calcMode === 'auto' 
-    ? ((surfaceType !== SurfaceType.CEILING ? (dims.length + dims.width) * 2 * dims.height : 0) + (surfaceType !== SurfaceType.WALLS ? dims.length * dims.width : 0))
-    : ((surfaceType !== SurfaceType.CEILING ? manualWalls : 0) + (surfaceType !== SurfaceType.WALLS ? manualCeiling : 0));
-
   const numberInputClasses = "w-full pl-3 pr-8 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 border-l-4 border-l-slate-600 dark:border-l-slate-400 rounded-xl font-bold text-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none transition-all shadow-sm text-center";
   const manualInputClasses = "w-full pl-10 pr-10 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 border-l-4 border-l-slate-600 dark:border-l-slate-400 rounded-xl font-bold text-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none transition-all shadow-sm";
 
@@ -69,13 +68,17 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
                             <div className="w-1 h-3 bg-brand-400 rounded-full"></div> Lunghezza
                         </label>
                         <div className="relative">
-                            <NumberInput 
+                            <NumberInput strictDecimal 
                                 className={numberInputClasses}
                                 value={dims.length}
+                                aria-label="Lunghezza"
+                                aria-invalid={Boolean(errors.length)}
+                                aria-describedby={errors.length ? 'measure-error-length' : undefined}
                                 onChange={(val) => setDims({...dims, length: val})}
                             />
                             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">mt</span>
                         </div>
+                        {errors.length && <p id="measure-error-length" className="text-xs text-red-600 dark:text-red-400">{errors.length}</p>}
                     </div>
                     
                     {/* Width */}
@@ -84,13 +87,17 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
                             <div className="w-3 h-1 bg-brand-400 rounded-full"></div> Larghezza
                         </label>
                         <div className="relative">
-                            <NumberInput 
+                            <NumberInput strictDecimal 
                                 className={numberInputClasses}
                                 value={dims.width}
+                                aria-label="Larghezza"
+                                aria-invalid={Boolean(errors.width)}
+                                aria-describedby={errors.width ? 'measure-error-width' : undefined}
                                 onChange={(val) => setDims({...dims, width: val})}
                             />
                             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">mt</span>
                         </div>
+                        {errors.width && <p id="measure-error-width" className="text-xs text-red-600 dark:text-red-400">{errors.width}</p>}
                     </div>
                 </div>
 
@@ -101,13 +108,17 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
                             <MoveVertical size={12} className="text-brand-500"/> Altezza Soffitto
                         </label>
                         <div className="relative">
-                             <NumberInput 
+                             <NumberInput strictDecimal 
                                 className={numberInputClasses}
                                 value={dims.height}
+                                aria-label="Altezza soffitto"
+                                aria-invalid={Boolean(errors.height)}
+                                aria-describedby={errors.height ? 'measure-error-height' : undefined}
                                 onChange={(val) => setDims({...dims, height: val})}
                             />
                             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">mt</span>
                         </div>
+                        {errors.height && <p id="measure-error-height" className="text-xs text-red-600 dark:text-red-400">{errors.height}</p>}
                         <p className="text-[10px] text-slate-400 text-center">Standard: 2.70 mt</p>
                     </div>
                 )}
@@ -128,14 +139,18 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
                             <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
                                 <Box size={18} />
                             </div>
-                            <NumberInput 
+                            <NumberInput strictDecimal 
                                 className={manualInputClasses}
                                 value={manualWalls}
+                                aria-label="Metri quadrati pareti"
+                                aria-invalid={Boolean(errors.manualWalls)}
+                                aria-describedby={errors.manualWalls ? 'measure-error-manualWalls' : undefined}
                                 placeholder="0"
                                 onChange={(val) => setManualWalls(val)}
                             />
                             <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">mq</span>
                         </div>
+                        {errors.manualWalls && <p id="measure-error-manualWalls" className="text-xs text-red-600 dark:text-red-400">{errors.manualWalls}</p>}
                     </div>
                 )}
 
@@ -146,14 +161,18 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
                             <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
                                 <ArrowUpFromLine size={18} />
                             </div>
-                            <NumberInput 
+                            <NumberInput strictDecimal 
                                 className={manualInputClasses}
                                 value={manualCeiling}
+                                aria-label="Metri quadrati soffitto"
+                                aria-invalid={Boolean(errors.manualCeiling)}
+                                aria-describedby={errors.manualCeiling ? 'measure-error-manualCeiling' : undefined}
                                 placeholder="0"
                                 onChange={(val) => setManualCeiling(val)}
                             />
                             <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">mq</span>
                         </div>
+                        {errors.manualCeiling && <p id="measure-error-manualCeiling" className="text-xs text-red-600 dark:text-red-400">{errors.manualCeiling}</p>}
                     </div>
                 )}
             </div>

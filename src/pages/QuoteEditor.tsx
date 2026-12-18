@@ -1,6 +1,6 @@
 import { useQuoteEmail } from '../hooks/useQuoteEmail';
-import { totals, priced, money } from '../domain/quote';
-import React, { useEffect, useState, useCallback } from 'react';
+import { totals, priced, money, quoteDiscount, requiresPricingReview } from '../domain/quote';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import QuoteWizardStep1 from '../components/QuoteWizardStep1';
 import { QuotePreview } from '../components/QuotePreview';
@@ -24,10 +24,10 @@ interface QuoteEditorProps {
   onAddRoom: () => void;
   onEditRoom: (room: CalculatedRoom) => void;
   onRemoveRoom: (id: string) => void;
-  onSaveRoom: (room: CalculatedRoom) => void;
+  onSaveRoom: (room: CalculatedRoom) => void | boolean | Promise<void | boolean>;
   onCancelRoom: () => void;
   onBack: () => void;
-  onUpdateQuote?: (updated: Quote) => void;
+  onUpdateQuote?: (updated: Quote) => void | boolean | Promise<void | boolean>;
   isRoomFormActive?: boolean;
 }
 
@@ -38,6 +38,15 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [localQuote, setLocalQuote] = useState<Quote>(selectedQuote);
+  const latestQuote = useRef(selectedQuote);
+  // A legacy calculation can disagree by cents or reflect a historical bug.
+  // Never update a previously saved amount without the professional's approval.
+  const [storedAmount] = useState(selectedQuote.totalCost);
+  const [needsPricingReview, setNeedsPricingReview] = useState(
+    requiresPricingReview(selectedQuote),
+  );
+  const [reviewSaving, setReviewSaving] = useState(false);
+  const reviewing = useRef(false);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
@@ -46,15 +55,18 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
 
   // A room is edited outside the wizard. Keep the current notes and modules.
   useEffect(() => {
-    setLocalQuote(prev => priced({ ...prev, rooms: selectedQuote.rooms }));
-  }, [selectedQuote.rooms]);
+    const next = priced({ ...latestQuote.current, rooms: selectedQuote.rooms, quoteNumber: selectedQuote.quoteNumber });
+    latestQuote.current = next;
+    setLocalQuote(next);
+  }, [selectedQuote.rooms, selectedQuote.quoteNumber]);
 
   const { subtotal, totalCost } = totals(localQuote);
   const updateQuoteData = useCallback((patch: Partial<Quote>) => {
-    const next = priced({ ...localQuote, ...patch });
+    const next = priced({ ...latestQuote.current, ...patch });
+    latestQuote.current = next;
     setLocalQuote(next);
-    onUpdateQuote?.(next);
-  }, [localQuote, onUpdateQuote]);
+    void Promise.resolve(onUpdateQuote?.(next)).catch(() => toast.error("Salvataggio non riuscito. Riprova."));
+  }, [onUpdateQuote]);
 
   const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean }) => {
     setIsLangModalOpen(false);
@@ -74,6 +86,34 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     }
   };
 
+  const confirmPricing = async () => {
+    if (reviewing.current) return;
+    reviewing.current = true;
+    setReviewSaving(true);
+    try {
+      const updated = priced(latestQuote.current);
+      const saved = await onUpdateQuote?.(updated);
+      if (saved === false) return;
+      latestQuote.current = updated;
+      setLocalQuote(updated);
+      setNeedsPricingReview(false);
+    } catch {
+      toast.error('Non è stato possibile aggiornare gli importi. Riprova.');
+    } finally {
+      reviewing.current = false;
+      setReviewSaving(false);
+    }
+  };
+
+  if (needsPricingReview) return <section className="book max-w-xl mx-auto space-y-4">
+    <button className="quiet" onClick={onBack} disabled={reviewSaving}>‹ Cliente</button>
+    <h1 className="font-serif text-3xl">Controlla gli importi</h1>
+    <p>Il calcolo aggiornato differisce dal preventivo salvato. Verifica gli importi prima di modificare o inviare il documento.</p>
+    <div className="entry"><div><strong>Totale salvato</strong><small>Importo originario</small></div><b>{money(storedAmount)}</b></div>
+    <div className="entry"><div><strong>Totale ricalcolato</strong><small>Con le regole corrette</small></div><b>{money(totalCost)}</b></div>
+    <button className="action" disabled={reviewSaving} onClick={() => void confirmPricing()}>{reviewSaving ? 'Salvataggio…' : 'Conferma i nuovi importi'}</button>
+  </section>;
+
   return (
     <div className="flex flex-col pb-4">
       {!isRoomFormActive && <><div className="line">
@@ -89,7 +129,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       <div className="flex-1 overflow-hidden">
         {step === 1 ? (
           <div className="h-full overflow-auto no-scrollbar">
-            <QuoteWizardStep1 quote={localQuote} templates={(companySettings.savedModules || []).filter(t => !t.id.startsWith("myllo-") || !t.appliesTo?.length || t.appliesTo.includes(localQuote.type))} onChange={updateQuoteData} />
+            <QuoteWizardStep1 quote={localQuote} templates={(companySettings.savedModules || []).filter(t => !t.appliesTo?.length || t.appliesTo.includes(localQuote.type))} onChange={updateQuoteData} />
             <div className="mt-6 flex justify-end"><Button onClick={() => setStep(2)} className="px-8 py-3 uppercase text-xs tracking-widest">Prosegui ai lavori</Button></div>
           </div>
         ) : step === 2 ? (
@@ -105,7 +145,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
                 <QuotePreview 
                   rooms={localQuote.rooms} onAddRoom={onAddRoom} onEditRoom={onEditRoom} onRemoveRoom={onRemoveRoom} 
                   clientInfo={selectedClientInfo} discount={localQuote.discount} onBack={() => setStep(1)} 
-                  companySettings={companySettings} onChangeDiscount={(v) => updateQuoteData({ discount: v })} 
+                  companySettings={companySettings} onChangeDiscount={(v) => updateQuoteData({ discount: quoteDiscount(v) })}
                   quote={localQuote} onUpdateQuote={updateQuoteData} onNext={() => setStep(3)}
                 />
               )
@@ -137,7 +177,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
                             <span className="text-red-500">Sconto Cassa</span>
                             <div className="flex items-center bg-slate-50 dark:bg-slate-900 rounded-lg px-2 py-1 border border-slate-200 dark:border-slate-700">
                                <span className="text-slate-400 text-xs mr-1">€</span>
-                               <NumberInput value={localQuote.discount || 0} onChange={(v) => updateQuoteData({ discount: v })} className="w-20 text-right font-black text-red-600 bg-transparent outline-none" />
+                               <NumberInput value={localQuote.discount || 0} onChange={(v) => updateQuoteData({ discount: quoteDiscount(v) })} className="w-20 text-right font-black text-red-600 bg-transparent outline-none" />
                             </div>
                          </div>
                       </div>
@@ -188,7 +228,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
           </div>
         )}
       </div>
-      <LanguageSelectModal isOpen={isLangModalOpen} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} />
+      <LanguageSelectModal isOpen={isLangModalOpen} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
       <PdfViewerModal clientEmail={selectedClientInfo.email} onSendEmail={handleSendEmail} isSending={isSendingEmail} isOpen={isPdfModalOpen} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
     </div>
   );

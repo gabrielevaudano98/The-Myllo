@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { RenderingPhoto } from '../../types';
 import { Camera, Trash2, Type, Image as ImageIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -12,19 +12,34 @@ interface RenderingPhotosSectionProps {
 const MAX_INPUT_BYTES = 8 * 1024 * 1024; // 8MB limit for input
 
 export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ photos, onChange }) => {
-  
+
+  const latest = useRef({ photos, onChange });
+  latest.current = { photos, onChange };
+  const mounted = useRef(false);
+  const processing = useRef(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const change = (next: RenderingPhoto[]) => {
+    latest.current = { ...latest.current, photos: next };
+    latest.current.onChange(next);
+  };
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
+    if (e.target.files && !processing.current) {
+      processing.current = true;
+      setIsProcessing(true);
       const files = Array.from(e.target.files);
-      const newPhotos = [...photos];
-      
+      const newPhotos: RenderingPhoto[] = [];
+
       const loading = toast.loading('Elaborazione e compressione immagini...');
       let hasError = false;
-      
+
       try {
         for (const file of files) {
           if (!file.type.startsWith('image/')) continue;
-          
+
           if (file.size > MAX_INPUT_BYTES) {
             toast.error(`Il file "${file.name}" supera il limite di 8MB`);
             hasError = true;
@@ -37,13 +52,14 @@ export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ 
           });
 
           newPhotos.push({
-            id: Math.random().toString(36).substr(2, 9),
+            id: crypto.randomUUID(),
             dataUrl: compressedDataUrl,
             description: ''
           });
         }
-        onChange(newPhotos);
-        
+        if (!mounted.current) { toast.dismiss(loading); return; }
+        if (newPhotos.length) change([...latest.current.photos, ...newPhotos]);
+
         if (!hasError) {
           toast.success('Immagini caricate e ottimizzate', { id: loading });
         } else {
@@ -52,17 +68,20 @@ export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ 
       } catch (err) {
         console.error('Image processing failed', err);
         toast.error('Errore durante l\'elaborazione', { id: loading });
+      } finally {
+        processing.current = false;
+        if (mounted.current) setIsProcessing(false);
+        e.target.value = '';
       }
-      e.target.value = ''; 
     }
   };
 
   const updateDescription = (id: string, desc: string) => {
-    onChange(photos.map(p => p.id === id ? { ...p, description: desc } : p));
+    change(latest.current.photos.map(p => p.id === id ? { ...p, description: desc } : p));
   };
 
   const removePhoto = (id: string) => {
-    onChange(photos.filter(p => p.id !== id));
+    change(latest.current.photos.filter(p => p.id !== id));
   };
 
   return (
@@ -82,10 +101,10 @@ export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ 
           {photos.map(photo => (
             <div key={photo.id} className="bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-100 dark:border-slate-700 p-3 space-y-3 group transition-all hover:border-brand-300">
               <div className="relative aspect-video rounded-xl overflow-hidden shadow-inner bg-slate-200 dark:bg-slate-800">
-                <img src={photo.dataUrl} alt="Allegato" className="w-full h-full object-cover" />
-                <button 
-                  onClick={() => removePhoto(photo.id)}
-                  className="absolute top-2 right-2 w-8 h-8 rounded-full bg-red-500 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-lg"
+                <img src={photo.dataUrl} alt={photo.description || "Allegato"} loading="lazy" className="w-full h-full object-cover" />
+                <button
+                  onClick={() => removePhoto(photo.id)} aria-label="Rimuovi foto"
+                  className="absolute top-2 right-2 w-8 h-8 rounded-full bg-red-500 text-white flex items-center justify-center opacity-100 transition-opacity shadow-lg"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -97,6 +116,7 @@ export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ 
                 <textarea
                   value={photo.description || ''}
                   onChange={(e) => updateDescription(photo.id, e.target.value)}
+                  aria-label="Descrizione foto"
                   placeholder="Aggiungi una descrizione..."
                   className="w-full h-20 pl-9 pr-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-brand-500 transition-all resize-none"
                 />
@@ -109,13 +129,13 @@ export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ 
       <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/30 transition-all group">
         <div className="flex flex-col items-center justify-center pt-5 pb-6">
           <Camera size={28} className="text-slate-300 group-hover:text-brand-500 transition-colors mb-2" />
-          <p className="text-xs font-bold text-slate-500 group-hover:text-slate-700 transition-colors">Aggiungi Foto o Rendering</p>
+          <p className="text-xs font-bold text-slate-500 group-hover:text-slate-700 transition-colors">{isProcessing ? "Elaborazione…" : "Aggiungi foto o rendering"}</p>
           <p className="text-[10px] text-slate-400 mt-1 uppercase">Max 8MB - Ottimizzazione AVIF</p>
         </div>
-        <input type="file" multiple accept="image/*" className="hidden" onChange={handlePhotoUpload} />
+        <input type="file" multiple accept="image/*" className="sr-only" aria-label="Aggiungi foto o rendering" disabled={isProcessing} onChange={handlePhotoUpload} />
       </label>
     </div>
   );
 };
 
-export default RenderingPhotosSection;
+export default RenderingPhotosSection;

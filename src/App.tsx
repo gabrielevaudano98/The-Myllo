@@ -1,5 +1,5 @@
 import { useSession } from './contexts/SessionContext';
-import { matchKey, quoteKey, priced } from './domain/quote';
+import { matchKey, quoteKey, quoteLabel, priced } from './domain/quote';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, CustomModule } from '../types';
 import AppLayout from './components/AppLayout';
@@ -107,16 +107,16 @@ const Workspace: React.FC = () => {
           }
           const updatedSettings: CompanySettings = { ...prev, savedModules: newModules };
           
-          offline.saveSettings(updatedSettings).catch(() => {});
+          offline.saveSettings(updatedSettings, userId).catch(() => {});
           if (isAuthenticated && userId && navigator.onLine) {
             remoteDb.upsertCompanySettings(userId, updatedSettings)
               .then(() => toast.success('Modulo salvato online'))
               .catch(() => {
-                offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } });
+                offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } }, userId);
                 toast.success('Modulo salvato localmente');
               });
           } else {
-            offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } });
+            offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } }, userId);
             toast.success('Modulo salvato (in coda per sync)');
           }
           return updatedSettings;
@@ -134,12 +134,12 @@ const Workspace: React.FC = () => {
           const updatedModules = (prev.savedModules || []).filter(m => m.id !== payload.id);
           const updatedSettings = { ...prev, savedModules: updatedModules };
           
-          offline.saveSettings(updatedSettings).catch(() => {});
+          offline.saveSettings(updatedSettings, userId).catch(() => {});
           if (isAuthenticated && userId && navigator.onLine) {
             remoteDb.upsertCompanySettings(userId, updatedSettings).catch(() =>
-              offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } }));
+              offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } }, userId));
           } else {
-            offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } });
+            offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } }, userId);
           }
           return updatedSettings;
         });
@@ -245,24 +245,26 @@ const Workspace: React.FC = () => {
     if (!selectedClient) return;
     const quoteToDelete = selectedClient.quotes.find(q => q.id === quoteId);
     if (!quoteToDelete) return;
-    showConfirm('Elimina Preventivo', `Sei sicuro di voler eliminare il preventivo #${quoteToDelete.id.substring(0, 6).toUpperCase()}?`, async () => {
+    showConfirm('Elimina Preventivo', `Sei sicuro di voler eliminare il preventivo ${quoteLabel(quoteToDelete)}?`, async () => {
       await deleteQuote(selectedClient.info.id, quoteId);
     }, true, 'Elimina');
   };
 
   const handleUpdateQuote = useCallback(async (updated: Quote) => {
-    if (!selectedClient) return;
-    await updateQuote(selectedClient.info.id, updated);
+    if (!selectedClient) return false;
+    return updateQuote(selectedClient.info.id, updated);
   }, [selectedClient, updateQuote]);
 
-  const handleSaveRoom = useCallback((room: CalculatedRoom) => {
-    if (!selectedQuote || !selectedClient) return;
+  const handleSaveRoom = useCallback(async (room: CalculatedRoom) => {
+    if (!selectedQuote || !selectedClient) return false;
     const existingIndex = selectedQuote.rooms.findIndex(r => r.id === room.id);
     const newRooms = existingIndex >= 0 ? selectedQuote.rooms.map(r => r.id === room.id ? room : r) : [...selectedQuote.rooms, room];
     const updatedQuote = priced({ ...selectedQuote, rooms: newRooms });
-    updateQuote(selectedClient.info.id, updatedQuote);
+    const saved = await updateQuote(selectedClient.info.id, updatedQuote);
+    if (!saved) return false;
     setEditingRoomId(null);
     setScreen(Screen.QUOTE_EDITOR);
+    return true;
   }, [selectedQuote, selectedClient, updateQuote]);
 
   const requestRemoveRoom = (roomId: string) => {
@@ -292,14 +294,14 @@ const Workspace: React.FC = () => {
 
   const handleSaveSettings = async (s: CompanySettings) => {
     setCompanySettings(s);
-    offline.saveSettings(s).catch(() => {});
+    offline.saveSettings(s, userId).catch(() => {});
     if (isAuthenticated && userId && navigator.onLine) {
       remoteDb.upsertCompanySettings(userId, s).catch((e) => {
         console.warn('[App] failed to save settings remotely', e);
-        offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: s } });
+        offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: s } }, userId);
       });
     } else {
-      offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: s } });
+      offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: s } }, userId);
     }
   };
 
@@ -334,7 +336,7 @@ const Workspace: React.FC = () => {
             <ClientForm
               initialData={screen === Screen.EDIT_CLIENT && selectedClient ? selectedClient.info : undefined}
               onSave={screen === Screen.EDIT_CLIENT ? handleUpdateClient : handleCreateClient}
-              onCancel={() => setScreen(selectedClient ? Screen.CLIENT_DETAILS : Screen.DASHBOARD)}
+              onCancel={() => setScreen(screen === Screen.EDIT_CLIENT && selectedClient ? Screen.CLIENT_DETAILS : Screen.DASHBOARD)}
             />
           </div>
         )}

@@ -2,6 +2,9 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { CalculatedRoom, SurfaceType, Dimensions, ExtraItem, ReferencePhoto } from '../types';
 import { DEFAULT_HEIGHT, ROOM_PRESETS, PAINT_TYPES } from '../constants';
 
+import { getRoomMeasures } from '../utils/roomMeasures';
+import { roomTotals } from '../domain/quote';
+
 export type CalculationMode = 'manual' | 'auto';
 
 // Helper to parse paint strings back to state objects
@@ -68,7 +71,7 @@ export const useRoomFormLogic = (
     ? parsePaintState(initialData.paintType, initialData.paintCostPerSqm)
     : { type: PAINT_TYPES[0].name, price: PAINT_TYPES[0].price, customColor: '' };
 
-  const initialCeilingPaint = (initialData && initialData.ceilingPaintType && initialData.ceilingPaintCost)
+  const initialCeilingPaint = (initialData && initialData.ceilingPaintType && initialData.ceilingPaintCost !== undefined)
     ? parsePaintState(initialData.ceilingPaintType, initialData.ceilingPaintCost)
     : { type: PAINT_TYPES[0].name, price: PAINT_TYPES[0].price, customColor: '' };
 
@@ -96,101 +99,33 @@ export const useRoomFormLogic = (
     }
   }, [surfaceType]);
 
-  // --- Calculations ---
+  const measures = useMemo(
+    () => getRoomMeasures(calcMode, surfaceType, dims, manualWalls, manualCeiling),
+    [calcMode, surfaceType, dims, manualWalls, manualCeiling],
+  );
+
   const calculations = useMemo(() => {
-    // Compute areas (auto vs manual)
-    let targetWallArea = 0;
-    let targetCeilingArea = 0;
-
-    if (calcMode === 'auto') {
-      const perimeter = (dims.length + dims.width) * 2;
-      const wallArea = perimeter * dims.height;
-      const ceilingArea = dims.length * dims.width;
-
-      if (surfaceType === SurfaceType.WALLS || surfaceType === SurfaceType.ALL) {
-        targetWallArea = wallArea;
-      }
-      if (surfaceType === SurfaceType.CEILING || surfaceType === SurfaceType.ALL) {
-        targetCeilingArea = ceilingArea;
-      }
-    } else {
-      if (surfaceType === SurfaceType.WALLS || surfaceType === SurfaceType.ALL) {
-        targetWallArea = manualWalls || 0;
-      }
-      if (surfaceType === SurfaceType.CEILING || surfaceType === SurfaceType.ALL) {
-        targetCeilingArea = manualCeiling || 0;
-      }
-    }
-
-    const totalArea = targetWallArea + targetCeilingArea;
-
-    // Find if there is a selected painting extra
-    const paintExtraIndex = selectedExtras.findIndex(e => (e.name || '').toString().toLowerCase().includes('tinteggiatur'));
-    const hasPaintExtra = paintExtraIndex >= 0;
-    const paintExtra = hasPaintExtra ? selectedExtras[paintExtraIndex] : null;
-
-    // Compute painting cost only when painting extra is present (user explicitly selected it)
-    let paintingCost = 0;
-    if (hasPaintExtra) {
-      // Prefer basePrice as authoritative; fallback to paintExtra.price
-      if (priceMode === 'split' && surfaceType === SurfaceType.ALL) {
-        const perSqmWalls = (basePrice && basePrice > 0) ? basePrice : (paintExtra && paintExtra.price ? paintExtra.price : 0);
-        const perSqmCeil = (ceilingBasePrice && ceilingBasePrice > 0) ? ceilingBasePrice : perSqmWalls;
-        paintingCost = perSqmWalls * targetWallArea + perSqmCeil * targetCeilingArea;
-      } else {
-        const perSqm = (basePrice && basePrice > 0) ? basePrice : (paintExtra && paintExtra.price ? paintExtra.price : 0);
-        paintingCost = perSqm * totalArea;
-      }
-
-      // If painting extra configured as fixed/per_hour, adapt
-      if (paintExtra) {
-        if (paintExtra.type === 'fixed') {
-          const qty = paintExtra.quantity && paintExtra.quantity > 0 ? paintExtra.quantity : 1;
-          paintingCost = (paintExtra.price || 0) * qty;
-        } else if (paintExtra.type === 'per_hour') {
-          const hrs = paintExtra.quantity && paintExtra.quantity > 0 ? paintExtra.quantity : 1;
-          paintingCost = (paintExtra.price || 0) * hrs;
-        }
-      }
-    }
-
-    // Extras: skip paint extra to avoid double-count
-    const extrasCost = selectedExtras.reduce((acc, extra, idx) => {
-      if (idx === paintExtraIndex) return acc;
-
-      if (extra.type === 'fixed') {
-        const qty = extra.quantity && extra.quantity > 0 ? extra.quantity : 1;
-        return acc + (extra.price * qty);
-      }
-
-      if (extra.type === 'per_sqm') {
-        let applicableArea = totalArea;
-        if (extra.appliedSurface === 'custom' && extra.manualArea && extra.manualArea > 0) {
-          applicableArea = extra.manualArea;
-        } else {
-          if (extra.appliedSurface === 'walls') applicableArea = targetWallArea;
-          if (extra.appliedSurface === 'ceiling') applicableArea = targetCeilingArea;
-        }
-        return acc + ((extra.price || 0) * applicableArea);
-      }
-
-      if (extra.type === 'per_hour') {
-        const qty = extra.quantity && extra.quantity > 0 ? extra.quantity : 1;
-        return acc + ((extra.price || 0) * qty);
-      }
-
-      return acc;
-    }, 0);
-
-    return {
-      areaWalls: targetWallArea,
-      areaCeiling: targetCeilingArea,
+    const { areaWalls, areaCeiling, totalArea } = measures;
+    const { baseCents, extrasCents, totalCents } = roomTotals({
+      areaWalls,
+      areaCeiling,
       totalArea,
-      baseCost: paintingCost,
-      extrasCost,
-      totalCost: paintingCost + extrasCost
+      surfaceType,
+      priceMode,
+      paintCostPerSqm: basePrice,
+      ceilingPaintCost: ceilingBasePrice,
+      extras: selectedExtras,
+      roomTotalCost: initialData && !initialData.extras?.length ? initialData.roomTotalCost : undefined,
+    });
+    return {
+      areaWalls,
+      areaCeiling,
+      totalArea,
+      baseCost: baseCents / 100,
+      extrasCost: extrasCents / 100,
+      totalCost: totalCents / 100,
     };
-  }, [dims, surfaceType, basePrice, ceilingBasePrice, priceMode, selectedExtras, calcMode, manualWalls, manualCeiling]);
+  }, [measures, surfaceType, basePrice, ceilingBasePrice, priceMode, selectedExtras, initialData]);
 
   const constructRoomData = useCallback((): CalculatedRoom => {
     const finalName = name === 'Altro' ? customName || 'Stanza Generica' : name;
@@ -248,6 +183,7 @@ export const useRoomFormLogic = (
       setSelectedExtras, setInternalNotes, setClientNotes, setReferencePhotos
     },
     calculations,
+    measureErrors: measures.errors,
     constructRoomData
   };
 };

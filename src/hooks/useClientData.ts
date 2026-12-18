@@ -34,14 +34,14 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
       if (!isAuthenticated || !userId || !navigator.onLine) return null;
       try {
         await offline.processQueue(userId);
-        if (!mounted || (await offline.pendingCount())) return null;
+        if (!mounted || (await offline.pendingCount(userId))) return null;
         const version = revision.current;
         const remoteClients = await remoteDb.getClientsWithQuotes(userId);
-        if (!mounted || (await offline.pendingCount())) return null;
+        if (!mounted || (await offline.pendingCount(userId))) return null;
         if (version !== revision.current) return null;
         // Persist remote authoritative copy into local IndexedDB
         try {
-          await offline.replaceClientsAndQuotes(remoteClients);
+          await offline.replaceClientsAndQuotes(remoteClients, userId);
         } catch (e) {
           // eslint-disable-next-line no-console
           console.warn('[useClientData] failed to persist remote clients locally', e);
@@ -57,7 +57,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
               // ignore
             }
           }
-          if (mounted) await offline.saveSettings(remoteSettings);
+          if (mounted) await offline.saveSettings(remoteSettings, userId);
           if (mounted) onSettingsLoaded(remoteSettings);
         } catch (e) {
           // eslint-disable-next-line no-console
@@ -74,7 +74,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
     const initialize = async () => {
       setIsDataLoading(true);
       await offline.setUserScope(isAuthenticated && userId ? userId : undefined);
-      await offline.initDB();
+      await offline.initDB(userId);
 
       if (!mounted) return;
       const snapshot = await fetchRemoteAndPersist();
@@ -83,7 +83,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
         setClients(snapshot);
       } else {
         const [cached, settings, pending] = await Promise.all([
-          offline.getAllClientsWithQuotes(), offline.getSettings(), offline.pendingCount()
+          offline.getAllClientsWithQuotes(userId), offline.getSettings(userId), offline.pendingCount(userId)
         ]);
         if (!mounted) return;
         // Never present a failed first fetch as an empty customer archive.
@@ -116,77 +116,52 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
     };
   }, [isAuthenticated, userId, onSettingsLoaded, attempt]);
 
-  // Create client
+  // Server numbering is asynchronous: apply only the acknowledged number,
+  // never a stale copy of the complete quote.
+  useEffect(() => {
+    const onNumber = (event: Event) => {
+      const detail = (event as CustomEvent<{ userId: string; quoteId: string; quoteNumber: string }>).detail;
+      if (!detail || detail.userId !== userId) return;
+      setClients(prev => prev.map(client => ({ ...client, quotes: client.quotes.map(quote =>
+        quote.id === detail.quoteId ? { ...quote, quoteNumber: detail.quoteNumber } : quote) })));
+    };
+    window.addEventListener('myllo:quote-number', onNumber);
+    return () => window.removeEventListener('myllo:quote-number', onNumber);
+  }, [userId]);
+
+  // Keep the customer and its pending mutation durable before navigating.
   const handleCreateClient = useCallback(async (info: ClientInfo) => {
+    if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
     revision.current++;
-    const id = crypto?.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 11);
-    const createdAt = new Date().toISOString();
-    const client: ClientInfo = { ...info, id, createdAt, pdfLanguage: info.pdfLanguage || 'it' };
-
-    // Save offline first
-    await offline.saveClient({
-      id: client.id,
-      name: client.name,
-      address: client.address,
-      city: client.city,
-      zip: client.zip,
-      province: client.province,
-      tax_id: client.taxId,
-      email: client.email,
-      phone: client.phone,
-      createdAt: client.createdAt,
-      pdf_language: client.pdfLanguage || 'it'
-    });
-
+    const id = crypto.randomUUID();
+    const client: ClientInfo = { ...info, id, createdAt: new Date().toISOString(), pdfLanguage: info.pdfLanguage || 'it' };
+    await offline.stageClient(client, 'createClient', userId);
     setClients(prev => [{ info: client, quotes: [] }, ...prev]);
-
-    if (navigator.onLine && isAuthenticated && userId) {
-      try {
-        await remoteDb.createClient(client, userId);
-      } catch {
-        await offline.enqueueOperation({ type: 'createClient', payload: { client } });
-      }
-    } else {
-      await offline.enqueueOperation({ type: 'createClient', payload: { client } });
-    }
+    if (navigator.onLine) offline.scheduleSync(userId);
     return client;
   }, [isAuthenticated, userId]);
 
-  // Update client
   const handleUpdateClient = useCallback(async (info: ClientInfo) => {
+    if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
     revision.current++;
-    const payload = {
-      id: info.id, name: info.name, address: info.address, city: info.city, zip: info.zip,
-      province: info.province, tax_id: info.taxId, email: info.email, phone: info.phone,
-      createdAt: info.createdAt, pdf_language: info.pdfLanguage || 'it'
-    };
-
-    await offline.saveClient(payload);
+    await offline.stageClient(info, 'updateClient', userId);
     setClients(prev => prev.map(c => c.info.id === info.id ? { ...c, info } : c));
-
-    if (navigator.onLine && isAuthenticated && userId) {
-      try {
-        await remoteDb.updateClient(info, userId);
-      } catch {
-        await offline.enqueueOperation({ type: 'updateClient', payload: { client: info } });
-      }
-    } else {
-      await offline.enqueueOperation({ type: 'updateClient', payload: { client: info } });
-    }
+    if (navigator.onLine) offline.scheduleSync(userId);
   }, [isAuthenticated, userId]);
 
   // Delete client
   const handleDeleteClient = useCallback(async (clientId: string) => {
     revision.current++;
-    await offline.deleteClient(clientId);
+    await offline.deleteClient(clientId, userId);
     setClients(prev => prev.filter(c => c.info.id !== clientId));
 
-    await offline.enqueueOperation({ type: 'deleteClient', payload: { clientId } });
+    await offline.enqueueOperation({ type: 'deleteClient', payload: { clientId } }, userId);
     if (navigator.onLine && userId) await offline.processQueue(userId);
   }, [isAuthenticated, userId]);
 
   // Create quote
   const handleCreateQuote = useCallback(async (clientId: string, type: QuoteType = QuoteType.INTERNI, subject?: string, language?: string) => {
+    if (!isAuthenticated || !userId) throw new Error("OFFLINE_SCOPE_CHANGED");
     revision.current++;
     const quote: Quote = {
       id: crypto?.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 11),
@@ -205,24 +180,9 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
       if (type === QuoteType.ESTERNI) quote.externalArea = 0;
     }
 
-    await offline.saveQuote(clientId, quote);
+    await offline.stageNewQuote(clientId, quote, userId);
     setClients(prev => prev.map(c => c.info.id === clientId ? { ...c, quotes: [quote, ...c.quotes] } : c));
-
-    if (navigator.onLine && isAuthenticated && userId) {
-      try {
-        const resp = await remoteDb.createQuote(clientId, quote, userId);
-        const returnedNumber = (resp as any)?.quote_number || (resp as any)?.quoteNumber;
-        if (returnedNumber) {
-          const updatedQuote = { ...quote, quoteNumber: returnedNumber };
-          await offline.saveQuote(clientId, updatedQuote);
-          setClients(prev => prev.map(c => c.info.id === clientId ? { ...c, quotes: c.quotes.map(q => q.id === updatedQuote.id ? updatedQuote : q) } : c));
-        }
-      } catch {
-        await offline.enqueueOperation({ type: 'createQuote', payload: { clientId, quote } });
-      }
-    } else {
-      await offline.enqueueOperation({ type: 'createQuote', payload: { clientId, quote } });
-    }
+    if (navigator.onLine) offline.scheduleSync(userId);
 
     return quote;
   }, [clients, isAuthenticated, userId]);
@@ -230,25 +190,29 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
   // Update quote
   const handleUpdateQuote = useCallback(async (clientId: string, updatedQuote: Quote) => {
     revision.current++;
-    if (!isAuthenticated || !userId) return;
+    if (!isAuthenticated || !userId) {
+      toast.error('Sessione non disponibile. Riprova dopo aver effettuato l’accesso.');
+      return false;
+    }
     try {
-      await offline.stageQuote(clientId, updatedQuote);
+      await offline.stageQuote(clientId, updatedQuote, userId);
     } catch {
       toast.error('Salvataggio sul dispositivo non riuscito. Verifica lo spazio libero prima di uscire.', {id: 'save-failed'});
-      return;
+      return false;
     }
     setClients(prev => prev.map(c => c.info.id === clientId
-      ? { ...c, quotes: c.quotes.map(q => q.id === updatedQuote.id ? updatedQuote : q) } : c));
+      ? { ...c, quotes: c.quotes.map(q => q.id === updatedQuote.id ? { ...updatedQuote, quoteNumber: updatedQuote.quoteNumber ?? q.quoteNumber } : q) } : c));
     if (navigator.onLine) offline.scheduleSync(userId);
+    return true;
   }, [isAuthenticated, userId]);
 
   // Delete quote
   const handleDeleteQuote = useCallback(async (clientId: string, quoteId: string) => {
     revision.current++;
-    await offline.deleteQuote(quoteId);
+    await offline.deleteQuote(quoteId, userId);
     setClients(prev => prev.map(c => c.info.id === clientId ? { ...c, quotes: c.quotes.filter(q => q.id !== quoteId) } : c));
 
-    await offline.enqueueOperation({ type: 'deleteQuote', payload: { quoteId } });
+    await offline.enqueueOperation({ type: 'deleteQuote', payload: { quoteId } }, userId);
     if (navigator.onLine && userId) await offline.processQueue(userId);
   }, [isAuthenticated, userId]);
 

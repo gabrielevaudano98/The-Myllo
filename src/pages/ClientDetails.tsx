@@ -1,5 +1,5 @@
 import { money, quoteLabel } from '../domain/quote';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Client } from '../../types';
 import { Plus, Trash2, ChevronRight } from 'lucide-react';
 import QuoteTypeModal from '../components/QuoteTypeModal';
@@ -10,7 +10,7 @@ interface ClientDetailsProps {
   client?: Client | null;
   onBack: () => void;
   onEditClient: () => void;
-  onCreateQuote: (type: QuoteType, subject?: string) => void;
+  onCreateQuote: (type: QuoteType, subject?: string) => void | Promise<void>;
   onOpenQuote: (quoteId: string) => void;
   onDeleteQuote: (quoteId: string) => void;
 }
@@ -26,26 +26,39 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({
   const [isTypeOpen, setIsTypeOpen] = useState(false);
   const [pendingType, setPendingType] = useState<QuoteType | null>(null);
   const [isSubjectOpen, setIsSubjectOpen] = useState(false);
+  const creating = useRef(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
 
   if (!client) return null;
 
   const handleTypeSelect = (t: QuoteType) => {
     setPendingType(t);
+    setCreateError("");
     setIsSubjectOpen(true);
   };
 
-  const handleSubjectConfirm = (subject: string) => {
-    if (pendingType) {
-      onCreateQuote(pendingType, subject);
+  const handleSubjectConfirm = async (subject: string) => {
+    if (!pendingType || creating.current) return;
+    creating.current = true;
+    setIsCreating(true);
+    setCreateError("");
+    try {
+      await onCreateQuote(pendingType, subject);
+      setPendingType(null);
+      setIsSubjectOpen(false);
+    } catch {
+      setCreateError("Non è stato possibile creare il preventivo. Riprova.");
+    } finally {
+      creating.current = false;
+      setIsCreating(false);
     }
-    setPendingType(null);
-    setIsSubjectOpen(false);
   };
 
   return (
     <div className="max-w-4xl mx-auto animate-slide-in space-y-4 md:space-y-6 px-2 md:px-0">
       <QuoteTypeModal isOpen={isTypeOpen} onClose={() => setIsTypeOpen(false)} onSelect={(t: QuoteType) => { setIsTypeOpen(false); handleTypeSelect(t); }} />
-      <SubjectModal isOpen={isSubjectOpen} initial={''} onCancel={() => { setIsSubjectOpen(false); setPendingType(null); }} onConfirm={handleSubjectConfirm} />
+      <SubjectModal isOpen={isSubjectOpen} initial={''} onCancel={() => { setIsSubjectOpen(false); setPendingType(null); }} onConfirm={handleSubjectConfirm} isBusy={isCreating} error={createError} />
 
       <button className="quiet" onClick={onBack}>‹ Archivio</button>
       <div className="line flex-wrap">

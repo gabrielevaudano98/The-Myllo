@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from 'react';
-import { CalculatedRoom } from '../types';
+import React, { useMemo, useRef, useState } from 'react';
+import { CalculatedRoom, SurfaceType } from '../types';
 import { ROOM_PRESETS } from '../constants';
 import { Button } from './Button';
 import { PaintRoller, X, ArrowLeft, ArrowRight } from 'lucide-react';
@@ -9,11 +9,12 @@ import { useRoomFormLogic } from '../hooks/useRoomFormLogic';
 import { DimensionsSection } from './room-form/DimensionsSection';
 import { PaintSection } from './room-form/PaintSection';
 import { InternalSection } from './room-form/InternalSection';
+import { hasInvalidCustomArea } from '../src/utils/roomMeasures';
 import toast from 'react-hot-toast';
 
 interface RoomFormProps {
   initialData?: CalculatedRoom;
-  onSave: (room: CalculatedRoom) => void;
+  onSave: (room: CalculatedRoom) => void | boolean | Promise<void | boolean>;
   onCancel: () => void;
 }
 
@@ -22,53 +23,54 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
     state,
     setters,
     calculations,
+    measureErrors,
     constructRoomData
   } = useRoomFormLogic(initialData);
 
   const [step, setStep] = useState<number>(1);
 
-  const dimensionsValid = useMemo(() => {
-    if (state.calcMode === 'auto') {
-      const l = Number(state.dims.length || 0);
-      const w = Number(state.dims.width || 0);
-      const h = Number(state.dims.height || 0);
-      if (l <= 0 || w <= 0) return false;
-      if (state.surfaceType !== undefined && state.surfaceType !== null && state.surfaceType !== (undefined as any) && state.surfaceType !== (null as any)) {
-        if (h <= 0) return false;
-      }
-      return true;
-    } else {
-      if ((!state.manualWalls || Number(state.manualWalls) <= 0) && (!state.manualCeiling || Number(state.manualCeiling) <= 0)) return false;
-      return true;
-    }
-  }, [state.calcMode, state.dims, state.manualWalls, state.manualCeiling, state.surfaceType]);
+  const [showMeasureErrors, setShowMeasureErrors] = useState(false);
+
+  const validateMeasures = () => {
+    const error = Object.values(measureErrors)[0];
+    if (!error) return true;
+    setShowMeasureErrors(true);
+    toast.error(error);
+    setStep(1);
+    return false;
+  };
+
+  const validateExtras = () => {
+    const invalidExtra = state.selectedExtras.find(hasInvalidCustomArea);
+    if (!invalidExtra) return true;
+    toast.error(`Inserisci una superficie maggiore di zero per «${invalidExtra.name}».`);
+    setStep(2);
+    return false;
+  };
 
   const goToLavorazioni = () => {
-    if (!dimensionsValid) {
-      toast.error('Inserisci prima le misure della stanza (lunghezza, larghezza e altezza / mq manuali).');
-      return;
-    }
-    setStep(2);
+    if (validateMeasures()) setStep(2);
   };
 
   const goToPreview = () => {
-    if (!dimensionsValid) {
-      toast.error('Le misure non sono valide. Controlla i valori inseriti.');
-      setStep(1);
-      return;
-    }
-    setStep(3);
+    if (validateMeasures() && validateExtras()) setStep(3);
   };
 
-  const handleSave = () => {
-    if (!dimensionsValid) {
-      toast.error('Non è possibile salvare: dimensioni non valide.');
-      setStep(1);
-      return;
+  const saving = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const handleSave = async () => {
+    if (saving.current || !validateMeasures() || !validateExtras()) return;
+    saving.current = true;
+    setIsSaving(true);
+    try {
+      const saved = await onSave(constructRoomData());
+      if (saved !== false) toast.success('Stanza salvata sul dispositivo.');
+    } catch {
+      toast.error('Salvataggio non riuscito. Le modifiche restano aperte. Riprova.');
+    } finally {
+      saving.current = false;
+      setIsSaving(false);
     }
-    const room = constructRoomData();
-    onSave(room);
-    toast.success('Stanza salvata.');
   };
 
   const previewAreaLabel = useMemo(() => `${calculations.totalArea.toFixed(1)} mq`, [calculations.totalArea]);
@@ -85,7 +87,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
            </h2>
         </div>
         <button
-          onClick={onCancel}
+          onClick={onCancel} disabled={isSaving}
           className="bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-transparent dark:hover:bg-slate-700/20 dark:text-slate-200 p-2 rounded-full transition-colors"
           aria-label="Chiudi"
         >
@@ -152,7 +154,30 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
               )}
             </div>
 
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-bold text-slate-800 dark:text-white">Superfici da trattare</legend>
+              <div className="flex flex-wrap gap-2">
+                {([
+                  [SurfaceType.ALL, 'Pareti e soffitto'],
+                  [SurfaceType.WALLS, 'Solo pareti'],
+                  [SurfaceType.CEILING, 'Solo soffitto'],
+                ] as const).map(([type, label]) => (
+                  <button
+                    key={type}
+                    type="button"
+                    aria-pressed={state.surfaceType === type}
+                    onClick={() => setters.setSurfaceType(type)}
+                    className={`rounded-lg border px-3 py-2 text-sm font-bold ${state.surfaceType === type ? 'border-brand-500 bg-brand-500 text-white' : 'border-slate-300 dark:border-slate-600'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
             <DimensionsSection
+              previewArea={calculations.totalArea}
+              errors={showMeasureErrors ? measureErrors : {}}
               calcMode={state.calcMode}
               setCalcMode={setters.setCalcMode}
               dims={state.dims}
@@ -175,8 +200,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
           </>
         )}
 
-        {step === 2 && (
-          <>
+        <div hidden={step !== 2}>
             <PaintSection
               surfaceType={state.surfaceType}
               setSurfaceType={setters.setSurfaceType}
@@ -197,6 +221,8 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
               ceilingCustomPaintColor={state.ceilingCustomPaintColor}
               setCeilingCustomPaintColor={setters.setCeilingCustomPaintColor}
 
+              areaWalls={calculations.areaWalls}
+              areaCeiling={calculations.areaCeiling}
               selectedExtras={state.selectedExtras}
               setSelectedExtras={setters.setSelectedExtras}
             />
@@ -205,7 +231,6 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
               <div className="text-center">
                 <div className="text-xs text-slate-500">Totale temporaneo</div>
                 <div className="font-bold text-lg text-slate-800 dark:text-slate-200">€ {calculations.totalCost.toFixed(2)}</div>
-                <div className="text-xs text-slate-500 mt-1">Totale temporaneo</div>
               </div>
 
               <div className="flex gap-2">
@@ -217,8 +242,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
                 </Button>
               </div>
             </div>
-          </>
-        )}
+        </div>
 
         {step === 3 && (
           <>
@@ -243,10 +267,10 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
             <div className="mt-4 flex items-center justify-between">
               <div className="text-sm text-slate-400">Controlla prima di salvare</div>
               <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => setStep(2)} aria-label="Indietro">
+                <Button variant="secondary" onClick={() => setStep(2)} disabled={isSaving} aria-label="Indietro">
                   <ArrowLeft />
                 </Button>
-                <Button onClick={handleSave} className="px-4 py-2 font-semibold">Salva</Button>
+                <Button onClick={handleSave} disabled={isSaving} className="px-4 py-2 font-semibold">{isSaving ? "Salvataggio…" : "Salva"}</Button>
               </div>
             </div>
           </>

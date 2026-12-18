@@ -1,15 +1,88 @@
-import { QuoteType, type Quote } from '../../types';
+import { QuoteType, SurfaceType, type CalculatedRoom, type ExtraItem, type Quote, type WorkItem } from '../../types.ts';
+import { getExtraAppliedArea } from '../utils/roomMeasures.ts';
 
-const cents = (n: number) => Math.round(n * 100);
+const cents = (amount: number) => {
+  const scaled = Math.abs(amount) * 100;
+  if (!Number.isFinite(scaled) || scaled > Number.MAX_SAFE_INTEGER) return 0;
+  return Math.sign(amount) * Math.round(scaled + scaled * Number.EPSILON);
+};
+
+export const quoteDiscount = (discount: number | undefined) =>
+  Number.isFinite(discount) ? Math.max(0, discount ?? 0) : 0;
+
+const quantity = (value: number | undefined) => {
+  const resolved = value ?? 1;
+  return Number.isFinite(resolved) ? Math.max(0, resolved) : 0;
+};
+
+type RoomPricing = Pick<CalculatedRoom,
+  'surfaceType' | 'priceMode' | 'paintCostPerSqm' | 'ceilingPaintCost' |
+  'areaWalls' | 'areaCeiling' | 'totalArea' | 'extras'> & { roomTotalCost?: number };
+
+function line(unitPrice: number, units: number, billing: ExtraItem['type']) {
+  const price = Number.isFinite(unitPrice) ? unitPrice : 0;
+  const qty = Number.isFinite(units) ? units : 0;
+  return { price, qty, billing, amountCents: cents(price * qty) };
+}
+
+export function workLine(item: WorkItem) {
+  return line(item.price ?? 0, quantity(item.qty), item.billing);
+}
+
+function extraQuantity(room: RoomPricing, extra: ExtraItem) {
+  if (extra.type !== 'per_sqm') return quantity(extra.quantity);
+  return getExtraAppliedArea(extra, room.areaWalls, room.areaCeiling);
+}
+
+export const isPaintingExtra = ({ name }: Pick<ExtraItem, 'name'>) => name === 'Tinteggiatura';
+
+export function roomLines(room: RoomPricing) {
+  const extras = room.extras ?? [];
+  const paintIndex = extras.findIndex(isPaintingExtra);
+  const paint = extras[paintIndex];
+  const extraLines = extras
+    .filter((_, index) => index !== paintIndex)
+    .map(extra => ({ ...line(extra.price ?? 0, extraQuantity(room, extra), extra.type), name: extra.name }));
+  const paintLines: (ReturnType<typeof line> & { surface?: 'walls' | 'ceiling' })[] = [];
+  if (paint?.type === 'per_sqm') {
+    const wallPrice = Number.isFinite(room.paintCostPerSqm) ? room.paintCostPerSqm : paint.price ?? 0;
+    if (room.priceMode === 'split' && room.surfaceType === SurfaceType.ALL) {
+      const ceilingPrice = room.ceilingPaintCost !== undefined && Number.isFinite(room.ceilingPaintCost)
+        ? room.ceilingPaintCost : wallPrice;
+      if (room.areaWalls > 0) paintLines.push({ ...line(wallPrice, room.areaWalls, paint.type), surface: 'walls' });
+      if (room.areaCeiling > 0) paintLines.push({ ...line(ceilingPrice, room.areaCeiling, paint.type), surface: 'ceiling' });
+    } else {
+      paintLines.push(line(wallPrice, room.totalArea, paint.type));
+    }
+  } else if (paint) {
+    paintLines.push(line(paint.price ?? 0, quantity(paint.quantity), paint.type));
+  }
+  return { paintLines, extraLines };
+}
+
+export function roomTotals(room: RoomPricing) {
+  const { paintLines, extraLines } = roomLines(room);
+  const baseCents = paintLines.reduce((sum, item) => sum + item.amountCents, 0);
+  const extrasCents = extraLines.reduce((sum, item) => sum + item.amountCents, 0);
+  const legacyCents = paintLines.length + extraLines.length === 0 ? cents(room.roomTotalCost ?? 0) : 0;
+  return { baseCents, extrasCents, legacyCents, totalCents: baseCents + extrasCents + legacyCents };
+}
+
 export function totals(q: Quote) {
   const amount = q.type === QuoteType.INTERNI
-    ? (q.rooms ?? []).reduce((sum, room) => sum + cents(room.roomTotalCost ?? 0), 0)
-    : (q.workItems ?? []).reduce((sum, item) => sum + cents((item.price ?? 0) * (item.qty ?? 1)), 0);
-  return { subtotal: amount / 100, totalCost: Math.max(0, amount - cents(q.discount ?? 0)) / 100 };
+    ? (q.rooms ?? []).reduce((sum, room) => sum + roomTotals(room).totalCents, 0)
+    : (q.workItems ?? []).reduce((sum, item) => sum + workLine(item).amountCents, 0);
+  const discount = cents(quoteDiscount(q.discount));
+  return { subtotal: amount / 100, discount: discount / 100, totalCost: Math.max(0, amount - discount) / 100 };
+}
+
+export function requiresPricingReview(q: Quote) {
+  return cents(q.totalCost) !== cents(totals(q).totalCost) || quoteDiscount(q.discount) !== q.discount;
 }
 
 export function priced(q: Quote): Quote {
-  return { ...q, totalCost: totals(q).totalCost };
+  const { discount, totalCost } = totals(q);
+  return { ...q, discount, totalCost };
 }
 
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
