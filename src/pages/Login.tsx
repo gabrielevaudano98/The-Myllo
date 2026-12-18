@@ -237,8 +237,9 @@ export function Login() {
         {primaryMode && enabledProviders.length > 0 && <div className="grid gap-2 border-t border-slate-300 pt-3" aria-label="Accedi con un altro account">
           {enabledProviders.map(provider => <button key={provider} disabled={busy} onClick={() => social(provider)}
             className="rounded-lg border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 disabled:opacity-60">
-            Continua con {providers[provider]}
+            Continua con {providers[provider]}{provider === 'google' ? ' · Beta' : ''}
           </button>)}
+          {enabledProviders.includes('google') && <p className="text-xs text-slate-500 text-center">L’accesso Google è in fase di prova. Usa un account abilitato oppure accedi con email.</p>}
         </div>}
       </section>
     </div>
