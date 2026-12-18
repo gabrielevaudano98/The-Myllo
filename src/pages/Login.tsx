@@ -29,6 +29,8 @@ function errorText(error: AuthError) {
     case 'OTP_EXPIRED': return 'Il codice è scaduto. Richiedine uno nuovo.';
     case 'INVALID_OTP': return 'Il codice non è corretto. Controlla e riprova.';
     case 'INVALID_TOKEN': return 'Il link è scaduto o è già stato usato. Richiedine uno nuovo.';
+    case 'ACCOUNT_NOT_LINKED': return 'Accedi con il metodo che hai usato per creare l’account.';
+    case 'TOO_MANY_ATTEMPTS': return 'Troppi tentativi. Attendi prima di richiedere un altro codice.';
     case 'INVALID_ORIGIN': return 'Apri Myllo dal sito ufficiale myllo.tyave.com.';
     case 'PASSWORD_TOO_SHORT': return 'Scegli una password di almeno 12 caratteri.';
   }
@@ -46,8 +48,12 @@ export function Login() {
   const [otp, setOtp] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(() => (settings().has('error') && settings().get('auth') !== 'reset')
-    ? 'Accesso interrotto o link non valido. Riprova o scegli un altro metodo.' : '');
+  const [error, setError] = useState(() => {
+    if (mode === 'reset' && (!resetToken || settings().has('error'))) {
+      return 'Il link di recupero non è valido o è scaduto. Richiedine uno nuovo.';
+    }
+    return settings().has('error') ? 'Accesso interrotto o link non valido. Riprova o scegli un altro metodo.' : '';
+  });
   const [notice, setNotice] = useState(() => settings().get('auth') === 'password-updated'
     ? 'Password aggiornata. Accedi con quella nuova.' : '');
   const [retryAt, setRetryAt] = useState(0);
@@ -55,6 +61,13 @@ export function Login() {
   const pending = useRef(false);
   const alertRef = useRef<HTMLParagraphElement>(null);
 
+  useEffect(() => {
+    if (resetToken) {
+      const current = new URL(location.href);
+      current.searchParams.delete('token');
+      history.replaceState(null, '', current.pathname + current.search);
+    }
+  }, [resetToken]);
   useEffect(() => { if (error) alertRef.current?.focus(); }, [error]);
   useEffect(() => {
     if (!retryAt || now >= retryAt) return;
@@ -65,7 +78,7 @@ export function Login() {
   const armResend = () => { const time = Date.now(); setNow(time); setRetryAt(time + 60_000); };
   const change = (next: Mode) => {
     if (pending.current) return;
-    if (mode === 'reset') history.replaceState(null, '', location.pathname);
+    if (settings().has('auth')) history.replaceState(null, '', location.pathname);
     setRetryAt(0);
     setMode(next); setPassword(''); setShow(false); setOtp(''); setError(''); setNotice('');
   };
@@ -85,7 +98,7 @@ export function Login() {
   };
   const acceptSession = async () => {
     if (!await refreshSession()) {
-      setError('Non siamo riusciti ad aprire l’area di lavoro. Riprova ad accedere.');
+      setError('Sessione non disponibile. Consenti i cookie per Myllo e riprova, oppure richiedi un link via email.');
     }
   };
   const verifyAddress = async (address: string) => {
