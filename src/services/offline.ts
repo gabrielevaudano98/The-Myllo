@@ -31,7 +31,7 @@ function openDb(): Promise<IDBDatabase> {
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => { dbPromise = null; reject(req.error); };
     req.onblocked = () => console.warn('[offline] db blocked');
   });
   return dbPromise;
@@ -398,8 +398,9 @@ const replay = async (userId?: string) => {
         await remoteDb.upsertCompanySettings(userId!, payload.settings);
         if (activeUserScope === scope) await clearQueueItem(key);
       } else {
-        // Unknown operation -> remove to avoid infinite loop
-        if (activeUserScope === scope) await clearQueueItem(key);
+        // Preserve unknown operations for inspection or a newer client version.
+        console.warn('[offline] operazione in coda non riconosciuta; mantenuta', type);
+        break;
       }
     } catch (err) {
       // Leave the queue item to retry later.
