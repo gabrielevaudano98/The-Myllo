@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, Mail, AlertCircle, CheckCircle2 } from 'lucide-react';
+import './Login.css';
 import { Brand } from '../components/Header';
 import { useSession } from '../contexts/SessionContext';
 import { neonAuth } from '../integrations/neon/client';
 
 type Mode = 'login' | 'register' | 'verify' | 'forgot' | 'magic' | 'reset';
 const titles: Record<Mode, string> = {
-  login: 'Area di lavoro', register: 'Crea un account', verify: 'Verifica la tua email',
-  forgot: 'Recupera la password', magic: 'Accedi con un link', reset: 'Scegli una nuova password',
+  login: 'Bentornato.', register: 'Crea il tuo account.', verify: 'Verifica la tua email.',
+  forgot: 'Recupera la password.', magic: 'Accedi senza password.', reset: 'Scegli una nuova password.',
 };
 const labels: Record<Mode, string> = {
   login: 'Accedi', register: 'Registrati', verify: 'Verifica codice',
@@ -48,6 +50,7 @@ export function Login() {
   const [otp, setOtp] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<string>('');
   const [error, setError] = useState(() => {
     if (mode === 'reset' && (!resetToken || settings().has('error'))) {
       return 'Il link di recupero non è valido o è scaduto. Richiedine uno nuovo.';
@@ -82,11 +85,11 @@ export function Login() {
     setRetryAt(0);
     setMode(next); setPassword(''); setShow(false); setOtp(''); setError(''); setNotice('');
   };
-  const run = async (execute: () => Promise<void>) => {
+  const run = async (execute: () => Promise<void>, action = 'form') => {
     if (pending.current) return;
     if (!navigator.onLine) { setError('Sei offline. Riconnettiti e riprova.'); return; }
     pending.current = true;
-    setBusy(true); setError(''); setNotice('');
+    setBusy(true); setBusyAction(action); setError(''); setNotice('');
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([execute(), new Promise<never>((_, reject) => {
@@ -94,7 +97,7 @@ export function Login() {
       })]);
     }
     catch { setError('Connessione al servizio interrotta. Riprova tra poco.'); }
-    finally { clearTimeout(timer); pending.current = false; setBusy(false); }
+    finally { clearTimeout(timer); pending.current = false; setBusy(false); setBusyAction(''); }
   };
   const acceptSession = async () => {
     if (!await refreshSession()) {
@@ -167,81 +170,134 @@ export function Login() {
   const social = (provider: Provider) => void run(async () => {
     const result = await neonAuth.signIn.social({ provider, callbackURL: callback(), errorCallbackURL: callback() });
     if (result.error) setError(errorText(result.error));
-  });
+  }, provider);
   const passwordMode = mode === 'login' || mode === 'register' || mode === 'reset';
   const emailMode = mode !== 'reset' && mode !== 'verify';
   const primaryMode = mode === 'login' || mode === 'register';
-  const contactHint = mode === 'forgot' ? 'Ti invieremo le istruzioni per scegliere una nuova password.'
-    : mode === 'magic' ? 'Se hai già un account, riceverai un link monouso valido per 10 minuti.'
-    : mode === 'verify' ? 'Inserisci il codice che hai ricevuto. Controlla anche la cartella spam.' : '';
-  const inputStyle = 'block w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100';
-  const actionStyle = 'block w-full rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700 disabled:opacity-60';
-  const linkStyle = 'text-sm underline underline-offset-2 disabled:opacity-60';
+  const modeDescription: Record<Mode, string> = {
+    login: 'Accedi per continuare il tuo lavoro.',
+    register: 'Organizza i tuoi clienti e prepara i tuoi preventivi.',
+    verify: 'Inserisci il codice di 6 cifre inviato al tuo indirizzo email.',
+    forgot: 'Ti invieremo le istruzioni per scegliere una nuova password.',
+    magic: 'Ricevi un link personale per accedere al tuo account, valido per 10 minuti.',
+    reset: 'Scegli una password sicura per proteggere il tuo account.',
+  };
+  const returning = mode === 'login';
+  const emailHint = email.replace(/^(.).+(@.+)$/, '$1•••$2');
+  const showSocial = primaryMode && enabledProviders.length > 0;
+  const waitingForLink = (mode === 'magic' || mode === 'forgot') && remaining > 0;
 
   return (
-    <div className="welcome">
-      <aside><Brand/><h1>Dal sopralluogo<br/>al preventivo.</h1>
-        <p>Misura pareti e soffitti, scegli le finiture e prepara il preventivo in PDF per il cliente.</p>
-        <div className="paper" aria-hidden="true"><div/><div/><div/></div>
-      </aside>
-      <section className="access space-y-4 pb-8" aria-labelledby="access-title">
-        <h2 id="access-title">{titles[mode]}</h2>
-        {contactHint && <p className="text-sm">{contactHint}</p>}
-        <form onSubmit={submit} className="space-y-4" aria-busy={busy}>
-          {mode === 'register' && <label className="block text-sm">Nome
-            <input className={inputStyle} autoComplete="name" required maxLength={100} value={name}
-              onChange={event => setName(event.target.value)} />
-          </label>}
-          {emailMode && <label className="block text-sm">Email
-            <input className={inputStyle} type="email" autoComplete="email" required maxLength={254}
-              value={email} onChange={event => setEmail(event.target.value)} />
-          </label>}
-          {passwordMode && <div>
-            <label htmlFor="access-password" className="block text-sm">Password</label>
-            <div className="flex items-center gap-2">
-              <input id="access-password" className={inputStyle} type={show ? 'text' : 'password'}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required
-                minLength={mode === 'login' ? undefined : 12} maxLength={128}
-                aria-describedby={mode === 'login' ? undefined : 'password-policy'}
-                value={password} onChange={event => setPassword(event.target.value)} />
-              <button type="button" className={linkStyle} aria-controls="access-password"
-                onClick={() => setShow(!show)}>{show ? 'Nascondi' : 'Mostra'}</button>
-            </div>
-            {mode !== 'login' && <p id="password-policy" className="mt-1 text-sm">Usa almeno 12 caratteri.</p>}
-          </div>}
-          {mode === 'verify' && <label className="block text-sm">Codice di verifica
-            <input className={inputStyle} autoComplete="one-time-code" inputMode="numeric"
-              pattern="[0-9]{6}" maxLength={6} required value={otp} onChange={event => setOtp(event.target.value)} />
-          </label>}
-          <button type="submit" className={actionStyle}
-            disabled={busy || ((mode === 'magic' || mode === 'forgot') && remaining > 0) || (mode === 'reset' && !resetToken)}>
-            {busy ? 'Attendi…' : (mode === 'magic' || mode === 'forgot') && remaining > 0 ? 'Riprova tra ' + remaining + ' s' : labels[mode]}
-          </button>
-        </form>
-        {error && <p ref={alertRef} tabIndex={-1} role="alert"
-          className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-red-900">{error}</p>}
-        {notice && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-900">{notice}</p>}
-        <div className="grid gap-1">
-          {mode === 'login' && <button className={linkStyle} disabled={busy} onClick={() => change('forgot')}>Password dimenticata?</button>}
-          {mode === 'login' && magicEnabled && <button className={linkStyle} disabled={busy} onClick={() => change('magic')}>Accedi con un link via email</button>}
-          {mode === 'verify' && <p className="text-center text-sm break-all">Codice inviato a {email.replace(/^(.).+(@.+)$/, "$1•••$2")}</p>}
-          {mode === 'verify' && <button className={linkStyle} disabled={busy || remaining > 0}
-            onClick={() => void run(() => verifyAddress(email.trim()))}>
-            {remaining ? 'Invia di nuovo tra ' + remaining + ' s' : 'Invia un nuovo codice'}
-          </button>}
-          {mode === 'reset' && <button className={linkStyle} disabled={busy} onClick={() => change('forgot')}>Richiedi un nuovo link</button>}
-          <button className={linkStyle} disabled={busy} onClick={() => change(mode === 'login' ? 'register' : 'login')}>
-            {mode === 'login' ? 'Non hai un account? Registrati' : mode === 'verify' ? 'Cambia indirizzo o torna al login' : 'Torna al login'}
-          </button>
+    <main className="auth-shell">
+      <aside className="auth-intro">
+        <Brand />
+        <div className="auth-intro-copy">
+          <h1>Dal sopralluogo<br/>al preventivo.</h1>
+          <p>Un unico spazio per misurare, organizzare i clienti e creare preventivi professionali.</p>
         </div>
-        {primaryMode && enabledProviders.length > 0 && <div className="grid gap-2 border-t border-slate-300 pt-3" aria-label="Accedi con un altro account">
-          {enabledProviders.map(provider => <button key={provider} disabled={busy} onClick={() => social(provider)}
-            className="rounded-lg border border-slate-300 bg-white text-slate-900 hover:bg-slate-100 disabled:opacity-60">
-            Continua con {providers[provider]}{provider === 'google' ? ' · Beta' : ''}
-          </button>)}
-          {enabledProviders.includes('google') && <p className="text-xs text-slate-500 text-center">L’accesso Google è in fase di prova. Usa un account abilitato oppure accedi con email.</p>}
-        </div>}
-      </section>
-    </div>
+      </aside>
+
+      <div className="auth-main">
+        <div className="auth-mobile-brand"><Brand /></div>
+        <section className="auth-card" aria-labelledby="access-title">
+          {!primaryMode && <button type="button" className="auth-back" disabled={busy} onClick={() => change('login')}>
+            <ArrowLeft size={17} aria-hidden="true" /> Torna all’accesso
+          </button>}
+          <header className="auth-heading">
+            <h2 id="access-title">{titles[mode]}</h2>
+            <p>{modeDescription[mode]}</p>
+          </header>
+
+          {showSocial && <>
+            <div className="auth-social" aria-label="Accedi con un altro account">
+              {enabledProviders.map(provider => <button key={provider} type="button" disabled={busy}
+                onClick={() => social(provider)} className="auth-provider">
+                {busyAction === provider ? <Loader2 className="auth-spin" size={20} aria-hidden="true"/>
+                  : provider === 'google' ? <GoogleMark /> : <span className="auth-provider-initial" aria-hidden="true">{providers[provider][0]}</span>}
+                <span>{busyAction === provider ? 'Connessione…' : 'Continua con ' + providers[provider]}</span>
+              </button>)}
+            </div>
+            <div className="auth-divider"><span>oppure con email</span></div>
+          </>}
+
+          {error && <p ref={alertRef} tabIndex={-1} role="alert" className="auth-message auth-error">
+            <AlertCircle size={19} aria-hidden="true"/><span>{error}</span>
+          </p>}
+          {notice && <p role="status" className="auth-message auth-success">
+            <CheckCircle2 size={19} aria-hidden="true"/><span>{notice}</span>
+          </p>}
+          {mode === 'verify' && <div className="auth-verify-address"><Mail size={18} aria-hidden="true"/><span>{emailHint}</span></div>}
+
+          <form onSubmit={submit} className="auth-form" aria-busy={busy}>
+            {mode === 'register' && <label className="auth-field">Nome
+              <input autoComplete="name" required maxLength={100} value={name}
+                placeholder="Il tuo nome" onChange={event => setName(event.target.value)} />
+            </label>}
+            {emailMode && <label className="auth-field">Email
+              <input type="email" inputMode="email" autoComplete="email" required maxLength={254}
+                placeholder="nome@esempio.it" value={email} onChange={event => setEmail(event.target.value)} />
+            </label>}
+            {passwordMode && <div className="auth-field">
+              <div className="auth-field-label">
+                <label htmlFor="access-password">Password</label>
+                {returning && <button type="button" className="auth-text-button" disabled={busy} onClick={() => change('forgot')}>Password dimenticata?</button>}
+              </div>
+              <div className="auth-password-wrap">
+                <input id="access-password" type={show ? 'text' : 'password'}
+                  autoComplete={returning ? 'current-password' : 'new-password'} required
+                  minLength={returning ? undefined : 12} maxLength={128}
+                  aria-describedby={returning ? undefined : 'password-policy'}
+                  placeholder={returning ? 'La tua password' : 'Almeno 12 caratteri'}
+                  value={password} onChange={event => setPassword(event.target.value)} />
+                <button type="button" className="auth-password-toggle" aria-controls="access-password"
+                  aria-label={show ? 'Nascondi password' : 'Mostra password'} aria-pressed={show}
+                  onClick={() => setShow(!show)}>{show ? <EyeOff size={20} aria-hidden="true"/> : <Eye size={20} aria-hidden="true"/>}</button>
+              </div>
+              {!returning && <p id="password-policy" className="auth-hint">Usa almeno 12 caratteri.</p>}
+            </div>}
+            {mode === 'verify' && <label className="auth-field">Codice di verifica
+              <input className="auth-code" autoComplete="one-time-code" inputMode="numeric"
+                pattern="[0-9]{6}" maxLength={6} required placeholder="000000" value={otp}
+                onChange={event => setOtp(event.target.value.replace(/\D/g, '').slice(0,6))} />
+            </label>}
+            <button type="submit" className="auth-submit"
+              disabled={busy || waitingForLink || (mode === 'reset' && !resetToken)}>
+              {busyAction === 'form' && <Loader2 size={19} className="auth-spin" aria-hidden="true"/>}
+              {busyAction === 'form' ? 'Attendi…' : waitingForLink ? 'Riprova tra ' + remaining + ' s' : labels[mode]}
+              {!busy && !waitingForLink && <ArrowRight size={18} aria-hidden="true"/>}
+            </button>
+          </form>
+
+          {returning && magicEnabled && <button type="button" className="auth-magic" disabled={busy} onClick={() => change('magic')}>
+            <Mail size={18} aria-hidden="true"/> Accedi con un link via email
+          </button>}
+          {mode === 'verify' && <div className="auth-secondary">
+            <span>Non hai ricevuto il codice?</span>
+            <button type="button" className="auth-text-button" disabled={busy || remaining > 0}
+              onClick={() => void run(() => verifyAddress(email.trim()), 'resend')}>
+              {busyAction === 'resend' ? 'Invio…' : remaining ? 'Invia di nuovo tra ' + remaining + ' s' : 'Invia un nuovo codice'}
+            </button>
+          </div>}
+          {mode === 'reset' && <div className="auth-secondary">
+            <button type="button" className="auth-text-button" disabled={busy} onClick={() => change('forgot')}>Richiedi un nuovo link</button>
+          </div>}
+          {primaryMode && <div className="auth-switch">
+            <span>{returning ? 'Non hai ancora un account?' : 'Hai già un account?'}</span>
+            <button type="button" disabled={busy} className="auth-text-button" onClick={() => change(returning ? 'register' : 'login')}>
+              {returning ? 'Registrati' : 'Accedi'}
+            </button>
+          </div>}
+        </section>
+      </div>
+    </main>
   );
+}
+
+function GoogleMark() {
+  return <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.2 3.6l6.85-6.85C35.9 2.4 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.08-.38-4.55H24v9.02h12.94a11.1 11.1 0 0 1-4.8 7.29l7.73 6C44.38 38.13 46.98 32 46.98 24.55z"/>
+    <path fill="#FBBC05" d="M10.53 28.59a14.36 14.36 0 0 1 0-9.18l-7.98-6.19a24.05 24.05 0 0 0 0 21.56l7.98-6.19z"/>
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.15 1.45-4.92 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+  </svg>;
 }
