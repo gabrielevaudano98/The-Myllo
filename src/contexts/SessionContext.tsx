@@ -7,6 +7,7 @@ interface SessionContextType {
   isLoading: boolean;
   userId: string | null;
   refreshSession: () => Promise<boolean>;
+  signOut: () => Promise<void>;
   sessionError: boolean;
 }
 
@@ -17,10 +18,12 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   const [isLoading, setIsLoading] = useState(true);
   const [sessionError, setSessionError] = useState(false);
   const generation = useRef(0);
+  const signingOut = useRef(false);
 
   // The SDK may return a successful sign-in without an auth-state event.
   // Read the actual session after each interactive flow and on the first load.
   const refreshSession = useCallback(async () => {
+    if (signingOut.current) return false;
     const current = ++generation.current;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -42,6 +45,33 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     } finally {
       clearTimeout(timer);
       if (current === generation.current) setIsLoading(false);
+    }
+  }, []);
+
+  // Use the same native auth API as sign-in; never depend on an adapter event.
+  const signOut = useCallback(async () => {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    generation.current++;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const result = await Promise.race([
+        neonAuth.signOut(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('SIGN_OUT_TIMEOUT')), 12000);
+        }),
+      ]);
+      if (result.error) throw result.error;
+      generation.current++;
+      setSession(null);
+      setSessionError(false);
+      setIsLoading(false);
+      // Reload the app after confirmed server logout to discard in-memory
+      // data and SDK caches without deleting per-user offline drafts.
+      window.location.replace(window.location.pathname);
+    } finally {
+      clearTimeout(timer);
+      signingOut.current = false;
     }
   }, []);
 
@@ -92,7 +122,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   }, [session, refreshSession]);
 
   return (
-    <SessionContext.Provider value={{ session, isLoading, userId: session?.user.id ?? null, refreshSession, sessionError }}>
+    <SessionContext.Provider value={{ session, isLoading, userId: session?.user.id ?? null, refreshSession, signOut, sessionError }}>
       {children}
     </SessionContext.Provider>
   );
