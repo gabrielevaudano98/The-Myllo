@@ -57,8 +57,8 @@ export function Login() {
 
   useEffect(() => { if (error) alertRef.current?.focus(); }, [error]);
   useEffect(() => {
-    if (!retryAt) return;
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    if (!retryAt || now >= retryAt) return;
+    const id = window.setInterval(() => { setNow(Date.now()); if (Date.now() >= retryAt) clearInterval(id); }, 1000);
     return () => window.clearInterval(id);
   }, [retryAt]);
   const remaining = Math.max(0, Math.ceil((retryAt - now) / 1000));
@@ -74,9 +74,14 @@ export function Login() {
     if (!navigator.onLine) { setError('Sei offline. Riconnettiti e riprova.'); return; }
     pending.current = true;
     setBusy(true); setError(''); setNotice('');
-    try { await execute(); }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([execute(), new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timeout')), 20000);
+      })]);
+    }
     catch { setError('Connessione al servizio interrotta. Riprova tra poco.'); }
-    finally { pending.current = false; setBusy(false); }
+    finally { clearTimeout(timer); pending.current = false; setBusy(false); }
   };
   const acceptSession = async () => {
     if (!await refreshSession()) {
@@ -154,7 +159,7 @@ export function Login() {
   const emailMode = mode !== 'reset' && mode !== 'verify';
   const primaryMode = mode === 'login' || mode === 'register';
   const contactHint = mode === 'forgot' ? 'Ti invieremo le istruzioni per scegliere una nuova password.'
-    : mode === 'magic' ? 'Ricevi un link monouso per aprire Myllo dal tuo dispositivo.'
+    : mode === 'magic' ? 'Se hai già un account, riceverai un link monouso valido per 10 minuti.'
     : mode === 'verify' ? 'Inserisci il codice che hai ricevuto. Controlla anche la cartella spam.' : '';
   const inputStyle = 'block w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100';
   const actionStyle = 'block w-full rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white hover:bg-brand-700 disabled:opacity-60';
@@ -206,7 +211,7 @@ export function Login() {
         <div className="grid gap-1">
           {mode === 'login' && <button className={linkStyle} disabled={busy} onClick={() => change('forgot')}>Password dimenticata?</button>}
           {mode === 'login' && magicEnabled && <button className={linkStyle} disabled={busy} onClick={() => change('magic')}>Accedi con un link via email</button>}
-          {mode === 'verify' && <p className="text-center text-sm break-all">Codice inviato a {email}</p>}
+          {mode === 'verify' && <p className="text-center text-sm break-all">Codice inviato a {email.replace(/^(.).+(@.+)$/, "$1•••$2")}</p>}
           {mode === 'verify' && <button className={linkStyle} disabled={busy || remaining > 0}
             onClick={() => void run(() => verifyAddress(email.trim()))}>
             {remaining ? 'Invia di nuovo tra ' + remaining + ' s' : 'Invia un nuovo codice'}
