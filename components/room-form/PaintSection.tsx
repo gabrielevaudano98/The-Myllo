@@ -22,6 +22,8 @@ interface Props {
   setCeilingBasePrice: (p: number) => void;
   setCeilingCustomPaintColor: (c: string) => void;
 
+  areaWalls: number;
+  areaCeiling: number;
   selectedExtras: any[];
   setSelectedExtras: (extras: any[]) => void;
 }
@@ -30,11 +32,13 @@ export const PaintSection: React.FC<Props> = ({
   surfaceType, setSurfaceType, priceMode, setPriceMode,
   paintType, basePrice, customPaintColor, setPaintType, setBasePrice, setCustomPaintColor,
   ceilingPaintType, ceilingBasePrice, ceilingCustomPaintColor, setCeilingPaintType, setCeilingBasePrice, setCeilingCustomPaintColor,
-  selectedExtras, setSelectedExtras
+  areaWalls, areaCeiling, selectedExtras, setSelectedExtras
 }) => {
   return (
     <div className="space-y-4">
       <ExtrasSection
+        areaWalls={areaWalls}
+        areaCeiling={areaCeiling}
         selectedExtras={selectedExtras}
         setSelectedExtras={setSelectedExtras}
 

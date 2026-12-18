@@ -3,9 +3,12 @@ import { COMMON_EXTRAS, PAINT_TYPES } from '../../constants';
 import { Settings2, Plus, Check, Trash2, Tag, Ruler, PencilLine, Clock, Layers, LayoutPanelTop } from 'lucide-react';
 import { Button } from '../Button';
 import { NumberInput } from '../ui/NumberInput';
+import { getExtraAppliedArea, hasInvalidCustomArea } from '../../src/utils/roomMeasures';
 import { ExtraItem, SurfaceType } from '../../types';
 
 interface ExtrasSectionProps {
+  areaWalls: number;
+  areaCeiling: number;
   selectedExtras: ExtraItem[];
   setSelectedExtras: (extras: ExtraItem[]) => void;
   surfaceType: SurfaceType;
@@ -29,7 +32,7 @@ interface ExtrasSectionProps {
 
 export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
   const { 
-    selectedExtras, setSelectedExtras,
+    areaWalls, areaCeiling, selectedExtras, setSelectedExtras,
     surfaceType, priceMode, setPriceMode,
     paintType, basePrice, customPaintColor, setPaintType, setBasePrice, setCustomPaintColor,
     ceilingPaintType, ceilingBasePrice, ceilingCustomPaintColor, setCeilingPaintType, setCeilingBasePrice, setCeilingCustomPaintColor
@@ -178,6 +181,8 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
             {selectedExtras.map((extra) => {
               const isPainting = extra.name === 'Tinteggiatura';
               const isEditing = editingExtraId === extra.id;
+              const invalidArea = hasInvalidCustomArea(extra);
+              const appliedArea = getExtraAppliedArea(extra, areaWalls, areaCeiling);
 
               return (
                 <div key={extra.id} className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-100 dark:border-slate-700 shadow-sm">
@@ -190,6 +195,13 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
                         <div className="font-bold text-slate-900 dark:text-white text-sm leading-tight truncate">{isPainting ? <span className="text-amber-700 dark:text-amber-300 font-extrabold">{extra.name}</span> : extra.name}</div>
                         <div className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-wider mt-0.5">{isPainting ? (priceMode === 'split' ? 'Pareti + Soffitto separati' : 'Prezzo unico') : (extra.type === 'per_sqm' ? 'Calcolo per superficie' : extra.type === 'per_hour' ? 'A ore' : 'Elemento fisso')}</div>
                       </div>
+                        {extra.type === 'per_sqm' && extra.appliedSurface === 'custom' && (
+                          <p className={`text-xs ${invalidArea ? 'text-red-600 dark:text-red-400' : 'text-slate-500'}`}>
+                            {invalidArea
+                              ? 'Inserisci una superficie maggiore di zero.'
+                              : `${appliedArea.toLocaleString('it-IT')} m² × ${(isPainting ? basePrice : extra.price).toLocaleString('it-IT')} €/m²`}
+                          </p>
+                        )}
                     </div>
                     <div className="flex items-center gap-1">
                       <button onClick={() => setEditingExtraId(isEditing ? null : extra.id)} className="text-slate-400 p-2"><PencilLine size={16} /></button>
@@ -281,7 +293,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
                                   {extra.appliedSurface === 'custom' && (
                                     <div className="mt-3">
                                       <label className="text-xs font-bold uppercase text-slate-500 mb-1.5 block pl-1">Mq manuale</label>
-                                      <NumberInput value={extra.manualArea || 0} onChange={(v) => updateExtraManualArea(extra.id, v)} className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-sm font-bold" />
+                                      <NumberInput strictDecimal aria-label={`Superficie manuale per ${extra.name}`} aria-invalid={invalidArea} value={extra.manualArea ?? 0} onChange={(v) => updateExtraManualArea(extra.id, v)} className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-sm font-bold" />
                                     </div>
                                   )}
                                 </div>
@@ -346,13 +358,13 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
               <div className="space-y-2">
                 <label className="text-xs font-bold uppercase text-slate-500 block pl-1">Seleziona mq</label>
                 <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
-                  <button onClick={() => { setNewExtraAppliedSurface('walls'); setNewExtraArea(null); }} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraAppliedSurface === 'walls' ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Pareti</button>
-                  <button onClick={() => { setNewExtraAppliedSurface('ceiling'); setNewExtraArea(null); }} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraAppliedSurface === 'ceiling' ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Soffitto</button>
-                  <button onClick={() => { setNewExtraAppliedSurface('all'); setNewExtraArea(null); }} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraAppliedSurface === 'all' ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Tutto</button>
-                  <button onClick={() => { setNewExtraAppliedSurface('custom'); setNewExtraArea(0); }} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraAppliedSurface === 'custom' ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Manuale</button>
+                  <button onClick={() => setNewExtraAppliedSurface('walls')} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraAppliedSurface === 'walls' ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Pareti</button>
+                  <button onClick={() => setNewExtraAppliedSurface('ceiling')} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraAppliedSurface === 'ceiling' ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Soffitto</button>
+                  <button onClick={() => setNewExtraAppliedSurface('all')} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraAppliedSurface === 'all' ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Tutto</button>
+                  <button onClick={() => setNewExtraAppliedSurface('custom')} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraAppliedSurface === 'custom' ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Manuale</button>
                   <div className="flex items-center">
                     {newExtraAppliedSurface === 'custom' ? (
-                      <NumberInput value={newExtraArea || 0} onChange={(v) => setNewExtraArea(v)} className="w-28 text-right bg-white dark:bg-slate-800 p-2 rounded-xl border border-slate-300 dark:border-slate-700" />
+                      <NumberInput strictDecimal aria-label="Superficie manuale nuova lavorazione" value={newExtraArea || 0} onChange={(v) => setNewExtraArea(v)} className="w-28 text-right bg-white dark:bg-slate-800 p-2 rounded-xl border border-slate-300 dark:border-slate-700" />
                     ) : null}
                   </div>
                 </div>

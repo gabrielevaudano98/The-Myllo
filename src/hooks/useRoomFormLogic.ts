@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { CalculatedRoom, SurfaceType, Dimensions, ExtraItem, ReferencePhoto } from '../types';
 import { DEFAULT_HEIGHT, ROOM_PRESETS, PAINT_TYPES } from '../constants';
 
+import { getExtraAppliedArea, getRoomMeasures } from '../utils/roomMeasures';
+
 export type CalculationMode = 'manual' | 'auto';
 
 // Helper to parse paint strings back to state objects
@@ -96,33 +98,13 @@ export const useRoomFormLogic = (
     }
   }, [surfaceType]);
 
-  // --- Calculations ---
+  const measures = useMemo(
+    () => getRoomMeasures(calcMode, surfaceType, dims, manualWalls, manualCeiling),
+    [calcMode, surfaceType, dims, manualWalls, manualCeiling],
+  );
+
   const calculations = useMemo(() => {
-    // Compute areas (auto vs manual)
-    let targetWallArea = 0;
-    let targetCeilingArea = 0;
-
-    if (calcMode === 'auto') {
-      const perimeter = (dims.length + dims.width) * 2;
-      const wallArea = perimeter * dims.height;
-      const ceilingArea = dims.length * dims.width;
-
-      if (surfaceType === SurfaceType.WALLS || surfaceType === SurfaceType.ALL) {
-        targetWallArea = wallArea;
-      }
-      if (surfaceType === SurfaceType.CEILING || surfaceType === SurfaceType.ALL) {
-        targetCeilingArea = ceilingArea;
-      }
-    } else {
-      if (surfaceType === SurfaceType.WALLS || surfaceType === SurfaceType.ALL) {
-        targetWallArea = manualWalls || 0;
-      }
-      if (surfaceType === SurfaceType.CEILING || surfaceType === SurfaceType.ALL) {
-        targetCeilingArea = manualCeiling || 0;
-      }
-    }
-
-    const totalArea = targetWallArea + targetCeilingArea;
+    const { areaWalls: targetWallArea, areaCeiling: targetCeilingArea, totalArea } = measures;
 
     // Find if there is a selected painting extra
     const paintExtraIndex = selectedExtras.findIndex(e => (e.name || '').toString().toLowerCase().includes('tinteggiatur'));
@@ -131,9 +113,12 @@ export const useRoomFormLogic = (
 
     // Compute painting cost only when painting extra is present (user explicitly selected it)
     let paintingCost = 0;
-    if (hasPaintExtra) {
+    if (paintExtra) {
       // Prefer basePrice as authoritative; fallback to paintExtra.price
-      if (priceMode === 'split' && surfaceType === SurfaceType.ALL) {
+      if (paintExtra.type === 'per_sqm' && paintExtra.appliedSurface === 'custom') {
+        const perSqm = basePrice > 0 ? basePrice : paintExtra.price || 0;
+        paintingCost = perSqm * getExtraAppliedArea(paintExtra, targetWallArea, targetCeilingArea);
+      } else if (priceMode === 'split' && surfaceType === SurfaceType.ALL) {
         const perSqmWalls = (basePrice && basePrice > 0) ? basePrice : (paintExtra && paintExtra.price ? paintExtra.price : 0);
         const perSqmCeil = (ceilingBasePrice && ceilingBasePrice > 0) ? ceilingBasePrice : perSqmWalls;
         paintingCost = perSqmWalls * targetWallArea + perSqmCeil * targetCeilingArea;
@@ -164,14 +149,7 @@ export const useRoomFormLogic = (
       }
 
       if (extra.type === 'per_sqm') {
-        let applicableArea = totalArea;
-        if (extra.appliedSurface === 'custom' && extra.manualArea && extra.manualArea > 0) {
-          applicableArea = extra.manualArea;
-        } else {
-          if (extra.appliedSurface === 'walls') applicableArea = targetWallArea;
-          if (extra.appliedSurface === 'ceiling') applicableArea = targetCeilingArea;
-        }
-        return acc + ((extra.price || 0) * applicableArea);
+        return acc + (extra.price || 0) * getExtraAppliedArea(extra, targetWallArea, targetCeilingArea);
       }
 
       if (extra.type === 'per_hour') {
@@ -190,7 +168,7 @@ export const useRoomFormLogic = (
       extrasCost,
       totalCost: paintingCost + extrasCost
     };
-  }, [dims, surfaceType, basePrice, ceilingBasePrice, priceMode, selectedExtras, calcMode, manualWalls, manualCeiling]);
+  }, [measures, surfaceType, basePrice, ceilingBasePrice, priceMode, selectedExtras]);
 
   const constructRoomData = useCallback((): CalculatedRoom => {
     const finalName = name === 'Altro' ? customName || 'Stanza Generica' : name;
@@ -248,6 +226,7 @@ export const useRoomFormLogic = (
       setSelectedExtras, setInternalNotes, setClientNotes, setReferencePhotos
     },
     calculations,
+    measureErrors: measures.errors,
     constructRoomData
   };
 };
