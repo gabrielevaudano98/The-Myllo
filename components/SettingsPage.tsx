@@ -1,6 +1,7 @@
+import { useSession } from '../src/contexts/SessionContext';
 import { AccountSecurity } from './AccountSecurity';
 import React, { useState } from 'react';
-import { ArrowLeft, Moon, Sun, Smartphone, Building2, ShieldCheck, Info, Globe, FileText, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Moon, Sun, Smartphone, Building2, ShieldCheck, Info, Globe, FileText, CheckCircle2, LogOut } from 'lucide-react';
 import { Button } from './Button';
 import { CompanySettings } from '../types';
 
@@ -16,6 +17,21 @@ interface SettingsPageProps {
 export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onBack, settings, onSaveSettings, onOpenModules }) => {
   const [formData, setFormData] = useState<CompanySettings>({ ...settings, savedModules: settings.savedModules || [], footnote: settings.footnote || '' });
   const [hasChanges, setHasChanges] = useState(false);
+  const { session, signOut } = useSession();
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+  async function handleSignOut() {
+    if (signingOut) return;
+    if (hasChanges && !window.confirm('Hai modifiche non salvate. Vuoi uscire senza salvarle?')) return;
+    setSigningOut(true);
+    setLogoutError('');
+    try {
+      await signOut();
+    } catch {
+      setLogoutError('Non è stato possibile uscire. Controlla la connessione e riprova.');
+      setSigningOut(false);
+    }
+  }
 
   const handleChange = (field: keyof CompanySettings, value: string) => {
     const updated = { ...formData, [field]: value };
@@ -56,6 +72,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
       </div>
 
       <div className="grid gap-6">
+
+        <section className="bg-white dark:bg-slate-800 rounded-3xl p-6 border border-slate-100 dark:border-slate-700 space-y-3" aria-label="Account">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h3 className="font-semibold text-slate-900 dark:text-white">Il tuo account</h3>
+              <p className="text-sm break-all text-slate-500 dark:text-slate-400">{session?.user.email}</p>
+            </div>
+            <button type="button" className="inline-flex items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-600 px-4 py-3 font-semibold text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-60" disabled={signingOut} onClick={() => void handleSignOut()}>
+              <LogOut aria-hidden size={18} /> {signingOut ? 'Uscita in corso…' : 'Esci'}
+            </button>
+          </div>
+          {logoutError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{logoutError}</p>}
+        </section>
 
         {/* Section: Appearance */}
         <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-sm border border-slate-100 dark:border-slate-700 space-y-6">
