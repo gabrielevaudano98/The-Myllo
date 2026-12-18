@@ -9,12 +9,26 @@ import { DEFAULT_SETTINGS, DEFAULT_SAVED_MODULES } from '../constants/defaults';
 export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) => {
   const { isAuthenticated, userId } = useAuth();
 
+  const [dataError, setDataError] = useState(false);
+  const [attempt, retry] = useState(0);
+  const retryData = () => {
+    setDataError(false);
+    setIsDataLoading(true);
+    retry(value => value + 1);
+  };
   const revision = useRef(0);
   const [clients, setClients] = useState<Client[]>([]);
   const [isDataLoading, setIsDataLoading] = useState(true);
 
   useEffect(() => {
     let mounted = true;
+    const fail = () => {
+      if (!mounted) return;
+      mounted = false;
+      setDataError(true);
+      setIsDataLoading(false);
+    };
+    const timeout = setTimeout(fail, 22000);
 
     const fetchRemoteAndPersist = async () => {
       if (!isAuthenticated || !userId || !navigator.onLine) return null;
@@ -62,52 +76,24 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
       await offline.setUserScope(isAuthenticated && userId ? userId : undefined);
       await offline.initDB();
 
-      // 1) If online and authenticated: prefer remote -> fetch remote and persist locally -> set state from remote
-      if (navigator.onLine && isAuthenticated && userId) {
-        const remoteClients = await fetchRemoteAndPersist();
-        if (remoteClients && mounted) {
-          setClients(remoteClients);
-        } else {
-          // remote fetch failed: fallback to local clients
-          try {
-            const offlineClients = await offline.getAllClientsWithQuotes();
-            if (offlineClients && mounted) {
-              setClients(offlineClients);
-            }
-            // load settings from local if present
-            try {
-              const cachedSettings = await offline.getSettings();
-              if (cachedSettings && mounted) onSettingsLoaded(cachedSettings);
-            } catch {
-              // ignore
-            }
-          } catch {
-            // ignore
-          }
-        }
+      if (!mounted) return;
+      const snapshot = await fetchRemoteAndPersist();
+      if (!mounted) return;
+      if (snapshot) {
+        setClients(snapshot);
       } else {
-        // offline or unauthenticated: load from local IndexedDB
-        try {
-          const offlineClients = await offline.getAllClientsWithQuotes();
-          if (offlineClients && mounted && offlineClients.length > 0) {
-            setClients(offlineClients);
-          } else {
-            // no local data: seed empty or default
-            setClients([]);
-          }
-          // load cached settings and notify
-          try {
-            const cachedSettings = await offline.getSettings();
-            if (cachedSettings && mounted) onSettingsLoaded(cachedSettings);
-          } catch {
-            // ignore
-          }
-        } catch {
-          // ignore
-        }
+        const [cached, settings, pending] = await Promise.all([
+          offline.getAllClientsWithQuotes(), offline.getSettings(), offline.pendingCount()
+        ]);
+        if (!mounted) return;
+        // Never present a failed first fetch as an empty customer archive.
+        if (!cached.length && !settings && !pending) return fail();
+        setClients(cached);
+        if (settings) onSettingsLoaded(settings);
+        if (navigator.onLine && !pending) toast('Archivio locale aperto. Sincronizzazione non disponibile.', { id: 'local-archive' });
       }
-
-      if (mounted) setIsDataLoading(false);
+      clearTimeout(timeout);
+      setIsDataLoading(false);
     };
 
     // One listener owns replay and refresh. Coalesce reconnects during initialization.
@@ -119,17 +105,16 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
         if (mounted && snapshot) setClients(snapshot);
       });
     };
-    void pending.catch(() => {
-      if (mounted) setIsDataLoading(false);
-    });
+    void pending.catch(fail);
     window.addEventListener('online', handleOnlineRefresh);
 
     return () => {
       mounted = false;
+      clearTimeout(timeout);
       window.removeEventListener('online', handleOnlineRefresh);
 
     };
-  }, [isAuthenticated, userId, onSettingsLoaded]);
+  }, [isAuthenticated, userId, onSettingsLoaded, attempt]);
 
   // Create client
   const handleCreateClient = useCallback(async (info: ClientInfo) => {
@@ -269,7 +254,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
   return {
     clients,
-    isDataLoading,
+    isDataLoading, dataError, retryData,
     handleCreateClient,
     handleUpdateClient,
     handleDeleteClient,
