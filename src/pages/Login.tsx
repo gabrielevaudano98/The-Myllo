@@ -25,13 +25,15 @@ const callback = (mode = 'callback') => new URL('/?auth=' + mode, location.origi
 type AuthError = { code?: string; status?: number } | null | undefined;
 
 function errorText(error: AuthError) {
-  switch (error?.code) {
+  switch (error?.code?.toUpperCase()) {
     case 'INVALID_EMAIL_OR_PASSWORD': case 'INVALID_PASSWORD': case 'USER_NOT_FOUND':
       return 'Email o password non corrette. Puoi recuperare la password o usare un altro metodo.';
     case 'OTP_EXPIRED': return 'Il codice è scaduto. Richiedine uno nuovo.';
     case 'INVALID_OTP': return 'Il codice non è corretto. Controlla e riprova.';
     case 'INVALID_TOKEN': return 'Il link è scaduto o è già stato usato. Richiedine uno nuovo.';
-    case 'ACCOUNT_NOT_LINKED': return 'Accedi con il metodo che hai usato per creare l’account.';
+    case 'ACCOUNT_NOT_LINKED': return 'Questo account Myllo esiste già. Accedi con email e password, verifica l’indirizzo email e collega Google da Impostazioni → Sicurezza dell’account.';
+    case 'EMAIL_NOT_VERIFIED': return 'Verifica il tuo indirizzo email prima di accedere con Google. Accedi con email e password per ricevere il codice.';
+    case 'ACCESS_DENIED': return 'L’accesso è stato annullato. Puoi riprovare o accedere con email.';
     case 'TOO_MANY_ATTEMPTS': return 'Troppi tentativi. Attendi prima di richiedere un altro codice.';
     case 'INVALID_ORIGIN': return 'Apri Myllo dal sito ufficiale myllo.tyave.com.';
     case 'PASSWORD_TOO_SHORT': return 'Scegli una password di almeno 12 caratteri.';
@@ -55,7 +57,10 @@ export function Login() {
     if (mode === 'reset' && (!resetToken || settings().has('error'))) {
       return 'Il link di recupero non è valido o è scaduto. Richiedine uno nuovo.';
     }
-    return settings().has('error') ? 'Accesso interrotto o link non valido. Riprova o scegli un altro metodo.' : '';
+    const code = settings().get('error');
+    if (!code) return '';
+    if (['account_not_linked', 'email_not_verified', 'access_denied', 'invalid_token'].includes(code.toLowerCase())) return errorText({ code });
+    return 'Accesso interrotto o link non valido. Riprova o scegli un altro metodo.';
   });
   const [notice, setNotice] = useState(() => settings().get('auth') === 'password-updated'
     ? 'Password aggiornata. Accedi con quella nuova.' : '');
