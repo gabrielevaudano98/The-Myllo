@@ -10,6 +10,7 @@ export function Header({onOpenSettings}: {onOpenSettings: () => void}) {
   const { userId } = useAuth();
   const [online, setOnline] = React.useState(navigator.onLine);
   const [pending, setPending] = React.useState(false);
+  const [queueUnknown, setQueueUnknown] = React.useState(false);
   React.useEffect(() => {
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
@@ -18,7 +19,7 @@ export function Header({onOpenSettings}: {onOpenSettings: () => void}) {
       clearTimeout(timer);
       timer = setTimeout(async () => {
         const count = await pendingCount().catch(() => -1);
-        if (!disposed) setPending(count > 0);
+        if (!disposed) { setQueueUnknown(count < 0); setPending(count > 0); }
       }, 1200);
     }
     const events = ['online','offline','myllo:queue'];
@@ -33,8 +34,8 @@ export function Header({onOpenSettings}: {onOpenSettings: () => void}) {
   return <header className="mast"><div className="line"><Brand/>
     <button className="quiet" onClick={onOpenSettings}><Settings size={19}/>Impostazioni</button>
   </div>
-  {(!online || pending) && <div role="status" className="text-center text-sm px-4 py-2 bg-amber-50 text-amber-950">
-    {!online ? 'Sei offline. Le modifiche restano su questo dispositivo fino alla riconnessione.' :
+  {(!online || pending || queueUnknown) && <div role="status" className="text-center text-sm px-4 py-2 bg-amber-50 text-amber-950">
+    {queueUnknown ? 'Stato della coda offline non disponibile. Ricarica la pagina per riprovare.' : !online ? 'Sei offline. Le modifiche restano su questo dispositivo fino alla riconnessione.' :
       <>Modifiche da sincronizzare. <button className="underline font-semibold" onClick={() => userId && void processQueue(userId).catch(() => setPending(true))}>Riprova</button></>}
   </div>}
   </header>;
