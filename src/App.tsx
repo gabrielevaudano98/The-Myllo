@@ -76,7 +76,7 @@ const Workspace: React.FC = () => {
     handleDeleteQuote: deleteQuote
   } = useClientData(handleSettingsLoaded);
 
-  const [screen, setScreen] = useState<Screen>(Screen.DASHBOARD);
+  const [screen, setScreen] = useState<Screen>(() => new URLSearchParams(location.search).get('auth') === 'link-google' ? Screen.SETTINGS : Screen.DASHBOARD);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
