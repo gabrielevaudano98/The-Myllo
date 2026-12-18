@@ -1,4 +1,4 @@
-import { totals } from '../domain/quote';
+import { roomLines, roomTotals, totals, workLine } from '../domain/quote';
 import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
 import { loadImage, addFontFromUrl, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
@@ -28,7 +28,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const FONT = 'ComicNeue';
   const sizes = { title: 22, h1: 14, h2: 12, body: 9.5, small: 8, footer: 7 };
 
-  const COLORS = {
+  const COLORS: Record<"primary" | "accent" | "accentLight" | "textMed" | "divider", [number, number, number]> = {
     primary: [15, 23, 42],
     accent: [16, 63, 57], 
     accentLight: [237, 243, 236],
@@ -198,75 +198,44 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
 
   const tableBody: any[] = [];
   const colSpanCount = showDetailsColumn ? 6 : 5;
+  const formatLine = (line: ReturnType<typeof workLine>) => {
+    const { price, billing, qty, amountCents } = line;
+    const unit = billing === 'per_sqm' ? 'mq' : billing === 'per_hour' ? 'h' : 'un';
+    const displayedQuantity = String(Number(qty.toPrecision(15)));
+    return [`€ ${price.toFixed(2)}`, localizeUnit(unit), displayedQuantity, `€ ${(amountCents / 100).toFixed(2)}`];
+  };
+
 
   if (quote.type === QuoteType.INTERNI) {
-    for (const room of quote.rooms) {
+    for (const room of quote.rooms ?? []) {
       const translatedRoomName = await safeTranslate(room.name);
-      tableBody.push([{ content: translatedRoomName, colSpan: colSpanCount, styles: { fillColor: [248, 250, 252], fontStyle: 'bold', textColor: COLORS.primary, cellPadding: 3 } }]);
+      const { legacyCents } = roomTotals(room);
+      const styles = { fillColor: [248, 250, 252], fontStyle: 'bold', textColor: COLORS.primary, cellPadding: 3 };
+      const roomHeader = [{ content: translatedRoomName, colSpan: legacyCents ? colSpanCount - 1 : colSpanCount, styles }];
+      if (legacyCents) roomHeader.push({ content: `€ ${(legacyCents / 100).toFixed(2)}`, colSpan: 1, styles });
+      tableBody.push(roomHeader);
 
-      const extras = room.extras || [];
-      const paintExtraIndex = extras.findIndex(e => (e.name || '').toString().toLowerCase().includes('tinteggiatur'));
-      const hasPaintExtra = paintExtraIndex >= 0;
-
-      if (hasPaintExtra) {
+      const { paintLines, extraLines } = roomLines(room);
+      if (paintLines.length > 0) {
         const paintLabel = await safeTranslate('Tinteggiatura');
-        const translatedPaintType = await safeTranslate(room.paintType || '');
-        const translatedCeilingPaintType = room.ceilingPaintType ? await safeTranslate(room.ceilingPaintType) : translatedPaintType;
-
-        if (room.priceMode === 'split') {
-          if (room.areaWalls > 0) tableBody.push([
-            paintLabel + ' ' + (await safeTranslate('Pareti')),
-            ...(showDetailsColumn ? [translatedPaintType || room.paintType || '-'] : []),
-            `€ ${room.paintCostPerSqm.toFixed(2)}`,
-            localizeUnit('mq'),
-            room.areaWalls.toFixed(1),
-            `€ ${(room.areaWalls * room.paintCostPerSqm).toFixed(2)}`
-          ]);
-          if (room.areaCeiling > 0) tableBody.push([
-            paintLabel + ' ' + (await safeTranslate('Soffitto')),
-            ...(showDetailsColumn ? [translatedCeilingPaintType || (room.ceilingPaintType || room.paintType) || '-'] : []),
-            `€ ${(room.ceilingPaintCost || room.paintCostPerSqm).toFixed(2)}`,
-            localizeUnit('mq'),
-            room.areaCeiling.toFixed(1),
-            `€ ${(room.areaCeiling * (room.ceilingPaintCost || room.paintCostPerSqm)).toFixed(2)}`
-          ]);
-        } else if (room.totalArea > 0) {
-          tableBody.push([
-            paintLabel,
-            ...(showDetailsColumn ? [translatedPaintType || room.paintType || '-'] : []),
-            `€ ${room.paintCostPerSqm.toFixed(2)}`,
-            localizeUnit('mq'),
-            room.totalArea.toFixed(1),
-            `€ ${(room.totalArea * room.paintCostPerSqm).toFixed(2)}`
-          ]);
+        for (const line of paintLines) {
+          const surfaceLabel = line.surface === 'walls' ? 'Pareti' : line.surface === 'ceiling' ? 'Soffitto' : '';
+          const label = surfaceLabel ? paintLabel + ' ' + await safeTranslate(surfaceLabel) : paintLabel;
+          const paintType = line.surface === 'ceiling' ? room.ceilingPaintType || room.paintType : room.paintType;
+          const detail = showDetailsColumn ? [await safeTranslate(paintType || '') || '-'] : [];
+          tableBody.push([label, ...detail, ...formatLine(line)]);
         }
       }
 
-      for (let i = 0; i < room.extras.length; i++) {
-        if (i === paintExtraIndex) continue;
-        const e = room.extras[i];
-        const translatedExtraName = await safeTranslate(e.name);
-        let qtyLabel = (e.quantity || 1).toFixed(1);
-        let uom = e.type === 'per_sqm' ? 'mq' : e.type === 'per_hour' ? 'h' : 'un';
-        let amount = e.price * (e.quantity || 1);
-        if (e.type === 'per_sqm') {
-          let area = room.totalArea;
-          if (e.appliedSurface === 'custom' && e.manualArea && e.manualArea > 0) area = e.manualArea;
-          else if (e.appliedSurface === 'walls') area = room.areaWalls;
-          else if (e.appliedSurface === 'ceiling') area = room.areaCeiling;
-          qtyLabel = area.toFixed(1);
-          amount = (e.price || 0) * area;
-        }
-        tableBody.push([translatedExtraName, ...(showDetailsColumn ? ['-'] : []), `€ ${e.price.toFixed(2)}`, localizeUnit(uom), qtyLabel, `€ ${amount.toFixed(2)}`]);
+      for (const line of extraLines) {
+        tableBody.push([await safeTranslate(line.name), ...(showDetailsColumn ? ['-'] : []), ...formatLine(line)]);
       }
     }
   } else {
     for (const item of (quote.workItems || [])) {
       const translatedWorkName = await safeTranslate(item.name);
       const translatedWorkTitle = await safeTranslate(item.title || '');
-      const uom = item.billing === 'per_sqm' ? 'mq' : item.billing === 'per_hour' ? 'h' : 'un';
-      const qty = (item.qty !== undefined && item.qty !== null) ? item.qty : 1;
-      tableBody.push([translatedWorkName || 'Lavorazione', ...(showDetailsColumn ? [translatedWorkTitle || '-'] : []), `€ ${item.price.toFixed(2)}`, localizeUnit(uom), qty.toFixed(1), `€ ${(item.price * qty).toFixed(2)}`]);
+      tableBody.push([translatedWorkName || 'Lavorazione', ...(showDetailsColumn ? [translatedWorkTitle || '-'] : []), ...formatLine(workLine(item))]);
     }
   }
 
@@ -289,9 +258,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   if (currentY > pageHeight - 150) { doc.addPage(); currentY = 25; }
 
   // Summary Box
-  const subtotalValue = totals(quote).subtotal;
-  const discountValue = quote.discount || 0;
-  const finalTotal = totals(quote).totalCost;
+  const { subtotal: subtotalValue, discount: discountValue, totalCost: finalTotal } = totals(quote);
   const totalsBoxHeight = 62;
   doc.setFillColor(...COLORS.accentLight);
   doc.roundedRect(margin, currentY, contentWidth, totalsBoxHeight, 4, 4, 'F');
@@ -416,7 +383,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
 
   // Footer Banner
   if (!hideFooterBanner) {
-    const totalPages = doc.internal.getNumberOfPages();
+    const totalPages = doc.getNumberOfPages();
     for (let i = 1; i <= totalPages; i++) {
       doc.setPage(i);
       const footerY = pageHeight - 42;

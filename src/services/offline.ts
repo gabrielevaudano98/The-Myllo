@@ -10,51 +10,61 @@ const DB_VERSION = 1;
 let activeUserScope = 'guest';
 let dbPromise: Promise<IDBDatabase> | null = null;
 
-function openDb(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(`${DB_NAME_PREFIX}${activeUserScope}`, DB_VERSION);
-    req.onupgradeneeded = (ev) => {
-      const idb = (ev.target as IDBOpenDBRequest).result;
-      if (!idb.objectStoreNames.contains('clients')) {
-        idb.createObjectStore('clients', { keyPath: 'id' });
-      }
-      if (!idb.objectStoreNames.contains('quotes')) {
-        const s = idb.createObjectStore('quotes', { keyPath: 'id' });
-        try { s.createIndex('by_client', 'client_id', { unique: false }); } catch {}
-      }
-      if (!idb.objectStoreNames.contains('settings')) {
-        idb.createObjectStore('settings', { keyPath: 'id' });
-      }
-      if (!idb.objectStoreNames.contains('queue')) {
-        idb.createObjectStore('queue', { autoIncrement: true });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-    req.onblocked = () => console.warn('[offline] db blocked');
-  });
-  return dbPromise;
+async function openDb(userId?: string | null): Promise<IDBDatabase> {
+  const scope = userId ? encodeURIComponent(userId) : activeUserScope;
+  if (scope !== activeUserScope) throw new Error('OFFLINE_SCOPE_CHANGED');
+  let opening = dbPromise;
+  if (!opening) {
+    opening = new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(`${DB_NAME_PREFIX}${scope}`, DB_VERSION);
+      req.onupgradeneeded = (ev) => {
+        const idb = (ev.target as IDBOpenDBRequest).result;
+        if (!idb.objectStoreNames.contains('clients')) {
+          idb.createObjectStore('clients', { keyPath: 'id' });
+        }
+        if (!idb.objectStoreNames.contains('quotes')) {
+          const s = idb.createObjectStore('quotes', { keyPath: 'id' });
+          try { s.createIndex('by_client', 'client_id', { unique: false }); } catch {}
+        }
+        if (!idb.objectStoreNames.contains('settings')) {
+          idb.createObjectStore('settings', { keyPath: 'id' });
+        }
+        if (!idb.objectStoreNames.contains('queue')) {
+          idb.createObjectStore('queue', { autoIncrement: true });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => { if (dbPromise === opening) dbPromise = null; reject(req.error); };
+      req.onblocked = () => console.warn('[offline] db blocked');
+    });
+    dbPromise = opening;
+  }
+  const database = await opening;
+  if (scope !== activeUserScope || dbPromise !== opening) throw new Error('OFFLINE_SCOPE_CHANGED');
+  return database;
 }
 
 // Basic helpers
 export const setUserScope = async (userId?: string) => {
   const nextScope = userId ? encodeURIComponent(userId) : 'guest';
   if (nextScope === activeUserScope) return;
-  if (dbPromise) {
-    try { (await dbPromise).close(); } catch { /* ignore a failed open */ }
-  }
+  const previous = dbPromise;
   dbPromise = null;
   activeUserScope = nextScope;
+  clearTimeout(syncTimer);
+  notifyQueue();
+  if (previous) {
+    try { (await previous).close(); } catch { /* ignore a failed open */ }
+  }
 };
 
-export const initDB = async () => {
-  await openDb();
+export const initDB = async (userId?: string | null) => {
+  await openDb(userId);
 };
 
 // Clients / Quotes / Settings helpers
-export const getAllClientsWithQuotes = async (): Promise<any[]> => {
-  const idb = await openDb();
+export const getAllClientsWithQuotes = async (userId?: string | null): Promise<any[]> => {
+  const idb = await openDb(userId);
   return new Promise<any[]>((resolve, reject) => {
     const tx = idb.transaction(['clients', 'quotes'], 'readonly');
     const clientsStore = tx.objectStore('clients');
@@ -99,8 +109,8 @@ export const getAllClientsWithQuotes = async (): Promise<any[]> => {
   });
 };
 
-export const saveClient = async (client: any) => {
-  const idb = await openDb();
+export const saveClient = async (client: any, userId?: string | null) => {
+  const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction('clients', 'readwrite');
     const store = tx.objectStore('clients');
@@ -111,8 +121,25 @@ export const saveClient = async (client: any) => {
   });
 };
 
-export const deleteClient = async (clientId: string) => {
-  const idb = await openDb();
+// Keep the customer mutation and its future upload in the same transaction.
+export async function stageClient(client: import('../../types').ClientInfo, operation: 'createClient' | 'updateClient', userId: string) {
+  const idb = await openDb(userId);
+  return new Promise<void>((resolve, reject) => {
+    const tx = idb.transaction(['clients', 'queue'], 'readwrite');
+    tx.oncomplete = () => { notifyQueue(); resolve(); };
+    tx.onabort = () => reject(tx.error);
+    try {
+      tx.objectStore('clients').put(client);
+      tx.objectStore('queue').add({ type: operation, payload: { client }, ts: Date.now() });
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+
+export const deleteClient = async (clientId: string, userId?: string | null) => {
+  const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction(['clients', 'quotes'], 'readwrite');
     const clientsStore = tx.objectStore('clients');
@@ -144,8 +171,8 @@ export const deleteClient = async (clientId: string) => {
   });
 };
 
-export const saveQuote = async (clientId: string, quote: any) => {
-  const idb = await openDb();
+export const saveQuote = async (clientId: string, quote: any, userId?: string | null) => {
+  const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction('quotes', 'readwrite');
     const store = tx.objectStore('quotes');
@@ -161,8 +188,24 @@ export const saveQuote = async (clientId: string, quote: any) => {
   });
 };
 
-export const deleteQuote = async (quoteId: string) => {
-  const idb = await openDb();
+export async function stageNewQuote(clientId: string, quote: Quote, userId: string) {
+  const db = await openDb(userId);
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['quotes', 'queue'], 'readwrite');
+    tx.oncomplete = () => { notifyQueue(); resolve(); };
+    tx.onabort = () => reject(tx.error);
+    try {
+      tx.objectStore('quotes').put({ id: quote.id, client_id: clientId, quote_data: quote });
+      tx.objectStore('queue').add({ type: 'createQuote', payload: { clientId, quote }, ts: Date.now() });
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+
+export const deleteQuote = async (quoteId: string, userId?: string | null) => {
+  const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction('quotes', 'readwrite');
     const store = tx.objectStore('quotes');
@@ -173,8 +216,8 @@ export const deleteQuote = async (quoteId: string) => {
   });
 };
 
-export const getSettings = async (): Promise<any> => {
-  const idb = await openDb();
+export const getSettings = async (userId?: string | null): Promise<any> => {
+  const idb = await openDb(userId);
   return new Promise<any>((resolve, reject) => {
     const tx = idb.transaction('settings', 'readonly');
     const store = tx.objectStore('settings');
@@ -184,8 +227,8 @@ export const getSettings = async (): Promise<any> => {
   });
 };
 
-export const saveSettings = async (data: any) => {
-  const idb = await openDb();
+export const saveSettings = async (data: any, userId?: string | null) => {
+  const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction('settings', 'readwrite');
     const store = tx.objectStore('settings');
@@ -199,8 +242,8 @@ export const saveSettings = async (data: any) => {
 // Replace entire clients + quotes stores with remote authoritative copy.
 // This is used when the app fetches remote data and wants the local DB to mirror it.
 // Replace both stores atomically. Keep local-only photo data for matching references.
-export const replaceClientsAndQuotes = async (remoteClients: Client[]) => {
-  const idb = await openDb();
+export const replaceClientsAndQuotes = async (remoteClients: Client[], userId?: string | null) => {
+  const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction(['clients', 'quotes'], 'readwrite');
     const clients = tx.objectStore('clients');
@@ -240,8 +283,8 @@ function notifyQueue() {
   window.dispatchEvent(new Event('myllo:queue'));
 }
 
-export async function pendingCount() {
-  const db = await openDb();
+export async function pendingCount(userId?: string | null) {
+  const db = await openDb(userId);
   return new Promise<number>((resolve,reject) => {
     const req = db.transaction('queue').objectStore('queue').count();
     req.onsuccess = () => resolve(req.result);
@@ -250,8 +293,8 @@ export async function pendingCount() {
 }
 
 // Queue helpers
-export const enqueueOperation = async (op: { type: string; payload: any; ts?: number }) => {
-  const idb = await openDb();
+export const enqueueOperation = async (op: { type: string; payload: any; ts?: number }, userId?: string | null) => {
+  const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction('queue', 'readwrite');
     const store = tx.objectStore('queue');
@@ -263,8 +306,8 @@ export const enqueueOperation = async (op: { type: string; payload: any; ts?: nu
 };
 
 // Return array of queue entries including their keys (safe to use outside a long-lived transaction)
-export const peekQueue = async (): Promise<{ key: IDBValidKey; value: any }[]> => {
-  const idb = await openDb();
+export const peekQueue = async (userId?: string | null): Promise<{ key: IDBValidKey; value: any }[]> => {
+  const idb = await openDb(userId);
   return new Promise<any[]>((resolve, reject) => {
     const tx = idb.transaction('queue', 'readonly');
     const store = tx.objectStore('queue');
@@ -283,8 +326,18 @@ export const peekQueue = async (): Promise<{ key: IDBValidKey; value: any }[]> =
   });
 };
 
-export const clearQueueItem = async (key: IDBValidKey) => {
-  const idb = await openDb();
+const knownOperationTypes = new Set([
+  'createClient', 'updateClient', 'deleteClient', 'createQuote',
+  'updateQuote', 'deleteQuote', 'upsertCompanySettings',
+]);
+
+export async function queueStatus(userId?: string | null) {
+  const entries = await peekQueue(userId);
+  return { count: entries.length, hasUnsupportedOperation: entries.some(entry => !knownOperationTypes.has(entry.value?.type)) };
+}
+
+export const clearQueueItem = async (key: IDBValidKey, userId?: string | null) => {
+  const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction('queue', 'readwrite');
     const store = tx.objectStore('queue');
@@ -295,9 +348,30 @@ export const clearQueueItem = async (key: IDBValidKey) => {
   });
 };
 
+async function acknowledgeCreatedQuote(key: IDBValidKey, quoteId: string, quoteNumber: string | number | undefined, userId: string) {
+  const db = await openDb(userId);
+  const number = quoteNumber == null ? undefined : String(quoteNumber);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['quotes', 'queue'], 'readwrite');
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+    if (number) {
+      const store = tx.objectStore('quotes');
+      const request = store.get(quoteId);
+      request.onsuccess = () => {
+        if (request.result) store.put({ ...request.result, quote_data: { ...request.result.quote_data, quoteNumber: number } });
+      };
+    }
+    tx.objectStore('queue').delete(key);
+  });
+  if (number && activeUserScope === encodeURIComponent(userId)) {
+    window.dispatchEvent(new CustomEvent('myllo:quote-number', { detail: { userId, quoteId, quoteNumber: number } }));
+  }
+}
+
 // Helper: read all queue entries (key + value) in a short readonly cursor transaction
-const getQueueEntries = async (): Promise<{ key: IDBValidKey; value: any }[]> => {
-  const idb = await openDb();
+const getQueueEntries = async (userId?: string | null): Promise<{ key: IDBValidKey; value: any }[]> => {
+  const idb = await openDb(userId);
   return new Promise((resolve, reject) => {
     const tx = idb.transaction('queue', 'readonly');
     const store = tx.objectStore('queue');
@@ -318,14 +392,20 @@ const getQueueEntries = async (): Promise<{ key: IDBValidKey; value: any }[]> =>
 
 // Process queue: fetch all entries first, then execute remote operations one by one (outside the cursor transaction).
 // Local snapshot and its pending upload must commit together.
-export async function stageQuote(clientId: string, quote: Quote) {
-  const db = await openDb();
+export async function stageQuote(clientId: string, quote: Quote, userId?: string | null) {
+  const db = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction(['quotes','queue'], 'readwrite');
     tx.oncomplete = () => { notifyQueue(); resolve(); };
     tx.onabort = () => reject(tx.error);
     try {
-      tx.objectStore('quotes').put({ id: quote.id, client_id: clientId, quote_data: quote });
+      const quotes = tx.objectStore('quotes');
+      const current = quotes.get(quote.id);
+      current.onsuccess = () => {
+        const number = current.result?.quote_data?.quoteNumber;
+        const next = number && !quote.quoteNumber ? { ...quote, quoteNumber: number } : quote;
+        quotes.put({ id: quote.id, client_id: clientId, quote_data: next });
+      };
       const queue = tx.objectStore('queue');
       const last = queue.openCursor(null, 'prev');
       last.onsuccess = () => {
@@ -363,7 +443,7 @@ const replay = async (userId?: string) => {
 
   const scope = activeUserScope;
   if (!userId || encodeURIComponent(userId) !== scope) return;
-  const entries = await getQueueEntries();
+  const entries = await getQueueEntries(userId);
 
   for (const entry of entries) {
     if (activeUserScope !== scope) return;
@@ -378,28 +458,29 @@ const replay = async (userId?: string) => {
     try {
       if (type === 'createClient') {
         await remoteDb.createClient(payload.client, userId!);
-        if (activeUserScope === scope) await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key, userId);
       } else if (type === 'updateClient') {
         await remoteDb.updateClient(payload.client, userId!);
-        if (activeUserScope === scope) await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key, userId);
       } else if (type === 'deleteClient') {
         await remoteDb.deleteClient(payload.clientId, userId!);
-        if (activeUserScope === scope) await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key, userId);
       } else if (type === 'createQuote') {
-        await remoteDb.createQuote(payload.clientId, payload.quote, userId!);
-        if (activeUserScope === scope) await clearQueueItem(key);
+        const created = await remoteDb.createQuote(payload.clientId, payload.quote, userId!);
+        if (activeUserScope === scope) await acknowledgeCreatedQuote(key, payload.quote.id, created?.quote_number, userId!);
       } else if (type === 'updateQuote') {
         await remoteDb.updateQuote(payload.quote, userId!);
-        if (activeUserScope === scope) await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key, userId);
       } else if (type === 'deleteQuote') {
         await remoteDb.deleteQuote(payload.quoteId, userId!);
-        if (activeUserScope === scope) await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key, userId);
       } else if (type === 'upsertCompanySettings') {
         await remoteDb.upsertCompanySettings(userId!, payload.settings);
-        if (activeUserScope === scope) await clearQueueItem(key);
+        if (activeUserScope === scope) await clearQueueItem(key, userId);
       } else {
-        // Unknown operation -> remove to avoid infinite loop
-        if (activeUserScope === scope) await clearQueueItem(key);
+        // Preserve unknown operations for a newer client or manual recovery.
+        console.warn('[offline] operazione in coda non riconosciuta; mantenuta', type);
+        break;
       }
     } catch (err) {
       // Leave the queue item to retry later.

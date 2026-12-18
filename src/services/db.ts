@@ -22,7 +22,7 @@ const sanitizeQuoteForDb = (quote: Quote): Quote => {
 export const getClientsWithQuotes = async (userId: string): Promise<Client[]> => {
   const { data: clientsData, error: clientsError } = await supabase
     .from('clients')
-    .select('id, name, address, city, zip, province, tax_id, email, phone, created_at')
+    .select('id, name, address, city, zip, province, tax_id, email, phone, created_at, pdf_language')
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
 
@@ -72,6 +72,7 @@ export const getClientsWithQuotes = async (userId: string): Promise<Client[]> =>
       taxId: c.tax_id || '',
       email: c.email || '',
       phone: c.phone || '',
+      pdfLanguage: c.pdf_language || 'it',
       createdAt: c.created_at ? new Date(c.created_at).toISOString() : new Date().toISOString()
     } as ClientInfo,
     quotes: quotesByClient[c.id] || []
@@ -92,10 +93,17 @@ export const createClient = async (client: ClientInfo, userId: string) => {
     tax_id: client.taxId,
     email: client.email,
     phone: client.phone,
+    pdf_language: client.pdfLanguage || 'it',
     created_at: client.createdAt
   };
 
   const { data, error } = await supabase.from('clients').insert(payload).select().single();
+  // A retry after a lost response must acknowledge an already-created record.
+  // Never overwrite another request or another account on a uniqueness error.
+  if (error?.code === '23505') {
+    const existing = await supabase.from('clients').select('id').match({ id: client.id, user_id: userId }).single();
+    if (!existing.error && existing.data?.id === client.id) return existing.data;
+  }
   if (error) throw error;
   return data;
 };
@@ -110,6 +118,7 @@ export const updateClient = async (client: ClientInfo, userId: string) => {
     tax_id: client.taxId,
     email: client.email,
     phone: client.phone,
+    pdf_language: client.pdfLanguage || 'it',
   };
 
   const { data, error } = await supabase
@@ -155,6 +164,11 @@ export const createQuote = async (clientId: string, quote: Quote, userId: string
   };
   
   const { data, error } = await supabase.from('quotes').insert(payload).select('id, quote_number').single();
+  if (error?.code === '23505') {
+    const existing = await supabase.from('quotes').select('id, quote_number')
+      .match({ id: quote.id, user_id: userId, client_id: clientId }).single();
+    if (!existing.error && existing.data?.id === quote.id) return existing.data;
+  }
   if (error) throw error;
   return data;
 };

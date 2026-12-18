@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { CalculatedRoom, SurfaceType, Dimensions, ExtraItem, ReferencePhoto } from '../types';
 import { DEFAULT_HEIGHT, ROOM_PRESETS, PAINT_TYPES } from '../constants';
 
-import { getExtraAppliedArea, getRoomMeasures } from '../utils/roomMeasures';
+import { getRoomMeasures } from '../utils/roomMeasures';
+import { roomTotals } from '../domain/quote';
 
 export type CalculationMode = 'manual' | 'auto';
 
@@ -70,7 +71,7 @@ export const useRoomFormLogic = (
     ? parsePaintState(initialData.paintType, initialData.paintCostPerSqm)
     : { type: PAINT_TYPES[0].name, price: PAINT_TYPES[0].price, customColor: '' };
 
-  const initialCeilingPaint = (initialData && initialData.ceilingPaintType && initialData.ceilingPaintCost)
+  const initialCeilingPaint = (initialData && initialData.ceilingPaintType && initialData.ceilingPaintCost !== undefined)
     ? parsePaintState(initialData.ceilingPaintType, initialData.ceilingPaintCost)
     : { type: PAINT_TYPES[0].name, price: PAINT_TYPES[0].price, customColor: '' };
 
@@ -104,71 +105,27 @@ export const useRoomFormLogic = (
   );
 
   const calculations = useMemo(() => {
-    const { areaWalls: targetWallArea, areaCeiling: targetCeilingArea, totalArea } = measures;
-
-    // Find if there is a selected painting extra
-    const paintExtraIndex = selectedExtras.findIndex(e => (e.name || '').toString().toLowerCase().includes('tinteggiatur'));
-    const hasPaintExtra = paintExtraIndex >= 0;
-    const paintExtra = hasPaintExtra ? selectedExtras[paintExtraIndex] : null;
-
-    // Compute painting cost only when painting extra is present (user explicitly selected it)
-    let paintingCost = 0;
-    if (paintExtra) {
-      // Prefer basePrice as authoritative; fallback to paintExtra.price
-      if (paintExtra.type === 'per_sqm' && paintExtra.appliedSurface === 'custom') {
-        const perSqm = basePrice > 0 ? basePrice : paintExtra.price || 0;
-        paintingCost = perSqm * getExtraAppliedArea(paintExtra, targetWallArea, targetCeilingArea);
-      } else if (priceMode === 'split' && surfaceType === SurfaceType.ALL) {
-        const perSqmWalls = (basePrice && basePrice > 0) ? basePrice : (paintExtra && paintExtra.price ? paintExtra.price : 0);
-        const perSqmCeil = (ceilingBasePrice && ceilingBasePrice > 0) ? ceilingBasePrice : perSqmWalls;
-        paintingCost = perSqmWalls * targetWallArea + perSqmCeil * targetCeilingArea;
-      } else {
-        const perSqm = (basePrice && basePrice > 0) ? basePrice : (paintExtra && paintExtra.price ? paintExtra.price : 0);
-        paintingCost = perSqm * totalArea;
-      }
-
-      // If painting extra configured as fixed/per_hour, adapt
-      if (paintExtra) {
-        if (paintExtra.type === 'fixed') {
-          const qty = paintExtra.quantity && paintExtra.quantity > 0 ? paintExtra.quantity : 1;
-          paintingCost = (paintExtra.price || 0) * qty;
-        } else if (paintExtra.type === 'per_hour') {
-          const hrs = paintExtra.quantity && paintExtra.quantity > 0 ? paintExtra.quantity : 1;
-          paintingCost = (paintExtra.price || 0) * hrs;
-        }
-      }
-    }
-
-    // Extras: skip paint extra to avoid double-count
-    const extrasCost = selectedExtras.reduce((acc, extra, idx) => {
-      if (idx === paintExtraIndex) return acc;
-
-      if (extra.type === 'fixed') {
-        const qty = extra.quantity && extra.quantity > 0 ? extra.quantity : 1;
-        return acc + (extra.price * qty);
-      }
-
-      if (extra.type === 'per_sqm') {
-        return acc + (extra.price || 0) * getExtraAppliedArea(extra, targetWallArea, targetCeilingArea);
-      }
-
-      if (extra.type === 'per_hour') {
-        const qty = extra.quantity && extra.quantity > 0 ? extra.quantity : 1;
-        return acc + ((extra.price || 0) * qty);
-      }
-
-      return acc;
-    }, 0);
-
-    return {
-      areaWalls: targetWallArea,
-      areaCeiling: targetCeilingArea,
+    const { areaWalls, areaCeiling, totalArea } = measures;
+    const { baseCents, extrasCents, totalCents } = roomTotals({
+      areaWalls,
+      areaCeiling,
       totalArea,
-      baseCost: paintingCost,
-      extrasCost,
-      totalCost: paintingCost + extrasCost
+      surfaceType,
+      priceMode,
+      paintCostPerSqm: basePrice,
+      ceilingPaintCost: ceilingBasePrice,
+      extras: selectedExtras,
+      roomTotalCost: initialData && !initialData.extras?.length ? initialData.roomTotalCost : undefined,
+    });
+    return {
+      areaWalls,
+      areaCeiling,
+      totalArea,
+      baseCost: baseCents / 100,
+      extrasCost: extrasCents / 100,
+      totalCost: totalCents / 100,
     };
-  }, [measures, surfaceType, basePrice, ceilingBasePrice, priceMode, selectedExtras]);
+  }, [measures, surfaceType, basePrice, ceilingBasePrice, priceMode, selectedExtras, initialData]);
 
   const constructRoomData = useCallback((): CalculatedRoom => {
     const finalName = name === 'Altro' ? customName || 'Stanza Generica' : name;

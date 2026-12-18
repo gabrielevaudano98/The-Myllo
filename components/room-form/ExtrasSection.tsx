@@ -5,6 +5,7 @@ import { Button } from '../Button';
 import { NumberInput } from '../ui/NumberInput';
 import { getExtraAppliedArea, hasInvalidCustomArea } from '../../src/utils/roomMeasures';
 import { ExtraItem, SurfaceType } from '../../types';
+import { isPaintingExtra } from '../../src/domain/quote';
 
 interface ExtrasSectionProps {
   areaWalls: number;
@@ -63,7 +64,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
         manualArea: 0
       };
       setSelectedExtras([...selectedExtras, newItem]);
-      if (extra.name === 'Tinteggiatura') {
+      if (isPaintingExtra(extra)) {
         setTimeout(() => setEditingExtraId(newItem.id), 50);
       }
     }
@@ -165,7 +166,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
           <div className="flex overflow-x-auto pb-3 -mx-2 px-2 no-scrollbar gap-2">
             {COMMON_EXTRAS.map((extra) => {
               const isSelected = selectedExtras.some((e: ExtraItem) => e.name === extra.name);
-              const isPainting = extra.name === 'Tinteggiatura';
+              const isPainting = isPaintingExtra(extra);
               return (
                 <button key={extra.name} onClick={() => togglePresetExtra(extra)} className={`px-4 py-2.5 rounded-full text-xs font-bold transition-all flex items-center gap-2 shadow-sm flex-shrink-0 whitespace-nowrap border ${isSelected ? (isPainting ? 'bg-amber-100 border-amber-500 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-emerald-100 border-emerald-500 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400') : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-brand-400 hover:text-brand-600 active:scale-95'}`}>
                   {isSelected ? <Check size={14} strokeWidth={3} /> : <Plus size={14} strokeWidth={3} />}
@@ -179,7 +180,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
         {selectedExtras.length > 0 && (
           <div className="space-y-3">
             {selectedExtras.map((extra) => {
-              const isPainting = extra.name === 'Tinteggiatura';
+              const isPainting = isPaintingExtra(extra);
               const isEditing = editingExtraId === extra.id;
               const invalidArea = hasInvalidCustomArea(extra);
               const appliedArea = getExtraAppliedArea(extra, areaWalls, areaCeiling);
@@ -312,9 +313,9 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
                                 <div>
                                   <label className="text-xs font-bold uppercase text-slate-500 mb-1.5 block pl-1">{extra.type === 'fixed' ? 'Unità' : 'Ore'}</label>
                                   <div className="flex items-center justify-between bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
-                                    <button onClick={() => updateExtraQuantity(extra.id, (extra.quantity || 1) - (extra.type === 'per_hour' ? 0.5 : 1))} className="w-10 h-10 flex items-center justify-center font-bold text-slate-500">-</button>
-                                    <div className="font-bold text-slate-900 dark:text-white">{extra.type === 'per_hour' ? (extra.quantity || 0.5).toFixed(1) : (extra.quantity || 1)}</div>
-                                    <button onClick={() => updateExtraQuantity(extra.id, (extra.quantity || 1) + (extra.type === 'per_hour' ? 0.5 : 1))} className="w-10 h-10 flex items-center justify-center font-bold text-slate-500">+</button>
+                                    <button onClick={() => updateExtraQuantity(extra.id, (extra.quantity ?? 1) - (extra.type === 'per_hour' ? 0.5 : 1))} className="w-10 h-10 flex items-center justify-center font-bold text-slate-500">-</button>
+                                    <div className="font-bold text-slate-900 dark:text-white">{extra.type === 'per_hour' ? (extra.quantity ?? 1).toLocaleString("it-IT", { maximumFractionDigits: 3 }) : (extra.quantity ?? 1)}</div>
+                                    <button onClick={() => updateExtraQuantity(extra.id, (extra.quantity ?? 1) + (extra.type === 'per_hour' ? 0.5 : 1))} className="w-10 h-10 flex items-center justify-center font-bold text-slate-500">+</button>
                                   </div>
                                 </div>
                                 <div>

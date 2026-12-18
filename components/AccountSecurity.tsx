@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ShieldCheck, Link2 } from 'lucide-react';
 import { neonAuth } from '../src/integrations/neon/client';
 

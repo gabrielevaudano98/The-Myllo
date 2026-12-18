@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button } from './Button';
 import { Globe, Check, EyeOff, LayoutList, Camera } from 'lucide-react';
 import Portal from '../../components/Portal';
@@ -8,6 +8,7 @@ interface Props {
   onClose: () => void;
   onConfirm: (lang: string, options: { hideFooter: boolean; showDetails: boolean; showImages: boolean }) => void;
   initialShowImages?: boolean;
+  initialLanguage?: string;
 }
 
 const LANGUAGES = [
@@ -19,11 +20,18 @@ const LANGUAGES = [
   { value: 'pl', label: 'Polski' },
 ];
 
-export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfirm, initialShowImages = true }) => {
+export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfirm, initialShowImages = true, initialLanguage = 'it' }) => {
   const [selected, setSelected] = useState('it');
   const [hideFooter, setHideFooter] = useState(false);
   const [showDetails, setShowDetails] = useState(true);
   const [showImages, setShowImages] = useState(initialShowImages);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelected(LANGUAGES.some(language => language.value === initialLanguage) ? initialLanguage : 'it');
+      setShowImages(initialShowImages);
+    }
+  }, [isOpen, initialLanguage, initialShowImages]);
 
   if (!isOpen) return null;
 
@@ -47,6 +55,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
               <button
                 key={lang.value}
                 onClick={() => setSelected(lang.value)}
+                aria-pressed={selected === lang.value}
                 className={`flex items-center justify-between p-3 rounded-xl border text-sm font-bold transition-all ${
                   selected === lang.value 
                     ? 'bg-brand-600 border-brand-600 text-white shadow-lg shadow-brand-500/20' 

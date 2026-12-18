@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { WorkItem } from '../types';
+import { workLine } from '../src/domain/quote';
 import { NumberInput } from './ui/NumberInput';
 import { Trash2, Plus } from 'lucide-react';
 import { Button } from './Button';
@@ -88,7 +89,7 @@ export const GenericEditor: React.FC<Props> = ({ workItems = [], setWorkItems })
               ) : (
                 workItems.map(item => {
                   const qty = item.qty ?? 1;
-                  const rowTotal = (item.price || 0) * qty;
+                  const rowTotal = workLine(item).amountCents / 100;
 
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-colors group">

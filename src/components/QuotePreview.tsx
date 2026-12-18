@@ -1,10 +1,10 @@
 "use client";
-import { totals } from '../domain/quote';
+import { totals, quoteDiscount, money, roomTotals } from '../domain/quote';
 
 import React, { useState, useEffect } from 'react';
 import { Quote, CalculatedRoom, ClientInfo, CompanySettings, RenderingPhoto } from '../types';
 import { Button } from './Button';
-import { FileDown, Briefcase, Trash2, Mail } from 'lucide-react';
+import { FileDown, Briefcase, Trash2 } from 'lucide-react';
 import { generatePDF } from '../services/pdfService';
 import { NumberInput } from './ui/NumberInput';
 import { PdfViewerModal } from './PdfViewerModal';
@@ -23,7 +23,7 @@ interface QuotePreviewProps {
   companySettings: CompanySettings;
   onChangeDiscount?: (value: number) => void;
   quote?: Quote;
-  onUpdateQuote?: (updated: Quote) => void;
+  onUpdateQuote?: (updated: Partial<Quote>) => void;
   onBack?: () => void;
   onNext?: () => void;
   quoteId?: string;
@@ -85,13 +85,13 @@ export const QuotePreview: React.FC<QuotePreviewProps> = ({
   };
 
   const commitDiscount = () => {
-    const sanitized = isNaN(localDiscount) ? 0 : Math.max(0, localDiscount);
+    const sanitized = quoteDiscount(localDiscount);
     if (onChangeDiscount) onChangeDiscount(sanitized);
   };
 
   const handlePhotosChange = (photos: RenderingPhoto[]) => {
     if (quote && onUpdateQuote) {
-      onUpdateQuote({ ...quote, renderingPhotos: photos });
+      onUpdateQuote({ renderingPhotos: photos });
     }
   };
 
@@ -123,8 +123,8 @@ export const QuotePreview: React.FC<QuotePreviewProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
-                    <div className="text-xs font-black text-slate-900 dark:text-white mr-2">€ {room.roomTotalCost.toFixed(0)}</div>
-                    <button onClick={(e) => { e.stopPropagation(); onRemoveRoom(room.id); }} className="p-2 text-slate-300 hover:text-red-500 transition-colors">
+                    <div className="text-xs font-black text-slate-900 dark:text-white mr-2">{money(roomTotals(room).totalCents / 100)}</div>
+                    <button aria-label={`Elimina stanza ${room.name}`} onClick={(e) => { e.stopPropagation(); onRemoveRoom(room.id); }} className="p-2 text-slate-300 hover:text-red-500 transition-colors">
                       <Trash2 size={16} />
                     </button>
                   </div>
@@ -149,7 +149,7 @@ export const QuotePreview: React.FC<QuotePreviewProps> = ({
         <div className="space-y-2 mb-4">
           <div className="flex justify-between items-center text-[10px] font-bold text-slate-500 uppercase tracking-widest">
             <span>Imponibile Lordo</span>
-            <span className="text-slate-900 dark:text-white">€ {subTotal.toFixed(2)}</span>
+            <span className="text-slate-900 dark:text-white">{money(subTotal)}</span>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-[10px] font-bold text-red-500 uppercase tracking-widest">Sconto Cassa</span>
@@ -159,7 +159,7 @@ export const QuotePreview: React.FC<QuotePreviewProps> = ({
 
         <div className="bg-slate-900 dark:bg-white p-4 rounded-2xl text-center mb-3">
           <div className="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em] mb-1">Totale Netto Preventivato</div>
-          <div className="text-2xl font-black text-white dark:text-slate-900 tracking-tighter">€ {totalCost.toFixed(2)}</div>
+          <div className="text-2xl font-black text-white dark:text-slate-900 tracking-tighter">{money(totalCost)}</div>
         </div>
 
         <Button onClick={onNext || onPreviewClick} fullWidth className="py-4 rounded-2xl shadow-xl shadow-brand-600/20 active:scale-[0.98] transition-all">
@@ -167,7 +167,7 @@ export const QuotePreview: React.FC<QuotePreviewProps> = ({
         </Button>
       </div>
 
-      <LanguageSelectModal isOpen={isLangModalOpen} onClose={() => setIsLangModalOpen(false)} onConfirm={handlePreviewWithLang} initialShowImages={quote?.showImages} />
+      <LanguageSelectModal isOpen={isLangModalOpen} onClose={() => setIsLangModalOpen(false)} onConfirm={handlePreviewWithLang} initialShowImages={quote?.showImages} initialLanguage={quote?.pdfLanguage || clientInfo.pdfLanguage} />
       <PdfViewerModal isOpen={isModalOpen} pdfDoc={pdfDocument} fileName={pdfFileName} onClose={() => setIsModalOpen(false)} clientEmail={clientInfo.email} onSendEmail={handleSendEmail} isSending={isSendingEmail} />
     </div>
   );

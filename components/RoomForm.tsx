@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { CalculatedRoom, SurfaceType } from '../types';
 import { ROOM_PRESETS } from '../constants';
 import { Button } from './Button';
@@ -14,7 +14,7 @@ import toast from 'react-hot-toast';
 
 interface RoomFormProps {
   initialData?: CalculatedRoom;
-  onSave: (room: CalculatedRoom) => void;
+  onSave: (room: CalculatedRoom) => void | boolean | Promise<void | boolean>;
   onCancel: () => void;
 }
 
@@ -56,11 +56,21 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
     if (validateMeasures() && validateExtras()) setStep(3);
   };
 
-  const handleSave = () => {
-    if (!validateMeasures() || !validateExtras()) return;
-    const room = constructRoomData();
-    onSave(room);
-    toast.success('Stanza salvata.');
+  const saving = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const handleSave = async () => {
+    if (saving.current || !validateMeasures() || !validateExtras()) return;
+    saving.current = true;
+    setIsSaving(true);
+    try {
+      const saved = await onSave(constructRoomData());
+      if (saved !== false) toast.success('Stanza salvata sul dispositivo.');
+    } catch {
+      toast.error('Salvataggio non riuscito. Le modifiche restano aperte. Riprova.');
+    } finally {
+      saving.current = false;
+      setIsSaving(false);
+    }
   };
 
   const previewAreaLabel = useMemo(() => `${calculations.totalArea.toFixed(1)} mq`, [calculations.totalArea]);
@@ -77,7 +87,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
            </h2>
         </div>
         <button
-          onClick={onCancel}
+          onClick={onCancel} disabled={isSaving}
           className="bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-transparent dark:hover:bg-slate-700/20 dark:text-slate-200 p-2 rounded-full transition-colors"
           aria-label="Chiudi"
         >
@@ -221,7 +231,6 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
               <div className="text-center">
                 <div className="text-xs text-slate-500">Totale temporaneo</div>
                 <div className="font-bold text-lg text-slate-800 dark:text-slate-200">€ {calculations.totalCost.toFixed(2)}</div>
-                <div className="text-xs text-slate-500 mt-1">Totale temporaneo</div>
               </div>
 
               <div className="flex gap-2">
@@ -258,10 +267,10 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
             <div className="mt-4 flex items-center justify-between">
               <div className="text-sm text-slate-400">Controlla prima di salvare</div>
               <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => setStep(2)} aria-label="Indietro">
+                <Button variant="secondary" onClick={() => setStep(2)} disabled={isSaving} aria-label="Indietro">
                   <ArrowLeft />
                 </Button>
-                <Button onClick={handleSave} className="px-4 py-2 font-semibold">Salva</Button>
+                <Button onClick={handleSave} disabled={isSaving} className="px-4 py-2 font-semibold">{isSaving ? "Salvataggio…" : "Salva"}</Button>
               </div>
             </div>
           </>
