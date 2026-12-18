@@ -1,0 +1,26 @@
+# Myllo 0.0.3 — Incremento workspace
+
+Incremento della milestone, non chiusura della release completa.
+
+## Principi di design
+
+- Utenti: professionisti di tinteggiatura, decorazione e ristrutturazione; attività sul posto, anche con telefono e connessione intermittente.
+- Work Sans per controlli, testi e dati; serif per titoli informativi. Verde petrolio, avorio, ocra per focus e stato selezionato. Tema scuro con gli stessi token semantici.
+- Navigazione primaria compatta tra Clienti, Preventivi e Impostazioni. Durante i flussi di modifica si mantiene il percorso contestuale per non scartare bozze.
+- Target interattivi da 44 px, focus evidente, nessuna animazione decorativa nei nuovi componenti, form con label e stati espliciti.
+- Riferimenti studiati: [Hallmark](https://github.com/Nutlope/hallmark) (commit `04977e15f3dfd6ee4b74c887dac3eb52665d6c92`, app screen/redesign), [Impeccable](https://github.com/pbakaus/impeccable) (commit `e27f603ee6259fd7a7bc1429b9006a1bb3f16bca`, operate/polish). Usati come riferimenti, non copiati come tema o aggiunti come dipendenze runtime.
+
+## Struttura
+
+- `src/components/AppLayout.tsx`, `Header.tsx`, `src/styles/workspace.css`: shell, nav e primitive visuali.
+- `src/styles/registry.css`, `quote-editor.css`, `settings.css`: stili circoscritti alle feature.
+- `src/domain/modules.ts`: origine del modello e identità dell'istanza del preventivo indipendenti; storico senza inferenze ambigue.
+- `src/services/offline.ts`: modifiche aziendali e cancellazioni committate insieme alle operazioni di replay; fetch delle impostazioni condizionato all'assenza di modifiche sopravvenute.
+- `src/pages/QuoteEditor.tsx`: serializzazione modifiche, feedback errore, retry e guardie per bozze non confermate.
+- Impostazioni e moduli: salvataggio esplicito, non invio automatico a ogni modifica, riordino con pulsanti accessibili.
+
+## Verifica
+
+`npm run typecheck`, `npm test`, `npm run build`. I test unitari includono cancellazioni atomiche, settings stale-fetch, identità moduli e annullamento della bozza, oltre alle regressioni esistenti. Il fixture `/tests/visual/` su Vite dev usa solo dati sintetici e non fa parte del bundle di produzione.
+
+Da verificare su browser reale prima della chiusura della milestone: viewport 320, 390, 768 e 1440, focus/tastiera e screen reader, tema scuro, aggiornamento e disconnessione, workflow PDF e autenticazione. Il browser dell'ambiente non era disponibile durante questo incremento. Le issue di accettazione visuale/E2E rimangono aperte. Nessuna modifica alle configurazioni Neon, Resend o OAuth.

@@ -67,6 +67,8 @@ export interface CustomModule {
 
 export interface QuoteModuleInstance {
   id: string;
+  /** Original template identifier, absent for custom and legacy modules. */
+  templateId?: string;
   title?: string;
   content: string;
 }

@@ -48,17 +48,12 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
         }
         // Also ensure company settings persisted
         try {
+          const settingsRevision = offline.getSettingsRevision();
           let remoteSettings = await remoteDb.getCompanySettings(userId);
           if (!remoteSettings) {
             remoteSettings = { ...DEFAULT_SETTINGS, savedModules: [...DEFAULT_SAVED_MODULES] };
-            try {
-              await remoteDb.upsertCompanySettings(userId, remoteSettings);
-            } catch {
-              // ignore
-            }
           }
-          if (mounted) await offline.saveSettings(remoteSettings, userId);
-          if (mounted) onSettingsLoaded(remoteSettings);
+          if (mounted && await offline.cacheSettingsIfQueueEmpty(remoteSettings, userId, settingsRevision) && mounted && settingsRevision === offline.getSettingsRevision()) onSettingsLoaded(remoteSettings);
         } catch (e) {
           // eslint-disable-next-line no-console
           console.warn('[useClientData] failed to persist remote settings locally', e);
@@ -151,12 +146,11 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
   // Delete client
   const handleDeleteClient = useCallback(async (clientId: string) => {
+    if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
     revision.current++;
-    await offline.deleteClient(clientId, userId);
+    await offline.stageDeleteClient(clientId, userId);
     setClients(prev => prev.filter(c => c.info.id !== clientId));
-
-    await offline.enqueueOperation({ type: 'deleteClient', payload: { clientId } }, userId);
-    if (navigator.onLine && userId) await offline.processQueue(userId);
+    if (navigator.onLine) offline.scheduleSync(userId);
   }, [isAuthenticated, userId]);
 
   // Create quote
@@ -208,12 +202,11 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
   // Delete quote
   const handleDeleteQuote = useCallback(async (clientId: string, quoteId: string) => {
+    if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
     revision.current++;
-    await offline.deleteQuote(quoteId, userId);
+    await offline.stageDeleteQuote(quoteId, userId);
     setClients(prev => prev.map(c => c.info.id === clientId ? { ...c, quotes: c.quotes.filter(q => q.id !== quoteId) } : c));
-
-    await offline.enqueueOperation({ type: 'deleteQuote', payload: { quoteId } }, userId);
-    if (navigator.onLine && userId) await offline.processQueue(userId);
+    if (navigator.onLine) offline.scheduleSync(userId);
   }, [isAuthenticated, userId]);
 
   return {

@@ -1,8 +1,9 @@
 import { useSession } from './contexts/SessionContext';
 import { matchKey, quoteKey, quoteLabel, priced } from './domain/quote';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, CustomModule } from '../types';
+import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
 import AppLayout from './components/AppLayout';
+import type { WorkspaceSection } from './components/Header';
 import { ConfirmationModal } from '../components/ConfirmationModal';
 import { useAuth } from './hooks/useAuth';
 import { useClientData } from './hooks/useClientData';
@@ -15,7 +16,6 @@ import { Loader2 } from 'lucide-react';
 import { ClientForm } from '../components/ClientForm';
 import { useMobileEnhancements } from './hooks/useMobileEnhancements';
 import * as offline from './services/offline';
-import * as remoteDb from './services/db';
 import { ModulesSettings } from './pages/ModulesSettings';
 import { DEFAULT_SETTINGS } from './constants/defaults';
 import toast from 'react-hot-toast';
@@ -81,79 +81,6 @@ const Workspace: React.FC = () => {
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
 
-  useEffect(() => {
-    const handler = () => setScreen(Screen.SETTINGS);
-    window.addEventListener('open-settings', handler as EventListener);
-    return () => window.removeEventListener('open-settings', handler as EventListener);
-  }, []);
-
-  // Sync module changes (save/delete) to Supabase & local storage
-  useEffect(() => {
-    const saveHandler = (evt: Event) => {
-      try {
-        const ce = evt as CustomEvent;
-        const mod = ce.detail as CustomModule | undefined;
-        if (!mod) return;
-
-        setCompanySettings(prev => {
-          const existing = Array.isArray(prev.savedModules) ? [...prev.savedModules] : [];
-          const idx = existing.findIndex(m => m.id === mod.id);
-          let newModules;
-          if (idx >= 0) {
-            existing[idx] = { ...existing[idx], ...mod };
-            newModules = existing;
-          } else {
-            newModules = [mod, ...existing];
-          }
-          const updatedSettings: CompanySettings = { ...prev, savedModules: newModules };
-          
-          offline.saveSettings(updatedSettings, userId).catch(() => {});
-          if (isAuthenticated && userId && navigator.onLine) {
-            remoteDb.upsertCompanySettings(userId, updatedSettings)
-              .then(() => toast.success('Modulo salvato online'))
-              .catch(() => {
-                offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } }, userId);
-                toast.success('Modulo salvato localmente');
-              });
-          } else {
-            offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } }, userId);
-            toast.success('Modulo salvato (in coda per sync)');
-          }
-          return updatedSettings;
-        });
-      } catch (e) { console.error(e); }
-    };
-
-    const deleteHandler = (evt: Event) => {
-      try {
-        const ce = evt as CustomEvent;
-        const payload = ce.detail as { id: string } | undefined;
-        if (!payload) return;
-
-        setCompanySettings(prev => {
-          const updatedModules = (prev.savedModules || []).filter(m => m.id !== payload.id);
-          const updatedSettings = { ...prev, savedModules: updatedModules };
-          
-          offline.saveSettings(updatedSettings, userId).catch(() => {});
-          if (isAuthenticated && userId && navigator.onLine) {
-            remoteDb.upsertCompanySettings(userId, updatedSettings).catch(() =>
-              offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } }, userId));
-          } else {
-            offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: updatedSettings } }, userId);
-          }
-          return updatedSettings;
-        });
-      } catch (e) { console.error(e); }
-    };
-
-    window.addEventListener('save-module-to-settings', saveHandler as EventListener);
-    window.addEventListener('delete-module-from-settings', deleteHandler as EventListener);
-    return () => {
-      window.removeEventListener('save-module-to-settings', saveHandler as EventListener);
-      window.removeEventListener('delete-module-from-settings', deleteHandler as EventListener);
-    };
-  }, [isAuthenticated, userId]);
-
   const [documents, setDocuments] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<SortOption>('newest');
@@ -207,7 +134,7 @@ const Workspace: React.FC = () => {
 
   const closeModal = () => setModalConfig(p => ({ ...p, isOpen: false }));
   const showConfirm = (title: string, message: string, onConfirm: () => void, isDanger = false, confirmLabel = 'Conferma') => {
-    setModalConfig({ isOpen: true, title, message, onConfirm: () => { onConfirm(); closeModal(); }, isDanger, confirmLabel });
+    setModalConfig({ isOpen: true, title, message, onConfirm: () => { closeModal(); void Promise.resolve().then(onConfirm).catch(() => toast.error('Operazione non riuscita. Riprova.')); }, isDanger, confirmLabel });
   };
 
   const handleCreateClient = async (info: ClientInfo) => {
@@ -267,17 +194,6 @@ const Workspace: React.FC = () => {
     return true;
   }, [selectedQuote, selectedClient, updateQuote]);
 
-  const requestRemoveRoom = (roomId: string) => {
-    if (!selectedQuote || !selectedClient) return;
-    const room = selectedQuote.rooms.find(r => r.id === roomId);
-    if (!room) return;
-    showConfirm('Elimina Stanza', `Vuoi eliminare "${room.name}" dal preventivo?`, async () => {
-      const newRooms = selectedQuote.rooms.filter(r => r.id !== roomId);
-      const updatedQuote = priced({ ...selectedQuote, rooms: newRooms });
-      updateQuote(selectedClient.info.id, updatedQuote);
-    }, true, 'Elimina');
-  };
-
   const handleEditRoom = (room: CalculatedRoom) => { setEditingRoomId(room.id); setScreen(Screen.ADD_ROOM_MODAL); };
   const handleCancelRoom = () => { setEditingRoomId(null); setScreen(Screen.QUOTE_EDITOR); };
 
@@ -292,16 +208,20 @@ const Workspace: React.FC = () => {
     setScreen(Screen.CLIENT_DETAILS);
   };
 
-  const handleSaveSettings = async (s: CompanySettings) => {
-    setCompanySettings(s);
-    offline.saveSettings(s, userId).catch(() => {});
-    if (isAuthenticated && userId && navigator.onLine) {
-      remoteDb.upsertCompanySettings(userId, s).catch((e) => {
-        console.warn('[App] failed to save settings remotely', e);
-        offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: s } }, userId);
-      });
-    } else {
-      offline.enqueueOperation({ type: 'upsertCompanySettings', payload: { settings: s } }, userId);
+  const handleSaveSettings = async (s: CompanySettings): Promise<boolean> => {
+    if (!isAuthenticated || !userId) {
+      toast.error('Sessione non disponibile. Riprova dopo aver effettuato l’accesso.');
+      return false;
+    }
+    try {
+      await offline.stageSettings(s, userId);
+      setCompanySettings(s);
+      if (navigator.onLine) offline.scheduleSync(userId);
+      toast.success('Impostazioni salvate sul dispositivo');
+      return true;
+    } catch {
+      toast.error('Salvataggio non riuscito. Le modifiche sono ancora nel modulo.');
+      return false;
     }
   };
 
@@ -314,9 +234,19 @@ const Workspace: React.FC = () => {
   </div>;
   if (isAuthLoading || isDataLoading) return <Waiting label="Apertura dell’archivio…" />;
 
+  const section: WorkspaceSection = screen === Screen.SETTINGS || screen === Screen.MODULES_SETTINGS
+    ? 'settings' : screen === Screen.QUOTE_EDITOR || screen === Screen.ADD_ROOM_MODAL || (screen === Screen.DASHBOARD && documents)
+      ? 'quotes' : 'clients';
+  const navigate = (next: WorkspaceSection) => {
+    if (next === 'settings') setScreen(Screen.SETTINGS);
+    else {
+      setDocuments(next === 'quotes');
+      setScreen(Screen.DASHBOARD);
+    }
+  };
   return (
-    <AppLayout onOpenSettings={() => setScreen(Screen.SETTINGS)}>
-      <main className="max-w-full md:max-w-7xl mx-0 md:mx-auto px-2 md:px-4 py-2 h-full safe-main">
+    <AppLayout section={section} onNavigate={screen === Screen.DASHBOARD || screen === Screen.CLIENT_DETAILS ? navigate : undefined}>
+      <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main">
         {screen === Screen.DASHBOARD && (
           <Dashboard documents={documents} setDocuments={setDocuments}
             onOpenQuote={handleOpenQuote}
@@ -361,7 +291,6 @@ const Workspace: React.FC = () => {
             isRoomFormActive={screen === Screen.ADD_ROOM_MODAL}
             onAddRoom={() => { setEditingRoomId(null); setScreen(Screen.ADD_ROOM_MODAL); }}
             onEditRoom={handleEditRoom}
-            onRemoveRoom={requestRemoveRoom}
             onSaveRoom={handleSaveRoom}
             onCancelRoom={handleCancelRoom}
             onBack={() => setScreen(Screen.CLIENT_DETAILS)}
