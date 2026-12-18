@@ -1,3 +1,4 @@
+import { useSession } from './contexts/SessionContext';
 import { matchKey, quoteKey, priced } from './domain/quote';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, CustomModule } from '../types';
@@ -33,9 +34,25 @@ enum Screen {
 type SortOption = 'newest' | 'oldest' | 'alphabetical' | 'alphabetical_reverse';
 
 export const App: React.FC = () => {
-  const { userId } = useAuth();
-  return <Workspace key={userId || 'guest'} />;
+  const { userId, isLoading, sessionError, refreshSession } = useSession();
+  const reset = new URLSearchParams(location.search).get('auth') === 'reset';
+  if (reset) return <Login />;
+  if (isLoading) return <Waiting label="Verifica dell’accesso…" />;
+  if (!userId && !sessionError) return <Login />;
+  return <>
+    {sessionError && <div role="alert" className="p-4 text-center bg-amber-50 text-amber-950">
+      Non riesco a verificare la sessione. Controlla la connessione.{' '}
+      <button className="underline" onClick={() => void refreshSession().catch(() => toast.error('Connessione non disponibile. Riprova.'))}>Riprova</button>
+    </div>}
+    {userId && <Workspace key={userId} />}
+  </>;
 };
+
+function Waiting({ label }: { label: string }) {
+  return <div role="status" className="min-h-screen flex flex-col gap-3 items-center justify-center">
+    <Loader2 aria-hidden className="w-8 h-8 animate-spin text-brand-600" />{label}
+  </div>;
+}
 
 const Workspace: React.FC = () => {
   useMobileEnhancements();
@@ -50,7 +67,7 @@ const Workspace: React.FC = () => {
 
   const {
     clients,
-    isDataLoading,
+    isDataLoading, dataError, retryData,
     handleCreateClient: createClient,
     handleUpdateClient: updateClient,
     handleDeleteClient: deleteClient,
@@ -288,11 +305,12 @@ const Workspace: React.FC = () => {
 
   const openModulesSettings = () => setScreen(Screen.MODULES_SETTINGS);
 
-  if (isAuthLoading || isDataLoading) {
-    return <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950"><Loader2 className="w-10 h-10 animate-spin text-brand-600" /></div>;
-  }
-
-  if (!isAuthenticated) return <Login />;
+  if (dataError) return <div role="alert" className="min-h-screen flex flex-col gap-4 items-center justify-center p-6 text-center">
+    <h1 className="text-2xl">Accesso effettuato</h1>
+    <p>Non è stato possibile aprire l’archivio. Controlla la connessione e lo spazio disponibile.</p>
+    <button className="action" onClick={retryData}>Riprova</button>
+  </div>;
+  if (isAuthLoading || isDataLoading) return <Waiting label="Apertura dell’archivio…" />;
 
   return (
     <AppLayout onOpenSettings={() => setScreen(Screen.SETTINGS)}>

@@ -1,3 +1,4 @@
+import { AccountSecurity } from './AccountSecurity';
 import React, { useState } from 'react';
 import { ArrowLeft, Moon, Sun, Smartphone, Building2, ShieldCheck, Info, Globe, FileText, CheckCircle2 } from 'lucide-react';
 import { Button } from './Button';
@@ -236,6 +237,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
             </div>
         </div>
 
+        <AccountSecurity />
         {/* Section: Info (unchanged) */}
         <div className="bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-sm border border-slate-100 dark:border-slate-700 space-y-4">
             <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-2">
