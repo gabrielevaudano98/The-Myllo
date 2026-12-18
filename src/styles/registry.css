@@ -1,0 +1,16 @@
+.registry { color: var(--ink); }
+.registry h1 { font-family: Georgia, serif; font-weight: 400; letter-spacing: -.035em; line-height: 1.1; }
+.registry-eyebrow { color: var(--muted); font-size: .7rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; margin-bottom: .45rem; }
+.registry-intro { color: var(--muted); font-size: .9rem; margin-top: .5rem; }
+.registry .controls { gap: .75rem; margin-top: 24px; }
+.registry button, .registry select { min-height: 44px; }
+.registry .controls label { min-width: 0; }
+.registry .entry { transition: background .15s, border-color .15s; }
+.registry .entry:hover { background: var(--soft); }
+.registry .entry button { min-height: 64px; }
+.registry .entry .remove { min-width: 44px; min-height: 44px; }
+.registry .entry strong { overflow-wrap: anywhere; }
+.registry .blank { line-height: 1.6; }
+.registry-detail > .line { gap: 1rem; }
+.registry-detail a { color: var(--ink); text-underline-offset: 3px; }
+@media (max-width: 600px) { .registry .line { gap: .75rem; flex-wrap: wrap; } .registry .controls label { flex: 1 1 100%; } .registry .controls select { min-height: 44px; } .registry .entry button { gap: .5rem; } .registry .entry small { overflow-wrap: anywhere; } }

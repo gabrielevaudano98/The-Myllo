@@ -1,176 +1,66 @@
-"use client";
+import { ArrowRight, Plus, Trash2 } from 'lucide-react';
+import type { CalculatedRoom, Quote } from '../types';
 import { totals, quoteDiscount, money, roomTotals } from '../domain/quote';
-
-import React, { useState, useEffect } from 'react';
-import { Quote, CalculatedRoom, ClientInfo, CompanySettings, RenderingPhoto } from '../types';
-import { Button } from './Button';
-import { FileDown, Briefcase, Trash2 } from 'lucide-react';
-import { generatePDF } from '../services/pdfService';
 import { NumberInput } from './ui/NumberInput';
-import { PdfViewerModal } from './PdfViewerModal';
-import { LanguageSelectModal } from './LanguageSelectModal';
 import { RenderingPhotosSection } from './RenderingPhotosSection';
-import toast from 'react-hot-toast';
-import { useQuoteEmail } from '../hooks/useQuoteEmail';
 
-interface QuotePreviewProps {
-  rooms: CalculatedRoom[];
+interface QuoteSummaryProps {
+  quote: Quote;
+  onChange: (patch: Partial<Quote>) => void;
+  onNext: () => void;
+}
+
+interface QuotePreviewProps extends QuoteSummaryProps {
+  roomActionsDisabled?: boolean;
   onAddRoom: () => void;
   onEditRoom: (room: CalculatedRoom) => void;
   onRemoveRoom: (id: string) => void;
-  clientInfo: ClientInfo;
-  discount: number;
-  companySettings: CompanySettings;
-  onChangeDiscount?: (value: number) => void;
-  quote?: Quote;
-  onUpdateQuote?: (updated: Partial<Quote>) => void;
-  onBack?: () => void;
-  onNext?: () => void;
-  quoteId?: string;
-  quoteDate?: string;
 }
 
-export const QuotePreview: React.FC<QuotePreviewProps> = ({
-  rooms,
-  onAddRoom,
-  onEditRoom,
-  onRemoveRoom,
-  clientInfo,
-  discount,
-  companySettings,
-  onChangeDiscount,
-  quote,
-  onUpdateQuote,
-  onNext
-}) => {
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [pdfDocument, setPdfDocument] = useState<any>(null);
-  const [pdfFileName, setPdfFileName] = useState('');
-  const { handleSendEmail, isSendingEmail } = useQuoteEmail(pdfDocument, pdfFileName, clientInfo, quote);
-  const [localDiscount, setLocalDiscount] = useState<number>(discount || 0);
-
-  const [isLangModalOpen, setIsLangModalOpen] = useState(false);
-
-  useEffect(() => {
-    setLocalDiscount(typeof discount === 'number' ? discount : 0);
-  }, [discount]);
-
-  const { subtotal: subTotal, totalCost } = totals({ ...quote, type: 'INTERNI', rooms, discount } as Quote);
-
-  const onPreviewClick = () => {
-    setIsLangModalOpen(true);
-  };
-
-  const handlePreviewWithLang = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean }) => {
-    setIsLangModalOpen(false);
-    if (!quote) return;
-
-    const loadingToast = toast.loading('Generazione PDF in corso...');
-
-    try {
-      const doc = await generatePDF({ ...quote, totalCost, pdfLanguage: selectedLang }, clientInfo, companySettings, options);
-      if (doc) {
-        const safeName = (clientInfo.name || 'cliente').replace(/[^a-z0-9]/gi, '_').toLowerCase();
-        setPdfDocument(doc);
-        setPdfFileName(`Preventivo_${safeName}.pdf`);
-        setIsModalOpen(true);
-        toast.success('PDF generato con successo.', { id: loadingToast });
-      } else {
-        toast.error('Errore durante la generazione del PDF.', { id: loadingToast });
-      }
-    } catch (err) {
-      console.error('PDF generation error', err);
-      toast.error('Errore critico nella generazione del PDF.', { id: loadingToast });
-    }
-  };
-
-  const commitDiscount = () => {
-    const sanitized = quoteDiscount(localDiscount);
-    if (onChangeDiscount) onChangeDiscount(sanitized);
-  };
-
-  const handlePhotosChange = (photos: RenderingPhoto[]) => {
-    if (quote && onUpdateQuote) {
-      onUpdateQuote({ renderingPhotos: photos });
-    }
-  };
-
+export function QuoteSummary({ quote, onChange, onNext }: QuoteSummaryProps) {
+  const { subtotal, totalCost } = totals(quote);
   return (
-    <div className="h-full bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm overflow-hidden flex flex-col">
-      <div className="flex-1 overflow-y-auto p-4 space-y-6 no-scrollbar">
-        <section>
-          <h3 className="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-3 px-1">Ambienti Selezionati</h3>
-          {rooms.length === 0 ? (
-            <div onClick={onAddRoom} className="cursor-pointer text-center py-10 bg-slate-50/50 dark:bg-slate-900/30 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-brand-300 transition-all">
-              <div className="w-12 h-12 mx-auto mb-3 flex items-center justify-center rounded-2xl bg-white dark:bg-slate-800 text-slate-300 shadow-sm">
-                <Briefcase size={24} />
-              </div>
-              <div className="font-bold text-slate-500 uppercase text-xs">Nessun ambiente inserito</div>
-            </div>
-          ) : (
-            <div className="grid gap-2">
-              {rooms.map((room, idx) => (
-                <div
-                  key={room.id}
-                  onClick={() => onEditRoom(room)}
-                  className="bg-white dark:bg-slate-900/50 rounded-xl p-3 border border-slate-100 dark:border-slate-700 flex items-center justify-between gap-3 cursor-pointer hover:border-brand-400 transition-all shadow-sm"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-7 h-7 rounded-lg bg-slate-900 dark:bg-slate-700 text-white flex items-center justify-center text-[10px] font-black">{idx + 1}</div>
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-800 dark:text-white text-sm truncate uppercase tracking-tight">{room.name}</div>
-                      <div className="text-[9px] text-slate-400 font-bold uppercase">{room.totalArea.toFixed(1)} mq • {room.extras.length} lavorazioni</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <div className="text-xs font-black text-slate-900 dark:text-white mr-2">{money(roomTotals(room).totalCents / 100)}</div>
-                    <button aria-label={`Elimina stanza ${room.name}`} onClick={(e) => { e.stopPropagation(); onRemoveRoom(room.id); }} className="p-2 text-slate-300 hover:text-red-500 transition-colors">
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-              <button onClick={onAddRoom} className="w-full py-3 rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-700 text-[10px] font-black uppercase text-slate-400 hover:border-brand-400 hover:border-brand-500 transition-all mt-2">
-                + Aggiungi Ambiente
+    <aside className="book quote-panel quote-summary">
+      <h2>Importi</h2>
+      <div className="quote-amount"><span>Subtotale</span><strong>{money(subtotal)}</strong></div>
+      <label className="quote-amount">
+        Sconto (€)
+        <NumberInput value={quote.discount || 0} onChange={value => onChange({ discount: quoteDiscount(value) })} />
+      </label>
+      <div className="quote-total">
+        <span>Totale preventivo</span>
+        <strong>{money(totalCost)}</strong>
+      </div>
+      <button type="button" className="action" onClick={onNext}>Prosegui alle note <ArrowRight size={17} aria-hidden /></button>
+    </aside>
+  );
+}
+
+export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onChange, onNext, roomActionsDisabled }: QuotePreviewProps) {
+  return (
+    <div className="quote-columns">
+      <div className="quote-stack">
+        <section className="book quote-panel">
+          <div className="quote-panel-header">
+            <h2>Ambienti</h2>
+            <button type="button" className="quiet" disabled={roomActionsDisabled} onClick={onAddRoom}><Plus size={18} aria-hidden /> Aggiungi ambiente</button>
+          </div>
+          {quote.rooms.length === 0 && <p className="quote-muted">Nessun ambiente aggiunto.</p>}
+          {quote.rooms.map(room => (
+            <div className="quote-room" key={room.id}>
+              <button className="quote-room-open" type="button" disabled={roomActionsDisabled} onClick={() => onEditRoom(room)}>
+                <span><strong>{room.name}</strong><small>{room.totalArea.toLocaleString('it-IT', { maximumFractionDigits: 2 })} m² · {room.extras?.length ?? 0} lavorazioni</small></span>
+                <b>{money(roomTotals(room).totalCents / 100)}</b>
               </button>
+              <button type="button" className="quote-icon" aria-label={`Elimina ambiente ${room.name}`} disabled={roomActionsDisabled} onClick={() => onRemoveRoom(room.id)}><Trash2 size={18} aria-hidden /></button>
             </div>
-          )}
+          ))}
         </section>
-
-        <section>
-          <RenderingPhotosSection 
-            photos={quote?.renderingPhotos || []} 
-            onChange={handlePhotosChange} 
-          />
-        </section>
+        <RenderingPhotosSection photos={quote.renderingPhotos || []} onChange={renderingPhotos => onChange({ renderingPhotos })} />
       </div>
-
-      <div className="p-4 bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700 shadow-[0_-4px_12px_rgba(0,0,0,0.03)]">
-        <div className="space-y-2 mb-4">
-          <div className="flex justify-between items-center text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-            <span>Imponibile Lordo</span>
-            <span className="text-slate-900 dark:text-white">{money(subTotal)}</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-[10px] font-bold text-red-500 uppercase tracking-widest">Sconto Cassa</span>
-            <div className="flex items-center bg-slate-50 dark:bg-slate-900 rounded-lg px-2 py-1 border border-slate-200 dark:border-slate-700 mt-1"><span className="text-slate-400 text-xs mr-1">€</span><NumberInput value={localDiscount} onChange={setLocalDiscount} onBlur={commitDiscount as any} className="w-16 text-right font-black text-xs text-red-600 dark:text-red-400 bg-transparent outline-none" /></div>
-          </div>
-        </div>
-
-        <div className="bg-slate-900 dark:bg-white p-4 rounded-2xl text-center mb-3">
-          <div className="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em] mb-1">Totale Netto Preventivato</div>
-          <div className="text-2xl font-black text-white dark:text-slate-900 tracking-tighter">{money(totalCost)}</div>
-        </div>
-
-        <Button onClick={onNext || onPreviewClick} fullWidth className="py-4 rounded-2xl shadow-xl shadow-brand-600/20 active:scale-[0.98] transition-all">
-          {onNext ? <><FileDown size={18} /> Prosegui alle Note</> : <><FileDown size={18} /> Anteprima & Scarica PDF</>}
-        </Button>
-      </div>
-
-      <LanguageSelectModal isOpen={isLangModalOpen} onClose={() => setIsLangModalOpen(false)} onConfirm={handlePreviewWithLang} initialShowImages={quote?.showImages} initialLanguage={quote?.pdfLanguage || clientInfo.pdfLanguage} />
-      <PdfViewerModal isOpen={isModalOpen} pdfDoc={pdfDocument} fileName={pdfFileName} onClose={() => setIsModalOpen(false)} clientEmail={clientInfo.email} onSendEmail={handleSendEmail} isSending={isSendingEmail} />
+      <QuoteSummary quote={quote} onChange={onChange} onNext={onNext} />
     </div>
   );
-};
+}
 
 export default QuotePreview;

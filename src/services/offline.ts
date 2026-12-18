@@ -171,6 +171,31 @@ export const deleteClient = async (clientId: string, userId?: string | null) => 
   });
 };
 
+// Delete the local snapshot and enqueue the remote deletion atomically.
+export async function stageDeleteClient(clientId: string, userId: string) {
+  const db = await openDb(userId);
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['clients', 'quotes', 'queue'], 'readwrite');
+    tx.oncomplete = () => { notifyQueue(); resolve(); };
+    tx.onabort = () => reject(tx.error ?? new Error('Eliminazione annullata'));
+    try {
+      tx.objectStore('clients').delete(clientId);
+      const quotes = tx.objectStore('quotes');
+      const request = quotes.openCursor();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        if (cursor.value.client_id === clientId) cursor.delete();
+        cursor.continue();
+      };
+      tx.objectStore('queue').add({ type: 'deleteClient', payload: { clientId }, ts: Date.now() });
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+
 export const saveQuote = async (clientId: string, quote: any, userId?: string | null) => {
   const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
@@ -216,6 +241,22 @@ export const deleteQuote = async (quoteId: string, userId?: string | null) => {
   });
 };
 
+export async function stageDeleteQuote(quoteId: string, userId: string) {
+  const db = await openDb(userId);
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['quotes', 'queue'], 'readwrite');
+    tx.oncomplete = () => { notifyQueue(); resolve(); };
+    tx.onabort = () => reject(tx.error ?? new Error('Eliminazione annullata'));
+    try {
+      tx.objectStore('quotes').delete(quoteId);
+      tx.objectStore('queue').add({ type: 'deleteQuote', payload: { quoteId }, ts: Date.now() });
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+
 export const getSettings = async (userId?: string | null): Promise<any> => {
   const idb = await openDb(userId);
   return new Promise<any>((resolve, reject) => {
@@ -238,6 +279,44 @@ export const saveSettings = async (data: any, userId?: string | null) => {
     tx.onabort = () => reject(tx.error);
   });
 };
+
+let settingsRevision = 0;
+export const getSettingsRevision = () => settingsRevision;
+
+export async function stageSettings(settings: import('../../types').CompanySettings, userId: string) {
+  settingsRevision++;
+  const db = await openDb(userId);
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['settings', 'queue'], 'readwrite');
+    tx.oncomplete = () => { notifyQueue(); resolve(); };
+    tx.onabort = () => reject(tx.error ?? new Error('Salvataggio annullato'));
+    try {
+      tx.objectStore('settings').put({ id: 'main', data: settings });
+      tx.objectStore('queue').add({ type: 'upsertCompanySettings', payload: { settings }, ts: Date.now() });
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+
+// Check and write in one transaction so a concurrent staged edit cannot be overwritten.
+export async function cacheSettingsIfQueueEmpty(settings: import('../../types').CompanySettings, userId: string, revision: number) {
+  const db = await openDb(userId);
+  return new Promise<boolean>((resolve, reject) => {
+    const tx = db.transaction(['settings', 'queue'], 'readwrite');
+    let saved = false;
+    const count = tx.objectStore('queue').count();
+    count.onsuccess = () => {
+      if (count.result === 0 && revision === settingsRevision) {
+        tx.objectStore('settings').put({ id: 'main', data: settings });
+        saved = true;
+      }
+    };
+    tx.oncomplete = () => resolve(saved);
+    tx.onabort = () => reject(tx.error ?? new Error('Aggiornamento locale annullato'));
+  });
+}
 
 // Replace entire clients + quotes stores with remote authoritative copy.
 // This is used when the app fetches remote data and wants the local DB to mirror it.

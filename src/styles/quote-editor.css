@@ -1,0 +1,80 @@
+.quote-editor { padding-block-end: 1.5rem; }
+.quote-stack { display: grid; align-content: start; gap: 1rem; min-width: 0; }
+.quote-editor-header, .quote-panel-header, .quote-amount, .quote-pdf-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+.quote-editor-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .65rem; }
+.quote-editor-header h1 { font-family: Georgia, serif; font-size: clamp(1.15rem, 3vw, 1.8rem); line-height: 1.2; overflow-wrap: anywhere; }
+.quote-editor-header p { overflow-wrap: anywhere; }
+.quote-muted, .quote-work-amount small, .quote-room small { color: var(--muted); font-size: .875rem; }
+.quote-steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-bottom: 1px solid var(--rule); }
+.quote-steps button { display: flex; justify-content: center; align-items: center; gap: .4rem; min-height: 48px; color: var(--muted); border-bottom: 3px solid transparent; font-size: .875rem; }
+.quote-steps button span { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--soft); }
+.quote-steps button[aria-current] { border-color: var(--pine); color: var(--ink); font-weight: 700; }
+.dark .quote-steps button[aria-current] { border-color: #9dc5b3; }
+.quote-columns { display: grid; align-items: start; gap: 1rem; }
+@media (min-width: 980px) {
+  .quote-columns { grid-template-columns: minmax(0, 1fr) minmax(245px, 30%); }
+}
+.quote-panel {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(.85rem, 3vw, 1.5rem);
+  border: 1px solid var(--rule);
+  border-radius: .65rem;
+  background: var(--panel);
+}
+.quote-panel h2 { font-size: 1.05rem; font-weight: 700; }
+.quote-panel button, .quote-editor-header button, .quote-end button { min-height: 44px; }
+.quote-panel button:disabled, .quote-editor-header button:disabled { opacity: .55; cursor: default; }
+.quote-end { display: flex; justify-content: flex-end; }
+.quote-panel :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: .5rem .65rem;
+  border: 1px solid var(--rule);
+  border-radius: .45rem;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 1rem;
+}
+.quote-panel textarea { resize: vertical; }
+.quote-panel label { font-size: .875rem; color: var(--muted); }
+.quote-area { display: block; max-width: 18rem; margin-block-start: .65rem; }
+.quote-work-list { display: grid; gap: .75rem; }
+.quote-work-item {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: .55rem .75rem;
+  padding-block: .8rem;
+  border-top: 1px solid var(--rule);
+}
+.quote-work-description { grid-column: 1 / -1; }
+.quote-work-amount { display: flex; align-items: center; justify-content: space-between; gap: .25rem; }
+.quote-work-amount strong, .quote-work-amount small, .quote-room small { display: block; }
+@media (min-width: 660px) {
+  .quote-work-item { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .quote-work-description { grid-column: span 2; }
+}
+.quote-icon { display: grid; place-items: center; min-width: 44px; color: var(--muted); border-radius: .5rem; }
+.quote-icon:hover { background: var(--soft); color: var(--ink); }
+.quote-summary { display: grid; gap: .75rem; }
+.quote-amount input { max-width: 7rem; text-align: end; }
+.quote-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem .7rem; padding: .75rem; border-radius: .5rem; background: var(--soft); }
+.quote-total strong { font-size: clamp(1.15rem, 3vw, 1.5rem); font-variant-numeric: tabular-nums; }
+.quote-summary .action { justify-content: space-between; }
+.quote-room { display: flex; align-items: center; gap: .2rem; border-top: 1px solid var(--rule); }
+.quote-room-open { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: .5rem; text-align: start; padding-block: .5rem; border-radius: .35rem; }
+.quote-room-open:hover { background: var(--soft); }
+.quote-room-open span { overflow-wrap: anywhere; }
+.quote-room-open b { white-space: nowrap; }
+.quote-save-error { padding: .5rem .85rem; background: var(--soft); }

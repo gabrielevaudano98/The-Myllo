@@ -86,3 +86,26 @@ test('a queued quote receives a number without replacing later local edits', asy
   assert.equal(record.quotes[0].subject, 'Edited locally');
   assert.equal(await offline.pendingCount('number-case'), 0);
 });
+test('deletions and settings are staged with their queue entries', async () => {
+  await offline.setUserScope('staging-test');
+  await offline.stageClient({ id: 'c', name: 'Client' }, 'createClient', 'staging-test');
+  await offline.stageNewQuote('c', { id: 'q' }, 'staging-test');
+  await offline.stageDeleteQuote('q', 'staging-test');
+  await offline.stageSettings({ companyName: 'Local' }, 'staging-test');
+  await offline.stageDeleteClient('c', 'staging-test');
+  assert.deepEqual(await offline.getAllClientsWithQuotes('staging-test'), []);
+  assert.equal((await offline.getSettings('staging-test')).companyName, 'Local');
+  assert.deepEqual((await offline.peekQueue('staging-test')).map(e => e.value.type),
+    ['createClient', 'createQuote', 'deleteQuote', 'upsertCompanySettings', 'deleteClient']);
+  assert.equal(await offline.cacheSettingsIfQueueEmpty({ companyName: 'Remote' }, 'staging-test', offline.getSettingsRevision()), false);
+  await assert.rejects(offline.stageDeleteQuote('q', 'other-user'), /OFFLINE_SCOPE_CHANGED/);
+});
+
+test('stale settings fetch cannot replace a newer acknowledged edit', async () => {
+  await offline.setUserScope('settings-test');
+  const revision = offline.getSettingsRevision();
+  await offline.stageSettings({ companyName: 'New' }, 'settings-test');
+  for (const entry of await offline.peekQueue('settings-test')) await offline.clearQueueItem(entry.key, 'settings-test');
+  assert.equal(await offline.cacheSettingsIfQueueEmpty({ companyName: 'Old' }, 'settings-test', revision), false);
+  assert.equal((await offline.getSettings('settings-test')).companyName, 'New');
+});

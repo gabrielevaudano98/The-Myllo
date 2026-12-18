@@ -1,19 +1,18 @@
 import { useQuoteEmail } from '../hooks/useQuoteEmail';
-import { totals, priced, money, quoteDiscount, requiresPricingReview } from '../domain/quote';
+import { totals, priced, money, requiresPricingReview } from '../domain/quote';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import QuoteWizardStep1 from '../components/QuoteWizardStep1';
-import { QuotePreview } from '../components/QuotePreview';
+import { QuotePreview, QuoteSummary } from '../components/QuotePreview';
 import { RoomForm } from '../../components/RoomForm';
-import { Button } from '../components/Button';
-import { Download, FileDown } from 'lucide-react';
+import { ArrowRight, Download } from 'lucide-react';
 import { PdfViewerModal } from '../components/PdfViewerModal';
 import { LanguageSelectModal } from '../components/LanguageSelectModal';
 import { generatePDF } from '../services/pdfService';
 import ExternalEditor from '../../components/ExternalEditor';
 import GenericEditor from '../../components/GenericEditor';
 import { RenderingPhotosSection } from '../components/RenderingPhotosSection';
-import { NumberInput } from '../../components/ui/NumberInput';
+import '../styles/quote-editor.css';
 import toast from 'react-hot-toast';
 
 interface QuoteEditorProps {
@@ -23,7 +22,6 @@ interface QuoteEditorProps {
   editingRoomId?: string | null;
   onAddRoom: () => void;
   onEditRoom: (room: CalculatedRoom) => void;
-  onRemoveRoom: (id: string) => void;
   onSaveRoom: (room: CalculatedRoom) => void | boolean | Promise<void | boolean>;
   onCancelRoom: () => void;
   onBack: () => void;
@@ -32,13 +30,15 @@ interface QuoteEditorProps {
 }
 
 export const QuoteEditor: React.FC<QuoteEditorProps> = ({
-  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onRemoveRoom, onSaveRoom, onCancelRoom, onBack, onUpdateQuote, isRoomFormActive = false
+  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, onUpdateQuote, isRoomFormActive = false
 }) => {
   if (!selectedQuote || !selectedClientInfo) return null;
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [localQuote, setLocalQuote] = useState<Quote>(selectedQuote);
   const latestQuote = useRef(selectedQuote);
+  const pendingRooms = useRef<Quote['rooms'] | null>(null);
+  const [editingModule, setEditingModule] = useState(false);
   // A legacy calculation can disagree by cents or reflect a historical bug.
   // Never update a previously saved amount without the professional's approval.
   const [storedAmount] = useState(selectedQuote.totalCost);
@@ -47,28 +47,59 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   );
   const [reviewSaving, setReviewSaving] = useState(false);
   const reviewing = useRef(false);
+  const pendingWrite = useRef(Promise.resolve());
+  const writeVersion = useRef(0);
+  const [writeStatus, setWriteStatus] = useState<'ready' | 'saving' | 'failed'>('ready');
+  const generatingPdf = useRef(false);
+  const [pdfGenerating, setPdfGenerating] = useState(false);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
   const [pdfName, setPdfName] = useState('');
   const { handleSendEmail, isSendingEmail } = useQuoteEmail(pdfDoc, pdfName, selectedClientInfo, localQuote);
 
-  // A room is edited outside the wizard. Keep the current notes and modules.
+  // The room form saves separately. Ignore older snapshots while a local removal is pending.
   useEffect(() => {
-    const next = priced({ ...latestQuote.current, rooms: selectedQuote.rooms, quoteNumber: selectedQuote.quoteNumber });
+    if (pendingRooms.current === selectedQuote.rooms) pendingRooms.current = null;
+    const rooms = pendingRooms.current ?? selectedQuote.rooms;
+    const next = priced({ ...latestQuote.current, rooms, quoteNumber: selectedQuote.quoteNumber });
     latestQuote.current = next;
     setLocalQuote(next);
   }, [selectedQuote.rooms, selectedQuote.quoteNumber]);
 
-  const { subtotal, totalCost } = totals(localQuote);
+  useEffect(() => {
+    if (!editingModule && writeStatus === 'ready' && !reviewSaving) return;
+    const guard = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', guard);
+    return () => window.removeEventListener('beforeunload', guard);
+  }, [editingModule, writeStatus, reviewSaving]);
+
+  const { totalCost } = totals(localQuote);
   const updateQuoteData = useCallback((patch: Partial<Quote>) => {
+    if (patch.rooms) pendingRooms.current = patch.rooms;
     const next = priced({ ...latestQuote.current, ...patch });
     latestQuote.current = next;
     setLocalQuote(next);
-    void Promise.resolve(onUpdateQuote?.(next)).catch(() => toast.error("Salvataggio non riuscito. Riprova."));
+    const version = ++writeVersion.current;
+    setWriteStatus('saving');
+    pendingWrite.current = pendingWrite.current.then(async () => {
+      if (version !== writeVersion.current) return;
+      try {
+        const saved = await onUpdateQuote?.(next);
+        if (version === writeVersion.current) setWriteStatus(saved === false ? 'failed' : 'ready');
+      } catch {
+        if (version === writeVersion.current) setWriteStatus('failed');
+      }
+    });
   }, [onUpdateQuote]);
 
   const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean }) => {
+    if (generatingPdf.current || writeStatus !== 'ready' || editingModule) return;
+    generatingPdf.current = true;
+    setPdfGenerating(true);
     setIsLangModalOpen(false);
     const loadingToast = toast.loading('Generazione PDF...');
     
@@ -83,6 +114,9 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     } catch (error) {
       console.error("PDF Error", error);
       toast.error('PDF non creato. Riprova.', { id: loadingToast });
+    } finally {
+      generatingPdf.current = false;
+      setPdfGenerating(false);
     }
   };
 
@@ -114,120 +148,86 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     <button className="action" disabled={reviewSaving} onClick={() => void confirmPricing()}>{reviewSaving ? 'Salvataggio…' : 'Conferma i nuovi importi'}</button>
   </section>;
 
-  return (
-    <div className="flex flex-col pb-4">
-      {!isRoomFormActive && <><div className="line">
-        <button className="quiet" onClick={onBack}>‹ Cliente</button>
-        <strong className="truncate">{selectedClientInfo.name}</strong>
-        <button className="action" onClick={() => setIsLangModalOpen(true)}><Download size={17}/> PDF</button>
-      </div>
-      <nav className="steps" aria-label="Fasi del preventivo">
-        {(['Descrizione','Lavori','Note'] as const).map((name,i) =>
-          <button key={name} aria-current={step === i+1 ? 'step' : undefined}
-            onClick={() => setStep((i+1) as 1|2|3)}>{i+1} · {name}</button>)}
-      </nav></>}
-      <div className="flex-1 overflow-hidden">
-        {step === 1 ? (
-          <div className="h-full overflow-auto no-scrollbar">
-            <QuoteWizardStep1 quote={localQuote} templates={(companySettings.savedModules || []).filter(t => !t.appliesTo?.length || t.appliesTo.includes(localQuote.type))} onChange={updateQuoteData} />
-            <div className="mt-6 flex justify-end"><Button onClick={() => setStep(2)} className="px-8 py-3 uppercase text-xs tracking-widest">Prosegui ai lavori</Button></div>
-          </div>
-        ) : step === 2 ? (
-          <div className="h-full overflow-hidden">
-            {localQuote.type === QuoteType.INTERNI ? (
-              (isRoomFormActive || !!editingRoomId) ? (
-                <RoomForm 
-                  initialData={editingRoomId ? localQuote.rooms.find(r => r.id === editingRoomId) : undefined} 
-                  onSave={onSaveRoom}
-                  onCancel={onCancelRoom} 
-                />
-              ) : (
-                <QuotePreview 
-                  rooms={localQuote.rooms} onAddRoom={onAddRoom} onEditRoom={onEditRoom} onRemoveRoom={onRemoveRoom} 
-                  clientInfo={selectedClientInfo} discount={localQuote.discount} onBack={() => setStep(1)} 
-                  companySettings={companySettings} onChangeDiscount={(v) => updateQuoteData({ discount: quoteDiscount(v) })}
-                  quote={localQuote} onUpdateQuote={updateQuoteData} onNext={() => setStep(3)}
-                />
-              )
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 h-full">
-                <div className="md:col-span-8 overflow-auto no-scrollbar pb-24 md:pb-4 space-y-6">
-                  {localQuote.type === QuoteType.ESTERNI ? (
-                    <ExternalEditor externalArea={localQuote.externalArea} workItems={localQuote.workItems} setExternalArea={(n) => updateQuoteData({ externalArea: n })} setWorkItems={(items) => updateQuoteData({ workItems: items })} />
-                  ) : (
-                    <GenericEditor workItems={localQuote.workItems} setWorkItems={(items) => updateQuoteData({ workItems: items })} />
-                  )}
-                  
-                  <RenderingPhotosSection 
-                    photos={localQuote.renderingPhotos || []} 
-                    onChange={(photos) => updateQuoteData({ renderingPhotos: photos })} 
-                  />
-                </div>
+  const roomFormActive = isRoomFormActive || !!editingRoomId;
+  const isReady = writeStatus === 'ready' && !editingModule;
+  const openPdf = () => setIsLangModalOpen(true);
+  const next = () => setStep(3);
+  const runWhenSaved = (action: () => void) => {
+    if (isReady) action();
+  };
+  const removeRoom = (id: string) => runWhenSaved(() => {
+    const room = latestQuote.current.rooms.find(item => item.id === id);
+    if (!room || !window.confirm(`Eliminare “${room.name}” dal preventivo?`)) return;
+    updateQuoteData({ rooms: latestQuote.current.rooms.filter(item => item.id !== id) });
+  });
 
-                <div className="md:col-span-4 bg-white dark:bg-slate-800 rounded-3xl p-6 flex flex-col justify-between border border-slate-100 dark:border-slate-700 shadow-xl self-start sticky top-0">
-                  <div className="space-y-6">
-                    <div>
-                      <h3 className="text-xs font-black uppercase text-slate-400 tracking-widest mb-4">Riepilogo Economico</h3>
-                      <div className="space-y-3">
-                         <div className="flex justify-between items-center text-sm font-bold">
-                            <span className="text-slate-500">Imponibile</span>
-                            <span className="text-slate-900 dark:text-white">{money(subtotal)}</span>
-                         </div>
-                         <div className="flex justify-between items-center text-sm font-bold">
-                            <span className="text-red-500">Sconto Cassa</span>
-                            <div className="flex items-center bg-slate-50 dark:bg-slate-900 rounded-lg px-2 py-1 border border-slate-200 dark:border-slate-700">
-                               <span className="text-slate-400 text-xs mr-1">€</span>
-                               <NumberInput value={localQuote.discount || 0} onChange={(v) => updateQuoteData({ discount: quoteDiscount(v) })} className="w-20 text-right font-black text-red-600 bg-transparent outline-none" />
-                            </div>
-                         </div>
-                      </div>
-                    </div>
-                    <div className="bg-slate-900 dark:bg-brand-50 p-5 rounded-2xl text-center shadow-inner">
-                       <span className="text-[10px] font-black uppercase text-slate-400 dark:text-brand-600 tracking-[0.2em] mb-1 block">Netto a Pagare</span>
-                       <div className="text-3xl font-black text-white dark:text-slate-900 tracking-tighter">{money(totalCost)}</div>
-                    </div>
-                  </div>
-                  <Button onClick={() => setStep(3)} fullWidth className="mt-8 py-4 shadow-xl shadow-brand-600/20 active:scale-95">Prosegui alle Note <FileDown size={18} className="ml-2" /></Button>
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="h-full overflow-auto no-scrollbar space-y-6 pb-20">
-            <div className="bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 p-8 shadow-sm">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="p-3 bg-brand-50 dark:bg-brand-500/10 text-brand-600 rounded-2xl">
-                  <FileDown size={24} />
-                </div>
-                <div>
-                  <h3 className="font-black text-slate-800 dark:text-white uppercase tracking-wider">Note Finali del Preventivo</h3>
-                  <p className="text-xs text-slate-400 font-bold uppercase mt-0.5">Queste note appariranno alla fine del documento PDF</p>
-                </div>
-              </div>
-              
-              <textarea
-                value={localQuote.notes || ''}
-                onChange={(e) => updateQuoteData({ notes: e.target.value })}
-                placeholder="Inserisci qui eventuali note finali, condizioni specifiche o ringraziamenti..."
-                className="w-full h-64 p-6 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700 rounded-2xl text-sm font-medium outline-none focus:ring-4 focus:ring-brand-500/10 focus:border-brand-500 transition-all resize-none shadow-inner text-slate-700 dark:text-slate-200"
-              />
-              
-              <div className="mt-8 flex flex-col md:flex-row gap-4 items-center justify-between bg-slate-50 dark:bg-slate-900/50 p-6 rounded-2xl border border-slate-100 dark:border-slate-700">
-                <div className="text-left">
-                  <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest block mb-1">Totale preventivo</span>
-                  <span className="text-2xl font-black text-slate-900 dark:text-white tracking-tighter">{money(totalCost)}</span>
-                </div>
-                <Button 
-                  onClick={() => setIsLangModalOpen(true)} 
-                  className="px-12 py-5 text-sm uppercase tracking-widest shadow-2xl shadow-brand-500/20 active:scale-95"
-                >
-                  <FileDown size={18} /> Genera Preventivo Finale
-                </Button>
-              </div>
+  return (
+    <div className="quote-editor quote-stack">
+      {!roomFormActive && (
+        <>
+          <div className="quote-editor-header">
+            <button type="button" className="quiet" onClick={onBack} disabled={!isReady}>‹ Cliente</button>
+            <div className="min-w-0">
+              <h1>Preventivo {localQuote.quoteNumber}</h1>
+              <p className="quote-muted">{selectedClientInfo.name}</p>
             </div>
+            <button type="button" className="quiet" disabled={!isReady || pdfGenerating} onClick={openPdf}>
+              <Download size={17} aria-hidden /> {pdfGenerating ? 'Generazione…' : 'PDF'}
+            </button>
           </div>
-        )}
-      </div>
+          <nav className="quote-steps" aria-label="Fasi del preventivo">
+            {(['Descrizione', 'Lavori', 'Note'] as const).map((name, index) => {
+              const phase = (index + 1) as 1 | 2 | 3;
+              return <button type="button" key={name} disabled={editingModule && step !== phase} aria-current={step === phase ? 'step' : undefined} onClick={() => setStep(phase)}><span>{phase}</span>{name}</button>;
+            })}
+          </nav>
+          {editingModule && <p role="status" className="quote-save-error">Conferma o annulla le modifiche al modulo per proseguire.</p>}
+          {writeStatus === 'failed' && <div role="alert" className="quote-save-error">Salvataggio non riuscito. <button type="button" className="quiet" onClick={() => updateQuoteData({})}>Riprova</button></div>}
+        </>
+      )}
+      {step === 1 ? (
+        <div className="quote-stack">
+          <QuoteWizardStep1 quote={localQuote} templates={(companySettings.savedModules || []).filter(template => !template.appliesTo?.length || template.appliesTo.includes(localQuote.type))} onChange={updateQuoteData} onEditingChange={setEditingModule} />
+          <div className="quote-end"><button type="button" className="action" disabled={editingModule} onClick={() => setStep(2)}>Prosegui ai lavori <ArrowRight size={17} aria-hidden /></button></div>
+        </div>
+      ) : step === 2 ? (
+        localQuote.type === QuoteType.INTERNI ? (
+          roomFormActive ? (
+            <RoomForm initialData={editingRoomId ? localQuote.rooms.find(room => room.id === editingRoomId) : undefined} onSave={onSaveRoom} onCancel={onCancelRoom} />
+          ) : (
+            <QuotePreview quote={localQuote} onChange={updateQuoteData} onNext={next} roomActionsDisabled={!isReady}
+              onAddRoom={() => runWhenSaved(onAddRoom)} onEditRoom={room => runWhenSaved(() => onEditRoom(room))}
+              onRemoveRoom={removeRoom} />
+          )
+        ) : (
+          <div className="quote-columns">
+            <div className="quote-stack">
+              {localQuote.type === QuoteType.ESTERNI ? (
+                <ExternalEditor externalArea={localQuote.externalArea} workItems={localQuote.workItems}
+                  setExternalArea={externalArea => updateQuoteData({
+                    externalArea,
+                    workItems: (localQuote.workItems ?? []).map(item =>
+                      item.billing === 'per_sqm' ? { ...item, qty: externalArea } : item),
+                  })}
+                  setWorkItems={workItems => updateQuoteData({ workItems })} />
+              ) : (
+                <GenericEditor workItems={localQuote.workItems} setWorkItems={workItems => updateQuoteData({ workItems })} />
+              )}
+              <RenderingPhotosSection photos={localQuote.renderingPhotos || []} onChange={renderingPhotos => updateQuoteData({ renderingPhotos })} />
+            </div>
+            <QuoteSummary quote={localQuote} onChange={updateQuoteData} onNext={next} />
+          </div>
+        )
+      ) : (
+        <section className="book quote-panel quote-stack">
+          <div><h2><label htmlFor="quote-notes">Note finali</label></h2><p className="quote-muted" id="quote-notes-help">Le note compaiono alla fine del PDF.</p></div>
+          <textarea id="quote-notes" aria-describedby="quote-notes-help" value={localQuote.notes || ''} onChange={event => updateQuoteData({ notes: event.target.value })} rows={7} />
+          <div className="quote-pdf-footer">
+            <div className="quote-total"><span>Totale preventivo</span><strong>{money(totalCost)}</strong></div>
+            <button type="button" className="action" disabled={!isReady || pdfGenerating} onClick={openPdf}><Download size={18} aria-hidden /> Genera PDF</button>
+          </div>
+        </section>
+      )}
       <LanguageSelectModal isOpen={isLangModalOpen} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
       <PdfViewerModal clientEmail={selectedClientInfo.email} onSendEmail={handleSendEmail} isSending={isSendingEmail} isOpen={isPdfModalOpen} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
     </div>

@@ -1,3 +1,4 @@
+import '../styles/registry.css';
 import { money, quoteLabel } from '../domain/quote';
 import React, { useRef, useState } from 'react';
 import { Client } from '../../types';
@@ -56,7 +57,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto animate-slide-in space-y-4 md:space-y-6 px-2 md:px-0">
+    <div className="registry registry-detail max-w-4xl mx-auto animate-slide-in space-y-4 md:space-y-6 px-2 md:px-0">
       <QuoteTypeModal isOpen={isTypeOpen} onClose={() => setIsTypeOpen(false)} onSelect={(t: QuoteType) => { setIsTypeOpen(false); handleTypeSelect(t); }} />
       <SubjectModal isOpen={isSubjectOpen} initial={''} onCancel={() => { setIsSubjectOpen(false); setPendingType(null); }} onConfirm={handleSubjectConfirm} isBusy={isCreating} error={createError} />
 

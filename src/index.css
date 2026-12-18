@@ -130,7 +130,7 @@ body :is(button,input,select,textarea,a):focus-visible {outline:3px solid #cc812
  .entry button:first-child {gap:6px;padding-inline:0}
  .entry small {font-size:13px}
  .brand {font-size:21px;gap:6px}
- .mast>div,.safe-app main {padding-inline:0}
+ .mast:not(.workspace-header)>div,.safe-app main:not(.workspace-main) {padding-inline:0}
  .mast>div {margin-inline:16px}
  .action {padding:0 10px;font-size:14px}
  .steps {gap:14px}

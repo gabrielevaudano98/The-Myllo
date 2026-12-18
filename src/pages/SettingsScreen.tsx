@@ -7,7 +7,7 @@ interface SettingsScreenProps {
   setTheme: (t: 'light' | 'dark') => void;
   onBack: () => void;
   settings: CompanySettings;
-  onSaveSettings: (s: CompanySettings) => void;
+  onSaveSettings: (s: CompanySettings) => Promise<boolean>;
   onOpenModules: () => void;
 }
 

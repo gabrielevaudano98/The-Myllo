@@ -1,3 +1,4 @@
+import '../styles/registry.css';
 import React from 'react';
 import { Client } from '../../types';
 import { Plus, Search, Trash2, ChevronRight } from 'lucide-react';
@@ -43,15 +44,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
   }, [documents, filteredClients, sortOption, term]);
 
   const count = documents ? rows.length : filteredClients.length;
-  return <section className="book">
+  return <section className="book registry">
     <div className="line">
       <h1>{documents ? 'Preventivi' : 'Clienti'}</h1>
-      <button className="action" onClick={onCreateClient}><Plus size={18}/>Nuovo cliente</button>
+      <button className="action" onClick={documents ? () => { setSearchTerm(''); setDocuments(false); } : onCreateClient}><Plus size={18}/>{documents ? "Nuovo preventivo" : "Nuovo cliente"}</button>
     </div>
-    <nav className="steps" aria-label="Archivio">
-      <button aria-pressed={!documents} onClick={() => setDocuments(false)}>Clienti</button>
-      <button aria-pressed={documents} onClick={() => setDocuments(true)}>Preventivi</button>
-    </nav>
     <div className="line controls">
       <label><Search size={19}/><input type="search" aria-label="Cerca cliente, città, telefono, oggetto o numero preventivo"
         placeholder="Cliente, città o preventivo" value={searchTerm} onChange={ev => setSearchTerm(ev.target.value)}/></label>
@@ -62,11 +59,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
     </div>
     <p className="caption" role="status">{count} {count === 1 ? 'risultato' : 'risultati'}</p>
     {!count && <div className="blank">{term ? <>Nessuna corrispondenza. <button className="quiet" onClick={() => setSearchTerm('')}>Cancella ricerca</button></>
-      : documents ? <button className="quiet" onClick={() => setDocuments(false)}>Scegli un cliente per creare il primo preventivo →</button>
+      : documents ? <button className="quiet" onClick={() => { setSearchTerm(''); setDocuments(false); }}>Scegli un cliente per creare il primo preventivo →</button>
       : 'Aggiungi il primo cliente per preparare un preventivo.'}</div>}
     {documents ? rows.map(({info,q}) => <div className="entry" key={q.id}>
       <button onClick={() => onOpenQuote(q.id,info.id)}>
-        <span><strong>{q.subject || info.name}</strong><small>{q.subject && info.name + ' · '}{quoteLabel(q)} · {q.date}</small></span>
+        <span><strong>{q.subject || 'Preventivo ' + quoteLabel(q)}</strong><small>{info.name} · {quoteLabel(q)} · {q.date}</small></span>
         <b>{money(q.totalCost)}</b><ChevronRight size={17}/>
       </button></div>) : filteredClients.map(({info,quotes}) => <div className="entry" key={info.id}>
       <button onClick={() => onOpenClient(info.id)}>
