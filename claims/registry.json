@@ -88,15 +88,19 @@
         "components/PdfViewerModal.tsx",
         "src/styles/pdf-dialogs.css",
         "tests/browser/pdf-delivery.spec.ts",
-        "tests/visual/pdf-fixture.tsx"
+        "tests/visual/pdf-fixture.tsx",
+        "docs/ux-evidence/client-before.jpg",
+        "docs/ux-evidence/client-after.jpg",
+        "docs/ux-evidence/pdf-before.jpg",
+        "docs/ux-evidence/pdf-after.jpg"
       ],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "codex/003-40-140-ux-cedar",
       "state": "working",
-      "updatedAt": "2026-12-19T17:52:32.562Z",
+      "updatedAt": "2026-12-19T17:53:26.488Z",
       "reviewAfter": "2026-12-19T21:52:32.562Z",
       "pr": null,
-      "checkpoint": "Audit in doc, form e PDF fixture 30/30 iniziali, guardia 4/4; App integration residua; review e full gate in corso."
+      "checkpoint": "72/72 browser suite, review indipendente, 4/4 guardia; riserva 4 screenshot sintetici prima/dopo per evidenza #141 e report #40."
     },
     {
       "id": "luna-20261219-auth-production-qa",
