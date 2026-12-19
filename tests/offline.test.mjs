@@ -4,7 +4,20 @@ import { build } from 'esbuild';
 import 'fake-indexeddb/auto';
 
 Object.defineProperty(globalThis, 'window', { value: new EventTarget(), configurable: true });
-Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
+// The two isolated module instances share this synthetic origin-wide lock manager.
+const tails = new Map();
+const fakeLocks = {
+  request(name, options, callback) {
+    const task = (tails.get(name) || Promise.resolve()).then(() => {
+      if (options.signal?.aborted) throw options.signal.reason;
+      return callback({ name });
+    });
+    tails.set(name, task.catch(() => {}));
+    return task;
+  },
+};
+Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, locks: fakeLocks }, configurable: true });
+globalThis.__mylloTestSession = async () => true;
 const calls = [];
 globalThis.__mylloTestRemote = (...args) => { calls.push(args); return Promise.resolve(); };
 const module = await build({
@@ -14,14 +27,15 @@ const module = await build({
     setup(build) {
       build.onResolve({ filter: /^\.\/db$/ }, () => ({ path: 'stub', namespace: 'test' }));
       build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({
-        contents: ['createClient', 'updateClient', 'deleteClient', 'createQuote', 'updateQuote', 'deleteQuote', 'upsertCompanySettings']
+        contents: 'export const verifyReplaySession = (...args) => globalThis.__mylloTestSession(...args);\n' + ['createClient', 'updateClient', 'deleteClient', 'createQuote', 'updateQuote', 'deleteQuote', 'upsertCompanySettings']
           .map(name => `export const ${name} = (...args) => globalThis.__mylloTestRemote(${JSON.stringify(name)}, ...args);`).join('\n'),
         loader: 'js',
       }));
     },
   }],
 });
-const offline = await import('data:text/javascript;base64,' + Buffer.from(module.outputFiles[0].text).toString('base64'));
+const moduleUrl = 'data:text/javascript;base64,' + Buffer.from(module.outputFiles[0].text).toString('base64');
+const offline = await import(moduleUrl);
 
 test('account changes isolate local records and reject stale writes', async () => {
   await offline.setUserScope('user-a');
@@ -88,6 +102,7 @@ test('a queued quote receives a number without replacing later local edits', asy
 });
 test('deletions and settings are staged with their queue entries', async () => {
   await offline.setUserScope('staging-test');
+  const token = await offline.getSnapshotToken('staging-test');
   await offline.stageClient({ id: 'c', name: 'Client' }, 'createClient', 'staging-test');
   await offline.stageNewQuote('c', { id: 'q' }, 'staging-test');
   await offline.stageDeleteQuote('q', 'staging-test');
@@ -97,16 +112,17 @@ test('deletions and settings are staged with their queue entries', async () => {
   assert.equal((await offline.getSettings('staging-test')).companyName, 'Local');
   assert.deepEqual((await offline.peekQueue('staging-test')).map(e => e.value.type),
     ['createClient', 'createQuote', 'deleteQuote', 'upsertCompanySettings', 'deleteClient']);
-  assert.equal(await offline.cacheSettingsIfQueueEmpty({ companyName: 'Remote' }, 'staging-test', offline.getSettingsRevision()), false);
+  assert.equal(await offline.cacheSettingsIfQueueEmpty({ companyName: 'Remote' }, 'staging-test', offline.getSettingsRevision(), token), false);
   await assert.rejects(offline.stageDeleteQuote('q', 'other-user'), /OFFLINE_SCOPE_CHANGED/);
 });
 
 test('stale settings fetch cannot replace a newer acknowledged edit', async () => {
   await offline.setUserScope('settings-test');
   const revision = offline.getSettingsRevision();
+  const token = await offline.getSnapshotToken('settings-test');
   await offline.stageSettings({ companyName: 'New' }, 'settings-test');
   for (const entry of await offline.peekQueue('settings-test')) await offline.clearQueueItem(entry.key, 'settings-test');
-  assert.equal(await offline.cacheSettingsIfQueueEmpty({ companyName: 'Old' }, 'settings-test', revision), false);
+  assert.equal(await offline.cacheSettingsIfQueueEmpty({ companyName: 'Old' }, 'settings-test', revision, token), false);
   assert.equal((await offline.getSettings('settings-test')).companyName, 'New');
 });
 
@@ -154,14 +170,17 @@ test('version changes invalidate the cached connection and allow reopening', asy
 
 test('remote replacement cannot erase a newly staged local change', async () => {
   await offline.setUserScope('remote-race');
+  const stale = await offline.getSnapshotToken('remote-race');
   await offline.stageClient({ id: 'local', name: 'Local change' }, 'createClient', 'remote-race');
-  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race'), false);
+  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race', () => true, stale), false);
   assert.equal((await offline.getAllClientsWithQuotes('remote-race'))[0].info.name, 'Local change');
   assert.equal(await offline.pendingCount('remote-race'), 1);
   await offline.processQueue('remote-race');
-  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race', () => false), false);
+  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race', () => true, stale), false);
+  const current = await offline.getSnapshotToken('remote-race');
+  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race', () => false, current), false);
   assert.equal((await offline.getAllClientsWithQuotes('remote-race')).length, 1);
-  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race'), true);
+  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race', () => true, current), true);
   assert.equal((await offline.getAllClientsWithQuotes('remote-race')).length, 0);
 });
 
@@ -228,4 +247,202 @@ test('a delayed failed opening for a previous scope does not invalidate the curr
   } finally {
     indexedDB.open = original;
   }
+});
+
+
+test('expiry and uncertain server identity never clear pending work or confirm an empty queue', async () => {
+  const scope = 'expired-session';
+  await offline.setUserScope(scope);
+  await offline.stageClient({ id: 'expired', name: 'Synthetic' }, 'createClient', scope);
+  const before = calls.length;
+  try {
+    globalThis.__mylloTestSession = async () => false;
+    assert.equal(await offline.processQueue(scope), 'unauthorized');
+    assert.equal(await offline.pendingCount(scope), 1);
+    assert.equal(calls.length, before);
+    assert.deepEqual(offline.getReplayStatus(scope), { state: 'error', lastConfirmedAt: null, reason: 'unauthorized' });
+    globalThis.__mylloTestSession = async () => { throw new Error('Synthetic connection failure'); };
+    assert.equal(await offline.processQueue(scope), 'error');
+    assert.equal(offline.getReplayStatus(scope).reason, 'session');
+    assert.equal(calls.length, before);
+    globalThis.__mylloTestSession = async () => true;
+    assert.equal(await offline.processQueue(scope), 'confirmed');
+    assert.equal(await offline.pendingCount(scope), 0);
+    const stamp = offline.getReplayStatus(scope).lastConfirmedAt;
+    assert.equal(typeof stamp, 'number');
+    globalThis.__mylloTestSession = async () => false;
+    assert.equal(await offline.processQueue(scope), 'unauthorized');
+    assert.equal(offline.getReplayStatus(scope).lastConfirmedAt, stamp);
+    assert.deepEqual(offline.getReplayStatus('another'), { state: 'idle', lastConfirmedAt: null });
+  } finally { globalThis.__mylloTestSession = async () => true; }
+});
+
+test('unreadable queue remains uncertain, upload failure keeps pending items, retry confirms drain', async () => {
+  const scope = 'queue-read-recovery';
+  await offline.setUserScope(scope);
+  await offline.stageClient({ id: 'one', name: 'Synthetic' }, 'createClient', scope);
+  await offline.stageClient({ id: 'two', name: 'Synthetic' }, 'createClient', scope);
+  await offline.setUserScope('other');
+  await offline.setUserScope(scope);
+  const previous = indexedDB.open.bind(indexedDB);
+  const remote = globalThis.__mylloTestRemote;
+  try {
+    indexedDB.open = () => { throw new DOMException('Synthetic read failure', 'UnknownError'); };
+    assert.equal(await offline.processQueue(scope), 'error');
+    assert.equal(offline.getReplayStatus(scope).reason, 'queue-read');
+    assert.equal(offline.getReplayStatus(scope).lastConfirmedAt, null);
+    indexedDB.open = previous;
+    assert.equal(await offline.pendingCount(scope), 2);
+    globalThis.__mylloTestRemote = async () => { throw new Error('Synthetic write failure'); };
+    assert.equal(await offline.processQueue(scope), 'error');
+    assert.equal(offline.getReplayStatus(scope).reason, 'remote');
+    assert.equal(offline.getReplayStatus(scope).lastConfirmedAt, null);
+    assert.equal(await offline.pendingCount(scope), 2);
+    globalThis.__mylloTestRemote = remote;
+    assert.equal(await offline.processQueue(scope), 'confirmed');
+    assert.equal(await offline.pendingCount(scope), 0);
+    assert.ok(offline.getReplayStatus(scope).lastConfirmedAt);
+  } finally { indexedDB.open = previous; globalThis.__mylloTestRemote = remote; }
+});
+
+test('one same-tab replay and a second tab can coexist without duplicate creates, including work staged during replay', async () => {
+  const scope = 'concurrent-replay';
+  const second = await import(moduleUrl + '#second-tab');
+  await offline.setUserScope(scope);
+  await second.setUserScope(scope);
+  await offline.stageClient({ id: 'first', name: 'Synthetic' }, 'createClient', scope);
+  let entered, release;
+  const ready = new Promise(resolve => { entered = resolve; });
+  const barrier = new Promise(resolve => { release = resolve; });
+  const posted = [];
+  const remote = globalThis.__mylloTestRemote;
+  let checks = 0;
+  globalThis.__mylloTestSession = async () => { checks++; return true; };
+  globalThis.__mylloTestRemote = async (type, payload) => {
+    posted.push(payload.id);
+    if (payload.id === 'first') { entered(); await barrier; }
+  };
+  try {
+    const first = offline.processQueue(scope);
+    await ready;
+    assert.equal(offline.getReplayStatus(scope).state, 'syncing');
+    const again = offline.processQueue(scope);
+    assert.equal(again, first);
+    const competing = second.processQueue(scope);
+    await second.stageClient({ id: 'second', name: 'Synthetic later' }, 'createClient', scope);
+    release();
+    assert.deepEqual(await Promise.all([first, again, competing]), ['confirmed', 'confirmed', 'confirmed']);
+    assert.deepEqual(posted, ['first', 'second']);
+    assert.equal(await offline.pendingCount(scope), 0);
+    assert.equal(checks, 2, 'each tab verifies identity within the granted lock');
+  } finally {
+    release();
+    globalThis.__mylloTestRemote = remote;
+    globalThis.__mylloTestSession = async () => true;
+    await second.setUserScope(undefined);
+  }
+});
+
+test('without origin-wide coordination or network, durable work is retained without upload', async () => {
+  const scope = 'no-lock';
+  await offline.setUserScope(scope);
+  await offline.stageClient({ id: 'pending', name: 'Synthetic' }, 'createClient', scope);
+  const before = calls.length;
+  try {
+    navigator.locks = undefined;
+    assert.equal(await offline.processQueue(scope), 'error');
+    assert.equal(offline.getReplayStatus(scope).reason, 'lock-unavailable');
+    assert.equal(await offline.pendingCount(scope), 1);
+    navigator.locks = fakeLocks;
+    navigator.onLine = false;
+    assert.equal(await offline.processQueue(scope), 'offline');
+    assert.equal(calls.length, before);
+    assert.equal(await offline.pendingCount(scope), 1);
+  } finally { navigator.locks = fakeLocks; navigator.onLine = true; }
+  assert.equal(await offline.processQueue(scope), 'confirmed');
+});
+
+test('scope generation invalidates even a return to the same identity during delayed verification', async () => {
+  const scope = 'generation-replay';
+  await offline.setUserScope(scope);
+  await offline.stageClient({ id: 'pending', name: 'Synthetic' }, 'createClient', scope);
+  const before = calls.length;
+  let entered, release;
+  const ready = new Promise(resolve => { entered = resolve; });
+  const barrier = new Promise(resolve => { release = resolve; });
+  globalThis.__mylloTestSession = async () => { entered(); await barrier; return true; };
+  try {
+    const previous = offline.processQueue(scope);
+    await ready;
+    await offline.setUserScope('switching');
+    await offline.setUserScope(scope);
+    assert.equal(offline.getReplayStatus(scope).lastConfirmedAt, null);
+    release();
+    assert.equal(await previous, 'unauthorized');
+    assert.equal(calls.length, before);
+    assert.equal(await offline.pendingCount(scope), 1);
+    assert.equal(offline.getReplayStatus(scope).state, 'idle');
+  } finally { release(); globalThis.__mylloTestSession = async () => true; }
+});
+
+test('another tab staging and draining after an archive read invalidates stale replacement and settings writes', async () => {
+  const scope = 'durable-snapshot-token';
+  const second = await import(moduleUrl + '#snapshot-writer');
+  await offline.setUserScope(scope);
+  await second.setUserScope(scope);
+  const token = await offline.getSnapshotToken(scope);
+  const revision = offline.getSettingsRevision();
+  assert.equal(token, 0);
+  try {
+    await second.stageClient({ id: 'later', name: 'Preserved remote change' }, 'createClient', scope);
+    await second.stageSettings({ companyName: 'Latest settings' }, scope);
+    assert.equal(await offline.getSnapshotToken(scope), null, 'pending work forbids new snapshot reads');
+    assert.equal(await second.processQueue(scope), 'confirmed');
+    assert.equal(await offline.pendingCount(scope), 0);
+    assert.equal(await offline.replaceClientsAndQuotes([], scope, () => true, token), false);
+    assert.equal(await offline.cacheSettingsIfQueueEmpty({ companyName: 'Stale' }, scope, revision, token), false);
+    assert.equal((await offline.getAllClientsWithQuotes(scope))[0].info.id, 'later');
+    assert.equal((await offline.getSettings(scope)).companyName, 'Latest settings');
+    const current = await offline.getSnapshotToken(scope);
+    assert.ok(current > token);
+    // Two remote refreshes started at the same revision cannot apply out of order.
+    const snapshot = [{ info: { id: 'later', name: 'New remote snapshot' }, quotes: [] }];
+    assert.equal(await second.replaceClientsAndQuotes(snapshot, scope, () => true, current), true);
+    assert.equal(await offline.replaceClientsAndQuotes([], scope, () => true, current), false);
+    assert.equal(await offline.getSnapshotToken(scope), current + 1);
+    const next = current + 1;
+    assert.equal(await second.cacheSettingsIfQueueEmpty({ companyName: 'Newer settings snapshot' }, scope, second.getSettingsRevision(), next), true);
+    assert.equal(await offline.cacheSettingsIfQueueEmpty({ companyName: 'Outdated' }, scope, revision, next), false);
+    assert.equal(await offline.getSnapshotToken(scope), next + 1);
+    assert.equal((await offline.getSettings(scope)).companyName, 'Newer settings snapshot');
+  } finally { await second.setUserScope(undefined); }
+});
+
+test('scope lease cleanup only invalidates its current owner and prevents a delayed replay after logout', async () => {
+  const scope = 'scope-lease';
+  const first = offline.acquireUserScope(scope);
+  const current = offline.acquireUserScope(scope);
+  await Promise.all([first.ready, current.ready]);
+  await offline.releaseUserScope(first.generation);
+  await offline.stageClient({ id: 'pending', name: 'Synthetic' }, 'createClient', scope);
+  let entered, release;
+  const ready = new Promise(resolve => { entered = resolve; });
+  const barrier = new Promise(resolve => { release = resolve; });
+  const before = calls.length;
+  globalThis.__mylloTestSession = async () => { entered(); await barrier; return true; };
+  try {
+    const replay = offline.processQueue(scope);
+    await ready;
+    await offline.releaseUserScope(current.generation);
+    release();
+    assert.equal(await replay, 'unauthorized');
+    assert.equal(calls.length, before);
+    await assert.rejects(offline.pendingCount(scope), /OFFLINE_SCOPE_CHANGED/);
+    const next = offline.acquireUserScope(scope);
+    await next.ready;
+    assert.equal(await offline.pendingCount(scope), 1);
+    await offline.releaseUserScope(current.generation);
+    assert.equal(await offline.pendingCount(scope), 1);
+    await offline.releaseUserScope(next.generation);
+  } finally { release(); globalThis.__mylloTestSession = async () => true; }
 });

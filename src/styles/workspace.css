@@ -69,3 +69,41 @@ html.dark {
   .workspace-nav button { flex-direction: column; font-size: 12px; }
 }
 :is(.workspace,.arti-portal) .myllo-button:has(> svg:only-child) { padding: 9px; min-width: 44px; }
+
+/* A durable, non-blocking status line: use the same semantic tokens and rhythm
+   as workspace controls, including narrow/mobile screens and dark theme. */
+.workspace-header .workspace-sync {
+  width: min(100%, var(--workspace-width)); max-width: none; margin: auto;
+  padding: 5px 24px 10px; min-height: 36px;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  column-gap: 16px; row-gap: 4px; font-size: .8125rem; line-height: 1.4;
+  color: var(--muted);
+}
+.workspace-sync-message, .workspace-sync-detail {
+  min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.workspace-sync-message { flex: 1 1 230px; }
+.workspace-sync-message > [role="status"] { flex: 1; min-width: 0; }
+.workspace-sync-icon { flex: 0 0 17px; color: var(--primary-action); }
+.workspace-sync[data-sync-state="read-error"] .workspace-sync-icon,
+.workspace-sync[data-sync-state="sync-error"] .workspace-sync-icon { color: var(--danger); }
+.workspace-sync[data-sync-state="pending"] .workspace-sync-icon,
+.workspace-sync[data-sync-state="unsupported"] .workspace-sync-icon { color: var(--accent); }
+.workspace-sync[data-sync-state="read-error"] .workspace-sync-message,
+.workspace-sync[data-sync-state="sync-error"] .workspace-sync-message,
+.workspace-sync[data-sync-state="pending"] .workspace-sync-message,
+.workspace-sync[data-sync-state="unsupported"] .workspace-sync-message { color: var(--ink); font-weight: 500; }
+.workspace-sync-time { font-size: .75rem; white-space: normal; }
+.workspace-sync-retry {
+  min-height: 44px; padding: 4px 11px; border: 1px solid var(--rule); border-radius: var(--radius-control);
+  background: var(--panel); color: var(--ink); font: inherit; font-weight: 600; white-space: normal;
+  transition: background-color .15s, border-color .15s;
+}
+.workspace-sync-retry:hover:not(:disabled) { background: var(--soft); border-color: var(--muted); }
+.workspace-sync-retry:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 740px) {
+  .workspace-header .workspace-sync { padding: 4px 16px 9px; }
+  .workspace-sync-message { flex-basis: 100%; }
+  .workspace-sync-detail { padding-inline-start: 25px; width: 100%; justify-content: space-between; }
+  .workspace-sync-time { flex: 1 1 100px; }
+}

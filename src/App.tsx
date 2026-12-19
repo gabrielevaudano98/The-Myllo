@@ -67,6 +67,8 @@ const Workspace: React.FC = () => {
     setCompanySettings(prev => ({ ...prev, ...loadedSettings }));
   }, []);
 
+  const [screen, setScreen] = useState<Screen>(() => new URLSearchParams(location.search).get('auth') === 'link-google' ? Screen.SETTINGS : Screen.DASHBOARD);
+
   const {
     clients,
     isDataLoading, dataError, retryData, storageUpdateRequired,
@@ -76,9 +78,8 @@ const Workspace: React.FC = () => {
     handleCreateQuote: createQuote,
     handleUpdateQuote: updateQuote,
     handleDeleteQuote: deleteQuote
-  } = useClientData(handleSettingsLoaded);
+  } = useClientData(handleSettingsLoaded, screen === Screen.DASHBOARD);
 
-  const [screen, setScreen] = useState<Screen>(() => new URLSearchParams(location.search).get('auth') === 'link-google' ? Screen.SETTINGS : Screen.DASHBOARD);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
