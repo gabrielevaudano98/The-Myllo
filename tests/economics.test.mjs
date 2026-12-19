@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { QuoteType, SurfaceType } from '../types.ts';
-import { requiresPricingReview, priced, roomLines, roomTotals, totals, workLine } from '../src/domain/quote.ts';
+import { discountError, requiresPricingReview, priced, roomLines, roomTotals, totals, workLine } from '../src/domain/quote.ts';
 
 test('rounds each work line to cents and never increases the price for a negative discount', () => {
   const quote = {
@@ -14,8 +14,9 @@ test('rounds each work line to cents and never increases the price for a negativ
     ],
   };
   assert.deepEqual(totals(quote), { subtotal: 3.69, discount: 0, totalCost: 3.69 });
-  assert.equal(priced(quote).discount, 0);
-  assert.equal(totals({ ...quote, discount: 20 }).totalCost, 0);
+  assert.equal(priced(quote).discount, -10);
+  assert.ok(discountError(quote));
+  assert.deepEqual(totals({ ...quote, discount: 20 }), { subtotal: 3.69, discount: 3.69, totalCost: 0 });
   assert.equal(workLine(quote.workItems[2]).qty, 0);
 });
 
@@ -92,5 +93,44 @@ test('keeps explicitly zero paint rates instead of using a fallback', () => {
 test('requires approval for a historical amount that would change', () => {
   const prior = { type: QuoteType.GENERICA, workItems: [{ billing: 'fixed', price: 100 }], discount: -10, totalCost: 110 };
   assert.equal(requiresPricingReview(prior), true);
-  assert.equal(requiresPricingReview(priced(prior)), false);
+  // Recalculation must not silently erase the invalid historical value.
+  assert.equal(priced(prior).discount, -10);
+  assert.equal(requiresPricingReview(priced(prior)), true);
+  assert.equal(prior.totalCost, 110);
+  assert.equal(requiresPricingReview(priced({ ...prior, discount: 0 })), false);
+});
+
+
+test('discount accepts zero through subtotal in cents and identifies invalid values', () => {
+  const base = { type: QuoteType.GENERICA, workItems: [{ billing: 'fixed', price: 100 }], totalCost: 100 };
+  for (const [discount, expected] of [[0, 100], [0.01, 99.99], [99.99, 0.01], [100, 0]]) {
+    const quote = { ...base, discount };
+    assert.equal(discountError(quote), null);
+    assert.deepEqual(totals(quote), { subtotal: 100, discount, totalCost: expected });
+    assert.equal(priced(quote).totalCost, expected);
+  }
+  for (const discount of [-10, -0.001, 110, 100.01, NaN, Infinity, Number.MAX_SAFE_INTEGER]) {
+    const quote = { ...base, discount };
+    assert.ok(discountError(quote), String(discount));
+    assert.equal(requiresPricingReview(quote), true);
+    assert.equal(priced(quote).discount, discount, 'preserve invalid value for correction');
+  }
+  // Comparisons and rounding concern cents, not binary-float artefacts.
+  const near = { ...base, workItems: [{ billing: 'fixed', price: 0.1 + 0.2 }], discount: 0.3 };
+  assert.equal(discountError(near), null);
+  assert.equal(totals(near).totalCost, 0);
+  assert.equal(discountError({ ...base, discount: undefined }), null);
+});
+
+test('reducing the subtotal revalidates but retains the original discount', () => {
+  const quote = priced({ type: QuoteType.GENERICA, workItems: [
+    { billing: 'fixed', price: 70 }, { billing: 'fixed', price: 30 },
+  ], discount: 90 });
+  assert.equal(discountError(quote), null);
+  const reduced = priced({ ...quote, workItems: quote.workItems.slice(0, 1) });
+  assert.match(discountError(reduced), /subtotale/i);
+  assert.equal(reduced.discount, 90);
+  assert.deepEqual(totals(reduced), { subtotal: 70, discount: 70, totalCost: 0 });
+  assert.equal(requiresPricingReview(reduced), true);
+  assert.equal(discountError({ ...reduced, discount: 70 }), null);
 });

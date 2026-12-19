@@ -20,6 +20,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   const generation = useRef(0);
   const signingOut = useRef(false);
   const interactiveRead = useRef<AbortSignal | null>(null);
+  const activeRead = useRef<AbortController | null>(null);
 
   // The SDK may return a successful sign-in without an auth-state event.
   // Read the actual session after each interactive flow and on the first load.
@@ -29,15 +30,25 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     if (!signal && interactiveRead.current && !interactiveRead.current.aborted) return false;
     if (signal) interactiveRead.current = signal;
     const current = ++generation.current;
+    activeRead.current?.abort();
+    const request = new AbortController();
+    activeRead.current = request;
+    const cancel = () => request.abort();
+    signal?.addEventListener('abort', cancel, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const result = await Promise.race([
-        neonAuth.getSession(signal ? { fetchOptions: { signal } } : undefined),
+        // Bypass both Neon SDK and server cookie caches: a previous
+        // account's cached identity is not evidence that this sign-in succeeded.
+        neonAuth.getSession({
+          query: { disableCookieCache: true },
+          fetchOptions: { signal: request.signal, cache: 'no-store', headers: { 'X-Force-Fetch': 'true' } },
+        }),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('SESSION_TIMEOUT')), 12000);
+          timer = setTimeout(() => { request.abort(); reject(new Error('SESSION_TIMEOUT')); }, 12000);
         }),
       ]);
-      if (signal?.aborted || current !== generation.current) return false;
+      if (request.signal.aborted || current !== generation.current) return false;
       if (result.error && result.error.status !== 401) throw result.error;
       const next = result.data?.user?.id ? result.data : null;
       if (next && new URLSearchParams(location.search).get('auth') === 'callback') {
@@ -48,6 +59,8 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       return Boolean(next);
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+      if (activeRead.current === request) activeRead.current = null;
       if (interactiveRead.current === signal) interactiveRead.current = null;
       if (current === generation.current) setIsLoading(false);
     }
@@ -58,6 +71,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     if (signingOut.current) return;
     signingOut.current = true;
     generation.current++;
+    activeRead.current?.abort();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const result = await Promise.race([
@@ -94,6 +108,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (!active) return;
       if (event === 'SIGNED_OUT') {
         generation.current++;
+        activeRead.current?.abort();
         setSession(null);
         setSessionError(false);
         setIsLoading(false);
@@ -109,6 +124,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     return () => {
       active = false;
       generation.current++;
+      activeRead.current?.abort();
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('online', resume);
       window.removeEventListener('pageshow', resume);
@@ -120,7 +136,9 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     if (!session) return;
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
-        void refreshSession().catch(() => setSessionError(true));
+        const read = refreshSession();
+        const request = generation.current;
+        void read.catch(() => { if (generation.current === request) setSessionError(true); });
       }
     }, 5 * 60_000);
     return () => clearInterval(interval);

@@ -1,3 +1,4 @@
+import { customerMatches } from '../domain/customer';
 import '../styles/registry.css';
 import React from 'react';
 import { Client } from '../../types';
@@ -35,13 +36,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const rows = React.useMemo(() => {
     if (!documents) return [];
     const result = filteredClients.flatMap(({info, quotes}) => {
-      const all = matchKey([info.name, info.city, info.phone, info.email].join(' ')).includes(term);
+      const all = customerMatches(info, searchTerm);
       return quotes.filter(q => all || quoteKey(q).includes(term)).map(q => ({ info, q }));
     });
     if (sortOption === 'newest' || sortOption === 'oldest')
       result.sort((a,b) => (dateKey(b.q.date)-dateKey(a.q.date)) * (sortOption === 'newest' ? 1 : -1));
     return result;
-  }, [documents, filteredClients, sortOption, term]);
+  }, [documents, filteredClients, sortOption, term, searchTerm]);
 
   const count = documents ? rows.length : filteredClients.length;
   return <section className="book registry">

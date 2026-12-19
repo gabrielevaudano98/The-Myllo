@@ -1,10 +1,14 @@
-import React, { useRef, useState } from 'react';
-import { ClientInfo } from '../types';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, X } from 'lucide-react';
+import type { ClientInfo } from '../types';
+import { normalizeCustomerName, validCustomerName } from '../src/domain/customer';
+import { matchKey } from '../src/domain/quote';
 import { Button } from './Button';
-import { User, MapPin, Mail, Phone, CheckCircle2, Building2, X, FileText, CreditCard } from 'lucide-react';
+import '../src/styles/customer-form.css';
 
 interface ClientFormProps {
   initialData?: ClientInfo;
+  existingClients?: readonly ClientInfo[];
   onSave: (info: ClientInfo) => void | Promise<void>;
   onCancel: () => void;
 }
@@ -18,51 +22,144 @@ const LANG_OPTIONS = [
   { value: 'pl', label: 'Polski' },
 ];
 
-export const ClientForm: React.FC<ClientFormProps> = ({ initialData, onSave, onCancel }) => {
+const EMPTY_INFO = {
+  name: '', address: '', city: '', zip: '', province: '',
+  taxId: '', email: '', phone: '', pdfLanguage: 'it',
+};
+type Fields = typeof EMPTY_INFO;
+type FieldName = keyof Fields;
+const readFields = (info?: ClientInfo): Fields => ({
+  ...EMPTY_INFO,
+  ...Object.fromEntries(Object.keys(EMPTY_INFO).map(key => [key, info?.[key as FieldName] || EMPTY_INFO[key as FieldName]])),
+});
+const validEmail = (email: string) => !email.trim() || /^[^\s@]+@[^\s@]+$/u.test(email.trim());
+const sameValue = (first?: string, second?: string) =>
+  Boolean(first?.trim() && second?.trim() && matchKey(first) === matchKey(second));
+const phoneDigits = (phone?: string) => (phone || '').replace(/\D/g, '');
+
+interface FieldProps {
+  field: Exclude<FieldName, 'pdfLanguage'>;
+  label: string;
+  autoComplete?: string;
+  type?: 'text' | 'tel' | 'email';
+  value: string;
+  onChange: (field: FieldName, value: string) => void;
+  onBlur?: () => void;
+  inputRef?: React.Ref<HTMLInputElement>;
+  autoFocus?: boolean;
+  invalid?: boolean;
+  hint?: string;
+  required?: boolean;
+}
+
+function Field({ field, label, autoComplete, type = 'text', value, onChange, onBlur, inputRef, autoFocus, invalid, hint, required }: FieldProps) {
+  const id = `client-${field === 'taxId' ? 'tax' : field}`;
+  return <div className="customer-form__field">
+    <label htmlFor={id}>{label}{required && <span aria-hidden="true"> *</span>}</label>
+    <input id={id} type={type} autoComplete={autoComplete} value={value}
+      onChange={event => onChange(field, event.target.value)} onBlur={onBlur}
+      aria-invalid={invalid || undefined} aria-describedby={hint ? `${id}-help` : undefined}
+      required={required} ref={inputRef} autoFocus={autoFocus} />
+    {hint && <p id={`${id}-help`} className={invalid ? 'customer-form__error' : 'customer-form__hint'}
+      role={invalid ? 'alert' : undefined}>{hint}</p>}
+  </div>;
+}
+
+interface OptionalSectionProps {
+  id: string;
+  title: string;
+  summary: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}
+
+function OptionalSection({ id, title, summary, open, onToggle, children }: OptionalSectionProps) {
+  return <section className="customer-form__section" aria-labelledby={`${id}-title`}>
+    <h2>
+      <button type="button" className="customer-form__disclosure" id={`${id}-title`}
+        aria-expanded={open} aria-controls={id} onClick={onToggle}>
+        <span className="customer-form__disclosure-copy">
+          <span>{title}</span>
+          <span className="customer-form__hint">{summary}</span>
+        </span>
+        <ChevronDown size={20} aria-hidden="true" />
+      </button>
+    </h2>
+    <div id={id} className="customer-form__section-content" hidden={!open}>{children}</div>
+  </section>;
+}
+
+export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingClients = [], onSave, onCancel }) => {
   const isEditing = !!initialData;
-
-  const [info, setInfo] = useState<Partial<ClientInfo>>(
-    initialData || {
-      name: '',
-      address: '',
-      city: '',
-      zip: '',
-      province: '',
-      taxId: '', // P.IVA / CF combined or separated logic if needed, currently generic
-      email: '',
-      phone: '',
-      pdfLanguage: 'it' // default to Italian for new clients
-    }
-  );
-
-  const handleChange = (field: keyof ClientInfo, value: string) => {
-    setInfo({ ...info, [field]: value });
-  };
-
-  const submitting = useRef(false);
+  const [initialFields, setInitialFields] = useState(() => readFields(initialData));
+  const [info, setInfo] = useState(() => readFields(initialData));
+  const [contactsOpen, setContactsOpen] = useState(Boolean(initialData?.email || initialData?.phone));
+  const [addressOpen, setAddressOpen] = useState(Boolean(initialData?.address || initialData?.city || initialData?.zip || initialData?.province || initialData?.taxId));
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const [nameTouched, setNameTouched] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const handleSubmit = async () => {
-    if (submitting.current || !info.name?.trim() || info.name.trim().length < 3) return;
+  const submitting = useRef(false);
+  // Keep the intended identity for retries in the same form. Persistence also
+  // needs to reuse this identity; the form alone does not ensure server deduplication.
+  const identity = useRef<Pick<ClientInfo, 'id' | 'createdAt'> | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const emailInput = useRef<HTMLInputElement>(null);
+  const cancelDialog = useRef<HTMLDialogElement>(null);
+  const discardTrigger = useRef<HTMLElement | null>(null);
+  const nameValid = validCustomerName(info.name);
+  const emailError = emailTouched && !validEmail(info.email);
+  const dirty = Object.keys(EMPTY_INFO).some(key => info[key as FieldName] !== initialFields[key as FieldName]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const handleChange = (field: FieldName, value: string) => setInfo(current => ({ ...current, [field]: value }));
+
+  const closeDiscard = () => {
+    cancelDialog.current?.close();
+    discardTrigger.current?.focus();
+  };
+  const requestCancel = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (submitting.current) return;
+    if (!dirty) { onCancel(); return; }
+    discardTrigger.current = event.currentTarget;
+    cancelDialog.current?.showModal();
+    cancelDialog.current?.querySelector<HTMLButtonElement>('[data-continue-editing]')?.focus();
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (submitting.current) return;
+    setNameTouched(true);
+    if (!nameValid) { nameInput.current?.focus(); return; }
+    if (!validEmail(info.email)) {
+      setEmailTouched(true);
+      setContactsOpen(true);
+      requestAnimationFrame(() => emailInput.current?.focus());
+      return;
+    }
     submitting.current = true;
     setIsSaving(true);
     setSaveError('');
-
+    identity.current ??= {
+      id: initialData?.id ?? (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2, 11)),
+      createdAt: initialData?.createdAt || new Date().toISOString(),
+    };
     const clientData: ClientInfo = {
-      id: isEditing ? initialData!.id : Math.random().toString(36).substr(2, 9),
-      createdAt: isEditing ? (initialData!.createdAt || new Date().toISOString()) : new Date().toISOString(),
-      name: info.name.trim(),
-      address: info.address || '',
-      city: info.city || '',
-      zip: info.zip || '',
-      province: info.province || '',
-      taxId: info.taxId || '',
-      email: info.email || '',
-      phone: info.phone || '',
-      pdfLanguage: (info.pdfLanguage as string) || 'it'
+      ...info, ...identity.current,
+      name: normalizeCustomerName(info.name),
+      email: info.email.trim(),
     };
     try {
       await onSave(clientData);
+      setInitialFields(info);
     } catch {
       setSaveError('Non è stato possibile salvare il cliente. Riprova.');
     } finally {
@@ -71,223 +168,94 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, onSave, onC
     }
   };
 
-  const isFormValid = (info.name?.trim().length || 0) > 2;
+  const digits = phoneDigits(info.phone);
+  const duplicates = existingClients.filter(client => client.id !== initialData?.id && client.id !== identity.current?.id &&
+    (sameValue(client.name, info.name) || sameValue(client.email, info.email) ||
+      (digits.length >= 7 && phoneDigits(client.phone) === digits)));
+  const languageLabel = LANG_OPTIONS.find(option => option.value === info.pdfLanguage)?.label || info.pdfLanguage;
+  const unknownLanguage = !LANG_OPTIONS.some(option => option.value === info.pdfLanguage);
+  const hasContacts = Boolean(info.email || info.phone);
+  const hasAddress = Boolean(info.address || info.city || info.zip || info.province || info.taxId);
 
-  const inputClasses = "w-full p-3.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 border-l-4 border-l-slate-600 dark:border-l-slate-400 rounded-xl focus:ring-2 focus:ring-brand-500 outline-none text-slate-900 dark:text-white transition-all";
-  const largeInputClasses = "w-full p-3.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 border-l-4 border-l-slate-600 dark:border-l-slate-400 rounded-xl focus:ring-2 focus:ring-brand-500 outline-none text-slate-900 dark:text-white font-bold text-lg placeholder:font-normal transition-all";
-
-  return (
-    <div className="fixed inset-0 z-40 bg-slate-100 dark:bg-slate-950 md:static md:bg-transparent md:z-auto flex flex-col h-full md:h-auto animate-slide-up md:animate-scale-in">
-
-      <div className="flex-1 flex flex-col max-w-3xl mx-auto w-full md:bg-white md:dark:bg-slate-800 md:rounded-3xl md:shadow-2xl md:shadow-slate-900/20 md:dark:shadow-black/30 md:border md:border-slate-100 md:dark:border-slate-700 overflow-hidden relative">
-
-        {/* --- HEADER --- */}
-        <div className="bg-white dark:bg-slate-900 p-4 md:p-6 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center sticky top-0 z-10 shadow-sm">
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 bg-brand-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-brand-500/30">
-              <User size={20} />
-            </div>
-            <div>
-              <h2 className="text-lg md:text-xl font-bold text-slate-900 dark:text-white leading-tight">
-                {isEditing ? 'Modifica Cliente' : 'Nuovo Cliente'}
-              </h2>
-              <p className="text-slate-500 dark:text-slate-400 text-xs md:text-sm">
-                {isEditing ? 'Aggiorna i dettagli esistenti' : 'Inserisci i dati per l\'anagrafica'}
-              </p>
-            </div>
-          </div>
-          <button
-            aria-label="Chiudi"
-            onClick={onCancel} disabled={isSaving}
-            className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {/* --- SCROLLABLE CONTENT --- */}
-        <div className="flex-1 overflow-y-auto p-4 md:p-8 space-y-8 bg-slate-50 dark:bg-slate-900/50 pb-24 md:pb-8">
-
-          {/* Section 1: Anagrafica (Identity) */}
-          <section className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
-             <div className="flex items-center gap-2 mb-4 text-brand-600 dark:text-brand-400 border-b border-slate-100 dark:border-slate-700 pb-3">
-                <Building2 size={18} />
-                <h3 className="font-bold text-sm uppercase tracking-wider">Dati Identificativi</h3>
-             </div>
-
-             <div className="space-y-4">
-                <div className="space-y-1.5">
-                  <label htmlFor="client-name" className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase ml-1">
-                    Nome e Cognome / Ragione Sociale <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    id="client-name"
-                    type="text"
-                    aria-describedby="client-name-help"
-                    className={largeInputClasses}
-                    placeholder="Es. Mario Rossi"
-                    value={info.name}
-                    onChange={(e) => handleChange('name', e.target.value)}
-                    autoFocus
-                  />
-                  <p id="client-name-help" className="text-xs text-slate-500">Inserisci almeno 3 caratteri.</p>
-                </div>
-             </div>
-          </section>
-
-          {/* Section 2: Contatti e Sede (Contact & Location) */}
-          <section className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
-             <div className="flex items-center gap-2 mb-4 text-brand-600 dark:text-brand-400 border-b border-slate-100 dark:border-slate-700 pb-3">
-                <MapPin size={18} />
-                <h3 className="font-bold text-sm uppercase tracking-wider">Sede e Contatti</h3>
-             </div>
-
-             <div className="space-y-4">
-                {/* Contacts Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label htmlFor="client-phone" className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase ml-1 flex items-center gap-1">
-                      <Phone size={12}/> Telefono
-                    </label>
-                    <input id="client-phone"
-                      type="tel"
-                      className={inputClasses}
-                      placeholder="+39 ..."
-                      value={info.phone}
-                      onChange={(e) => handleChange('phone', e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="client-email" className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase ml-1 flex items-center gap-1">
-                      <Mail size={12}/> Email
-                    </label>
-                    <input id="client-email"
-                      type="email"
-                      className={inputClasses}
-                      placeholder="esempio@email.com"
-                      value={info.email}
-                      onChange={(e) => handleChange('email', e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                {/* Address */}
-                <div className="space-y-1.5">
-                   <label htmlFor="client-address" className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase ml-1">Indirizzo</label>
-                   <input id="client-address"
-                    type="text"
-                    className={inputClasses}
-                    placeholder="Via Roma 1"
-                    value={info.address}
-                    onChange={(e) => handleChange('address', e.target.value)}
-                  />
-                </div>
-
-                {/* City Grid */}
-                <div className="grid grid-cols-12 gap-3">
-                   <div className="col-span-3 md:col-span-2 space-y-1.5">
-                      <label htmlFor="client-zip" className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase ml-1">CAP</label>
-                      <input id="client-zip"
-                        type="text"
-                        className={inputClasses}
-                        placeholder="00000"
-                        value={info.zip}
-                        onChange={(e) => handleChange('zip', e.target.value)}
-                      />
-                   </div>
-                   <div className="col-span-6 md:col-span-8 space-y-1.5">
-                      <label htmlFor="client-city" className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase ml-1">Città</label>
-                      <input id="client-city"
-                        type="text"
-                        className={inputClasses}
-                        placeholder="Comune"
-                        value={info.city}
-                        onChange={(e) => handleChange('city', e.target.value)}
-                      />
-                   </div>
-                   <div className="col-span-3 md:col-span-2 space-y-1.5">
-                      <label htmlFor="client-province" className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase ml-1">Prov</label>
-                      <input id="client-province"
-                        type="text"
-                        className={inputClasses + " uppercase"}
-                        placeholder="TO"
-                        maxLength={2}
-                        value={info.province}
-                        onChange={(e) => handleChange('province', e.target.value)}
-                      />
-                   </div>
-                </div>
-             </div>
-          </section>
-
-          {/* Section 3: Dati Fiscali (Fiscal) */}
-          <section className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
-             <div className="flex items-center gap-2 mb-4 text-brand-600 dark:text-brand-400 border-b border-slate-100 dark:border-slate-700 pb-3">
-                <CreditCard size={18} />
-                <h3 className="font-bold text-sm uppercase tracking-wider">Dati Fiscali</h3>
-             </div>
-
-             <div className="space-y-1.5">
-                <label htmlFor="client-tax" className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase ml-1">Codice Fiscale / P.IVA</label>
-                <div className="relative">
-                  <input id="client-tax"
-                    type="text"
-                    className={inputClasses + " pl-12 font-mono uppercase"}
-                    placeholder="RSSMRA80A01H501U"
-                    value={info.taxId}
-                    onChange={(e) => handleChange('taxId', e.target.value)}
-                  />
-                  <FileText className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                </div>
-                <p className="text-[10px] text-slate-400 ml-1">Necessario per l'intestazione del preventivo.</p>
-             </div>
-          </section>
-
-          {/* Section 4: PDF Language preference for this client */}
-          <section className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
-            <div className="flex items-center gap-2 mb-4 text-brand-600 dark:text-brand-400 border-b border-slate-100 dark:border-slate-700 pb-3">
-              <FileText size={18} />
-              <h3 className="font-bold text-sm uppercase tracking-wider">Lingua preferita per i PDF</h3>
-            </div>
-
-            <div className="space-y-2">
-              <label htmlFor="client-language" className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase ml-1">Lingua</label>
-              <select id="client-language"
-                value={(info.pdfLanguage as string) || 'it'}
-                onChange={(e) => handleChange('pdfLanguage', e.target.value)}
-                className={inputClasses}
-              >
-                {LANG_OPTIONS.map(opt => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
-              <p className="text-[10px] text-slate-400">Questa impostazione verrà utilizzata come pre-selezione quando creerai nuovi preventivi per questo cliente.</p>
-            </div>
-          </section>
-
-        </div>
-
-        {saveError && <p role="alert" className="px-4 pb-24 text-sm text-red-700 dark:text-red-300">{saveError}</p>}
-
-        {/* --- STICKY FOOTER ACTIONS --- */}
-        <div className="absolute bottom-0 left-0 right-0 p-4 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-t border-slate-200 dark:border-slate-700 z-20 flex gap-3 shadow-[0_-5px_20px_-5px_rgba(0,0,0,0.1)] safe-footer-fixed">
-           <Button
-             variant="secondary"
-             onClick={onCancel} disabled={isSaving}
-             className="flex-1 py-4 text-sm bg-slate-100 hover:bg-slate-200 text-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300"
-           >
-             Annulla
-           </Button>
-           <Button
-             onClick={handleSubmit}
-             disabled={!isFormValid || isSaving}
-             className="flex-[2] py-4 text-sm shadow-xl shadow-brand-500/20"
-           >
-             <CheckCircle2 size={20} /> {isSaving ? 'Salvataggio…' : isEditing ? 'Salva modifiche' : 'Crea cliente'}
-           </Button>
-        </div>
-
+  return <div className="customer-form">
+    <header className="customer-form__header">
+      <div>
+        <h1>{isEditing ? 'Modifica cliente' : 'Nuovo cliente'}</h1>
+        <p>{isEditing ? 'Aggiorna i dati da usare nei preventivi.' : 'Basta un nome. Puoi completare i dati anche dopo.'}</p>
       </div>
-    </div>
-  );
+      <Button variant="outline" aria-label="Chiudi" onClick={requestCancel} disabled={isSaving}>
+        <X size={20} aria-hidden="true" />
+      </Button>
+    </header>
+
+    <form onSubmit={handleSubmit} noValidate aria-busy={isSaving}>
+      <fieldset disabled={isSaving} className="customer-form__fields">
+        <Field field="name" label="Nome e cognome / Ragione sociale" autoComplete="name" required
+          value={info.name} onChange={handleChange} onBlur={() => setNameTouched(true)}
+          inputRef={nameInput} autoFocus invalid={nameTouched && !nameValid} hint="Inserisci un nome." />
+
+      <div aria-live="polite">
+        {duplicates.length > 0 && <p className="customer-form__notice">
+          <strong>Possibile duplicato.</strong> {duplicates.length === 1
+            ? 'Un cliente ha già questo nome o contatto.'
+            : `${duplicates.length} clienti hanno già questo nome o contatto.`} Puoi salvare comunque.
+        </p>}
+      </div>
+        <div className="customer-form__optional">
+          <OptionalSection id="client-contacts" title="Contatti" summary={hasContacts ? 'Email e telefono · dati presenti' : 'Email e telefono · facoltativi'}
+            open={contactsOpen} onToggle={() => setContactsOpen(open => !open)}>
+            <div className="customer-form__grid">
+              <Field field="phone" label="Telefono" type="tel" autoComplete="tel"
+                value={info.phone} onChange={handleChange} />
+              <Field field="email" label="Email" type="email" autoComplete="email" inputRef={emailInput}
+                value={info.email} onChange={handleChange} onBlur={() => setEmailTouched(true)}
+                invalid={emailError} hint={emailError ? 'Inserisci un indirizzo email valido, oppure lascia il campo vuoto.' : undefined} />
+            </div>
+          </OptionalSection>
+          <OptionalSection id="client-address-details" title="Indirizzo e dati fiscali"
+            summary={hasAddress ? 'Intestazione del preventivo · dati presenti' : 'Intestazione del preventivo · facoltativi'}
+            open={addressOpen} onToggle={() => setAddressOpen(open => !open)}>
+            <Field field="address" label="Indirizzo" autoComplete="street-address" value={info.address} onChange={handleChange} />
+            <div className="customer-form__grid customer-form__locality">
+              <Field field="city" label="Città" autoComplete="address-level2" value={info.city} onChange={handleChange} />
+              <Field field="zip" label="CAP" autoComplete="postal-code" value={info.zip} onChange={handleChange} />
+              <Field field="province" label="Provincia / Regione" autoComplete="address-level1" value={info.province} onChange={handleChange} />
+            </div>
+            <Field field="taxId" label="Codice fiscale / Identificativo fiscale" autoComplete="off"
+              value={info.taxId} onChange={handleChange} />
+          </OptionalSection>
+          <OptionalSection id="client-pdf-preferences" title="Lingua dei preventivi" summary={languageLabel}
+            open={languageOpen} onToggle={() => setLanguageOpen(open => !open)}>
+            <div className="customer-form__field">
+              <label htmlFor="client-language">Lingua PDF preferita</label>
+              <select id="client-language" value={info.pdfLanguage}
+                onChange={event => handleChange('pdfLanguage', event.target.value)}
+                aria-describedby="client-language-help">
+                {unknownLanguage && <option value={info.pdfLanguage}>{info.pdfLanguage}</option>}
+                {LANG_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+              <p id="client-language-help" className="customer-form__hint">Sarà la lingua iniziale dei prossimi preventivi del cliente.</p>
+            </div>
+          </OptionalSection>
+        </div>
+      </fieldset>
+      {saveError && <p role="alert" className="customer-form__error customer-form__save-error">{saveError}</p>}
+      <footer className="customer-form__actions">
+        <Button variant="secondary" onClick={requestCancel} disabled={isSaving}>Annulla</Button>
+        <Button type="submit" disabled={!nameValid || isSaving}>
+          {isSaving ? 'Salvataggio…' : isEditing ? 'Salva modifiche' : 'Crea cliente'}
+        </Button>
+      </footer>
+    </form>
+
+    <dialog ref={cancelDialog} className="customer-form__dialog" aria-labelledby="client-discard-title"
+      aria-describedby="client-discard-description" onCancel={event => { event.preventDefault(); closeDiscard(); }}>
+      <h2 id="client-discard-title">Scartare le modifiche?</h2>
+      <p id="client-discard-description">I dati che hai inserito non verranno salvati.</p>
+      <div className="customer-form__dialog-actions">
+        <Button variant="danger" onClick={() => { cancelDialog.current?.close(); onCancel(); }}>Scarta modifiche</Button>
+        <Button data-continue-editing onClick={closeDiscard}>Continua a modificare</Button>
+      </div>
+    </dialog>
+  </div>;
 };

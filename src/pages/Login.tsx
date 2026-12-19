@@ -22,6 +22,20 @@ const enabledProviders = (Object.keys(providers) as Provider[]).filter(provider 
 const magicEnabled = import.meta.env.VITE_AUTH_MAGIC_LINK === 'true';
 const settings = () => new URLSearchParams(location.search);
 const callback = (mode = 'callback') => new URL('/?auth=' + mode, location.origin).href;
+// Follow only the expected HTTPS authorization origin; reject userinfo,
+// lookalike domains and non-default ports. Provider activation is separate.
+const providerOrigins: Record<Provider, string> = {
+  google: 'https://accounts.google.com',
+  apple: 'https://appleid.apple.com',
+  microsoft: 'https://login.microsoftonline.com',
+};
+function isProviderRedirect(provider: Provider, value?: string) {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    return url.origin === providerOrigins[provider] && !url.username && !url.password;
+  } catch { return false; }
+}
 type AuthError = { code?: string; status?: number } | null | undefined;
 
 function errorText(error: AuthError) {
@@ -45,7 +59,12 @@ function errorText(error: AuthError) {
 export function Login() {
   const { refreshSession } = useSession();
   const [resetToken] = useState(() => settings().get('token') || '');
-  const [mode, setMode] = useState<Mode>(() => settings().get('auth') === 'reset' ? 'reset' : 'login');
+  const [mode, setMode] = useState<Mode>(() => {
+    const state = settings().get('auth');
+    if (state === 'reset') return 'reset';
+    return magicEnabled && state === 'magic-error' ? 'magic' : 'login';
+  });
+  const [recoveringMagic, setRecoveringMagic] = useState(() => settings().get('auth') === 'magic-error');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -57,6 +76,9 @@ export function Login() {
     if (mode === 'reset' && (!resetToken || settings().has('error'))) {
       return 'Il link di recupero non è valido o è scaduto. Richiedine uno nuovo.';
     }
+    if (recoveringMagic) return magicEnabled
+      ? 'Non è stato possibile usare il link. Puoi richiederne uno nuovo o accedere con la password.'
+      : 'Non è stato possibile usare il link. Accedi con la password.';
     const code = settings().get('error');
     if (!code) return '';
     if (['account_not_linked', 'email_not_verified', 'access_denied', 'invalid_token'].includes(code.toLowerCase())) return errorText({ code });
@@ -64,31 +86,40 @@ export function Login() {
   });
   const [notice, setNotice] = useState(() => settings().get('auth') === 'password-updated'
     ? 'Password aggiornata. Accedi con quella nuova.' : '');
-  const [retryAt, setRetryAt] = useState(0);
+  const [retryAt, setRetryAt] = useState({ verify: 0, forgot: 0, magic: 0 });
   const [now, setNow] = useState(Date.now);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const alertRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
-    if (resetToken) {
+    if (resetToken || recoveringMagic) {
       const current = new URL(location.href);
       current.searchParams.delete('token');
-      history.replaceState(null, '', current.pathname + current.search);
+      if (recoveringMagic) {
+        current.searchParams.delete('auth');
+        current.searchParams.delete('error');
+      }
+      history.replaceState(null, '', current.pathname + current.search + current.hash);
     }
-  }, [resetToken]);
+  }, [resetToken, recoveringMagic]);
   useEffect(() => { if (error) alertRef.current?.focus(); }, [error]);
+  const deadline = mode === 'verify' || mode === 'forgot' || mode === 'magic' ? retryAt[mode] : 0;
   useEffect(() => {
-    if (!retryAt || now >= retryAt) return;
-    const id = window.setInterval(() => { setNow(Date.now()); if (Date.now() >= retryAt) clearInterval(id); }, 1000);
+    if (Date.now() >= deadline) return;
+    const id = window.setInterval(() => { setNow(Date.now()); if (Date.now() >= deadline) clearInterval(id); }, 1000);
     return () => window.clearInterval(id);
-  }, [retryAt]);
-  const remaining = Math.max(0, Math.ceil((retryAt - now) / 1000));
-  const armResend = () => { const time = Date.now(); setNow(time); setRetryAt(time + 60_000); };
+  }, [deadline]);
+  const remaining = Math.max(0, Math.ceil((deadline - Math.max(now, Date.now())) / 1000));
+  const armResend = (channel: keyof typeof retryAt) => {
+    const time = Date.now();
+    setNow(time);
+    setRetryAt(previous => ({ ...previous, [channel]: time + 60_000 }));
+  };
   const change = (next: Mode) => {
     if (pending.current) return;
     if (settings().has('auth')) history.replaceState(null, '', location.pathname);
-    setRetryAt(0);
+    setRecoveringMagic(false);
     setMode(next); setPassword(''); setShow(false); setOtp(''); setError(''); setNotice('');
   };
   const run = async (execute: (signal: AbortSignal) => Promise<void>, action = 'form') => {
@@ -124,7 +155,13 @@ export function Login() {
     }
   };
   const verifyAddress = async (address: string, signal: AbortSignal) => {
-    setMode('verify'); setPassword(''); setShow(false); armResend();
+    setMode('verify'); setPassword(''); setShow(false);
+    // Switching screens must not bypass the resend delay.
+    if (Date.now() < retryAt.verify) {
+      setNotice('Attendi prima di richiedere un nuovo codice.');
+      return;
+    }
+    armResend('verify');
     const { error: sendError } = await neonAuth.emailOtp.sendVerificationOtp({
       email: address, type: 'email-verification',
     }, { signal });
@@ -134,6 +171,7 @@ export function Login() {
   };
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
+    if ((mode === 'magic' || mode === 'forgot') && Date.now() < retryAt[mode]) return;
     void run(async signal => {
       const address = email.trim();
       switch (mode) {
@@ -152,7 +190,7 @@ export function Login() {
             setNotice('Puoi provare ad accedere o a recuperare la password.');
           } else if (result.error) setError(errorText(result.error));
           else {
-            setMode('verify'); setPassword(''); setShow(false); armResend();
+            setMode('verify'); setPassword(''); setShow(false); armResend('verify');
             setNotice('Controlla la posta in arrivo e la cartella spam.');
           }
           break;
@@ -167,17 +205,19 @@ export function Login() {
           break;
         }
         case 'forgot': {
+          armResend('forgot');
           const result = await neonAuth.requestPasswordReset({ email: address, redirectTo: callback('reset') }, { signal });
           if (signal.aborted) return;
           if (result.error && result.error.status !== 404) setError(errorText(result.error));
-          else { armResend(); setNotice('Se esiste un account associato, riceverai le istruzioni. Controlla anche lo spam.'); }
+          else setNotice('Se esiste un account associato, riceverai le istruzioni. Controlla anche lo spam.');
           break;
         }
         case 'magic': {
-          const result = await neonAuth.signIn.magicLink({ email: address, callbackURL: callback(), errorCallbackURL: callback() }, { signal });
+          armResend('magic');
+          const result = await neonAuth.signIn.magicLink({ email: address, callbackURL: callback(), errorCallbackURL: callback('magic-error') }, { signal });
           if (signal.aborted) return;
           if (result.error && result.error.status !== 404) setError(errorText(result.error));
-          else { armResend(); setNotice('Se esiste un account associato, riceverai un link per accedere.'); }
+          else setNotice('Se esiste un account associato, riceverai un link per accedere.');
           break;
         }
         case 'reset': {
@@ -199,7 +239,7 @@ export function Login() {
     if (result.error) { setError(errorText(result.error)); return; }
     // Only the active attempt may follow the provider's authorization URL.
     const url = result.data?.url;
-    if (!url || new URL(url).protocol !== 'https:') { setError(errorText(null)); return; }
+    if (!url || !isProviderRedirect(provider, url)) { setError(errorText(null)); return; }
     location.assign(url);
   }, provider);
   const passwordMode = mode === 'login' || mode === 'register' || mode === 'reset';
@@ -232,7 +272,7 @@ export function Login() {
         <div className="auth-mobile-brand"><Brand /></div>
         <section className="auth-card" aria-labelledby="access-title">
           {!primaryMode && <button type="button" className="auth-back" disabled={busy} onClick={() => change('login')}>
-            <ArrowLeft size={17} aria-hidden="true" /> Torna all’accesso
+            <ArrowLeft size={17} aria-hidden="true" /> {mode === 'magic' ? 'Accedi con la password' : 'Torna all’accesso'}
           </button>}
           <header className="auth-heading">
             <h2 id="access-title">{titles[mode]}</h2>
@@ -294,7 +334,7 @@ export function Login() {
             <button type="submit" className="auth-submit"
               disabled={busy || waitingForLink || (mode === 'reset' && !resetToken)}>
               {busyAction === 'form' && <Loader2 size={19} className="auth-spin" aria-hidden="true"/>}
-              {busyAction === 'form' ? 'Attendi…' : waitingForLink ? 'Riprova tra ' + remaining + ' s' : labels[mode]}
+              {busyAction === 'form' ? 'Attendi…' : waitingForLink ? 'Riprova tra ' + remaining + ' s' : recoveringMagic && mode === 'magic' ? 'Richiedi un nuovo link' : labels[mode]}
               {!busy && !waitingForLink && <ArrowRight size={18} aria-hidden="true"/>}
             </button>
           </form>

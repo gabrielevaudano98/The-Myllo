@@ -4,12 +4,39 @@ import { PdfViewerModal } from '../../components/PdfViewerModal';
 import { LanguageSelectModal } from '../../src/components/LanguageSelectModal';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
-const fakePdf = { output: () => URL.createObjectURL(new Blob(['Synthetic PDF preview'], { type: 'application/pdf' })), save: () => {} };
+
+// All action callbacks and document data are synthetic. No network or provider
+// is used by this fixture.
 function Fixture() {
+  const params = new URLSearchParams(location.search);
   const [dialog, setDialog] = useState('');
-  return <main className="studio workspace"><button onClick={() => setDialog('options')}>Apri opzioni PDF</button><button onClick={() => setDialog('preview')}>Apri anteprima PDF</button><button onClick={() => document.documentElement.classList.toggle('dark')}>Cambia tema</button>
+  const [downloaded, setDownloaded] = useState(0);
+  const [sent, setSent] = useState(0);
+  const [lastFilename, setLastFilename] = useState('');
+  const [sending, setSending] = useState(false);
+  const [fakePdf] = useState(() => ({
+    output: () => URL.createObjectURL(new Blob(['Synthetic PDF preview'], { type: 'application/pdf' })),
+    save: (filename: string) => {
+      if (params.get('saveError')) throw Error('Synthetic download error');
+      setLastFilename(filename);
+      setDownloaded(n => n + 1);
+    },
+  }));
+  const send = async () => {
+    setSending(true);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    setSent(n => n + 1);
+    setSending(false);
+  };
+  return <main className="studio workspace">
+    <button onClick={() => setDialog('options')}>Apri opzioni PDF</button>
+    <button onClick={() => setDialog('preview')}>Apri anteprima PDF</button>
+    <button onClick={() => document.documentElement.classList.toggle('dark')}>Cambia tema</button>
+    <output className="sr-only" data-testid="pdf-action-result">{JSON.stringify({ downloaded, sent, lastFilename })}</output>
     <LanguageSelectModal isOpen={dialog === 'options'} onClose={() => setDialog('')} onConfirm={() => setDialog('preview')} />
-    <PdfViewerModal isOpen={dialog === 'preview'} pdfDoc={fakePdf} fileName="esempio.pdf" clientEmail="cliente@example.com" onSendEmail={() => {}} onClose={() => setDialog('')} />
+    <PdfViewerModal isOpen={dialog === 'preview'} pdfDoc={fakePdf} fileName="esempio.pdf"
+      clientEmail={params.get('email') === 'missing' ? '' : 'cliente@example.com'}
+      onSendEmail={send} isSending={sending} onClose={() => setDialog('')} />
   </main>;
 }
 createRoot(document.getElementById('root')!).render(<Fixture />);

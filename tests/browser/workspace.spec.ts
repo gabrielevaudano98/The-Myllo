@@ -8,14 +8,14 @@ async function assertNoHorizontalOverflow(page: Page) {
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
 }
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   // Synthetic UI fixtures must never use live Neon, Resend or translation APIs.
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.protocol === 'blob:' || url.protocol === 'data:') return route.continue();
-    if (url.hostname === '127.0.0.1' && url.port === '4179' && !url.pathname.startsWith('/api/')) return route.continue();
+    if (url.origin === baseURL && !url.pathname.startsWith('/api/')) return route.continue();
     if (url.hostname === 'auth.example.invalid') return route.fulfill({
-      status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:4179', 'Access-Control-Allow-Credentials': 'true' }, body: 'null',
+      status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': baseURL!, 'Access-Control-Allow-Credentials': 'true' }, body: 'null',
     });
     return route.abort();
   });
@@ -32,7 +32,7 @@ test('registry search, empty state, customer and form in light and dark', async 
   await assertNoHorizontalOverflow(page);
   await page.getByRole('button', { name: 'Tema', exact: true }).click();
   await page.getByRole('button', { name: 'Modifica contatti' }).click();
-  await expect(page.getByText('Inserisci almeno 3 caratteri.')).toBeVisible();
+  await expect(page.getByText('Inserisci un nome.')).toBeVisible();
   await assertNoHorizontalOverflow(page);
   await page.screenshot({ path: test.info().outputPath('customer-form.png'), fullPage: true });
 });
@@ -71,6 +71,7 @@ test('quote draft, editable rows, save failure retry, real synthetic PDF', async
   await page.getByRole('button', { name: 'Annulla', exact: true }).click();
   await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   await expect(page.getByRole('heading', { name: 'Lavorazioni' })).toBeVisible();
+  await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
   await page.getByRole('textbox', { name: 'Quantità' }).fill('2,5');
   await expect(page.getByText('62,50 €').first()).toBeVisible();
   await assertNoHorizontalOverflow(page);
@@ -116,4 +117,31 @@ test('prepared Italian PDF is available without a connection', async ({ page }) 
   const preview = page.getByRole('dialog', { name: 'Anteprima preventivo' });
   await expect(preview).toBeVisible({ timeout: 30_000 });
   await expect(preview.getByRole('link', { name: 'apri il PDF in una nuova scheda' })).toBeVisible();
+});
+
+
+test('short names and formatted telephone search across archives', async ({ page }) => {
+  await page.goto('/tests/visual/');
+  const search = page.getByRole('searchbox');
+  await search.fill('+39 (011) 123-4567');
+  await expect(page.getByText('Maria Rossi', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Clienti / Preventivi' }).click();
+  await expect(page.getByText('Lavori', { exact: true })).toBeVisible();
+  await search.fill('2025/01-42');
+  await expect(page.getByText('Lavori', { exact: true })).toBeVisible();
+  await search.fill('20250142');
+  await expect(page.getByText('Nessuna corrispondenza.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Modulo', exact: true }).click();
+  for (const [value, expected] of [['Li', 'Li'], ['D’Angelo', 'D’Angelo'], ['  Li  ', 'Li']]) {
+    const name = page.locator('#client-name');
+    const save = page.getByRole('button', { name: /Salva Modifiche/i });
+    await name.fill('   ');
+    await expect(page.getByText('Inserisci un nome.')).toBeVisible();
+    await expect(save).toBeDisabled();
+    await name.fill(value);
+    await save.click();
+    await expect(page.getByRole('heading', { name: expected, exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Modifica contatti' }).click();
+    await expect(page.locator('#client-name')).toHaveValue(expected);
+  }
 });

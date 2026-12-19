@@ -1,5 +1,39 @@
-import { supabase } from '../integrations/neon/client';
+import { neonAuth, supabase } from '../integrations/neon/client';
 import { Client, ClientInfo, Quote, QuoteType } from '../../types';
+
+// A local/cached login is not proof of an authorized remote session after a
+// suspended tab wakes. Both cache bypasses are needed: the Neon SDK's adapter
+// cache (X-Force-Fetch) and the Better Auth server cookie cache.
+export async function verifyReplaySession(userId: string): Promise<boolean> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const result = await neonAuth.getSession({
+      query: { disableCookieCache: true },
+      fetchOptions: {
+        headers: { 'X-Force-Fetch': 'true' },
+        cache: 'no-store',
+        signal: controller.signal,
+      },
+    });
+    if (result.error) {
+      if (result.error.status === 401 || result.error.status === 403) return false;
+      throw new Error('REPLAY_SESSION_UNCERTAIN');
+    }
+    const session = result.data?.session;
+    return result.data?.user?.id === userId && session?.userId === userId &&
+      new Date(session.expiresAt).getTime() > Date.now();
+  } catch (error) {
+    // The pinned Neon adapter can throw a wrapped HTTP error rather than
+    // returning result.error. Read only the status; never log auth payloads.
+    const status = (error as { error?: { status?: number }; status?: number } | null)?.error?.status ??
+      (error as { status?: number } | null)?.status;
+    if (status === 401 || status === 403) return false;
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 const sanitizeQuoteForDb = (quote: Quote): Quote => {
   const sanitizedRooms = (quote.rooms || []).map((room: any) => {

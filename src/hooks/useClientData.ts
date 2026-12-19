@@ -1,66 +1,116 @@
+import { normalizeCustomerName, validCustomerName } from '../domain/customer';
 import toast from 'react-hot-toast';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { Client, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
 import * as remoteDb from '../services/db';
 import * as offline from '../services/offline';
 import { useAuth } from './useAuth';
 import { DEFAULT_SETTINGS, DEFAULT_SAVED_MODULES } from '../constants/defaults';
 
-export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) => {
+type ArchiveError = 'unavailable' | 'blocked' | 'version-changed';
+
+function classifyArchiveError(error: unknown): ArchiveError {
+  if (error instanceof Error && error.message === 'OFFLINE_DB_BLOCKED') return 'blocked';
+  if (error instanceof Error && (error.name === 'VersionError' || error.message === 'OFFLINE_DB_VERSION_CHANGED')) return 'version-changed';
+  return 'unavailable';
+}
+
+export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, allowArchiveRefresh = true) => {
   const { isAuthenticated, userId } = useAuth();
 
-  const [dataError, setDataError] = useState(false);
+  const [dataError, setDataError] = useState<ArchiveError | null>(null);
+  const [storageUpdateRequired, setStorageUpdateRequired] = useState(false);
   const [attempt, retry] = useState(0);
+  const opening = useRef(true);
   const retryData = () => {
-    setDataError(false);
+    // React state/render is asynchronous; two clicks must share one retry.
+    if (opening.current) return;
+    opening.current = true;
+    setDataError(null);
     setIsDataLoading(true);
     retry(value => value + 1);
   };
   const revision = useRef(0);
+  const refreshGate = useRef({ allowed: allowArchiveRefresh });
+  // The committed screen can change while a remote read is in flight. Cancel
+  // its authority even when the editor opens and closes before it resolves.
+  useLayoutEffect(() => {
+    if (refreshGate.current.allowed !== allowArchiveRefresh) {
+      refreshGate.current = { allowed: allowArchiveRefresh };
+    }
+  }, [allowArchiveRefresh]);
   const [clients, setClients] = useState<Client[]>([]);
   const [isDataLoading, setIsDataLoading] = useState(true);
 
   useEffect(() => {
+    const onVersionChange = () => setStorageUpdateRequired(true);
+    window.addEventListener('myllo:offline-versionchange', onVersionChange);
+    return () => window.removeEventListener('myllo:offline-versionchange', onVersionChange);
+  }, []);
+
+  useEffect(() => {
     let mounted = true;
-    const fail = () => {
+    let suspensionEpoch = 0;
+    const ownership = offline.acquireUserScope(isAuthenticated && userId ? userId : undefined);
+    opening.current = true;
+    const fail = (error?: unknown) => {
       if (!mounted) return;
       mounted = false;
-      setDataError(true);
+      clearTimeout(timeout);
+      opening.current = false;
+      setDataError(classifyArchiveError(error));
       setIsDataLoading(false);
     };
-    const timeout = setTimeout(fail, 22000);
+    const timeout = setTimeout(() => fail(), 22000);
 
-    const fetchRemoteAndPersist = async () => {
-      if (!isAuthenticated || !userId || !navigator.onLine) return null;
+    const fetchRemoteAndPersist = async (initial = false) => {
+      if (!mounted || !isAuthenticated || !userId || !navigator.onLine) return null;
+      const epoch = suspensionEpoch;
       try {
-        await offline.processQueue(userId);
-        if (!mounted || (await offline.pendingCount(userId))) return null;
+        // A zero-length queue alone does not establish a fresh session or an
+        // acknowledged replay. The offline engine verifies the identity and
+        // coordinates all replay callers (including scheduled saves/retries).
+        if (await offline.processQueue(userId) !== 'confirmed' || !mounted || !navigator.onLine) return null;
+        // Resume sends durable operations even while editing, but never
+        // replaces an active customer/quote/settings form with server data.
+        const gate = refreshGate.current;
         const version = revision.current;
+        const isCurrent = () => mounted && navigator.onLine && version === revision.current &&
+          (initial || (epoch === suspensionEpoch && document.visibilityState === 'visible' && gate.allowed && gate === refreshGate.current));
+        if (!isCurrent()) return null;
+        let token = await offline.getSnapshotToken(userId);
+        if (token === null || !isCurrent()) return null;
         const remoteClients = await remoteDb.getClientsWithQuotes(userId);
-        if (!mounted || (await offline.pendingCount(userId))) return null;
-        if (version !== revision.current) return null;
-        // Persist remote authoritative copy into local IndexedDB
+        if (!isCurrent()) return null;
+        // Local writes and the outbox commit atomically. Do not expose a
+        // remote result which failed to commit to the durable local cache.
         try {
-          if (!await offline.replaceClientsAndQuotes(remoteClients, userId, () => mounted && version === revision.current)) return null;
+          if (!await offline.replaceClientsAndQuotes(remoteClients, userId, isCurrent, token)) return null;
+          token++;
         } catch (e) {
-          // eslint-disable-next-line no-console
           console.warn('[useClientData] failed to persist remote clients locally', e);
+          return null;
         }
-        // Also ensure company settings persisted
+        if (!isCurrent() || await offline.getSnapshotToken(userId) !== token || !isCurrent()) return null;
+        // Also ensure company settings persisted. Recheck the screen and
+        // settings revision after the read so an editor is never reset.
         try {
           const settingsRevision = offline.getSettingsRevision();
           let remoteSettings = await remoteDb.getCompanySettings(userId);
           if (!remoteSettings) {
             remoteSettings = { ...DEFAULT_SETTINGS, savedModules: [...DEFAULT_SAVED_MODULES] };
           }
-          if (mounted && await offline.cacheSettingsIfQueueEmpty(remoteSettings, userId, settingsRevision) && mounted && settingsRevision === offline.getSettingsRevision()) onSettingsLoaded(remoteSettings);
+          if (isCurrent() && await offline.cacheSettingsIfQueueEmpty(remoteSettings, userId, settingsRevision, token, isCurrent)) {
+            token++;
+            if (isCurrent() && await offline.getSnapshotToken(userId) === token && isCurrent() &&
+              settingsRevision === offline.getSettingsRevision()) onSettingsLoaded(remoteSettings);
+          }
         } catch (e) {
-          // eslint-disable-next-line no-console
           console.warn('[useClientData] failed to persist remote settings locally', e);
         }
-        return version === revision.current ? remoteClients : null;
+        if (!isCurrent() || await offline.getSnapshotToken(userId) !== token) return null;
+        return isCurrent() ? { clients: remoteClients, isCurrent } : null;
       } catch (e) {
-        // eslint-disable-next-line no-console
         console.warn('[useClientData] remote fetch failed', e);
         return null;
       }
@@ -68,14 +118,15 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
     const initialize = async () => {
       setIsDataLoading(true);
-      await offline.setUserScope(isAuthenticated && userId ? userId : undefined);
+      await ownership.ready;
+      if (!mounted) return;
       await offline.initDB(userId);
 
       if (!mounted) return;
-      const snapshot = await fetchRemoteAndPersist();
+      const snapshot = await fetchRemoteAndPersist(true);
       if (!mounted) return;
-      if (snapshot) {
-        setClients(snapshot);
+      if (snapshot?.isCurrent()) {
+        setClients(snapshot.clients);
       } else {
         const [cached, settings, pending] = await Promise.all([
           offline.getAllClientsWithQuotes(userId), offline.getSettings(userId), offline.pendingCount(userId)
@@ -88,38 +139,60 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
         if (navigator.onLine && !pending) toast('Archivio locale aperto. Sincronizzazione non disponibile.', { id: 'local-archive' });
       }
       clearTimeout(timeout);
+      opening.current = false;
       setIsDataLoading(false);
     };
 
-    // One listener owns replay and refresh. Coalesce reconnects during initialization.
-    let pending = initialize();
-    let refreshQueued = false;
-    const handleOnlineRefresh = () => {
-      if (!mounted || !isAuthenticated || !userId || !navigator.onLine || refreshQueued) return;
-      refreshQueued = true;
-      pending = pending.catch(() => undefined).then(async () => {
-        if (!mounted || !navigator.onLine) return;
-        const snapshot = await fetchRemoteAndPersist();
-        if (mounted && snapshot) setClients(snapshot);
-      }).catch(error => {
-        console.warn('[useClientData] resume sync failed', error);
-      }).finally(() => { refreshQueued = false; });
-    };
-    // Resuming an already-open editor must not replace its draft with a remote snapshot.
-    // Replay durable operations only; full refresh stays with initialization/reconnection.
-    let replayQueued = false;
+    // One lifecycle coordinator for online, pageshow, focus and visibility.
+    // Mobile browsers often emit several of these on the same wake-up. A
+    // short event window plus an in-flight guard coalesces them with the
+    // initialization and offline engine. Do not re-mount/loading-reset the
+    // workspace during the refresh.
+    const initialized = initialize();
+    let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+    let resumeQueued = false;
+    let resumeEpoch = suspensionEpoch;
+    let resumeAgain = false;
+    const canResume = () => mounted && isAuthenticated && Boolean(userId) &&
+      navigator.onLine && document.visibilityState === 'visible';
     const handleResume = () => {
-      if (!mounted || !isAuthenticated || !userId || !navigator.onLine || refreshQueued || replayQueued) return;
-      replayQueued = true;
-      pending = pending.catch(() => undefined).then(async () => {
-        if (mounted && navigator.onLine) await offline.processQueue(userId);
-      }).catch(() => undefined).finally(() => { replayQueued = false; });
+      if (!canResume()) return;
+      if (resumeQueued) {
+        // A genuine second suspension during an in-flight read requires a
+        // subsequent pass, unlike the multiple events of one wake-up.
+        if (resumeEpoch !== suspensionEpoch) resumeAgain = true;
+        return;
+      }
+      resumeQueued = true;
+      resumeEpoch = suspensionEpoch;
+      resumeTimer = setTimeout(() => {
+        void initialized.then(async () => {
+          if (!canResume()) return;
+          resumeEpoch = suspensionEpoch;
+          resumeAgain = false;
+          // fetchRemoteAndPersist always replays; the gate above prevents
+          // remote reads/cache replacement when a form is open.
+          const snapshot = await fetchRemoteAndPersist();
+          if (snapshot?.isCurrent()) setClients(snapshot.clients);
+        }).catch(error => {
+          console.warn('[useClientData] resume sync failed', error);
+        }).finally(() => {
+          resumeQueued = false;
+          if (resumeAgain) {
+            resumeAgain = false;
+            handleResume();
+          }
+        });
+      }, 100);
     };
+    const onSuspended = () => { suspensionEpoch++; };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') handleResume();
+      else onSuspended();
     };
-    void pending.catch(fail);
-    window.addEventListener('online', handleOnlineRefresh);
+    void initialized.catch(fail);
+    window.addEventListener('offline', onSuspended);
+    window.addEventListener('online', handleResume);
     window.addEventListener('pageshow', handleResume);
     window.addEventListener('focus', handleResume);
     document.addEventListener('visibilitychange', handleVisibility);
@@ -127,11 +200,15 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
     return () => {
       mounted = false;
       clearTimeout(timeout);
-      window.removeEventListener('online', handleOnlineRefresh);
+      clearTimeout(resumeTimer);
+      window.removeEventListener('offline', onSuspended);
+      window.removeEventListener('online', handleResume);
       window.removeEventListener('pageshow', handleResume);
       window.removeEventListener('focus', handleResume);
       document.removeEventListener('visibilitychange', handleVisibility);
-
+      // Account loss and logout unmount Workspace. Revoke its replay scope;
+      // an outdated cleanup cannot release a newer same-account owner.
+      void offline.releaseUserScope(ownership.generation).catch(() => undefined);
     };
   }, [isAuthenticated, userId, onSettingsLoaded, attempt]);
 
@@ -151,6 +228,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
   // Keep the customer and its pending mutation durable before navigating.
   const handleCreateClient = useCallback(async (info: ClientInfo) => {
     if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
+    if (!validCustomerName(info.name)) throw new Error('Nome cliente obbligatorio');
+    info = { ...info, name: normalizeCustomerName(info.name) };
     revision.current++;
     const id = crypto.randomUUID();
     const client: ClientInfo = { ...info, id, createdAt: new Date().toISOString(), pdfLanguage: info.pdfLanguage || 'it' };
@@ -162,6 +241,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
   const handleUpdateClient = useCallback(async (info: ClientInfo) => {
     if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
+    if (!validCustomerName(info.name)) throw new Error('Nome cliente obbligatorio');
+    info = { ...info, name: normalizeCustomerName(info.name) };
     revision.current++;
     await offline.stageClient(info, 'updateClient', userId);
     setClients(prev => prev.map(c => c.info.id === info.id ? { ...c, info } : c));
@@ -235,7 +316,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
   return {
     clients,
-    isDataLoading, dataError, retryData,
+    isDataLoading, dataError, retryData, storageUpdateRequired,
     handleCreateClient,
     handleUpdateClient,
     handleDeleteClient,
