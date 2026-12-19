@@ -73,7 +73,8 @@
       "role": "Terra",
       "issues": [
         40,
-        140
+        140,
+        141
       ],
       "paths": [
         "components/ClientForm.tsx",
@@ -83,15 +84,19 @@
         "tests/visual/customer-form.html",
         "tests/visual/customer-form.tsx",
         "docs/UX-CLIENT-QUOTE-AUDIT.md",
-        "tests/design-system.test.mjs"
+        "tests/design-system.test.mjs",
+        "components/PdfViewerModal.tsx",
+        "src/styles/pdf-dialogs.css",
+        "tests/browser/pdf-delivery.spec.ts",
+        "tests/visual/pdf-fixture.tsx"
       ],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "codex/003-40-140-ux-cedar",
       "state": "working",
-      "updatedAt": "2026-12-19T12:53:43.236Z",
+      "updatedAt": "2026-12-19T12:55:16.460Z",
       "reviewAfter": "2026-12-19T16:53:43.236Z",
       "pr": null,
-      "checkpoint": "Prima tranche del redesign #36: form cliente canonico, test reali sintetici, guardia design system e audit; App.tsx resta riservato al DATA; integrazione suggerimenti duplicati dopo coordinamento."
+      "checkpoint": "Estesa #141 da audit reale sintetico: toolbar PDF responsive; scope disgiunto da form cliente e DATA. #140 include guardia form e toolbar."
     }
   ]
 }
