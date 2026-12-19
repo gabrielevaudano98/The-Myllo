@@ -41,15 +41,16 @@
         "components/AccountSecurity.tsx",
         "tests/browser/account-security.spec.ts",
         "tests/visual/account-security.html",
-        "tests/visual/account-security.tsx"
+        "tests/visual/account-security.tsx",
+        "tests/account-security-sdk.test.mjs"
       ],
       "baseSha": "368f2039252dec84a3700a9bec5924f23864ab40",
       "branch": "codex/002-14-16-account-maple",
       "state": "working",
-      "updatedAt": "2026-12-19T09:11:18.644Z",
+      "updatedAt": "2026-12-19T09:16:58.056Z",
       "reviewAfter": "2026-12-19T13:11:18.644Z",
       "pr": null,
-      "checkpoint": "Reserved #14/#16 after auth audit; bounded requests, recent verified session safeguards, synthetic security panel regression. Provider policy/real proof remains gated."
+      "checkpoint": "Expanded precise scope to add independent SDK cache bypass regression; no network calls."
     },
     {
       "id": "sol-20261219-email-birch",
