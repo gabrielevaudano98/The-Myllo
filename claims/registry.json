@@ -109,11 +109,11 @@
       "paths": [],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "main",
-      "state": "working",
-      "updatedAt": "2026-12-19T16:49:43.089Z",
+      "state": "blocked",
+      "updatedAt": "2026-12-19T16:51:45.229Z",
       "reviewAfter": "2026-12-19T20:49:43.089Z",
       "pr": null,
-      "checkpoint": "Owner supplied fresh verification codes explicitly labelled. Scoped submission to two synthetic production identities; no customer data or provider config."
+      "checkpoint": "OTP success and replay rejection on both isolated test accounts; independent session identity/ownership confirmed. Reset A and magic link B request + delivery 200; await owner-controlled one-time links. No customer archives accessed; no code or provider changes."
     }
   ]
 }
