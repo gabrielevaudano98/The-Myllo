@@ -115,9 +115,22 @@ export interface Quote {
   notes?: string;
 }
 
+/** Stored quote that this app version cannot read safely: shown read-only, never re-saved. */
+export interface UnreadableQuote {
+  id: string;
+  clientId: string;
+  quoteNumber?: string;
+  createdAt?: string;
+  reason: 'future-version' | 'invalid-shape';
+  detail: string;
+  /** Untouched stored payload, kept for recovery/export. */
+  raw: unknown;
+}
+
 export interface Client {
   info: ClientInfo;
   quotes: Quote[];
+  unreadableQuotes?: UnreadableQuote[];
 }
 
 export interface CompanySettings {

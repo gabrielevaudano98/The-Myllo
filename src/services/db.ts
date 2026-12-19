@@ -1,5 +1,5 @@
 import { neonAuth, supabase } from '../integrations/neon/client';
-import { Client, ClientInfo, Quote, QuoteType } from '../../types';
+import { Client, ClientInfo, Quote, QuoteType, UnreadableQuote } from '../../types';
 
 // A local/cached login is not proof of an authorized remote session after a
 // suspended tab wakes. Both cache bypasses are needed: the Neon SDK's adapter
@@ -53,6 +53,31 @@ const sanitizeQuoteForDb = (quote: Quote): Quote => {
   };
 };
 
+export const SUPPORTED_QUOTE_SCHEMA_VERSION = 1;
+
+/** Per-record check: returns null when readable, otherwise why it must stay read-only. */
+export const inspectQuoteRecord = (quoteData: unknown): Pick<UnreadableQuote, 'reason' | 'detail'> | null => {
+  if (quoteData === null || typeof quoteData !== 'object' || Array.isArray(quoteData)) {
+    return { reason: 'invalid-shape', detail: 'quote_data non è un oggetto' };
+  }
+  const d = quoteData as Record<string, unknown>;
+  const v = d.schemaVersion;
+  if (v !== undefined && (typeof v !== 'number' || !Number.isFinite(v))) {
+    return { reason: 'invalid-shape', detail: 'versione documento non valida' };
+  }
+  if (typeof v === 'number' && v > SUPPORTED_QUOTE_SCHEMA_VERSION) {
+    return { reason: 'future-version', detail: `versione documento ${v} non supportata (massimo ${SUPPORTED_QUOTE_SCHEMA_VERSION})` };
+  }
+  if (d.rooms !== undefined && !Array.isArray(d.rooms)) return { reason: 'invalid-shape', detail: 'rooms non è un elenco' };
+  if (d.customModules !== undefined && !Array.isArray(d.customModules)) return { reason: 'invalid-shape', detail: 'customModules non è un elenco' };
+  for (const k of ['discount', 'totalCost'] as const) {
+    if (d[k] !== undefined && (typeof d[k] !== 'number' || !Number.isFinite(d[k] as number))) {
+      return { reason: 'invalid-shape', detail: `${k} non è un numero` };
+    }
+  }
+  return null;
+};
+
 export const getClientsWithQuotes = async (userId: string): Promise<Client[]> => {
   const { data: clientsData, error: clientsError } = await supabase
     .from('clients')
@@ -71,9 +96,23 @@ export const getClientsWithQuotes = async (userId: string): Promise<Client[]> =>
   if (quotesError) throw quotesError;
 
   const quotesByClient: Record<string, Quote[]> = {};
+  const unreadableByClient: Record<string, UnreadableQuote[]> = {};
   (quotesData || []).forEach((q: any) => {
     const clientId = q.client_id;
     const quoteData = q.quote_data;
+    const problem = inspectQuoteRecord(quoteData);
+    if (problem) {
+      // Never map to an editable draft: keep the stored payload as-is, read-only.
+      (unreadableByClient[clientId] ||= []).push({
+        id: (quoteData && typeof quoteData === 'object' && typeof quoteData.id === 'string' && quoteData.id) || q.id,
+        clientId,
+        quoteNumber: q.quote_number == null ? undefined : String(q.quote_number),
+        createdAt: q.created_at ?? undefined,
+        ...problem,
+        raw: quoteData,
+      });
+      return;
+    }
     const mapped: Quote = {
       id: quoteData?.id || q.id,
       quoteNumber: q.quote_number == null ? undefined : String(q.quote_number),
@@ -109,7 +148,8 @@ export const getClientsWithQuotes = async (userId: string): Promise<Client[]> =>
       pdfLanguage: c.pdf_language || 'it',
       createdAt: c.created_at ? new Date(c.created_at).toISOString() : new Date().toISOString()
     } as ClientInfo,
-    quotes: quotesByClient[c.id] || []
+    quotes: quotesByClient[c.id] || [],
+    unreadableQuotes: unreadableByClient[c.id] || []
   }));
 
   return clients;
