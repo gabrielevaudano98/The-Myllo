@@ -1,0 +1,102 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import postcss from 'postcss';
+import ts from 'typescript';
+
+/**
+ * Source-level guard for only the explicitly migrated surfaces. Visual/a11y
+ * acceptance still belongs to the browser matrix and independent reviewer.
+ * CSS token definitions live in shared styles, not in these feature files.
+ */
+const components = ['components/ClientForm.tsx', 'components/PdfViewerModal.tsx'];
+const styles = ['src/styles/customer-form.css', 'src/styles/pdf-dialogs.css'];
+const aliases = ['src/components/ClientForm.tsx', 'src/components/PdfViewerModal.tsx'];
+const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+const line = (source, offset) => source.slice(0, offset).split('\n').length;
+const legacyUtility = /\b(?:bg|text|border|ring|outline|fill|stroke|shadow|from|via|to)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|brand|white|black)(?:-\d{2,3})?(?=\b|\/)/g;
+const hardcodedColor = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|device-cmyk)\s*\(/gi;
+const semanticColorProps = /^(?:color|background(?:-color)?|(?:border|outline)(?:-(?:block|inline|top|right|bottom|left|start|end))*(?:-color)?|(?:caret|accent|text-decoration)-color|fill|stroke)$/i;
+const colorKeywords = new Set(['var', 'color-mix', 'in', 'srgb', 'srgb-linear', 'transparent', 'currentcolor', 'inherit', 'initial', 'unset', 'revert', 'revert-layer', 'none', 'solid', 'dashed', 'dotted', 'double', 'thin', 'medium', 'thick', 'px', 'rem', 'em']);
+const problems = (file, source, css = false) => {
+  // Preserve offset/line information while ignoring comments (including CSS docs).
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, match => match.replace(/[^\n]/g, ' '));
+  const result = [];
+  const report = (regex, explanation) => {
+    for (const match of code.matchAll(regex)) result.push(`${file}:${line(source, match.index)} ${explanation}: ${match[0]}`);
+  };
+  if (css) {
+    report(hardcodedColor, 'Use semantic tokens for color');
+    report(/\b(?:linear|radial|conic)-gradient\s*\(/gi, 'Avoid feature gradients');
+    report(/\b(?:box|text)-shadow\s*:\s*(?!\s*(?:none|var\())[\w\d-][^;}]*?(?=[;}])/gi, 'Use shared shadow token or none');
+    report(/\btransition\s*:\s*all\b/gi, 'Transition specific properties');
+    postcss.parse(code, { from: file }).walkDecls(declaration => {
+      if (!semanticColorProps.test(declaration.prop)) return;
+      // A token reference may include a fallback, which is checked too.
+      const expression = declaration.value.replace(/--[\w-]+/g, '');
+      const unknown = (expression.match(/\b[A-Za-z][\w-]*\b/g) || []).filter(word => !colorKeywords.has(word.toLowerCase()));
+      if (unknown.length && !hardcodedColor.test(declaration.value) && !/gradient\s*\(/i.test(declaration.value)) {
+        result.push(`${file}:${declaration.source.start.line} Use tokens, not named color or custom color expression: ${declaration.value}`);
+      }
+      hardcodedColor.lastIndex = 0;
+    });
+  } else {
+    report(legacyUtility, 'Replace retired color utility with a semantic CSS class');
+    report(/\b(?:bg-gradient-to-|shadow-(?:lg|xl|2xl)|transition-all)\S*/g, 'Avoid legacy gradient/shadow/motion');
+    report(/\b(?:bg|text|border|ring|outline|fill|stroke|shadow|from|via|to)-\[[^\]]+\]/g, 'Use semantic CSS instead of arbitrary palette/shadow utilities');
+    const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const visit = node => {
+      const bad = message => result.push(`${file}:${line(source, node.getStart(ast))} ${message}`);
+      if (ts.isJsxAttribute(node) && node.name.getText(ast) === 'style') {
+        bad('Use scoped token-based CSS instead of inline styles');
+      }
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+        const path = node.moduleSpecifier.text;
+        if (/(?:^|\/)(?:Button|Input|Dialog|Modal)(?:\.tsx?)?$/.test(path) && path !== './Button') bad('Use the canonical primitive: ' + path);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(ast);
+  }
+  return result;
+};
+
+test('migrated client and PDF features only use canonical design tokens', () => {
+  const issues = [...components.flatMap(file => problems(file, read(file))),
+    ...styles.flatMap(file => problems(file, read(file), true))];
+  assert.deepEqual(issues, [], issues.join('\n'));
+  for (const file of components) assert.match(read(file), /from ['"]\.\/Button['"]/, `${file}: use canonical Button`);
+});
+
+test('migrated component aliases forward to the root implementation', () => {
+  for (const alias of aliases) {
+    const name = alias.split('/').pop().replace(/\.tsx$/, '');
+    const source = read(alias);
+    assert.ok(source.includes(`../../components/${name}`), `${alias}: missing canonical import`);
+    assert.doesNotMatch(source, /(?:useState\s*\(|function\s+\w+\s*\(|return\s*\(?\s*<)/,
+      `${alias}: duplicate implementation`);
+  }
+});
+
+test('design guard catches regressions and accepts semantic styles', () => {
+  assert.equal(problems('good.tsx', '<Button className="customer-action" variant="secondary" />').length, 0);
+  assert.equal(problems('good.css', '.action {color: var(--ink); background: var(--panel); box-shadow: none; transition: color .15s;} ', true).length, 0);
+  const component = problems('bad.tsx', '\n<Button className="dark:bg-slate-800 shadow-xl transition-all" />');
+  assert.equal(component.length, 3);
+  assert.match(component[0], /bad\.tsx:2/);
+  const css = problems('bad.css', '\n.a{color:#fff;background:linear-gradient(red,blue);box-shadow:0 1px 5px var(--ink);transition: all .2s}', true);
+  assert.equal(css.length, 4);
+  assert.match(css[0], /bad\.css:2/);
+});
+
+test('guard rejects named and modern CSS colors, style attributes and arbitrary utilities', () => {
+  for (const [file, code, css] of [
+    ['bad.css', '.a{ color: rebeccapurple; }', true],
+    ['bad.css', '.a{ background: oklch(.5 .2 250); }', true],
+    ['bad.css', '.a{ border: 1px solid red; }', true],
+    ['bad.tsx', '<div style={{ color: "red" }} />', false],
+    ['bad.tsx', '<div className="bg-[#1d2020] shadow-[1px_2px_5px_#000]" />', false],
+    ['bad.tsx', 'import { Button } from "./legacy/Button";', false]
+  ]) assert.ok(problems(file, code, css).length, code);
+  assert.deepEqual(problems('good.css', '.a{ background: color-mix(in srgb, var(--panel) 70%, transparent); border: 1px solid var(--rule); }', true), []);
+});
