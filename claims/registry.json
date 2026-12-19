@@ -71,15 +71,17 @@
         "tests/browser/auth.spec.ts",
         "tests/visual/auth.html",
         "src/contexts/SessionContext.tsx",
-        "tests/visual/auth-fixture.tsx"
+        "tests/visual/auth-fixture.tsx",
+        "src/integrations/neon/client.ts",
+        "tests/auth-sdk-redirect.test.mjs"
       ],
       "baseSha": "3c24467935a0de6e86774ad56c30a3eb4d6cb1a8",
       "branch": "codex/002-3-auth-regression",
-      "state": "blocked",
-      "updatedAt": "2026-12-19T20:21:36.163Z",
-      "reviewAfter": "2026-12-20T00:12:08.869Z",
+      "state": "working",
+      "updatedAt": "2026-12-19T21:11:15.290Z",
+      "reviewAfter": "2026-12-20T01:11:15.291Z",
       "pr": 137,
-      "checkpoint": "Existing #137 draft head 96650ec3a98f16674e1d16797aa398b9bc14d2c3 exact tree 41c2529ed962f4827ac6830aa3de5196b1ef0062, fixes all 9 prior CI sync-resume regressions; 69/69 combined focused auth+sync, 59 Node, typecheck/build/bundle PASS, independent draft grade PASS; DATA tests/code unchanged. Full CI 50535116325 in progress; exact Vercel preview READY dpl_6g1eKvpoSoHF4pC8Lno3o7omYNe5. SDK automatic redirect plugin + real provider acceptance remain release blockers; no merge. Coordinate later client-adapter scope."
+      "checkpoint": "Owner requested 0.0.2.1, resume existing #137 head 96650ec3 (CI 50535116325 SUCCESS) and exact reviewed offline policy. Reserve client adapter and new actual SDK redirect regression, no provider configuration, no duplicate PR. Release gate requires exact integration and real proof."
     },
     {
       "id": "terra-20261219-quote-rows-elm",
