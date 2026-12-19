@@ -109,11 +109,11 @@
       "paths": [],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "main",
-      "state": "blocked",
-      "updatedAt": "2026-12-19T14:46:28.850Z",
-      "reviewAfter": "2026-12-19T18:44:05.276Z",
+      "state": "working",
+      "updatedAt": "2026-12-19T16:17:41.871Z",
+      "reviewAfter": "2026-12-19T20:17:41.871Z",
       "pr": null,
-      "checkpoint": "Real production test account created, 200 unverified; OTP delivered in English; 403 EMAIL_NOT_VERIFIED prior to verification, malformed OTP 400 INVALID_OTP; pending owner code/alias authorization. No verified session or archive read, existing account untouched. No code change. See #6 #10 #134."
+      "checkpoint": "Owner authorized continuation and additional dedicated alias. Existing first synthetic account unverified, alias absent; scoped sign-up and OTP resend only, no existing account or customer data. No provider changes."
     }
   ]
 }
