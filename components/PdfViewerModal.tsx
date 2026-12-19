@@ -12,6 +12,9 @@ interface PdfViewerModalProps {
   clientEmail?: string;
   onSendEmail?: () => void | Promise<void>;
   isSending?: boolean;
+  /** Missing company data; shows a "Completa profilo" action when set with onCompleteProfile. */
+  profileMissing?: string[];
+  onCompleteProfile?: () => void;
 }
 
 export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
@@ -22,6 +25,8 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   clientEmail,
   onSendEmail,
   isSending = false,
+  profileMissing = [],
+  onCompleteProfile,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -118,6 +123,9 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
           {onSendEmail && <div role="status" id="pdf-delivery-recipient" className="pdf-preview-status">
             {clientEmail ? (isSending ? 'Invio in corso…' : 'Destinatario · ' + clientEmail)
               : 'Per inviare il PDF, aggiungi un indirizzo email nella scheda cliente.'}
+          </div>}
+          {onCompleteProfile && profileMissing.length > 0 && <div role="status" className="pdf-preview-status">
+            Profilo aziendale incompleto ({profileMissing.join(', ')}). <button type="button" className="quiet" onClick={onCompleteProfile}>Completa profilo</button>
           </div>}
           {error && <p role="alert" className="pdf-preview-error">{error}</p>}
           {pdfUrl && <p className="pdf-preview-fallback">Se l’anteprima non è visibile, <a href={pdfUrl} target="_blank" rel="noopener noreferrer">apri il PDF in una nuova scheda</a> oppure scaricalo.</p>}
