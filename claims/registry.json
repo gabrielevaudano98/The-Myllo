@@ -25,10 +25,10 @@
       "baseSha": "821586fca8283fa5d59133725cf6a955614ca086",
       "branch": "codex/003-85-127-price-saffron",
       "state": "working",
-      "updatedAt": "2026-12-19T08:23:30.615Z",
-      "reviewAfter": "2026-12-19T12:19:35.043Z",
+      "updatedAt": "2026-12-19T12:36:13.391Z",
+      "reviewAfter": "2026-12-19T16:36:13.391Z",
       "pr": null,
-      "checkpoint": "Implementazione dominio/PDF/frontend e suite generativa; typecheck, 42 test Node, build/budget passati in worktree; review parziale indipendente superata; matrice browser e verifica commit/CI/preview in corso."
+      "checkpoint": "Ripresa sessione dopo interruzione quota; implementazioni e suite 15/15 browser mirata completate, 42 test Node, revisione indipendente preliminare; aggiornamento a main corrente e gate finale prima di PR."
     },
     {
       "id": "sol-20261219-account-maple",
