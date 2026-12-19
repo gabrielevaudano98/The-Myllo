@@ -253,6 +253,9 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
               setInternalNotes={setters.setInternalNotes}
               clientNotes={state.clientNotes}
               setClientNotes={setters.setClientNotes}
+              clientNotesReviewed={state.clientNotesReviewed}
+              legacyClientNote={state.legacyClientNote}
+              setClientNotesReviewed={setters.setClientNotesReviewed}
               referencePhotos={state.referencePhotos}
               setReferencePhotos={setters.setReferencePhotos}
             />
