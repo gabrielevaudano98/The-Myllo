@@ -1,48 +1,5 @@
 {
   "schemaVersion": 1,
   "coordinatorIssue": 134,
-  "active": [
-    {
-      "id": "terra-20261219-customer-91-94",
-      "role": "Terra",
-      "issues": [
-        91,
-        94
-      ],
-      "paths": [
-        "components/ClientForm.tsx",
-        "src/components/ClientForm.tsx",
-        "src/App.tsx",
-        "src/pages/Dashboard.tsx",
-        "src/domain/customer.ts",
-        "src/hooks/useClientData.ts",
-        "src/services/db.ts",
-        "tests/customer.test.mjs",
-        "tests/visual/fixture.tsx",
-        "tests/browser/workspace.spec.ts"
-      ],
-      "baseSha": "db64fe7736fc2f60a635cb9f1864c7cae64243cd",
-      "branch": "codex/003-91-94-customer-search",
-      "state": "review",
-      "updatedAt": "2026-12-19T08:03:02.643Z",
-      "reviewAfter": "2026-12-19T11:56:50.089Z",
-      "pr": 136,
-      "checkpoint": "PR #136; independent review, CI success, preview READY. Pending merge and production verification."
-    },
-    {
-      "id": "astra-20261219-merge-customer",
-      "role": "Astra",
-      "issues": [],
-      "paths": [
-        "@merge/main"
-      ],
-      "baseSha": "db64fe7736fc2f60a635cb9f1864c7cae64243cd",
-      "branch": "codex/003-91-94-customer-search",
-      "state": "review",
-      "updatedAt": "2026-12-19T08:03:02.643Z",
-      "reviewAfter": "2026-12-19T09:03:02.643Z",
-      "pr": 136,
-      "checkpoint": "Independent review, CI success, preview READY. Serialize merge."
-    }
-  ]
+  "active": []
 }
