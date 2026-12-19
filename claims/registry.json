@@ -25,10 +25,10 @@
       "baseSha": "821586fca8283fa5d59133725cf6a955614ca086",
       "branch": "codex/003-85-127-price-saffron",
       "state": "working",
-      "updatedAt": "2026-12-19T08:19:35.043Z",
+      "updatedAt": "2026-12-19T08:23:30.615Z",
       "reviewAfter": "2026-12-19T12:19:35.043Z",
       "pr": null,
-      "checkpoint": "Criteri letti; #85 validazione sconto/storico/PDF e #127 oracolo generativo in CI; implementazioni disgiunte e review indipendente."
+      "checkpoint": "Implementazione dominio/PDF/frontend e suite generativa; typecheck, 42 test Node, build/budget passati in worktree; review parziale indipendente superata; matrice browser e verifica commit/CI/preview in corso."
     }
   ]
 }
