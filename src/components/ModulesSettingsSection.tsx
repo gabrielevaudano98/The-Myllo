@@ -163,6 +163,7 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
                 content={moduleContent} 
                 onChange={setModuleContent} 
                 minHeight="300px"
+                label="Contenuto del modulo"
               />
 
               <div className="flex gap-3 pt-2">

@@ -88,7 +88,7 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
           }}>{label}</button>)}
         </div>
       </div>
-      <RichTextEditor key={draft.id} content={draft.content} onChange={content => setDraft(previous => previous ? { ...previous, content } : previous)}/>
+      <RichTextEditor key={draft.id} label="Contenuto del modulo" content={draft.content} onChange={content => setDraft(previous => previous ? { ...previous, content } : previous)}/>
       <div className="module-actions">
         <Button variant="outline" onClick={close}>Annulla</Button>
         <Button disabled={!draft.title?.trim()} onClick={confirm}>Conferma modulo</Button>

@@ -1,6 +1,11 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useId, useState } from 'react';
 import { Bold, Italic, List, Heading3 } from 'lucide-react';
 import { insertUnorderedList } from '../utils/editor';
+import { nextToolbarIndex } from '../utils/richTextToolbar';
+
+const DEFAULT_LABEL = 'Descrizione del lavoro';
+// Toolbar buttons in order: bold, italic, heading, list.
+const TOOLBAR_SIZE = 4;
 
 // Rebuild only formatting supported by the editor, without attributes or URLs.
 function formattedText(html: string) {
@@ -22,19 +27,65 @@ interface RichTextEditorProps {
   onChange: (html: string) => void;
   placeholder?: string;
   minHeight?: string;
+  /** Accessible name of the editing area, e.g. "Contenuto del modulo". */
+  label?: string;
+  /** Optional instructions read by screen readers via aria-describedby. */
+  hint?: string;
 }
 
 export const RichTextEditor: React.FC<RichTextEditorProps> = ({ 
   content, 
   onChange, 
-  minHeight = "200px"
+  minHeight = "200px",
+  label = DEFAULT_LABEL,
+  hint
 }) => {
   const editorRef = useRef<HTMLDivElement>(null);
+  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const savedRangeRef = useRef<Range | null>(null);
+  const hintId = useId();
+  const [focusIndex, setFocusIndex] = useState(0);
+  const [pressed, setPressed] = useState({ bold: false, italic: false });
 
   useEffect(() => {
     if (editorRef.current && editorRef.current.innerHTML !== content) {
       editorRef.current.replaceChildren(formattedText(content || '<p><br></p>'));
     }
+  }, []);
+
+  // Remember the caret/selection inside the editor so toolbar clicks can restore it.
+  const saveSelection = () => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    if (!editor || !selection || selection.rangeCount === 0) return;
+    const range = selection.getRangeAt(0);
+    if (editor.contains(range.commonAncestorContainer)) savedRangeRef.current = range.cloneRange();
+  };
+
+  const restoreSelection = () => {
+    const editor = editorRef.current;
+    const saved = savedRangeRef.current;
+    const selection = window.getSelection();
+    if (!editor || !saved || !selection || !editor.contains(saved.commonAncestorContainer)) return;
+    selection.removeAllRanges();
+    selection.addRange(saved);
+  };
+
+  // Reflect bold/italic state of the current selection on the toolbar.
+  const updateFormatState = () => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    if (!editor || !selection || selection.rangeCount === 0) return;
+    if (!selection.anchorNode || !editor.contains(selection.anchorNode)) return;
+    saveSelection();
+    const bold = document.queryCommandState('bold');
+    const italic = document.queryCommandState('italic');
+    setPressed(previous => (previous.bold === bold && previous.italic === italic ? previous : { bold, italic }));
+  };
+
+  useEffect(() => {
+    document.addEventListener('selectionchange', updateFormatState);
+    return () => document.removeEventListener('selectionchange', updateFormatState);
   }, []);
 
   const handleInput = () => {
@@ -141,46 +192,85 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     onChange(editorRef.current.innerHTML);
   };
 
-  const execCommand = (command: string, value: string | undefined = undefined) => {
-    document.execCommand(command, false, value);
+  // Focus the editor and put the caret back where it was before the toolbar was used.
+  const focusEditorAtSavedSelection = () => {
     editorRef.current?.focus();
+    restoreSelection();
+  };
+
+  const execCommand = (command: string, value: string | undefined = undefined) => {
+    focusEditorAtSavedSelection();
+    document.execCommand(command, false, value);
+    updateFormatState();
     if (editorRef.current) onChange(editorRef.current.innerHTML);
   };
 
   const handleList = () => {
+    focusEditorAtSavedSelection();
     insertUnorderedList(editorRef.current);
+    updateFormatState();
     if (editorRef.current) onChange(editorRef.current.innerHTML);
   };
 
+  const onToolbarKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const index = buttonRefs.current.indexOf(event.target as HTMLButtonElement);
+    if (index < 0) return;
+    const next = nextToolbarIndex(index, event.key, TOOLBAR_SIZE);
+    if (next === null) return;
+    event.preventDefault();
+    setFocusIndex(next);
+    buttonRefs.current[next]?.focus();
+  };
+
+  const toolbarButtonProps = (index: number) => ({
+    ref: (node: HTMLButtonElement | null) => { buttonRefs.current[index] = node; },
+    tabIndex: focusIndex === index ? 0 : -1,
+    onFocus: () => setFocusIndex(index),
+    onMouseDown: saveSelection,
+    className: "p-2 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300 transition-colors",
+  });
+
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden focus-within:ring-2 focus-within:ring-brand-500/20 transition-all">
+      {hint && <p id={hintId} className="sr-only">{hint}</p>}
       {/* Toolbar */}
-      <div className="flex items-center gap-1 p-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50">
+      <div
+        role="toolbar"
+        aria-label={`Formattazione: ${label}`}
+        onKeyDown={onToolbarKeyDown}
+        className="flex items-center gap-1 p-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50"
+      >
         <button 
+          {...toolbarButtonProps(0)}
           onClick={() => execCommand('bold')}
-          className="p-2 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"
+          aria-label="Grassetto"
+          aria-pressed={pressed.bold}
           title="Grassetto"
         >
           <Bold size={16} />
         </button>
         <button 
+          {...toolbarButtonProps(1)}
           onClick={() => execCommand('italic')}
-          className="p-2 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"
+          aria-label="Corsivo"
+          aria-pressed={pressed.italic}
           title="Corsivo"
         >
           <Italic size={16} />
         </button>
         <button 
+          {...toolbarButtonProps(2)}
           onClick={() => execCommand('formatBlock', 'h3')}
-          className="p-2 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"
+          aria-label="Titolo"
           title="Titolo"
         >
           <Heading3 size={16} />
         </button>
-        <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1" />
+        <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1" aria-hidden="true" />
         <button 
+          {...toolbarButtonProps(3)}
           onClick={handleList}
-          className="p-2 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"
+          aria-label="Elenco puntato"
           title="Elenco puntato"
         >
           <List size={16} />
@@ -191,8 +281,12 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       <div 
         ref={editorRef}
         role="textbox"
-        aria-label="Descrizione del lavoro"
+        aria-label={label}
+        aria-describedby={hint ? hintId : undefined}
         aria-multiline="true"
+        onBlur={saveSelection}
+        onMouseUp={updateFormatState}
+        onKeyUp={updateFormatState}
         onPaste={event => {
           event.preventDefault();
           document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
