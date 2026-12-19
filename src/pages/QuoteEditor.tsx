@@ -1,6 +1,7 @@
 import { useQuoteEmail } from '../hooks/useQuoteEmail';
 import { totals, priced, money, requiresPricingReview, quoteLabel, discountError } from '../domain/quote';
 import { quotePricingIssue } from '../domain/roomLines';
+import { deliveryChecks, isValidEmail, normalizeEmail, type DeliveryIssue } from '../domain/deliveryChecks';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import QuoteWizardStep1, { type ModuleEditingStatus, type QuoteWizardStep1Handle } from '../components/QuoteWizardStep1';
@@ -32,6 +33,8 @@ interface QuoteEditorProps {
   onBack: () => void;
   onCompleteProfile?: () => void;
   onUpdateQuote?: (updated: Quote) => void | boolean | Promise<void | boolean>;
+  /** Persists a client edit (only the email is changed here). Must not navigate away. */
+  onUpdateClient?: (info: ClientInfo) => void | boolean | Promise<void | boolean>;
   isRoomFormActive?: boolean;
 }
 
@@ -53,7 +56,7 @@ const validateDiscountText = (quote: Quote, text: string) => {
 };
 
 export const QuoteEditor: React.FC<QuoteEditorProps> = ({
-  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, onCompleteProfile, onUpdateQuote, isRoomFormActive = false
+  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, onCompleteProfile, onUpdateQuote, onUpdateClient, isRoomFormActive = false
 }) => {
   if (!selectedQuote || !selectedClientInfo) return null;
 
@@ -91,6 +94,14 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const [qrNote, setQrNote] = useState('');
   const [pdfName, setPdfName] = useState('');
   const [pdfDelivery, setPdfDelivery] = useState<{ quote: Quote; client: ClientInfo } | null>(null);
+  // Email entered from the summary or the preview; the stored client is the source after saving.
+  const [clientEmail, setClientEmail] = useState(selectedClientInfo.email);
+  useEffect(() => setClientEmail(selectedClientInfo.email), [selectedClientInfo.email]);
+  const [emailDraft, setEmailDraft] = useState('');
+  const [emailDraftError, setEmailDraftError] = useState('');
+  const [emailBusy, setEmailBusy] = useState(false);
+  // Set by "Vai al campo": shows a way back to the summary after the correction.
+  const [returnToSummary, setReturnToSummary] = useState(false);
   const { handleSendEmail, isSendingEmail } = useQuoteEmail(pdfDoc, pdfName, pdfDelivery?.client || selectedClientInfo, pdfDelivery?.quote || localQuote);
 
   // The room form saves separately. Ignore older snapshots while a local removal is pending.
@@ -227,6 +238,26 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     }
   };
 
+  // Saves only the contact; resolves true on success. Sends nothing.
+  const saveClientEmail = async (raw: string): Promise<boolean> => {
+    const email = normalizeEmail(raw);
+    if (!isValidEmail(email) || !onUpdateClient) return false;
+    const saved = await onUpdateClient({ ...selectedClientInfo, email });
+    if (saved === false) return false;
+    setClientEmail(email);
+    setPdfDelivery(current => current ? { ...current, client: { ...current.client, email } } : current);
+    return true;
+  };
+  const submitSummaryEmail = async () => {
+    if (!isValidEmail(emailDraft)) { setEmailDraftError('Indirizzo email non valido. Controlla di avere scritto nome@dominio.it.'); return; }
+    setEmailBusy(true);
+    try {
+      if (await saveClientEmail(emailDraft)) { setEmailDraft(''); setEmailDraftError(''); toast.success('Email del cliente salvata.'); }
+      else setEmailDraftError('Non è stato possibile salvare l’email. Riprova.');
+    } catch { setEmailDraftError('Non è stato possibile salvare l’email. Riprova.'); }
+    finally { setEmailBusy(false); }
+  };
+
   const confirmPricing = async () => {
     if (reviewing.current || validateDiscountText(latestQuote.current, discountTextRef.current)) return;
     reviewing.current = true;
@@ -263,7 +294,30 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const roomFormActive = isRoomFormActive || !!editingRoomId;
   const isReady = writeStatus === 'ready' && !editingModule;
   const canFinalize = isReady && !discountValidationError;
+  const checks = deliveryChecks({ quote: localQuote, client: { email: clientEmail }, company: companySettings, discountTextError: discountValidationError });
+  const goToField = (issue: DeliveryIssue) => {
+    if (issue.target === 'client-email') {
+      requestAnimationFrame(() => document.getElementById('summary-client-email')?.focus());
+      return;
+    }
+    if (issue.target === 'company-profile') { onCompleteProfile?.(); return; }
+    setReturnToSummary(true);
+    leaveModuleEditor(() => {
+      setStep(2);
+      if (issue.target === 'discount') requestAnimationFrame(() => requestAnimationFrame(() =>
+        document.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.focus()));
+      else if (issue.target === 'room') {
+        const room = localQuote.rooms.find(item => item.id === issue.roomId);
+        if (room && !roomFormActive) runWhenSaved(() => onEditRoom(room));
+      }
+    });
+  };
   const openPdf = () => {
+    if (!checks.canDownload && checks.errors.some(issue => issue.id === 'empty')) {
+      toast.error(`${checks.errors[0].message} Completa il riepilogo prima di creare il PDF.`);
+      setStep(3);
+      return;
+    }
     if (!canFinalize || validateDiscountText(latestQuote.current, discountTextRef.current)) return;
     const pricingIssue = quotePricingIssue(latestQuote.current);
     if (pricingIssue) toast.error(`${pricingIssue} Completa l’ambiente prima di creare il PDF.`, { duration: 7000 });
@@ -323,6 +377,9 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
           </nav>
           {editingModule && <p role="status" className="quote-save-error">Conferma o annulla le modifiche al modulo per proseguire.</p>}
           {writeStatus === 'failed' && <div role="alert" className="quote-save-error">Salvataggio non riuscito. <button type="button" className="quiet" onClick={() => updateQuoteData({})}>Riprova</button></div>}
+          {step === 2 && returnToSummary && !roomFormActive && <p role="status" className="quote-muted">
+            Stai correggendo un dato del riepilogo. <button type="button" className="quiet" onClick={() => { setReturnToSummary(false); setStep(3); }}>Torna al riepilogo</button>
+          </p>}
           {step !== 2 && discountValidationError && <p role="alert" className="quote-discount-error">Correggi lo sconto nella fase Lavori per completare il preventivo.</p>}
         </>
       )}
@@ -365,6 +422,34 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         <section className="book quote-panel quote-stack">
           <div><h2><label htmlFor="quote-notes">Note finali</label></h2><p className="quote-muted" id="quote-notes-help">Le note compaiono alla fine del PDF.</p></div>
           <textarea id="quote-notes" aria-describedby="quote-notes-help" value={localQuote.notes || ''} onChange={event => updateQuoteData({ notes: event.target.value })} rows={7} />
+          <section aria-labelledby="delivery-summary-title" className="quote-stack" data-testid="delivery-summary">
+            <h2 id="delivery-summary-title">Riepilogo prima della consegna</h2>
+            {checks.errors.length === 0 && checks.warnings.length === 0 && <p className="quote-muted">Nessun problema: il documento è pronto.</p>}
+            {checks.errors.length > 0 && <div role="group" aria-label="Da correggere">
+              <h3>Da correggere</h3>
+              <ul>{checks.errors.map(issue => <li key={issue.id}>
+                <span>{issue.message}</span>{' '}
+                <button type="button" className="quiet" onClick={() => goToField(issue)}>Vai al campo</button>
+              </li>)}</ul>
+            </div>}
+            {checks.warnings.length > 0 && <div role="group" aria-label="Avvisi facoltativi">
+              <h3>Avvisi facoltativi</h3>
+              <p className="quote-muted">Non impediscono di salvare la bozza né di scaricare il PDF.</p>
+              <ul>{checks.warnings.map(issue => <li key={issue.id}>
+                <span>{issue.message}</span>{' '}
+                {issue.target === 'company-profile' && onCompleteProfile && <button type="button" className="quiet" onClick={() => goToField(issue)}>Vai al campo</button>}
+                {issue.target === 'client-email' && onUpdateClient && <button type="button" className="quiet" onClick={() => goToField(issue)}>Vai al campo</button>}
+              </li>)}</ul>
+            </div>}
+            {onUpdateClient && !isValidEmail(clientEmail) && <form noValidate onSubmit={event => { event.preventDefault(); void submitSummaryEmail(); }}>
+              <label htmlFor="summary-client-email">Email del cliente (facoltativa)</label>{' '}
+              <input id="summary-client-email" type="email" inputMode="email" value={emailDraft} disabled={emailBusy}
+                aria-invalid={Boolean(emailDraftError)} onChange={event => { setEmailDraft(event.target.value); setEmailDraftError(''); }} />{' '}
+              <button type="submit" className="quiet" disabled={emailBusy}>{emailBusy ? 'Salvataggio…' : 'Salva email'}</button>
+              {emailDraftError && <p role="alert" className="quote-discount-error">{emailDraftError}</p>}
+              <p className="quote-muted">Salva solo il contatto del cliente: non invia nulla.</p>
+            </form>}
+          </section>
           <div className="quote-pdf-footer">
             <div className="quote-total"><span>Totale preventivo</span><strong>{discountValidationError ? 'Da verificare' : money(totalCost)}</strong></div>
             <button type="button" className="action" disabled={!canFinalize || pdfGenerating} onClick={openPdf}><Download size={18} aria-hidden /> Genera PDF</button>
@@ -374,7 +459,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       <ModuleLeaveDialog isOpen={pendingLeave !== null && editingModule} canSave={moduleStatus.canSave}
         onSave={() => resolveLeave('save')} onDiscard={() => resolveLeave('discard')} onContinue={closeLeaveDialog} />
       <LanguageSelectModal quote={localQuote} website={companySettings.website} isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
-      <PdfViewerModal qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? selectedClientInfo.email}
+      <PdfViewerModal qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? clientEmail} onSaveEmail={onUpdateClient ? saveClientEmail : undefined}
         onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}
         isSending={isSendingEmail} isOpen={isPdfModalOpen && canFinalize} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
     </div>
