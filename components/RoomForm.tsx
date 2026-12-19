@@ -9,7 +9,7 @@ import { useRoomFormLogic } from '../hooks/useRoomFormLogic';
 import { DimensionsSection } from './room-form/DimensionsSection';
 import { PaintSection } from './room-form/PaintSection';
 import { InternalSection } from './room-form/InternalSection';
-import { hasInvalidCustomArea } from '../src/utils/roomMeasures';
+import { roomPricingIssues } from '../src/domain/roomLines';
 import toast from 'react-hot-toast';
 
 interface RoomFormProps {
@@ -40,10 +40,12 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
     return false;
   };
 
+  // Pricing problems (empty custom area, unsupported billing mode) block confirmation.
+  // The form keeps every value typed so far, so the incomplete draft is never lost.
+  const pricingIssue = useMemo(() => roomPricingIssues(constructRoomData())[0], [constructRoomData]);
   const validateExtras = () => {
-    const invalidExtra = state.selectedExtras.find(hasInvalidCustomArea);
-    if (!invalidExtra) return true;
-    toast.error(`Inserisci una superficie maggiore di zero per «${invalidExtra.name}».`);
+    if (!pricingIssue) return true;
+    toast.error(pricingIssue);
     setStep(2);
     return false;
   };
@@ -230,7 +232,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
             <div className="mt-2 flex items-center justify-between">
               <div className="text-center">
                 <div className="text-xs text-slate-500">Totale temporaneo</div>
-                <div className="font-bold text-lg text-slate-800 dark:text-slate-200">€ {calculations.totalCost.toFixed(2)}</div>
+                <div className="font-bold text-lg text-slate-800 dark:text-slate-200">{pricingIssue ? 'Da completare' : `€ ${calculations.totalCost.toFixed(2)}`}</div>
               </div>
 
               <div className="flex gap-2">

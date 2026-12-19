@@ -1,5 +1,6 @@
 import { useQuoteEmail } from '../hooks/useQuoteEmail';
 import { totals, priced, money, requiresPricingReview, quoteLabel, discountError } from '../domain/quote';
+import { quotePricingIssue } from '../domain/roomLines';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import QuoteWizardStep1 from '../components/QuoteWizardStep1';
@@ -161,6 +162,11 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean }) => {
     if (generatingPdf.current || writeStatus !== 'ready' || editingModule || needsPricingReview ||
         validateDiscountText(latestQuote.current, discountTextRef.current)) return;
+    const pricingIssue = quotePricingIssue(latestQuote.current);
+    if (pricingIssue) {
+      toast.error(`${pricingIssue} Completa l’ambiente prima di creare il PDF.`, { duration: 7000 });
+      return;
+    }
     const quoteSnapshot = { ...latestQuote.current, totalCost: totals(latestQuote.current).totalCost, pdfLanguage: selectedLang };
     const clientSnapshot = { ...selectedClientInfo };
     const version = writeVersion.current;
@@ -235,7 +241,10 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const isReady = writeStatus === 'ready' && !editingModule;
   const canFinalize = isReady && !discountValidationError;
   const openPdf = () => {
-    if (canFinalize && !validateDiscountText(latestQuote.current, discountTextRef.current)) setIsLangModalOpen(true);
+    if (!canFinalize || validateDiscountText(latestQuote.current, discountTextRef.current)) return;
+    const pricingIssue = quotePricingIssue(latestQuote.current);
+    if (pricingIssue) toast.error(`${pricingIssue} Completa l’ambiente prima di creare il PDF.`, { duration: 7000 });
+    else setIsLangModalOpen(true);
   };
   const next = () => {
     if (!validateDiscountText(latestQuote.current, discountTextRef.current)) setStep(3);

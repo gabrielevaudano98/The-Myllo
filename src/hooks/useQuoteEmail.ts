@@ -4,13 +4,14 @@ import type { Quote, ClientInfo } from '../../types';
 import { supabase } from '../integrations/neon/client';
 import toast from 'react-hot-toast';
 import { discountError } from '../domain/quote';
+import { quotePricingIssue } from '../domain/roomLines';
 
 export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, clientInfo: ClientInfo, quote?: Quote | null) {
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const busy = useRef(false);
   const handleSendEmail = async () => {
     if (!pdfDocument || !quote || busy.current) return;
-    const invalidDiscount = discountError(quote);
+    const invalidDiscount = discountError(quote) ?? quotePricingIssue(quote);
     if (invalidDiscount) {
       toast.error(invalidDiscount);
       return;

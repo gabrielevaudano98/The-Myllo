@@ -3,9 +3,29 @@ import { COMMON_EXTRAS, PAINT_TYPES } from '../../constants';
 import { Settings2, Plus, Check, Trash2, Tag, Ruler, PencilLine, Clock, Layers, LayoutPanelTop } from 'lucide-react';
 import { Button } from '../Button';
 import { NumberInput } from '../ui/NumberInput';
-import { getExtraAppliedArea, hasInvalidCustomArea } from '../../src/utils/roomMeasures';
+import { hasInvalidCustomArea } from '../../src/utils/roomMeasures';
 import { ExtraItem, SurfaceType } from '../../types';
-import { isPaintingExtra } from '../../src/domain/quote';
+import { isPaintingExtra, money } from '../../src/domain/quote';
+import { roomRows, type RoomRow } from '../../src/domain/roomLines';
+
+const billingLabel = (extra: ExtraItem) => {
+  if (extra.type === 'per_sqm') return isPaintingExtra(extra) ? '€/mq' : 'Calcolo per superficie';
+  if (extra.type === 'per_hour') return 'A ore';
+  if (extra.type === 'fixed') return isPaintingExtra(extra) ? 'A corpo' : 'Elemento fisso';
+  return 'Modalità da scegliere';
+};
+
+const formatQty = (value: number) => value.toLocaleString('it-IT', { maximumFractionDigits: 3 });
+
+/** Applied quantity next to the price, from the same rows used for totals and PDF. */
+const rowSummary = (row: RoomRow, painting: boolean) => {
+  const surface = row.surface === 'walls' ? 'Pareti: ' : row.surface === 'ceiling' ? 'Soffitto: ' : '';
+  const price = money(row.price);
+  const amount = money(row.amountCents / 100);
+  if (row.unit === 'mq') return `${surface}${formatQty(row.qty)} m² × ${price}/m² = ${amount}`;
+  if (row.unit === 'h') return `${formatQty(row.qty)} h × ${price}/h = ${amount}`;
+  return painting ? `A corpo: ${formatQty(row.qty)} × ${price} = ${amount}` : `${formatQty(row.qty)} × ${price} = ${amount}`;
+};
 
 interface ExtrasSectionProps {
   areaWalls: number;
@@ -47,6 +67,10 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
   const [editingExtraId, setEditingExtraId] = useState<string | null>(null);
   // New state for quick surface selection when creating a per_sqm custom extra
   const [newExtraAppliedSurface, setNewExtraAppliedSurface] = useState<'all' | 'walls' | 'ceiling' | 'custom'>('all');
+  const { rows } = roomRows({
+    surfaceType, priceMode, paintCostPerSqm: basePrice, ceilingPaintCost: ceilingBasePrice,
+    areaWalls, areaCeiling, totalArea: areaWalls + areaCeiling, extras: selectedExtras,
+  });
 
   const togglePresetExtra = (extra: { name: string; defaultPrice: number; type: string }) => {
     const existing = selectedExtras.find((e: ExtraItem) => e.name === extra.name);
@@ -138,6 +162,26 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
     }
   };
 
+  const renderQuantityPrice = (extra: ExtraItem) => (extra.type === 'fixed' || extra.type === 'per_hour') && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                                <div>
+                                  <label className="text-xs font-bold uppercase text-slate-500 mb-1.5 block pl-1">{extra.type === 'fixed' ? (isPaintingExtra(extra) ? 'Quantità a corpo' : 'Unità') : 'Ore'}</label>
+                                  <div className="flex items-center justify-between bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
+                                    <button onClick={() => updateExtraQuantity(extra.id, (extra.quantity ?? 1) - (extra.type === 'per_hour' ? 0.5 : 1))} className="w-10 h-10 flex items-center justify-center font-bold text-slate-500">-</button>
+                                    <div className="font-bold text-slate-900 dark:text-white">{extra.type === 'per_hour' ? (extra.quantity ?? 1).toLocaleString("it-IT", { maximumFractionDigits: 3 }) : (extra.quantity ?? 1)}</div>
+                                    <button onClick={() => updateExtraQuantity(extra.id, (extra.quantity ?? 1) + (extra.type === 'per_hour' ? 0.5 : 1))} className="w-10 h-10 flex items-center justify-center font-bold text-slate-500">+</button>
+                                  </div>
+                                </div>
+                                <div>
+                                  <label className="text-xs font-bold uppercase text-slate-500 mb-1.5 block pl-1">{extra.type === 'fixed' ? (isPaintingExtra(extra) ? 'Prezzo a corpo' : 'Prezzo unitario') : 'Tariffa oraria'}</label>
+                                  <div className={numberInputWrapperClasses}>
+                                    <span className="mr-2 text-slate-400 font-bold">€</span>
+                                    <NumberInput value={extra.price} onChange={(v) => updateExtraPrice(extra.id, v)} className="w-full text-right bg-transparent outline-none font-bold" />
+                                  </div>
+                                </div>
+                              </div>
+                            );
+
   const BillingButton: React.FC<{ onClick: () => void; active: boolean; icon: React.ReactNode; label: string }> = ({ onClick, active, icon, label }) => (
     <button onClick={onClick} className={`py-2 px-3 rounded-xl text-sm font-bold flex items-center gap-2 whitespace-nowrap ${active ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>
       <span className="flex items-center">{icon}</span>
@@ -183,7 +227,8 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
               const isPainting = isPaintingExtra(extra);
               const isEditing = editingExtraId === extra.id;
               const invalidArea = hasInvalidCustomArea(extra);
-              const appliedArea = getExtraAppliedArea(extra, areaWalls, areaCeiling);
+              const extraRows = rows.filter(row => row.extraId === extra.id);
+              const issue = extraRows.find(row => row.issue)?.issue;
 
               return (
                 <div key={extra.id} className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-100 dark:border-slate-700 shadow-sm">
@@ -194,15 +239,13 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="font-bold text-slate-900 dark:text-white text-sm leading-tight truncate">{isPainting ? <span className="text-amber-700 dark:text-amber-300 font-extrabold">{extra.name}</span> : extra.name}</div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-wider mt-0.5">{isPainting ? (priceMode === 'split' ? 'Pareti + Soffitto separati' : 'Prezzo unico') : (extra.type === 'per_sqm' ? 'Calcolo per superficie' : extra.type === 'per_hour' ? 'A ore' : 'Elemento fisso')}</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-wider mt-0.5">{isPainting && extra.type === 'per_sqm' ? (priceMode === 'split' ? 'Pareti + Soffitto separati' : 'Prezzo unico €/mq') : billingLabel(extra)}</div>
+                        {issue ? (
+                          <p role="alert" className="text-xs text-red-600 dark:text-red-400 mt-1">{issue} Importo non calcolato.</p>
+                        ) : extraRows.map((row, index) => (
+                          <p key={index} className="text-xs text-slate-500 dark:text-slate-400 mt-1">{rowSummary(row, isPainting)}</p>
+                        ))}
                       </div>
-                        {extra.type === 'per_sqm' && extra.appliedSurface === 'custom' && (
-                          <p className={`text-xs ${invalidArea ? 'text-red-600 dark:text-red-400' : 'text-slate-500'}`}>
-                            {invalidArea
-                              ? 'Inserisci una superficie maggiore di zero.'
-                              : `${appliedArea.toLocaleString('it-IT')} m² × ${(isPainting ? basePrice : extra.price).toLocaleString('it-IT')} €/m²`}
-                          </p>
-                        )}
                     </div>
                     <div className="flex items-center gap-1">
                       <button onClick={() => setEditingExtraId(isEditing ? null : extra.id)} className="text-slate-400 p-2"><PencilLine size={16} /></button>
@@ -212,7 +255,29 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
 
                   {isEditing && (
                     <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700 space-y-5 animate-fade-in">
-                      {isPainting ? (
+                      {isPainting && (
+                        <div>
+                          <label className="text-xs font-bold uppercase text-slate-500 mb-2 block pl-1">Come addebiti la tinteggiatura</label>
+                          <div className="flex overflow-x-auto gap-2 pb-2 no-scrollbar">
+                            <BillingButton onClick={() => updateExtraType(extra.id, 'per_sqm')} active={extra.type === 'per_sqm'} icon={<Ruler size={14} />} label="€/mq" />
+                            <BillingButton onClick={() => updateExtraType(extra.id, 'fixed')} active={extra.type === 'fixed'} icon={<Tag size={14} />} label="A corpo" />
+                            <BillingButton onClick={() => updateExtraType(extra.id, 'per_hour')} active={extra.type === 'per_hour'} icon={<Clock size={14} />} label="€/ora" />
+                          </div>
+                        </div>
+                      )}
+                      {isPainting && extra.type !== 'per_sqm' ? (
+                        <>
+                          <div className="space-y-3">
+                            <label className="text-xs font-bold text-slate-600 dark:text-slate-400 flex items-center gap-2"><Layers size={14} className="text-brand-500" /> Pittura</label>
+                            <div className="flex overflow-x-auto gap-2 pb-2 no-scrollbar">
+                              {PAINT_TYPES.map(p => (
+                                <button key={p.name} onClick={() => setPaintType(p.name)} className={`px-3 py-2 rounded-lg text-[10px] font-bold border transition-all whitespace-nowrap ${paintType === p.name ? 'bg-brand-500 border-brand-500 text-white shadow-md' : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-500'}`}>{p.name}</button>
+                              ))}
+                            </div>
+                          </div>
+                          {renderQuantityPrice(extra)}
+                        </>
+                      ) : isPainting ? (
                         <>
                           {surfaceType === SurfaceType.ALL && (
                             <div>
@@ -308,25 +373,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
                               </div>
                             )}
 
-                            {(extra.type === 'fixed' || extra.type === 'per_hour') && (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                                <div>
-                                  <label className="text-xs font-bold uppercase text-slate-500 mb-1.5 block pl-1">{extra.type === 'fixed' ? 'Unità' : 'Ore'}</label>
-                                  <div className="flex items-center justify-between bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
-                                    <button onClick={() => updateExtraQuantity(extra.id, (extra.quantity ?? 1) - (extra.type === 'per_hour' ? 0.5 : 1))} className="w-10 h-10 flex items-center justify-center font-bold text-slate-500">-</button>
-                                    <div className="font-bold text-slate-900 dark:text-white">{extra.type === 'per_hour' ? (extra.quantity ?? 1).toLocaleString("it-IT", { maximumFractionDigits: 3 }) : (extra.quantity ?? 1)}</div>
-                                    <button onClick={() => updateExtraQuantity(extra.id, (extra.quantity ?? 1) + (extra.type === 'per_hour' ? 0.5 : 1))} className="w-10 h-10 flex items-center justify-center font-bold text-slate-500">+</button>
-                                  </div>
-                                </div>
-                                <div>
-                                  <label className="text-xs font-bold uppercase text-slate-500 mb-1.5 block pl-1">{extra.type === 'fixed' ? 'Prezzo unitario' : 'Tariffa oraria'}</label>
-                                  <div className={numberInputWrapperClasses}>
-                                    <span className="mr-2 text-slate-400 font-bold">€</span>
-                                    <NumberInput value={extra.price} onChange={(v) => updateExtraPrice(extra.id, v)} className="w-full text-right bg-transparent outline-none font-bold" />
-                                  </div>
-                                </div>
-                              </div>
-                            )}
+                            {renderQuantityPrice(extra)}
                         </div>
                       )}
                       <Button variant="secondary" onClick={() => setEditingExtraId(null)} className="w-full py-2.5 text-xs font-bold uppercase">Conferma Configurazione</Button>

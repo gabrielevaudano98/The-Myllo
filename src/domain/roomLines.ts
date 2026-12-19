@@ -1,0 +1,107 @@
+import { QuoteType, type CalculatedRoom, type ExtraItem, type Quote } from '../../types.ts';
+import { hasInvalidCustomArea } from '../utils/roomMeasures.ts';
+import { isPaintingExtra, roomLines, roomTotals } from './quote.ts';
+
+/**
+ * Room rows shared by the room editor, the quote preview and the PDF.
+ * Amounts come from `roomLines`, so the rows always add up to the room subtotal.
+ */
+export type RoomRowUnit = 'mq' | 'h' | 'un';
+
+export interface RoomRow {
+  /** Id of the extra that generated the row, when the stored extra has one. */
+  extraId?: string;
+  kind: 'paint' | 'extra';
+  name: string;
+  surface?: 'walls' | 'ceiling';
+  billing: ExtraItem['type'];
+  unit: RoomRowUnit;
+  price: number;
+  qty: number;
+  amountCents: number;
+  /** Set when the row amount cannot be trusted: the room must be completed first. */
+  issue?: string;
+}
+
+type RoomInput = Parameters<typeof roomLines>[0] & Partial<Pick<CalculatedRoom, 'name'>>;
+
+const SUPPORTED_BILLING: readonly string[] = ['per_sqm', 'fixed', 'per_hour'];
+
+export const isSupportedBilling = (billing: unknown): billing is ExtraItem['type'] =>
+  typeof billing === 'string' && SUPPORTED_BILLING.includes(billing);
+
+export const unitFor = (billing: ExtraItem['type']): RoomRowUnit =>
+  billing === 'per_sqm' ? 'mq' : billing === 'per_hour' ? 'h' : 'un';
+
+/** Human-readable problem with one extra, or null when it can be priced unambiguously. */
+export function extraIssue(extra: ExtraItem): string | null {
+  const name = extra.name?.trim() || 'Lavorazione';
+  if (!isSupportedBilling(extra.type)) {
+    return `Scegli come addebitare «${name}» (€/mq, a corpo o €/ora): la modalità salvata non è supportata.`;
+  }
+  // A per-m² painting row is priced with the room paint rates, not with the extra price.
+  const usesExtraPrice = extra.type !== 'per_sqm' || !isPaintingExtra(extra);
+  if (usesExtraPrice && extra.price !== undefined && !Number.isFinite(extra.price)) {
+    return `Inserisci un prezzo valido per «${name}».`;
+  }
+  if (extra.type !== 'per_sqm' && extra.quantity !== undefined && !(Number.isFinite(extra.quantity) && extra.quantity >= 0)) {
+    return `Inserisci ${extra.type === 'per_hour' ? 'le ore' : 'la quantità'} per «${name}».`;
+  }
+  if (!isPaintingExtra(extra) && hasInvalidCustomArea(extra)) {
+    return `Inserisci una superficie maggiore di zero per «${name}».`;
+  }
+  return null;
+}
+
+export function roomRows(room: RoomInput) {
+  const extras = room.extras ?? [];
+  const paintIndex = extras.findIndex(isPaintingExtra);
+  const paint = paintIndex >= 0 ? extras[paintIndex] : undefined;
+  const others = extras.filter((_, index) => index !== paintIndex);
+  const { paintLines, extraLines } = roomLines(room);
+  const paintIssue = paint ? extraIssue(paint) ?? undefined : undefined;
+
+  const rows: RoomRow[] = [
+    ...paintLines.map(line => ({
+      extraId: paint?.id,
+      kind: 'paint' as const,
+      name: paint?.name ?? 'Tinteggiatura',
+      ...(line.surface ? { surface: line.surface } : {}),
+      billing: line.billing,
+      unit: unitFor(line.billing),
+      price: line.price,
+      qty: line.qty,
+      amountCents: line.amountCents,
+      ...(paintIssue ? { issue: paintIssue } : {}),
+    })),
+    ...extraLines.map((line, index) => {
+      const issue = extraIssue(others[index]);
+      return {
+        extraId: others[index]?.id,
+        kind: 'extra' as const,
+        name: line.name,
+        billing: line.billing,
+        unit: unitFor(line.billing),
+        price: line.price,
+        qty: line.qty,
+        amountCents: line.amountCents,
+        ...(issue ? { issue } : {}),
+      };
+    }),
+  ];
+  const { legacyCents, totalCents } = roomTotals(room);
+  const issues = [...new Set(rows.flatMap(row => (row.issue ? [row.issue] : [])))];
+  return { rows, legacyCents, totalCents, issues };
+}
+
+export const roomPricingIssues = (room: RoomInput) => roomRows(room).issues;
+
+/** First pricing problem that blocks finalisation (PDF, email) of a quote, or null. */
+export function quotePricingIssue(q: Pick<Quote, 'type' | 'rooms'>): string | null {
+  if (q.type !== QuoteType.INTERNI) return null;
+  for (const room of q.rooms ?? []) {
+    const [issue] = roomPricingIssues(room);
+    if (issue) return `${room.name ? `${room.name}: ` : ''}${issue}`;
+  }
+  return null;
+}

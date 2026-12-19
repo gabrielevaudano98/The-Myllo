@@ -1,7 +1,8 @@
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { useId } from 'react';
 import type { CalculatedRoom, Quote } from '../types';
-import { totals, money, roomTotals } from '../domain/quote';
+import { totals, money } from '../domain/quote';
+import { roomRows } from '../domain/roomLines';
 import { RenderingPhotosSection } from './RenderingPhotosSection';
 
 interface DiscountFieldProps {
@@ -65,15 +66,18 @@ export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onCha
             <button type="button" className="quiet" disabled={roomActionsDisabled} onClick={onAddRoom}><Plus size={18} aria-hidden /> Aggiungi ambiente</button>
           </div>
           {quote.rooms.length === 0 && <p className="quote-muted">Nessun ambiente aggiunto.</p>}
-          {quote.rooms.map(room => (
+          {quote.rooms.map(room => {
+            const { totalCents, issues } = roomRows(room);
+            return (
             <div className="quote-room" key={room.id}>
               <button className="quote-room-open" type="button" disabled={roomActionsDisabled} onClick={() => onEditRoom(room)}>
-                <span><strong>{room.name}</strong><small>{room.totalArea.toLocaleString('it-IT', { maximumFractionDigits: 2 })} m² · {room.extras?.length ?? 0} lavorazioni</small></span>
-                <b>{money(roomTotals(room).totalCents / 100)}</b>
+                <span><strong>{room.name}</strong><small>{room.totalArea.toLocaleString('it-IT', { maximumFractionDigits: 2 })} m² · {room.extras?.length ?? 0} lavorazioni</small>{issues[0] && <small role="alert">{issues[0]}</small>}</span>
+                <b>{issues.length ? 'Da completare' : money(totalCents / 100)}</b>
               </button>
               <button type="button" className="quote-icon" aria-label={`Elimina ambiente ${room.name}`} disabled={roomActionsDisabled} onClick={() => onRemoveRoom(room.id)}><Trash2 size={18} aria-hidden /></button>
             </div>
-          ))}
+            );
+          })}
         </section>
         <RenderingPhotosSection photos={quote.renderingPhotos || []} onChange={renderingPhotos => onChange({ renderingPhotos })} />
       </div>

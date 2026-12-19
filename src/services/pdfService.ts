@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
-import { discountError, roomLines, roomTotals, totals, workLine } from '../domain/quote';
+import { discountError, totals, workLine } from '../domain/quote';
+import { quotePricingIssue, roomRows } from '../domain/roomLines';
 import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
 import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
@@ -32,6 +33,8 @@ export class PdfFontError extends Error {
 export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean }): Promise<jsPDF> => {
   const invalidDiscount = discountError(quote);
   if (invalidDiscount) throw new Error(invalidDiscount);
+  const pricingIssue = quotePricingIssue(quote);
+  if (pricingIssue) throw new Error(pricingIssue);
   const language = (quote.pdfLanguage || client.pdfLanguage || settings.pdfLanguage || 'it').toLowerCase();
   const lang = language === 'italiano' ? 'it' : language.split(/[-_]/)[0];
   const hideFooterBanner = options?.hideFooter || false;
@@ -254,26 +257,23 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   if (quote.type === QuoteType.INTERNI) {
     for (const room of quote.rooms ?? []) {
       const translatedRoomName = await safeTranslate(room.name);
-      const { legacyCents } = roomTotals(room);
+      const { rows, legacyCents } = roomRows(room);
       const styles = { fillColor: COLORS.accentLight, fontStyle: 'bold', textColor: COLORS.primary, cellPadding: 3 };
       const roomHeader = [{ content: translatedRoomName, colSpan: legacyCents ? colSpanCount - 1 : colSpanCount, styles }];
       if (legacyCents) roomHeader.push({ content: amount(legacyCents / 100), colSpan: 1, styles });
       tableBody.push(roomHeader);
 
-      const { paintLines, extraLines } = roomLines(room);
-      if (paintLines.length > 0) {
-        const paintLabel = await safeTranslate('Tinteggiatura');
-        for (const line of paintLines) {
-          const surfaceLabel = line.surface === 'walls' ? 'Pareti' : line.surface === 'ceiling' ? 'Soffitto' : '';
-          const label = surfaceLabel ? paintLabel + ' ' + await safeTranslate(surfaceLabel) : paintLabel;
-          const paintType = line.surface === 'ceiling' ? room.ceilingPaintType || room.paintType : room.paintType;
-          const detail = showDetailsColumn ? [await safeTranslate(paintType || '') || '-'] : [];
-          tableBody.push([label, ...detail, ...formatLine(line)]);
+      // Rows, quantities and units come from the shared domain so the PDF matches the editor.
+      for (const row of rows) {
+        let rowLabel = await safeTranslate(row.name);
+        let detail = '-';
+        if (row.kind === 'paint') {
+          const surfaceLabel = row.surface === 'walls' ? 'Pareti' : row.surface === 'ceiling' ? 'Soffitto' : '';
+          if (surfaceLabel) rowLabel += ' ' + await safeTranslate(surfaceLabel);
+          const paintType = row.surface === 'ceiling' ? room.ceilingPaintType || room.paintType : room.paintType;
+          detail = await safeTranslate(paintType || '') || '-';
         }
-      }
-
-      for (const line of extraLines) {
-        tableBody.push([await safeTranslate(line.name), ...(showDetailsColumn ? ['-'] : []), ...formatLine(line)]);
+        tableBody.push([rowLabel, ...(showDetailsColumn ? [detail] : []), ...formatLine(row)]);
       }
     }
   } else {
