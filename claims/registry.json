@@ -109,11 +109,11 @@
       "paths": [],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "main",
-      "state": "working",
-      "updatedAt": "2026-12-19T16:17:41.871Z",
+      "state": "blocked",
+      "updatedAt": "2026-12-19T16:18:24.972Z",
       "reviewAfter": "2026-12-19T20:17:41.871Z",
       "pr": null,
-      "checkpoint": "Owner authorized continuation and additional dedicated alias. Existing first synthetic account unverified, alias absent; scoped sign-up and OTP resend only, no existing account or customer data. No provider changes."
+      "checkpoint": "Both authorized synthetic test identities registered, second initially unverified, first OTP resend 200 and second signup 200; real delivery confirmed to both controlled mailboxes. Await owner codes; no existing accounts or customer archives accessed. #6 and #134 checkpoint. No source/provider changes."
     }
   ]
 }
