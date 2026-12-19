@@ -158,15 +158,17 @@
         "tests/browser/quote-work-items.spec.ts",
         "tests/visual/quote-fixture.tsx",
         "tests/browser/workspace.spec.ts",
-        "tests/browser/discount.spec.ts"
+        "tests/browser/discount.spec.ts",
+        "components/GenericEditor.tsx",
+        "components/ExternalEditor.tsx"
       ],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "codex/003-84-quote-rows-elm",
       "state": "working",
-      "updatedAt": "2026-12-19T18:00:09.097Z",
+      "updatedAt": "2026-12-19T18:01:28.789Z",
       "reviewAfter": "2026-12-19T22:00:09.097Z",
       "pr": null,
-      "checkpoint": "Audit #84 evidence 3 righe generiche 1484px vs 844; compact accessible mobile rows and aligned desktop, preserve pricing; synthetic tests, isolated worktree."
+      "checkpoint": "Expanded precise GenericEditor/ExternalEditor paths to centralize accessible delete confirm + focus restoration without behavior/pricing change."
     },
     {
       "id": "astra-20261219-merge-cedar",
