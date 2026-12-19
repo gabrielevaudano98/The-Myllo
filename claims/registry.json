@@ -24,11 +24,11 @@
       ],
       "baseSha": "368f2039252dec84a3700a9bec5924f23864ab40",
       "branch": "codex/003-85-127-price-saffron",
-      "state": "working",
-      "updatedAt": "2026-12-19T12:36:55.169Z",
+      "state": "review",
+      "updatedAt": "2026-12-19T12:39:20.807Z",
       "reviewAfter": "2026-12-19T16:36:13.391Z",
-      "pr": null,
-      "checkpoint": "Fast-forward locale a main 368f203, modifiche altrui disgiunte. Gate completo e review finale in corso."
+      "pr": 139,
+      "checkpoint": "PR #139 head ee8902c46e2063194bd92dcf8fbaa932f4121908; review indipendente APPROVE; 44 Node, 42 Chromium, build + budget PASS; preview READY; CI in corso. #85 staging effettivo residuo."
     },
     {
       "id": "sol-20261219-account-maple",
