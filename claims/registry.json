@@ -75,11 +75,11 @@
       ],
       "baseSha": "3c24467935a0de6e86774ad56c30a3eb4d6cb1a8",
       "branch": "codex/002-3-auth-regression",
-      "state": "working",
-      "updatedAt": "2026-12-19T17:45:03.442Z",
-      "reviewAfter": "2026-12-19T21:44:23.767Z",
+      "state": "review",
+      "updatedAt": "2026-12-19T20:12:08.869Z",
+      "reviewAfter": "2026-12-20T00:12:08.869Z",
       "pr": 137,
-      "checkpoint": "Coordinator-authorized continuation of existing draft #137, no duplicate PR. Preserve prior changes; add dedicated magic-error callback, neutral recovery/password fallback, tests; no provider config and no source changes beyond reserved paths. Revalidate exact head before update."
+      "checkpoint": "Existing #137 draft updated a92e3347859490e13024777e8b3ca583da0834f7 exact tree 365799b0392e7bf7af37e2fbaa8511e95c0cadce, baseline e5320cc; 59 Node/48 focused Chromium, typecheck/build/bundle PASS, independent draft grade PASS, CI/preview pending. SDK automatic redirect plugin & real provider acceptance remain release blockers. Keep open; no production merge. Coordinate later client-adapter scope."
     },
     {
       "id": "terra-20261219-quote-rows-elm",
