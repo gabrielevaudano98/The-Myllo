@@ -72,14 +72,14 @@ test('PDF room rows use the painting billing mode and the applied custom area', 
   }
 
   const section = id => text.slice(text.indexOf(`Ambiente ${id}`));
-  assert.match(section('A').replace(/\s+/g, ' '), /Tinteggiatura Idropittura € 25,00 h 3 € 75,00/);
-  assert.match(section('B').replace(/\s+/g, ' '), /Tinteggiatura Idropittura € 450,00 un 1 € 450,00/);
+  assert.match(section('A').replace(/\s+/g, ' '), /Tinteggiatura Idropittura 25,00 € h 3 75,00 €/);
+  assert.match(section('B').replace(/\s+/g, ' '), /Tinteggiatura Idropittura 450,00 € un 1 450,00 €/);
   const c = section('C').replace(/\s+/g, ' ');
-  assert.match(c, /Tinteggiatura Pareti Idropittura € 8,00 mq 28 € 224,00/);
-  assert.match(c, /Tinteggiatura Soffitto Traspirante € 6,00 mq 12 € 72,00/);
+  assert.match(c, /Tinteggiatura Pareti Idropittura 8,00 € m² 28 224,00 €/);
+  assert.match(c, /Tinteggiatura Soffitto Traspirante 6,00 € m² 12 72,00 €/);
   const d = section('D').replace(/\s+/g, ' ');
-  assert.match(d, /Extra prova - € 10,00 mq 3 € 30,00/);
+  assert.match(d, /Extra prova - 10,00 € m² 3 30,00 €/);
   assert.doesNotMatch(text, /800,00/);
   // Sum of rows (75 + 450 + 224 + 72 + 30) equals the subtotal before discount.
-  assert.match(text.replace(/\s+/g, ' '), /TOTALE IMPONIBILE € 851,00/);
+  assert.match(text.replace(/\s+/g, ' '), /TOTALE IMPONIBILE 851,00 €/);
 });

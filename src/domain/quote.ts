@@ -1,4 +1,5 @@
 import { QuoteType, SurfaceType, type CalculatedRoom, type ExtraItem, type Quote, type WorkItem } from '../../types.ts';
+import { formatMoney } from './format.ts';
 import { getExtraAppliedArea } from '../utils/roomMeasures.ts';
 
 const cents = (amount: number) => {
@@ -103,8 +104,7 @@ export function priced(q: Quote): Quote {
   return { ...q, discount: discountError(q) ? q.discount : discount, totalCost };
 }
 
-const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
-export const money = (amount: number) => euro.format(amount);
+export const money = (amount: number, locale?: string) => formatMoney(amount, locale);
 
 export const matchKey = (s: string) => s.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export const quoteLabel = (q: Quote) => q.quoteNumber || '#' + q.id.slice(0, 6).toUpperCase();
