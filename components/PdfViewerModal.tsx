@@ -177,7 +177,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
           </header>
 
           {onSendEmail && <div role="status" id="pdf-delivery-recipient" className="pdf-preview-status">
-            {clientEmail ? (isSending ? 'Invio in corso…' : 'Destinatario confermato · ' + clientEmail + '. Nulla viene inviato finché non premi «Invia email».')
+            {clientEmail ? (isSending ? 'Invio in corso…' : 'Destinatario · ' + clientEmail + ' (confermato). Nulla viene inviato finché non premi «Invia email».')
               : 'Per inviare il PDF, aggiungi un indirizzo email nella scheda cliente.'}
             {!clientEmail && onSaveEmail && !addingEmail && <>{' '}<button type="button" ref={addEmailRef} className="quiet" onClick={() => { setAddingEmail(true); setEmailSaved(''); }}>Aggiungi email</button></>}
           </div>}

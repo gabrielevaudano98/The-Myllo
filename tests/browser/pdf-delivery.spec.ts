@@ -199,7 +199,7 @@ test('missing email can be added in the preview: invalid, cancel, offline and su
   await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { value: false, configurable: true }));
   await dialog.getByRole('button', { name: 'Salva email' }).click();
   await expect(dialog).toContainText('salvata sul dispositivo');
-  await expect(dialog).toContainText('Destinatario confermato · nuovo@example.com');
+  await expect(dialog).toContainText('Destinatario · nuovo@example.com (confermato)');
   await context.setOffline(false);
 
   // Same preview, same PDF, send only on explicit action.
