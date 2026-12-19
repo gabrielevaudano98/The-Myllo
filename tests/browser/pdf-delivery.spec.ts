@@ -166,3 +166,45 @@ test('embedded viewer failure keeps Apri PDF and Scarica available', async ({ pa
   await expect(dialog.getByRole('link', { name: fallbackName })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Scarica', exact: true })).toBeEnabled();
 });
+
+// #118/#81: photo selection, order and missing-photo handling in the PDF options dialog.
+const imagesFixture = '/tests/visual/pdf-images.html';
+const generated = async (page: Page) => {
+  await expect(page.getByTestId('result')).not.toBeEmpty({ timeout: 30_000 });
+  return JSON.parse(await page.getByTestId('result').innerText()) as { pages: number; widths: number[] };
+};
+
+test('photos can be excluded and reordered; the PDF has exactly the chosen photos in order', async ({ page }) => {
+  await page.goto(`${imagesFixture}?scenario=three`);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('pdf-images-count')).toContainText('3 foto verranno incluse su 3');
+  await dialog.getByRole('checkbox', { name: 'Includi Foto due (Ambiente A)' }).uncheck();
+  await expect(dialog.getByTestId('pdf-images-count')).toContainText('2 foto verranno incluse su 3');
+  await expect(dialog.getByTestId('pdf-images-summary-room:A')).toContainText('1 escluse');
+  // Invert the two remaining photos (Foto tre moves above Foto uno).
+  await dialog.getByRole('button', { name: 'Sposta su Foto tre' }).click();
+  await dialog.getByRole('button', { name: 'Sposta su Foto tre' }).click();
+  await dialog.getByRole('button', { name: 'Conferma' }).click();
+  const out = await generated(page);
+  expect(out.widths).toEqual([33, 31]);
+});
+
+test('missing and unreadable photos are counted and need an explicit choice; no photos means no attachments page', async ({ page }) => {
+  await page.goto(`${imagesFixture}?scenario=broken`);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('pdf-images-problems')).toContainText('2 foto non sono disponibili');
+  await expect(dialog.getByTestId('pdf-images-summary-room:A')).toContainText('2 mancanti o illeggibili');
+  await expect(dialog.getByTestId('pdf-images-count')).toContainText('1 foto verrà inclusa su 3');
+  await expect(dialog.getByRole('button', { name: 'Conferma' })).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'Genera il PDF senza queste foto' }).check();
+  await dialog.getByRole('button', { name: 'Conferma' }).click();
+  const withPhotos = await generated(page);
+  expect(withPhotos.widths).toEqual([31]);
+
+  await page.goto(`${imagesFixture}?scenario=none`);
+  await expect(page.getByTestId('pdf-images-empty')).toContainText('non avrà la pagina degli allegati');
+  await page.getByRole('button', { name: 'Conferma' }).click();
+  const none = await generated(page);
+  expect(none.widths).toEqual([]);
+  expect(none.pages).toBeLessThan(withPhotos.pages);
+});

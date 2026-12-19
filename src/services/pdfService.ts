@@ -10,6 +10,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable/es';
 import QRCode from 'qrcode';
 import { resolveQrTarget } from "../domain/qrTarget";
+import { buildPdfImageItems, type PdfImageSelection } from '../domain/pdfImages';
 import { planPdfImage, type SkippedPdfImage } from '../utils/pdfImageFormat';
 
 const FONT_FILES = [
@@ -33,7 +34,7 @@ export class PdfFontError extends Error {
   }
 }
 
-export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean, excludeQr?: boolean }): Promise<jsPDF> => {
+export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean, excludeQr?: boolean, imageSelection?: PdfImageSelection }): Promise<jsPDF> => {
   const invalidDiscount = discountError(quote);
   if (invalidDiscount) throw new Error(invalidDiscount);
   const pricingIssue = quotePricingIssue(quote);
@@ -349,35 +350,31 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const skippedImages: SkippedPdfImage[] = [];
   let photoCounter = 0;
   if (includeImages) {
-    const groups = [
-      ...(quote.type === QuoteType.INTERNI ? (quote.rooms ?? []).map(room => ({
-        title: `ALLEGATI: ${room.name}`,
-        photos: (room.referencePhotos ?? []).map(photo => ({ dataUrl: photo.dataUrl, description: '' })),
-      })) : []),
-      { title: 'ALLEGATI', photos: quote.renderingPhotos ?? [] },
-    ];
-    for (const group of groups) {
-      let started = false;
-      for (const photo of group.photos) {
-        const photoIndex = photoCounter++;
-        const image = await loadImage(photo.dataUrl);
-        if (!image || !image.width || !image.height) { skippedImages.push({ index: photoIndex, caption: photo.description || group.title, reason: 'Immagine non leggibile' }); continue; }
-        const ratio = image.height / image.width;
-        const width = Math.min(contentWidth, 108 / ratio);
-        const height = width * ratio;
-        if (!started) {
-          newPage();
-          heading(await safeTranslate(group.title), height + 10);
-          started = true;
-        }
-        reserve(height + 8);
-        const embedded = embedPhoto(photo.dataUrl, image);
-        if (!embedded) { skippedImages.push({ index: photoIndex, caption: photo.description || group.title, reason: 'Formato immagine non supportato' }); continue; }
-        doc.addImage(embedded.data, embedded.format, margin + (contentWidth - width) / 2, currentY, width, height);
-        currentY += height + 5;
-        if (photo.description) flow(await safeTranslate(photo.description));
-        currentY += 7;
+    const allItems = buildPdfImageItems(quote);
+    const byKey = new Map(allItems.map(item => [item.key, item]));
+    const entries = options?.imageSelection ? options.imageSelection.entries : allItems.map(item => ({ key: item.key, groupId: item.groupId }));
+    let currentGroup: string | null = null;
+    for (const entry of entries) {
+      const photo = byKey.get(entry.key);
+      if (!photo) continue;
+      const photoIndex = photoCounter++;
+      const image = photo.available ? await loadImage(photo.dataUrl) : null;
+      if (!image || !image.width || !image.height) { skippedImages.push({ index: photoIndex, caption: photo.caption || photo.groupTitle, reason: 'Immagine non leggibile' }); continue; }
+      const ratio = image.height / image.width;
+      const width = Math.min(contentWidth, 108 / ratio);
+      const height = width * ratio;
+      if (currentGroup !== photo.groupId) {
+        newPage();
+        heading(await safeTranslate(photo.groupTitle), height + 10);
+        currentGroup = photo.groupId;
       }
+      reserve(height + 8);
+      const embedded = embedPhoto(photo.dataUrl, image);
+      if (!embedded) { skippedImages.push({ index: photoIndex, caption: photo.caption || photo.groupTitle, reason: 'Formato immagine non supportato' }); continue; }
+      doc.addImage(embedded.data, embedded.format, margin + (contentWidth - width) / 2, currentY, width, height);
+      currentY += height + 5;
+      if (photo.caption) flow(await safeTranslate(photo.caption));
+      currentY += 7;
     }
   }
 
