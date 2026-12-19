@@ -49,10 +49,10 @@
       "baseSha": "821586fca8283fa5d59133725cf6a955614ca086",
       "branch": "codex/003-102-103-idb-cedar",
       "state": "review",
-      "updatedAt": "2026-12-19T08:38:40.100Z",
+      "updatedAt": "2026-12-19T08:40:13.348Z",
       "reviewAfter": "2026-12-19T12:32:58.012Z",
       "pr": 138,
-      "checkpoint": "PR #138, head bd136bbdb028ff1325aa9a2c60c54f0e26d794bb; local Node 40/40, Chromium 27/27, typecheck/build/budget PASS; independent Astra review PASS. Await CI and Vercel preview."
+      "checkpoint": "Merged PR #138 as 368f2039252dec84a3700a9bec5924f23864ab40, exact tested tree; Quality gate 50466302896 success, Vercel preview READY. Await production deployment and alias verification."
     },
     {
       "id": "astra-20261219-merge-cedar",
@@ -63,11 +63,11 @@
       ],
       "baseSha": "821586fca8283fa5d59133725cf6a955614ca086",
       "branch": "codex/003-102-103-idb-cedar",
-      "state": "working",
-      "updatedAt": "2026-12-19T08:39:44.820Z",
+      "state": "review",
+      "updatedAt": "2026-12-19T08:40:13.348Z",
       "reviewAfter": "2026-12-19T09:39:44.820Z",
       "pr": 138,
-      "checkpoint": "Astra merge lease for reviewed PR #138, head bd136bbdb028ff1325aa9a2c60c54f0e26d794bb, CI 50466302896 success and preview READY."
+      "checkpoint": "Merged PR #138 as 368f2039252dec84a3700a9bec5924f23864ab40, exact tested tree; Quality gate 50466302896 success, Vercel preview READY. Await production deployment and alias verification."
     }
   ]
 }
