@@ -1,3 +1,4 @@
+import { customerMatches } from './domain/customer';
 import { useSession } from './contexts/SessionContext';
 import { matchKey, quoteKey, quoteLabel, priced } from './domain/quote';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -112,7 +113,7 @@ const Workspace: React.FC = () => {
   const filteredClients = useMemo(() => {
     const term = matchKey(searchTerm);
     const result = clients.filter(({ info, quotes }) =>
-      matchKey([info.name, info.city, info.phone, info.email].join(' ')).includes(term) ||
+      customerMatches(info, searchTerm) ||
       quotes.some(q => quoteKey(q).includes(term)));
     return result.sort((a, b) => {
       const dateA = new Date(a.info.createdAt || 0).getTime();

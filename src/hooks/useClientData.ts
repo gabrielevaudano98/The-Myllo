@@ -1,3 +1,4 @@
+import { normalizeCustomerName, validCustomerName } from '../domain/customer';
 import toast from 'react-hot-toast';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Client, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
@@ -151,6 +152,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
   // Keep the customer and its pending mutation durable before navigating.
   const handleCreateClient = useCallback(async (info: ClientInfo) => {
     if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
+    if (!validCustomerName(info.name)) throw new Error('Nome cliente obbligatorio');
+    info = { ...info, name: normalizeCustomerName(info.name) };
     revision.current++;
     const id = crypto.randomUUID();
     const client: ClientInfo = { ...info, id, createdAt: new Date().toISOString(), pdfLanguage: info.pdfLanguage || 'it' };
@@ -162,6 +165,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
   const handleUpdateClient = useCallback(async (info: ClientInfo) => {
     if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
+    if (!validCustomerName(info.name)) throw new Error('Nome cliente obbligatorio');
+    info = { ...info, name: normalizeCustomerName(info.name) };
     revision.current++;
     await offline.stageClient(info, 'updateClient', userId);
     setClients(prev => prev.map(c => c.info.id === info.id ? { ...c, info } : c));
