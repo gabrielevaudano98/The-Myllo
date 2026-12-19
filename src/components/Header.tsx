@@ -1,7 +1,7 @@
-import { queueStatus, processQueue } from '../services/offline';
+import { getReplayStatus, queueStatus, processQueue } from '../services/offline';
 import { useAuth } from '../hooks/useAuth';
 import React from 'react';
-import { Settings, UsersRound, FileText } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock3, CloudOff, RefreshCw, Settings, UsersRound, FileText } from 'lucide-react';
 
 export function Brand() {
   return <div className="brand"><img alt="" width="40" height="40" src="/mark.svg"/>Myllo</div>;
@@ -12,35 +12,114 @@ const sections = [
   { id: 'quotes', label: 'Preventivi', Icon: FileText },
   { id: 'settings', label: 'Impostazioni', Icon: Settings },
 ] as const;
+
+type QueueRead = { kind: 'checking' } | { kind: 'unknown' } | { kind: 'known'; count: number; hasUnsupportedOperation: boolean };
+type ReplayStatus = ReturnType<typeof getReplayStatus>;
+type SyncView = {
+  userId: string | null;
+  online: boolean;
+  read: QueueRead;
+  replay: ReplayStatus;
+  lastReadAt: number | null;
+  retrying: boolean;
+};
+
+function initialView(userId: string | null): SyncView {
+  return {
+    userId, online: navigator.onLine, read: { kind: 'checking' },
+    replay: { state: 'idle', lastConfirmedAt: null }, lastReadAt: null, retrying: false,
+  };
+}
+
+const waitingLabel = (count: number) => count === 1 ? '1 modifica da sincronizzare.' : `${count} modifiche da sincronizzare.`;
+const syncErrorLabel = (reason?: string) => {
+  if (reason === 'unauthorized' || reason === 'session') return 'Sessione non verificata. Le modifiche restano sul dispositivo.';
+  if (reason === 'lock-unavailable') return 'Non è possibile coordinare la sincronizzazione in questo browser. Le modifiche restano sul dispositivo.';
+  if (reason === 'queue-read') return 'Impossibile leggere la coda locale.';
+  return 'Sincronizzazione non riuscita. Le modifiche in attesa sono conservate sul dispositivo.';
+};
+
+function syncPresentation(view: SyncView) {
+  const { read, online, replay } = view;
+  if (read.kind === 'checking') return { state: 'unknown', text: 'Verifica della coda locale…', Icon: Clock3 };
+  if (read.kind === 'unknown') return { state: 'read-error', text: 'Impossibile leggere la coda locale.', Icon: AlertCircle, action: 'Riprova verifica' };
+  if (read.hasUnsupportedOperation) return { state: 'unsupported', text: 'Alcune modifiche richiedono una versione più recente di Myllo. Sono state conservate sul dispositivo.', Icon: AlertCircle };
+  if (!online) return {
+    state: 'offline', text: read.count ? `Sei offline. ${waitingLabel(read.count)} Le modifiche restano sul dispositivo.` : 'Sei offline. Le modifiche restano sul dispositivo fino alla riconnessione.', Icon: CloudOff,
+  };
+  if (replay.state === 'error') return { state: 'sync-error', text: syncErrorLabel(replay.reason), Icon: AlertCircle, action: 'Riprova sincronizzazione' };
+  if (replay.state === 'syncing') return { state: 'syncing', text: 'Sincronizzazione in corso…', Icon: RefreshCw };
+  if (read.count) return { state: 'pending', text: waitingLabel(read.count), Icon: Clock3, action: 'Sincronizza ora' };
+  // An empty outbox is not proof of freshness of the remote archive.
+  return { state: 'confirmed', text: 'Coda locale vuota.', Icon: CheckCircle2 };
+}
+
+const timeFormatter = new Intl.DateTimeFormat('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+
 export function Header({ section, onNavigate }: { section: WorkspaceSection; onNavigate?: (section: WorkspaceSection) => void }) {
   const { userId } = useAuth();
-  const [online, setOnline] = React.useState(navigator.onLine);
-  const [pending, setPending] = React.useState(false);
-  const [queueUnknown, setQueueUnknown] = React.useState(false);
-  const [unsupported, setUnsupported] = React.useState(false);
+  const [snapshot, setSnapshot] = React.useState(() => initialView(userId));
+  const retryAction = React.useRef<() => void>(() => {});
+
   React.useEffect(() => {
     let disposed = false;
     let revision = 0;
-    function refresh() {
-      setOnline(navigator.onLine);
+    let retrying = false;
+    setSnapshot(initialView(userId));
+
+    const update = (patch: Partial<SyncView>) => {
+      if (disposed) return;
+      setSnapshot(previous => previous.userId === userId ? { ...previous, ...patch } : { ...initialView(userId), ...patch });
+    };
+    async function refresh() {
       const current = ++revision;
-      void (async () => {
-        const status = await queueStatus(userId).catch(() => null);
+      update({ online: navigator.onLine, replay: getReplayStatus(userId) });
+      try {
+        if (!userId) return false;
+        const status = await queueStatus(userId);
         if (!disposed && current === revision) {
-          setQueueUnknown(!status);
-          setPending(Boolean(status?.count));
-          setUnsupported(Boolean(status?.hasUnsupportedOperation));
+          update({ online: navigator.onLine, read: { kind: 'known', ...status }, replay: getReplayStatus(userId), lastReadAt: Date.now() });
+          return !status.hasUnsupportedOperation;
         }
-      })();
+      } catch {
+        if (!disposed && current === revision) update({ online: navigator.onLine, read: { kind: 'unknown' }, replay: getReplayStatus(userId) });
+      }
+      return false;
     }
-    const events = ['online','offline','myllo:queue'];
-    events.forEach(name => window.addEventListener(name, refresh));
-    refresh();
+
+    // Retry an uncertain local read before replay, never treating a failed read as zero.
+    // The local guard coalesces repeated clicks before React can disable the control.
+    retryAction.current = () => {
+      if (disposed || retrying || !userId) return;
+      retrying = true;
+      update({ retrying: true });
+      void (async () => {
+        const readable = await refresh();
+        if (readable && !disposed && navigator.onLine) await processQueue(userId);
+      })().catch(() => undefined).finally(() => {
+        retrying = false;
+        update({ retrying: false });
+        if (!disposed) void refresh();
+      });
+    };
+
+    const refreshEvent = () => { void refresh(); };
+    const events = ['online', 'offline', 'myllo:queue'];
+    events.forEach(name => window.addEventListener(name, refreshEvent));
+    refreshEvent();
     return () => {
       disposed = true;
-      events.forEach(name => window.removeEventListener(name, refresh));
+      retryAction.current = () => {};
+      events.forEach(name => window.removeEventListener(name, refreshEvent));
     };
   }, [userId]);
+
+  // Never paint a previous account's count, timestamp or retry state while its
+  // async IDB read is being superseded by a change of identity.
+  const view = snapshot.userId === userId ? snapshot : initialView(userId);
+  const { state, text, Icon, action } = syncPresentation(view);
+  const certainAt = view.replay.lastConfirmedAt ?? view.lastReadAt;
+  const certainLabel = view.replay.lastConfirmedAt != null ? 'Ultima sincronizzazione certa' : 'Ultima verifica certa della coda';
   return <header className="mast workspace-header"><div className="workspace-header-inner"><Brand/>
     {onNavigate ? <nav className="workspace-nav" aria-label="Navigazione principale">
       {sections.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => onNavigate(id)}>
@@ -48,9 +127,19 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
       </button>)}
     </nav> : <span className="workspace-section">{sections.find(item => item.id === section)?.label}</span>}
   </div>
-  {(!online || pending || queueUnknown) && <div role="status" className="text-center text-sm px-4 py-2 bg-amber-50 text-amber-950">
-    {queueUnknown ? 'Stato della coda offline non disponibile. Ricarica la pagina per riprovare.' : unsupported ? 'Alcune modifiche richiedono una versione più recente di Myllo. Sono state conservate sul dispositivo.' : !online ? 'Sei offline. Le modifiche restano su questo dispositivo fino alla riconnessione.' :
-      <>Modifiche da sincronizzare. <button className="underline font-semibold" onClick={() => userId && void processQueue(userId).catch(() => setPending(true))}>Riprova</button></>}
-  </div>}
+  <div className="workspace-sync" data-sync-state={state}>
+    <div className="workspace-sync-message">
+      <Icon aria-hidden="true" size={17} className="workspace-sync-icon" />
+      {/* Keep the live region mounted; identical messages do not create a new
+          announcement. Timestamp and retry control deliberately live outside it. */}
+      <span role="status" aria-live="polite" aria-atomic="true">{text}</span>
+    </div>
+    <div className="workspace-sync-detail">
+      <span className="workspace-sync-time">
+        {certainAt == null ? 'Nessuna verifica certa ancora.' : <>{certainLabel}: <time dateTime={new Date(certainAt).toISOString()}>{timeFormatter.format(certainAt)}</time></>}
+      </span>
+      {action && <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={() => retryAction.current()}>{action}</button>}
+    </div>
+  </div>
   </header>;
 }
