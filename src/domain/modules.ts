@@ -131,3 +131,33 @@ export function confirmModule(
   if (isNew) return items.some(item => item.id === draft.id) ? items : [...items, draft];
   return items.map(item => item.id === draft.id ? draft : item);
 }
+
+/* ------------------------------------------------------------------ */
+/* Manual order of the clauses in a quote (#100)                       */
+/* ------------------------------------------------------------------ */
+
+export type MoveDirection = 'up' | 'down';
+
+const moveTarget = (items: QuoteModuleInstance[], id: string, direction: MoveDirection): number => {
+  const index = items.findIndex(item => item.id === id);
+  if (index < 0) return -1;
+  const target = direction === 'up' ? index - 1 : index + 1;
+  return target >= 0 && target < items.length ? target : -1;
+};
+
+/** False for an unknown instance, for the first item moving up and for the last item moving down. */
+export const canMoveInstance = (items: QuoteModuleInstance[], id: string, direction: MoveDirection): boolean =>
+  moveTarget(items, id, direction) >= 0;
+
+/**
+ * Swaps one instance with its neighbour. Addressed by instance ID only, so identical titles never
+ * collide; the template library is not touched. Blocked moves return the same array.
+ */
+export function moveInstance(items: QuoteModuleInstance[], id: string, direction: MoveDirection): QuoteModuleInstance[] {
+  const index = items.findIndex(item => item.id === id);
+  const target = moveTarget(items, id, direction);
+  if (index < 0 || target < 0) return items;
+  const next = [...items];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}

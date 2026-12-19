@@ -28,7 +28,7 @@ test('drafts enter the list only upon confirmation', () => {
 import {
   ALL_QUOTE_TYPES, isModuleCompatible, templatesForQuote, toggleModuleDestination, isDestinationSelected,
   moduleDestinationLabel, moduleQuoteTypes, planTemplateToggle, toggleTemplate, duplicateInstance, removeInstance,
-  isTemplateSelected, templateInstances,
+  isTemplateSelected, templateInstances, moveInstance, canMoveInstance,
 } from '../src/domain/modules.ts';
 
 const TYPES = ['INTERNI', 'ESTERNI', 'GENERICA'];
@@ -150,4 +150,51 @@ test('confirming the same new module twice does not duplicate it', () => {
   const draft = { id: 'new', title: 'Bozza', content: '' };
   const once = confirmModule([], draft, true);
   assert.deepEqual(confirmModule(once, draft, true), once);
+});
+
+/* #100 — manual order of clauses, by instance ID, persisted in the quote */
+
+test('moveInstance reorders three modules, two of them with the same title', () => {
+  const items = [
+    { id: 'i1', templateId: 'tpl-a', title: 'Garanzia', content: '<p>A</p>' },
+    { id: 'i2', templateId: 'tpl-b', title: 'Garanzia', content: '<p>B</p>' },
+    { id: 'i3', title: 'Note', content: '<p>C</p>' },
+  ];
+  assert.deepEqual(ids(moveInstance(items, 'i2', 'up')), ['i2', 'i1', 'i3']);
+  assert.deepEqual(ids(moveInstance(items, 'i1', 'down')), ['i2', 'i1', 'i3']);
+  assert.deepEqual(ids(moveInstance(items, 'i3', 'up')), ['i1', 'i3', 'i2']);
+  // Same-title copies keep their own content and origin after the move.
+  const moved = moveInstance(items, 'i2', 'up');
+  assert.equal(moved[0].content, '<p>B</p>');
+  assert.equal(moved[0].templateId, 'tpl-b');
+  assert.equal(moved[1].templateId, 'tpl-a');
+  // The input is not mutated.
+  assert.deepEqual(ids(items), ['i1', 'i2', 'i3']);
+});
+
+test('moveInstance boundaries: first cannot go up, last cannot go down, unknown IDs are ignored', () => {
+  const items = [{ id: 'a', title: 'X', content: '' }, { id: 'b', title: 'X', content: '' }, { id: 'c', title: 'Y', content: '' }];
+  assert.equal(canMoveInstance(items, 'a', 'up'), false);
+  assert.equal(canMoveInstance(items, 'c', 'down'), false);
+  assert.equal(canMoveInstance(items, 'a', 'down'), true);
+  assert.equal(canMoveInstance(items, 'c', 'up'), true);
+  assert.equal(canMoveInstance(items, 'missing', 'up'), false);
+  assert.equal(moveInstance(items, 'a', 'up'), items, 'blocked move returns the same list');
+  assert.equal(moveInstance(items, 'c', 'down'), items);
+  assert.equal(moveInstance(items, 'missing', 'down'), items);
+  assert.deepEqual(ids(moveInstance([items[0]], 'a', 'down')), ['a']);
+  assert.deepEqual(moveInstance([], 'a', 'up'), []);
+});
+
+test('moved order survives a JSON round-trip and is independent from the template library', () => {
+  const template = { id: 'tpl', title: 'Clausola', content: '<p>T</p>' };
+  let items = [instantiateTemplate(template, 'i1'), { id: 'c1', title: 'Libero', content: '' }, instantiateTemplate(template, 'i2')];
+  items = moveInstance(items, 'i2', 'up');
+  items = moveInstance(items, 'i2', 'up');
+  assert.deepEqual(ids(items), ['i2', 'i1', 'c1']);
+  const reopened = JSON.parse(JSON.stringify({ customModules: items })).customModules;
+  assert.deepEqual(ids(reopened), ['i2', 'i1', 'c1']);
+  // Template library order and content are not affected by the quote order.
+  assert.deepEqual(templatesForQuote([template], { type: 'INTERNI', customModules: reopened }).map(t => t.id), ['tpl']);
+  assert.equal(template.title, 'Clausola');
 });
