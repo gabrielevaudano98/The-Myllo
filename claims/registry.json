@@ -67,11 +67,11 @@
       ],
       "baseSha": "2e806c4aa8420f308aa866f5ce81f83f7f9c12b6",
       "branch": "codex/003-104-105-sync-amber",
-      "state": "working",
-      "updatedAt": "2026-12-19T18:04:13.207Z",
+      "state": "review",
+      "updatedAt": "2026-12-19T18:07:29.292Z",
       "reviewAfter": "2026-12-19T21:52:32.562Z",
-      "pr": null,
-      "checkpoint": "Rebased disjoint DATA candidate onto published #144 exact main; full local baseline gates PASS 55 Node/63 browser, combined 59 Node/93 browser in progress; #105 expiry residual stays open."
+      "pr": 145,
+      "checkpoint": "PR #145 head 0305b1586cb8122ec0766f6094c72cbd0f65fa83, exact rebased main 2e806c4aa8420f308aa866f5ce81f83f7f9c12b6; combined 59 Node/93 browser, independent review corrected stale race, #105 expiry residual. Await CI/preview and verified deploy."
     },
     {
       "id": "luna-20261219-auth-production-qa",
