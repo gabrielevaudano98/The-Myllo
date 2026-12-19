@@ -334,7 +334,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       ) : step === 2 ? (
         localQuote.type === QuoteType.INTERNI ? (
           roomFormActive ? (
-            <RoomForm initialData={editingRoomId ? localQuote.rooms.find(room => room.id === editingRoomId) : undefined} onSave={onSaveRoom} onCancel={onCancelRoom} />
+            <RoomForm initialData={editingRoomId ? localQuote.rooms.find(room => room.id === editingRoomId) : undefined} onSave={onSaveRoom} onCancel={onCancelRoom} quoteId={localQuote.id} />
           ) : (
             <QuotePreview quote={localQuote} onChange={updateQuoteData} onNext={next} roomActionsDisabled={!isReady}
               discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText}
