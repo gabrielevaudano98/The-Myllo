@@ -41,6 +41,32 @@
       "reviewAfter": "2026-12-19T13:15:42.991Z",
       "pr": null,
       "checkpoint": "Reserve #10 isolated auth mail webhook hardening and synthetic signed-event tests; no provider/config changes, no activation or sending real mail."
+    },
+    {
+      "id": "sol-20261219-sync-amber",
+      "role": "Sol",
+      "issues": [
+        104,
+        105
+      ],
+      "paths": [
+        "src/components/Header.tsx",
+        "src/styles/workspace.css",
+        "src/services/offline.ts",
+        "src/services/db.ts",
+        "src/hooks/useClientData.ts",
+        "src/App.tsx",
+        "tests/offline.test.mjs",
+        "tests/browser/sync-status.spec.ts",
+        "tests/browser/sync-resume.spec.ts"
+      ],
+      "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
+      "branch": "codex/003-104-105-sync-amber",
+      "state": "working",
+      "updatedAt": "2026-12-19T12:48:05.654Z",
+      "reviewAfter": "2026-12-19T16:48:05.654Z",
+      "pr": null,
+      "checkpoint": "Criteri letti; #104 stati outbox/accessibilità, #105 ripresa con sessione fresca e replay coordinato anche due schede; nessuna modifica auth provider o schema. Agenti disgiunti + review."
     }
   ]
 }
