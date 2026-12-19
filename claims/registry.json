@@ -1,5 +1,60 @@
 {
   "schemaVersion": 1,
   "coordinatorIssue": 134,
-  "active": []
+  "active": [
+    {
+      "id": "terra-20261219-customer-91-94",
+      "role": "Terra",
+      "issues": [
+        91,
+        94
+      ],
+      "paths": [
+        "components/ClientForm.tsx",
+        "src/components/ClientForm.tsx",
+        "src/App.tsx",
+        "src/pages/Dashboard.tsx",
+        "src/domain/customer.ts",
+        "src/hooks/useClientData.ts",
+        "src/services/db.ts",
+        "tests/customer.test.mjs",
+        "tests/visual/fixture.tsx",
+        "tests/browser/workspace.spec.ts"
+      ],
+      "baseSha": "60856ceacbf2fc5a39d6cae2833610145773da47",
+      "branch": "codex/003-91-94-customer-search",
+      "state": "working",
+      "updatedAt": "2026-12-19T07:56:50.088Z",
+      "reviewAfter": "2026-12-19T11:56:50.089Z",
+      "pr": null,
+      "checkpoint": "Initial implementation and regression tests on isolated local clone; no remote/provider mutation."
+    },
+    {
+      "id": "sol-20261219-auth-3",
+      "role": "Sol",
+      "issues": [
+        3,
+        9
+      ],
+      "paths": [
+        "src/pages/Login.tsx",
+        "src/contexts/SessionContext.tsx",
+        "src/domain/authAttempt.ts",
+        "src/domain/auth.ts",
+        "src/utils/authAttempt.ts",
+        "src/utils/authErrors.ts",
+        "tests/auth-attempt.test.mjs",
+        "tests/browser/auth.spec.ts",
+        "tests/visual/auth.html",
+        "tests/visual/auth-fixture.tsx"
+      ],
+      "baseSha": "60856ceacbf2fc5a39d6cae2833610145773da47",
+      "branch": "codex/002-3-auth-regression",
+      "state": "working",
+      "updatedAt": "2026-12-19T07:56:50.088Z",
+      "reviewAfter": "2026-12-19T11:56:50.089Z",
+      "pr": null,
+      "checkpoint": "Investigate stale sign-in outcome and add safe isolated tests. Real provider flow stays gated."
+    }
+  ]
 }
