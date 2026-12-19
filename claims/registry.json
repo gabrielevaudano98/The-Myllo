@@ -109,11 +109,11 @@
       "paths": [],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "main",
-      "state": "working",
-      "updatedAt": "2026-12-19T17:10:33.661Z",
+      "state": "handoff",
+      "updatedAt": "2026-12-19T17:11:58.666Z",
       "reviewAfter": "2026-12-19T20:59:02.624Z",
       "pr": null,
-      "checkpoint": "Luna/Terra independent diagnosis: direct mailbox click test without sharing link to distinguish prefetch consumption; send once to controlled QA alias; no provider config or code."
+      "checkpoint": "Real OTP + reset proof both/QA A; direct fresh magic-link opened by owner, scoped DB confirms one new valid QA B session. Earlier copied links INVALID_TOKEN; prefetch plausible, unconfirmed. #6/#7/#18 remain open for remaining UI/security/device acceptance. Luna/Terra recommendations recorded #18/#134; coordinate #137/#143, no duplicate provider config."
     }
   ]
 }
