@@ -3,7 +3,7 @@ import { CalculatedRoom, SurfaceType, Dimensions, ExtraItem, ReferencePhoto } fr
 import { DEFAULT_HEIGHT, ROOM_PRESETS, PAINT_TYPES } from '../constants';
 
 import { getRoomMeasures } from '../utils/roomMeasures';
-import { roomTotals } from '../domain/quote';
+import { roomTotals, withWorkKinds } from '../domain/quote';
 import { ceilingPaintFields, initialCeilingPaint, paintLabel, parsePaintState } from '../domain/ceilingPaint';
 
 export type CalculationMode = 'manual' | 'auto';
@@ -55,7 +55,7 @@ export const useRoomFormLogic = (
   const [ceilingBasePrice, setCeilingBasePrice] = useState<number | undefined>(savedCeilingPaint.price);
   const [ceilingCustomPaintColor, setCeilingCustomPaintColor] = useState(savedCeilingPaint.customColor);
 
-  const [selectedExtras, setSelectedExtras] = useState<ExtraItem[]>(initialData ? initialData.extras : []);
+  const [selectedExtras, setSelectedExtras] = useState<ExtraItem[]>(() => withWorkKinds(initialData?.extras ?? []));
   const [internalNotes, setInternalNotes] = useState(initialData?.internalNotes || '');
   const [clientNotes, setClientNotes] = useState(initialData?.clientNotes || ''); 
   const [referencePhotos, setReferencePhotos] = useState<ReferencePhoto[]>(initialData?.referencePhotos || []);
@@ -120,7 +120,7 @@ export const useRoomFormLogic = (
       areaWalls: calculations.areaWalls,
       areaCeiling: calculations.areaCeiling,
       totalArea: calculations.totalArea,
-      extras: selectedExtras,
+      extras: withWorkKinds(selectedExtras),
       roomTotalCost: calculations.totalCost,
       internalNotes: internalNotes.trim() || undefined,
       clientNotes: clientNotes.trim() || undefined,

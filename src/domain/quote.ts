@@ -1,4 +1,4 @@
-import { QuoteType, SurfaceType, type CalculatedRoom, type ExtraItem, type Quote, type WorkItem } from '../../types.ts';
+import { QuoteType, SurfaceType, type CalculatedRoom, type ExtraItem, type Quote, type WorkItem, type WorkKind } from '../../types.ts';
 import { formatMoney } from './format.ts';
 import { getExtraAppliedArea } from '../utils/roomMeasures.ts';
 
@@ -35,11 +35,46 @@ function extraQuantity(room: RoomPricing, extra: ExtraItem) {
   return getExtraAppliedArea(extra, room.areaWalls, room.areaCeiling);
 }
 
-export const isPaintingExtra = ({ name }: Pick<ExtraItem, 'name'>) => name === 'Tinteggiatura';
+/** Display name of the painting row when a document has none; also the legacy painting marker. */
+export const PAINTING_NAME = 'Tinteggiatura';
+const WORK_KINDS: readonly string[] = ['painting', 'custom'];
+
+/**
+ * Work code of an extra. A stored code always wins; records saved before #79 have none and are
+ * resolved on read only when unambiguous: the exact legacy name "Tinteggiatura" is painting,
+ * anything else is a custom work. Never rewrites the stored record.
+ */
+export function extraKind(extra: Pick<ExtraItem, 'name'> & { kind?: unknown }): WorkKind {
+  if (typeof extra.kind === 'string' && WORK_KINDS.includes(extra.kind)) return extra.kind as WorkKind;
+  return extra.name === PAINTING_NAME ? 'painting' : 'custom';
+}
+
+export const isPaintingExtra = (extra: Pick<ExtraItem, 'name'> & { kind?: unknown }) => extraKind(extra) === 'painting';
+
+/** Index of the extra priced as the room painting: the first one whose work code is painting. */
+export const paintingIndex = (extras: readonly ExtraItem[] = []) => extras.findIndex(isPaintingExtra);
+
+/**
+ * Extras with their work code written, for saving. Amounts are unchanged: the extra that is priced
+ * as the painting keeps `painting`, every other extra (including a second legacy "Tinteggiatura",
+ * already priced as a normal extra) is stored as `custom`, so later renames or reorders cannot
+ * move the painting role. Returns the same array when nothing changes.
+ */
+export function withWorkKinds(extras: readonly ExtraItem[] = []): ExtraItem[] {
+  const paint = paintingIndex(extras);
+  let changed = false;
+  const next = extras.map((extra, index) => {
+    const kind: WorkKind = index === paint ? 'painting' : 'custom';
+    if (extra.kind === kind) return extra;
+    changed = true;
+    return { ...extra, kind };
+  });
+  return changed ? next : (extras as ExtraItem[]);
+}
 
 export function roomLines(room: RoomPricing) {
   const extras = room.extras ?? [];
-  const paintIndex = extras.findIndex(isPaintingExtra);
+  const paintIndex = paintingIndex(extras);
   const paint = extras[paintIndex];
   const extraLines = extras
     .filter((_, index) => index !== paintIndex)
