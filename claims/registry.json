@@ -103,17 +103,39 @@
       "role": "Luna",
       "issues": [
         6,
-        7,
-        18
+        7
       ],
       "paths": [],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "main",
       "state": "handoff",
-      "updatedAt": "2026-12-19T17:11:58.666Z",
+      "updatedAt": "2026-12-19T17:44:23.766Z",
       "reviewAfter": "2026-12-19T20:59:02.624Z",
       "pr": null,
-      "checkpoint": "Real OTP + reset proof both/QA A; direct fresh magic-link opened by owner, scoped DB confirms one new valid QA B session. Earlier copied links INVALID_TOKEN; prefetch plausible, unconfirmed. #6/#7/#18 remain open for remaining UI/security/device acceptance. Luna/Terra recommendations recorded #18/#134; coordinate #137/#143, no duplicate provider config."
+      "checkpoint": "Real OTP + reset proof both/QA A; direct fresh magic-link opened by owner, scoped DB confirms one new valid QA B session. Earlier copied links INVALID_TOKEN; prefetch plausible, unconfirmed. #6/#7/#18 remain open for remaining UI/security/device acceptance. Luna/Terra recommendations recorded #18/#134; coordinate #137/#143, no duplicate provider config. #18 development transferred to the existing PR #137 continuation claim; QA #6/#7 still handoff."
+    },
+    {
+      "id": "terra-20261219-magic-recovery",
+      "role": "Terra",
+      "issues": [
+        3,
+        9,
+        18
+      ],
+      "paths": [
+        "src/pages/Login.tsx",
+        "tests/browser/auth.spec.ts",
+        "tests/visual/auth.html",
+        "tests/visual/auth.tsx",
+        "src/contexts/SessionContext.tsx"
+      ],
+      "baseSha": "3c24467935a0de6e86774ad56c30a3eb4d6cb1a8",
+      "branch": "codex/002-3-auth-regression",
+      "state": "working",
+      "updatedAt": "2026-12-19T17:44:23.767Z",
+      "reviewAfter": "2026-12-19T21:44:23.767Z",
+      "pr": 137,
+      "checkpoint": "Coordinator-authorized continuation of existing draft #137, no duplicate PR. Preserve prior changes; add dedicated magic-error callback, neutral recovery/password fallback, tests; no provider config and no source changes beyond reserved paths. Revalidate exact head before update."
     }
   ]
 }
