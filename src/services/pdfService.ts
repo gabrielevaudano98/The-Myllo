@@ -354,14 +354,14 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
       const ratio = image.height / image.width;
       const width = Math.min(contentWidth, 108 / ratio);
       const height = width * ratio;
+      const embedded = embedPhoto(photo.dataUrl, image);
+      if (!embedded) { skippedImages.push({ index: photoIndex, caption: photo.caption || photo.groupTitle, reason: 'Formato immagine non supportato' }); continue; }
       if (currentGroup !== photo.groupId) {
         newPage();
         heading(await safeTranslate(photo.groupTitle), height + 10);
         currentGroup = photo.groupId;
       }
       reserve(height + 8);
-      const embedded = embedPhoto(photo.dataUrl, image);
-      if (!embedded) { skippedImages.push({ index: photoIndex, caption: photo.caption || photo.groupTitle, reason: 'Formato immagine non supportato' }); continue; }
       doc.addImage(embedded.data, embedded.format, margin + (contentWidth - width) / 2, currentY, width, height);
       currentY += height + 5;
       if (photo.caption) flow(await safeTranslate(photo.caption));
