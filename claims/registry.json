@@ -109,11 +109,11 @@
       "paths": [],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "main",
-      "state": "working",
-      "updatedAt": "2026-12-19T14:44:05.276Z",
+      "state": "blocked",
+      "updatedAt": "2026-12-19T14:46:28.850Z",
       "reviewAfter": "2026-12-19T18:44:05.276Z",
       "pr": null,
-      "checkpoint": "Owner explicitly authorized production synthetic auth accounts / controlled inboxes only; no source files, provider config, existing accounts or customer data. Read-only evidence and scoped test auth actions."
+      "checkpoint": "Real production test account created, 200 unverified; OTP delivered in English; 403 EMAIL_NOT_VERIFIED prior to verification, malformed OTP 400 INVALID_OTP; pending owner code/alias authorization. No verified session or archive read, existing account untouched. No code change. See #6 #10 #134."
     }
   ]
 }
