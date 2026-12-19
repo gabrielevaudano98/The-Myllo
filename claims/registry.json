@@ -50,6 +50,24 @@
       "reviewAfter": "2026-12-19T13:11:18.644Z",
       "pr": null,
       "checkpoint": "Reserved #14/#16 after auth audit; bounded requests, recent verified session safeguards, synthetic security panel regression. Provider policy/real proof remains gated."
+    },
+    {
+      "id": "sol-20261219-email-birch",
+      "role": "Sol",
+      "issues": [
+        10
+      ],
+      "paths": [
+        "api/auth-email.js",
+        "tests/auth-email.test.mjs"
+      ],
+      "baseSha": "368f2039252dec84a3700a9bec5924f23864ab40",
+      "branch": "codex/002-10-auth-email-birch",
+      "state": "working",
+      "updatedAt": "2026-12-19T09:15:42.991Z",
+      "reviewAfter": "2026-12-19T13:15:42.991Z",
+      "pr": null,
+      "checkpoint": "Reserve #10 isolated auth mail webhook hardening and synthetic signed-event tests; no provider/config changes, no activation or sending real mail."
     }
   ]
 }
