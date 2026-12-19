@@ -69,6 +69,21 @@
       "reviewAfter": "2026-12-19T13:15:42.991Z",
       "pr": null,
       "checkpoint": "Reserve #10 isolated auth mail webhook hardening and synthetic signed-event tests; no provider/config changes, no activation or sending real mail."
+    },
+    {
+      "id": "astra-20261219-saffron-merge",
+      "role": "Astra",
+      "issues": [],
+      "paths": [
+        "@merge/main"
+      ],
+      "baseSha": "368f2039252dec84a3700a9bec5924f23864ab40",
+      "branch": "codex/003-85-127-price-saffron",
+      "state": "review",
+      "updatedAt": "2026-12-19T12:40:04.790Z",
+      "reviewAfter": "2026-12-19T16:40:04.790Z",
+      "pr": 139,
+      "checkpoint": "Exclusive integration: PR #139 reviewed, local gate green, Vercel preview READY exact head; waiting final CI before merge."
     }
   ]
 }
