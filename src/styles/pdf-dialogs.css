@@ -1,9 +1,9 @@
 .pdf-dialog { font-family: var(--ui-font, 'Work Sans', sans-serif); color: var(--ink); }
 .pdf-dialog > div { background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 16px; }
-.pdf-dialog h3 { color: var(--ink); font-family: Georgia, serif; font-weight: 400; font-size: 1.5rem; }
+.pdf-dialog h3 { color: var(--ink); font-family: var(--font-display); font-weight: 400; font-size: 1.5rem; }
 .pdf-dialog p, .pdf-dialog [role=status] { color: var(--muted); }
 .pdf-dialog button { min-height: 44px; }
-.pdf-dialog button:focus-visible, .pdf-dialog a:focus-visible, .pdf-dialog input:focus-visible { outline: 3px solid #ca7637; outline-offset: 2px; }
+.pdf-dialog button:focus-visible, .pdf-dialog a:focus-visible, .pdf-dialog input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .pdf-dialog a { color: var(--ink); text-underline-offset: 3px; }
 .pdf-options button[aria-pressed=true] { background: var(--primary-action); border-color: var(--primary-action); color: var(--on-primary); }
 .pdf-options button[aria-pressed=false], .pdf-options label, .pdf-options label > div { color: var(--ink); }
@@ -14,3 +14,111 @@
 .pdf-options h3:focus { outline: none; }
 .pdf-checkbox { flex-shrink: 0; accent-color: var(--primary-action); }
 @media (max-width: 600px) { .pdf-options > div { padding: 18px; } .pdf-options label > div > div:first-child { flex-shrink: 0; } }
+
+/* The delivery toolbar uses the same semantic surfaces and controls as the workspace.
+   Let entire actions reflow, independent of the width of the document preview. */
+.pdf-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: max(12px, var(--safe-top)) max(12px, var(--safe-right))
+    max(12px, var(--safe-bottom)) max(12px, var(--safe-left));
+  background: color-mix(in srgb, var(--pine) 76%, transparent);
+}
+.pdf-preview > .pdf-preview-panel {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(100%, 64rem);
+  block-size: min(100%, 90dvh);
+  min-inline-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+.pdf-preview-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-block-end: 1px solid var(--rule);
+}
+.pdf-preview-header h3 {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.pdf-preview-close {
+  inline-size: 44px;
+  block-size: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  background: var(--panel);
+}
+.pdf-preview-close:hover {
+  background: var(--soft);
+}
+.pdf-preview-actions {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 8px;
+  min-inline-size: 0;
+}
+.pdf-preview .pdf-preview-actions .myllo-button {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  font-size: .9375rem;
+  padding: 10px 12px;
+  text-wrap: balance;
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+.pdf-preview-actions .myllo-button span {
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+.pdf-preview-actions .myllo-button svg {
+  flex: 0 0 18px;
+}
+.pdf-preview-status, .pdf-preview-fallback, .pdf-preview-error {
+  padding: 10px 16px;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.pdf-preview-status {
+  border-block-end: 1px solid var(--rule);
+}
+.pdf-preview-fallback a {
+  text-decoration: underline;
+}
+.pdf-dialog .pdf-preview-error {
+  color: var(--danger);
+}
+.pdf-preview-frame {
+  flex: 1 0 13rem;
+  min-inline-size: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: var(--sheet);
+}
+.pdf-preview-frame iframe {
+  inline-size: 100%;
+  block-size: 100%;
+  border: 0;
+}
+@media (max-width: 600px) {
+  .pdf-preview > .pdf-preview-panel {
+    block-size: 100%;
+  }
+  .pdf-preview-download {
+    grid-column: 1 / -1;
+  }
+}

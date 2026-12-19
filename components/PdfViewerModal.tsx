@@ -91,55 +91,46 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
 
   return (
     <Portal>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Anteprima preventivo" className="pdf-dialog fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-sm">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-5xl h-[90vh] overflow-hidden flex flex-col border border-slate-700">
-          
-          {/* Header / Controls */}
-          <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex flex-wrap gap-2 justify-between items-center flex-shrink-0">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white">Anteprima</h3>
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={handlePrint} className="p-2 min-h-[44px] min-w-[44px]" aria-label="Stampa">
-                <Printer size={16} /> <span>Apri per stampare</span>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Anteprima preventivo" className="pdf-dialog pdf-preview">
+        <div className="pdf-preview-panel">
+          <header className="pdf-preview-header">
+            <h3>Anteprima</h3>
+            <button type="button" ref={closeRef} onClick={onClose}
+              className="pdf-preview-close" aria-label="Chiudi anteprima">
+              <X size={20} aria-hidden="true" />
+            </button>
+            <div className="pdf-preview-actions" role="group" aria-label="Consegna preventivo">
+              <Button onClick={handleDownload} className="pdf-preview-download">
+                <Download size={18} aria-hidden="true" /><span>Scarica</span>
               </Button>
-              <Button
-                variant="secondary"
+              <Button variant="secondary" onClick={handlePrint}>
+                <Printer size={18} aria-hidden="true" /><span>Apri per stampare</span>
+              </Button>
+              <Button variant="secondary"
                 onClick={() => void onSendEmail?.()}
-                className="p-2 min-h-[44px] min-w-[44px]"
-                aria-label={clientEmail ? `Invia preventivo a ${clientEmail}` : 'Aggiungi email al cliente per inviare'}
-                title={clientEmail || 'Email cliente non impostata'}
-                disabled={!clientEmail || isSending || !onSendEmail}
-              >
-                <Mail size={16} /> <span>{isSending ? 'Invio…' : 'Invia email'}</span>
+                aria-describedby={onSendEmail ? 'pdf-delivery-recipient' : undefined}
+                disabled={!clientEmail || isSending || !onSendEmail}>
+                <Mail size={18} aria-hidden="true" /><span>{isSending ? 'Invio…' : 'Invia email'}</span>
               </Button>
-              <Button onClick={handleDownload} className="p-2 min-h-[44px] min-w-[44px]" aria-label="Scarica">
-                <Download size={16} /> <span>Scarica</span>
-              </Button>
-              <button 
-                ref={closeRef}
-                onClick={onClose} 
-                className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors ml-2"
-                aria-label="Chiudi anteprima"
-              >
-                <X size={20} />
-              </button>
             </div>
-          </div>
+          </header>
 
-          {onSendEmail && <div role="status" className="px-4 py-2 text-sm break-all">
+          {onSendEmail && <div role="status" id="pdf-delivery-recipient" className="pdf-preview-status">
             {clientEmail ? (isSending ? 'Invio in corso…' : 'Destinatario · ' + clientEmail)
               : 'Per inviare il PDF, aggiungi un indirizzo email nella scheda cliente.'}
           </div>}
-          {error && <p role="alert" className="px-4 py-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
-          {pdfUrl && <p className="px-4 py-2 text-sm text-slate-600 dark:text-slate-300">Se l’anteprima non è visibile, <a className="underline" href={pdfUrl} target="_blank" rel="noopener noreferrer">apri il PDF in una nuova scheda</a> oppure scaricalo.</p>}
-          <div className="flex-1 min-h-0 bg-slate-100 dark:bg-slate-950">
+          {error && <p role="alert" className="pdf-preview-error">{error}</p>}
+          {pdfUrl && <p className="pdf-preview-fallback">Se l’anteprima non è visibile, <a href={pdfUrl} target="_blank" rel="noopener noreferrer">apri il PDF in una nuova scheda</a> oppure scaricalo.</p>}
+
+          <div className="pdf-preview-frame">
             {pdfUrl ? (
-              <iframe 
-                src={pdfUrl} 
-                title="Anteprima preventivo" 
-                className="w-full h-full border-none"
+              <iframe
+                src={pdfUrl}
+                title="Anteprima preventivo"
+                tabIndex={-1}
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-slate-500">{error ? 'Anteprima non disponibile.' : 'Caricamento PDF...'}</div>
+              <div>{error ? 'Anteprima non disponibile.' : 'Caricamento PDF...'}</div>
             )}
           </div>
         </div>
