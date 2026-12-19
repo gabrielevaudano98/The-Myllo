@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalculatedRoom, SurfaceType } from '../types';
 import { ROOM_PRESETS } from '../constants';
 import { Button } from './Button';
@@ -11,14 +11,67 @@ import { PaintSection } from './room-form/PaintSection';
 import { InternalSection } from './room-form/InternalSection';
 import { roomPricingIssues } from '../src/domain/roomLines';
 import toast from 'react-hot-toast';
+import { useAuth } from '../src/hooks/useAuth';
+import { createDraftWriter, discardRoomDraft, idbDraftStorage, loadRoomDraft, type RoomDraft } from '../src/services/roomDrafts';
 
 interface RoomFormProps {
   initialData?: CalculatedRoom;
   onSave: (room: CalculatedRoom) => void | boolean | Promise<void | boolean>;
   onCancel: () => void;
+  /** Quote the room belongs to; enables local drafts together with the signed-in account. */
+  quoteId?: string;
 }
 
-export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCancel }) => {
+interface DraftScope { userId: string; quoteId: string; roomId?: string }
+
+const formatDraftTime = (ts: number) =>
+  new Date(ts).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCancel, quoteId }) => {
+  const { userId } = useAuth();
+  const scope: DraftScope | null = userId && quoteId ? { userId, quoteId, roomId: initialData?.id } : null;
+  const scopeKey = scope ? `${scope.userId}|${scope.quoteId}|${scope.roomId ?? 'new'}` : '';
+  const [draft, setDraft] = useState<RoomDraft | null>(null);
+  const [pending, setPending] = useState(!!scope);
+  const [resumed, setResumed] = useState<CalculatedRoom | undefined>(undefined);
+  const [bodyKey, setBodyKey] = useState(0);
+
+  useEffect(() => {
+    setDraft(null); setResumed(undefined); setPending(!!scope);
+    if (!scope) return;
+    let alive = true;
+    loadRoomDraft(idbDraftStorage, scope.userId, scope.quoteId, scope.roomId)
+      .then(found => { if (alive) { setDraft(found); setPending(!!found); } })
+      .catch(() => { if (alive) setPending(false); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeKey]);
+
+  const resume = () => {
+    if (!draft) return;
+    setResumed(draft.room); setBodyKey(k => k + 1); setPending(false); setDraft(null);
+  };
+  const discard = () => {
+    if (scope) void discardRoomDraft(idbDraftStorage, scope.userId, scope.quoteId, scope.roomId).catch(() => {});
+    setPending(false); setDraft(null);
+  };
+
+  return (
+    <>
+      {draft && (
+        <div role="region" aria-label="Bozza stanza" className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-brand-300 bg-brand-50 dark:bg-slate-700 px-4 py-3 text-sm text-slate-800 dark:text-slate-100">
+          <span className="flex-1">Hai una bozza non salvata di «{draft.room.name}» del {formatDraftTime(draft.savedAt)}.</span>
+          <Button onClick={resume} className="px-3 py-1 text-xs">Riprendi</Button>
+          <button type="button" onClick={discard} className="px-3 py-1 text-xs font-semibold underline">Scarta</button>
+        </div>
+      )}
+      <RoomFormBody key={`${scopeKey}#${bodyKey}`} initialData={resumed ?? initialData} onSave={onSave} onCancel={onCancel}
+        draftScope={scope && !pending ? scope : null} />
+    </>
+  );
+};
+
+const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: DraftScope | null }> = ({ initialData, onSave, onCancel, draftScope }) => {
   const {
     state,
     setters,
@@ -58,6 +111,30 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
     if (validateMeasures() && validateExtras()) setStep(3);
   };
 
+  // Debounced local draft: written only after the user changes something, removed on save.
+  const baseline = useRef<string | null>(null);
+  const writer = useRef<ReturnType<typeof createDraftWriter> | null>(null);
+  const done = useRef(false);
+  const scopeId = draftScope ? `${draftScope.userId}|${draftScope.quoteId}|${draftScope.roomId ?? 'new'}` : '';
+  useEffect(() => {
+    if (!draftScope) return;
+    const w = createDraftWriter(idbDraftStorage, draftScope.userId, draftScope.quoteId, draftScope.roomId);
+    writer.current = w;
+    return () => {
+      writer.current = null;
+      if (done.current) w.cancel(); else void w.flush();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeId]);
+  const snapshot = constructRoomData();
+  const snapshotJson = JSON.stringify(snapshot);
+  useEffect(() => {
+    if (baseline.current === null) { baseline.current = snapshotJson; return; }
+    if (!draftScope || done.current || snapshotJson === baseline.current) return;
+    writer.current?.schedule(snapshot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshotJson, scopeId]);
+
   const saving = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const handleSave = async () => {
@@ -66,7 +143,12 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
     setIsSaving(true);
     try {
       const saved = await onSave(constructRoomData());
-      if (saved !== false) toast.success('Stanza salvata sul dispositivo.');
+      if (saved !== false) {
+        done.current = true;
+        writer.current?.cancel();
+        if (draftScope) void discardRoomDraft(idbDraftStorage, draftScope.userId, draftScope.quoteId, draftScope.roomId).catch(() => {});
+        toast.success('Stanza salvata sul dispositivo.');
+      }
     } catch {
       toast.error('Salvataggio non riuscito. Le modifiche restano aperte. Riprova.');
     } finally {
