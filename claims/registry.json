@@ -97,6 +97,23 @@
       "reviewAfter": "2026-12-19T16:53:43.236Z",
       "pr": null,
       "checkpoint": "Estesa #141 da audit reale sintetico: toolbar PDF responsive; scope disgiunto da form cliente e DATA. #140 include guardia form e toolbar."
+    },
+    {
+      "id": "luna-20261219-auth-production-qa",
+      "role": "Luna",
+      "issues": [
+        6,
+        7,
+        18
+      ],
+      "paths": [],
+      "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
+      "branch": "main",
+      "state": "working",
+      "updatedAt": "2026-12-19T14:44:05.276Z",
+      "reviewAfter": "2026-12-19T18:44:05.276Z",
+      "pr": null,
+      "checkpoint": "Owner explicitly authorized production synthetic auth accounts / controlled inboxes only; no source files, provider config, existing accounts or customer data. Read-only evidence and scoped test auth actions."
     }
   ]
 }
