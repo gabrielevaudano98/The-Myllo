@@ -35,7 +35,7 @@ export async function verifyReplaySession(userId: string): Promise<boolean> {
   }
 }
 
-const sanitizeQuoteForDb = (quote: Quote): Quote => {
+const sanitizeQuoteForDb = (quote: Quote): Quote & { schemaVersion: number } => {
   const sanitizedRooms = (quote.rooms || []).map((room: any) => {
     const sanitizedPhotos = (room.referencePhotos || []).map((p: any) => ({
       id: p.id,
@@ -49,6 +49,7 @@ const sanitizeQuoteForDb = (quote: Quote): Quote => {
 
   return {
     ...quote,
+    schemaVersion: SUPPORTED_QUOTE_SCHEMA_VERSION,
     rooms: sanitizedRooms,
   };
 };
@@ -116,6 +117,7 @@ export const getClientsWithQuotes = async (userId: string): Promise<Client[]> =>
     const mapped: Quote = {
       id: quoteData?.id || q.id,
       quoteNumber: q.quote_number == null ? undefined : String(q.quote_number),
+      createdAt: quoteData?.createdAt || q.created_at || undefined,
       date: quoteData?.date || (q.created_at ? new Date(q.created_at).toLocaleDateString('it-IT') : ''),
       type: quoteData?.type || QuoteType.INTERNI,
       rooms: quoteData?.rooms || [],
