@@ -75,11 +75,11 @@
       ],
       "baseSha": "3c24467935a0de6e86774ad56c30a3eb4d6cb1a8",
       "branch": "codex/002-3-auth-regression",
-      "state": "review",
-      "updatedAt": "2026-12-19T20:12:08.869Z",
+      "state": "blocked",
+      "updatedAt": "2026-12-19T20:13:59.718Z",
       "reviewAfter": "2026-12-20T00:12:08.869Z",
       "pr": 137,
-      "checkpoint": "Existing #137 draft updated a92e3347859490e13024777e8b3ca583da0834f7 exact tree 365799b0392e7bf7af37e2fbaa8511e95c0cadce, baseline e5320cc; 59 Node/48 focused Chromium, typecheck/build/bundle PASS, independent draft grade PASS, CI/preview pending. SDK automatic redirect plugin & real provider acceptance remain release blockers. Keep open; no production merge. Coordinate later client-adapter scope."
+      "checkpoint": "Existing #137 draft head a92e3347859490e13024777e8b3ca583da0834f7 exact tree 365799b0392e7bf7af37e2fbaa8511e95c0cadce; independent draft-grade PASS, 59 Node/48 focused Chromium, typecheck/build/bundle PASS, Vercel preview READY dpl_2kAFthUTiLM4nd26FDLQbBPHp5U9, CI 50534226175 in progress. SDK redirect plugin + real provider acceptance remain release blockers; no merge. Coordinate later client-adapter scope."
     },
     {
       "id": "terra-20261219-quote-rows-elm",
@@ -160,11 +160,11 @@
       "paths": [],
       "baseSha": "e5320ccdcc11a527d23f3f5a659f9fa548d37f62",
       "branch": "main",
-      "state": "working",
-      "updatedAt": "2026-12-19T20:09:07.467Z",
+      "state": "handoff",
+      "updatedAt": "2026-12-19T20:13:59.718Z",
       "reviewAfter": "2026-12-20T00:09:07.467Z",
       "pr": null,
-      "checkpoint": "Owner explicitly authorized one synthetic customer and quote per existing QA account on production only, verify cross-account isolation and remove exact synthetic records. No existing data read, no config, no code, no #14 claim takeover; coordinate evidence with #142. Fresh sign-in OTPs requested; awaiting owner codes."
+      "checkpoint": "Owner authorized isolated synthetic client + quote per existing QA account on production and exact cleanup, no real data. Verified exact two prior QA identities, both verified. Fresh sign-in OTP requests accepted HTTP200 for both; awaiting owner codes. No customer/quote write or read yet. Use authenticated Data API on exact generated IDs, verify own visible / other absent, delete only those generated IDs; do not extract session credentials from database. No #14 takeover."
     }
   ]
 }
