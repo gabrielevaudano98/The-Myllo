@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { roomLines, roomTotals, totals, workLine } from '../domain/quote';
+import { discountError, roomLines, roomTotals, totals, workLine } from '../domain/quote';
 import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
 import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
@@ -30,6 +30,8 @@ export class PdfFontError extends Error {
 }
 
 export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean }): Promise<jsPDF> => {
+  const invalidDiscount = discountError(quote);
+  if (invalidDiscount) throw new Error(invalidDiscount);
   const language = (quote.pdfLanguage || client.pdfLanguage || settings.pdfLanguage || 'it').toLowerCase();
   const lang = language === 'italiano' ? 'it' : language.split(/[-_]/)[0];
   const hideFooterBanner = options?.hideFooter || false;

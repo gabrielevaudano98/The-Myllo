@@ -1,9 +1,9 @@
 import { useQuoteEmail } from '../hooks/useQuoteEmail';
-import { totals, priced, money, requiresPricingReview, quoteLabel } from '../domain/quote';
+import { totals, priced, money, requiresPricingReview, quoteLabel, discountError } from '../domain/quote';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import QuoteWizardStep1 from '../components/QuoteWizardStep1';
-import { QuotePreview, QuoteSummary } from '../components/QuotePreview';
+import { QuotePreview, QuoteSummary, QuoteDiscountField } from '../components/QuotePreview';
 import { RoomForm } from '../../components/RoomForm';
 import { ArrowRight, Download } from 'lucide-react';
 import { PdfViewerModal } from '../components/PdfViewerModal';
@@ -29,6 +29,23 @@ interface QuoteEditorProps {
   isRoomFormActive?: boolean;
 }
 
+// Keep the input as text so incomplete/invalid values never become zero silently.
+// A deliberately emptied field represents no discount; accept either decimal separator.
+function parseDiscountText(text: string): number | null {
+  const normalized = text.trim().replace(',', '.');
+  if (!normalized) return 0;
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return null;
+  const amount = Number(normalized);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+const formatDiscountText = (value: number | undefined) => String(value === undefined ? 0 : value).replace('.', ',');
+const invalidDiscountText = 'Inserisci uno sconto valido in euro (es. 10,50).';
+const validateDiscountText = (quote: Quote, text: string) => {
+  const discount = parseDiscountText(text);
+  return discount === null ? invalidDiscountText : discountError({ ...quote, discount });
+};
+
 export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, onUpdateQuote, isRoomFormActive = false
 }) => {
@@ -37,6 +54,8 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [localQuote, setLocalQuote] = useState<Quote>(selectedQuote);
   const latestQuote = useRef(selectedQuote);
+  const [discountText, setDiscountText] = useState(() => formatDiscountText(selectedQuote.discount));
+  const discountTextRef = useRef(discountText);
   const pendingRooms = useRef<Quote['rooms'] | null>(null);
   const [editingModule, setEditingModule] = useState(false);
   // A legacy calculation can disagree by cents or reflect a historical bug.
@@ -63,23 +82,30 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   useEffect(() => {
     if (pendingRooms.current === selectedQuote.rooms) pendingRooms.current = null;
     const rooms = pendingRooms.current ?? selectedQuote.rooms;
-    const source = writeStatus === 'ready' && !editingModule && !reviewSaving ? selectedQuote : latestQuote.current;
+    const source = writeStatus === 'ready' && !editingModule && !reviewSaving && !needsPricingReview ? selectedQuote : latestQuote.current;
     const next = priced({ ...source, rooms, quoteNumber: selectedQuote.quoteNumber });
+    // Keep what the user typed through our own save acknowledgements and unrelated room updates.
+    // Only replace the display for a genuinely different incoming discount, not an incomplete edit.
+    if (!Object.is(next.discount, latestQuote.current.discount) && parseDiscountText(discountTextRef.current) !== null) {
+      discountTextRef.current = formatDiscountText(next.discount);
+      setDiscountText(discountTextRef.current);
+    }
     latestQuote.current = next;
     setLocalQuote(next);
   }, [selectedQuote]);
 
   useEffect(() => {
-    if (!editingModule && writeStatus === 'ready' && !reviewSaving) return;
+    if (!editingModule && writeStatus === 'ready' && !reviewSaving && parseDiscountText(discountText) !== null) return;
     const guard = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', guard);
     return () => window.removeEventListener('beforeunload', guard);
-  }, [editingModule, writeStatus, reviewSaving]);
+  }, [editingModule, writeStatus, reviewSaving, discountText]);
 
   const { totalCost } = totals(localQuote);
+  const discountValidationError = validateDiscountText(localQuote, discountText);
   const updateQuoteData = useCallback((patch: Partial<Quote>) => {
     if (patch.rooms) pendingRooms.current = patch.rooms;
     const next = priced({ ...latestQuote.current, ...patch });
@@ -98,6 +124,25 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     });
   }, [onUpdateQuote]);
 
+  const updateDiscountText = (text: string) => {
+    discountTextRef.current = text;
+    setDiscountText(text);
+    const discount = parseDiscountText(text);
+    if (discount === null) return;
+    if (needsPricingReview) {
+      // Editing a historical quote during the review is a local proposal, not a save.
+      const next = priced({ ...latestQuote.current, discount });
+      latestQuote.current = next;
+      setLocalQuote(next);
+    } else updateQuoteData({ discount });
+  };
+
+  useEffect(() => {
+    if (!discountValidationError) return;
+    setIsLangModalOpen(false);
+    setIsPdfModalOpen(false);
+  }, [discountValidationError]);
+
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     let disposed = false;
@@ -114,7 +159,11 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   }, []);
 
   const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean }) => {
-    if (generatingPdf.current || writeStatus !== 'ready' || editingModule) return;
+    if (generatingPdf.current || writeStatus !== 'ready' || editingModule || needsPricingReview ||
+        validateDiscountText(latestQuote.current, discountTextRef.current)) return;
+    const quoteSnapshot = { ...latestQuote.current, totalCost: totals(latestQuote.current).totalCost, pdfLanguage: selectedLang };
+    const clientSnapshot = { ...selectedClientInfo };
+    const version = writeVersion.current;
     generatingPdf.current = true;
     setPdfGenerating(true);
     setIsLangModalOpen(false);
@@ -123,9 +172,11 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     try {
       await preparePdfExport();
       const { generatePDF } = await loadPdfService();
-      const quoteSnapshot = { ...localQuote, totalCost, pdfLanguage: selectedLang };
-      const clientSnapshot = { ...selectedClientInfo };
       const doc = await generatePDF(quoteSnapshot, clientSnapshot, companySettings, options);
+      if (version !== writeVersion.current || validateDiscountText(latestQuote.current, discountTextRef.current)) {
+        toast.error('Gli importi sono cambiati. Controlla il preventivo e rigenera il PDF.', { id: loadingToast });
+        return;
+      }
       if (doc) {
         setPdfDoc(doc);
         setPdfDelivery({ quote: quoteSnapshot, client: clientSnapshot });
@@ -148,13 +199,16 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   };
 
   const confirmPricing = async () => {
-    if (reviewing.current) return;
+    if (reviewing.current || validateDiscountText(latestQuote.current, discountTextRef.current)) return;
     reviewing.current = true;
     setReviewSaving(true);
     try {
       const updated = priced(latestQuote.current);
       const saved = await onUpdateQuote?.(updated);
-      if (saved === false) return;
+      if (saved === false) {
+        toast.error('Non è stato possibile aggiornare gli importi. Riprova.');
+        return;
+      }
       latestQuote.current = updated;
       setLocalQuote(updated);
       setNeedsPricingReview(false);
@@ -166,19 +220,26 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     }
   };
 
-  if (needsPricingReview) return <section className="book max-w-xl mx-auto space-y-4">
+  if (needsPricingReview) return <section className="book quote-panel quote-review space-y-4">
     <button className="quiet" onClick={onBack} disabled={reviewSaving}>‹ Cliente</button>
     <h1 className="font-serif text-3xl">Controlla gli importi</h1>
-    <p>Il calcolo aggiornato differisce dal preventivo salvato. Verifica gli importi prima di modificare o inviare il documento.</p>
+    <p>Gli importi salvati richiedono una verifica. Correggi lo sconto se necessario e conferma i nuovi importi prima di modificare o inviare il documento.</p>
     <div className="entry"><div><strong>Totale salvato</strong><small>Importo originario</small></div><b>{money(storedAmount)}</b></div>
-    <div className="entry"><div><strong>Totale ricalcolato</strong><small>Con le regole corrette</small></div><b>{money(totalCost)}</b></div>
-    <button className="action" disabled={reviewSaving} onClick={() => void confirmPricing()}>{reviewSaving ? 'Salvataggio…' : 'Conferma i nuovi importi'}</button>
+    <div className="quote-amount"><span>Subtotale</span><strong>{money(totals(localQuote).subtotal)}</strong></div>
+    <QuoteDiscountField discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText} disabled={reviewSaving} />
+    <div className="entry"><div><strong>Totale ricalcolato</strong><small>Con le regole corrette</small></div><b>{discountValidationError ? 'Da verificare' : money(totalCost)}</b></div>
+    <button className="action" disabled={reviewSaving || Boolean(discountValidationError)} onClick={() => void confirmPricing()}>{reviewSaving ? 'Salvataggio…' : 'Conferma i nuovi importi'}</button>
   </section>;
 
   const roomFormActive = isRoomFormActive || !!editingRoomId;
   const isReady = writeStatus === 'ready' && !editingModule;
-  const openPdf = () => setIsLangModalOpen(true);
-  const next = () => setStep(3);
+  const canFinalize = isReady && !discountValidationError;
+  const openPdf = () => {
+    if (canFinalize && !validateDiscountText(latestQuote.current, discountTextRef.current)) setIsLangModalOpen(true);
+  };
+  const next = () => {
+    if (!validateDiscountText(latestQuote.current, discountTextRef.current)) setStep(3);
+  };
   const runWhenSaved = (action: () => void) => {
     if (isReady) action();
   };
@@ -193,23 +254,26 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       {!roomFormActive && (
         <>
           <div className="quote-editor-header">
-            <button type="button" className="quiet" onClick={onBack} disabled={!isReady}>‹ Cliente</button>
+            <button type="button" className="quiet" onClick={() => {
+              if (parseDiscountText(discountTextRef.current) !== null || window.confirm('Lo sconto non valido non è stato salvato. Uscire comunque?')) onBack();
+            }} disabled={!isReady}>‹ Cliente</button>
             <div className="min-w-0">
               <h1>Preventivo {quoteLabel(localQuote)}</h1>
               <p className="quote-muted">{selectedClientInfo.name}</p>
             </div>
-            <button type="button" className="quiet" disabled={!isReady || pdfGenerating} onClick={openPdf}>
+            <button type="button" className="quiet" disabled={!canFinalize || pdfGenerating} onClick={openPdf}>
               <Download size={17} aria-hidden /> {pdfGenerating ? 'Generazione…' : 'PDF'}
             </button>
           </div>
           <nav className="quote-steps" aria-label="Fasi del preventivo">
             {(['Descrizione', 'Lavori', 'Note'] as const).map((name, index) => {
               const phase = (index + 1) as 1 | 2 | 3;
-              return <button type="button" key={name} disabled={editingModule && step !== phase} aria-current={step === phase ? 'step' : undefined} onClick={() => setStep(phase)}><span>{phase}</span>{name}</button>;
+              return <button type="button" key={name} disabled={(editingModule && step !== phase) || (phase === 3 && Boolean(discountValidationError))} aria-current={step === phase ? 'step' : undefined} onClick={() => phase === 3 ? next() : setStep(phase)}><span>{phase}</span>{name}</button>;
             })}
           </nav>
           {editingModule && <p role="status" className="quote-save-error">Conferma o annulla le modifiche al modulo per proseguire.</p>}
           {writeStatus === 'failed' && <div role="alert" className="quote-save-error">Salvataggio non riuscito. <button type="button" className="quiet" onClick={() => updateQuoteData({})}>Riprova</button></div>}
+          {step !== 2 && discountValidationError && <p role="alert" className="quote-discount-error">Correggi lo sconto nella fase Lavori per completare il preventivo.</p>}
         </>
       )}
       {step === 1 ? (
@@ -223,6 +287,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
             <RoomForm initialData={editingRoomId ? localQuote.rooms.find(room => room.id === editingRoomId) : undefined} onSave={onSaveRoom} onCancel={onCancelRoom} />
           ) : (
             <QuotePreview quote={localQuote} onChange={updateQuoteData} onNext={next} roomActionsDisabled={!isReady}
+              discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText}
               onAddRoom={() => runWhenSaved(onAddRoom)} onEditRoom={room => runWhenSaved(() => onEditRoom(room))}
               onRemoveRoom={removeRoom} />
           )
@@ -242,7 +307,8 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
               )}
               <RenderingPhotosSection photos={localQuote.renderingPhotos || []} onChange={renderingPhotos => updateQuoteData({ renderingPhotos })} />
             </div>
-            <QuoteSummary quote={localQuote} onChange={updateQuoteData} onNext={next} />
+            <QuoteSummary quote={localQuote} onChange={updateQuoteData} onNext={next}
+              discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText} />
           </div>
         )
       ) : (
@@ -250,13 +316,15 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
           <div><h2><label htmlFor="quote-notes">Note finali</label></h2><p className="quote-muted" id="quote-notes-help">Le note compaiono alla fine del PDF.</p></div>
           <textarea id="quote-notes" aria-describedby="quote-notes-help" value={localQuote.notes || ''} onChange={event => updateQuoteData({ notes: event.target.value })} rows={7} />
           <div className="quote-pdf-footer">
-            <div className="quote-total"><span>Totale preventivo</span><strong>{money(totalCost)}</strong></div>
-            <button type="button" className="action" disabled={!isReady || pdfGenerating} onClick={openPdf}><Download size={18} aria-hidden /> Genera PDF</button>
+            <div className="quote-total"><span>Totale preventivo</span><strong>{discountValidationError ? 'Da verificare' : money(totalCost)}</strong></div>
+            <button type="button" className="action" disabled={!canFinalize || pdfGenerating} onClick={openPdf}><Download size={18} aria-hidden /> Genera PDF</button>
           </div>
         </section>
       )}
-      <LanguageSelectModal isOpen={isLangModalOpen} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
-      <PdfViewerModal clientEmail={pdfDelivery?.client.email ?? selectedClientInfo.email} onSendEmail={handleSendEmail} isSending={isSendingEmail} isOpen={isPdfModalOpen} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
+      <LanguageSelectModal isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
+      <PdfViewerModal clientEmail={pdfDelivery?.client.email ?? selectedClientInfo.email}
+        onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}
+        isSending={isSendingEmail} isOpen={isPdfModalOpen && canFinalize} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
     </div>
   );
 };

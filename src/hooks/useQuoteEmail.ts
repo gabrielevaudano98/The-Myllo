@@ -3,12 +3,18 @@ import type { jsPDF } from 'jspdf';
 import type { Quote, ClientInfo } from '../../types';
 import { supabase } from '../integrations/neon/client';
 import toast from 'react-hot-toast';
+import { discountError } from '../domain/quote';
 
 export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, clientInfo: ClientInfo, quote?: Quote | null) {
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const busy = useRef(false);
   const handleSendEmail = async () => {
     if (!pdfDocument || !quote || busy.current) return;
+    const invalidDiscount = discountError(quote);
+    if (invalidDiscount) {
+      toast.error(invalidDiscount);
+      return;
+    }
     if (!quote.quoteNumber) {
       toast.error('Attendi il numero definitivo del preventivo, poi rigenera il PDF.');
       return;
