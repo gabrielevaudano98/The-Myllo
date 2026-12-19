@@ -36,11 +36,11 @@
       ],
       "baseSha": "368f2039252dec84a3700a9bec5924f23864ab40",
       "branch": "codex/002-10-auth-email-birch",
-      "state": "working",
-      "updatedAt": "2026-12-19T09:15:42.991Z",
+      "state": "blocked",
+      "updatedAt": "2026-12-19T13:57:16.006Z",
       "reviewAfter": "2026-12-19T13:15:42.991Z",
-      "pr": null,
-      "checkpoint": "Reserve #10 isolated auth mail webhook hardening and synthetic signed-event tests; no provider/config changes, no activation or sending real mail."
+      "pr": 143,
+      "checkpoint": "Draft #143 head ca5e94c378323b18d3fdd23b2bf4b062c0df2842; independent draft review and local gates pass 49 Node/27 browser; awaits isolated real mail/provider proof and CI/preview; no activation, no merge or deploy. Do not duplicate."
     },
     {
       "id": "sol-20261219-sync-amber",
