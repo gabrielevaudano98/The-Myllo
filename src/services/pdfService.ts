@@ -9,6 +9,7 @@ import { translateHtmlViaGemini } from './translation';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable/es';
 import QRCode from 'qrcode';
+import { resolveQrTarget } from "../domain/qrTarget";
 
 const FONT_FILES = [
   ['WorkSans-Regular.ttf', 'normal'],
@@ -31,7 +32,7 @@ export class PdfFontError extends Error {
   }
 }
 
-export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean }): Promise<jsPDF> => {
+export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean, excludeQr?: boolean }): Promise<jsPDF> => {
   const invalidDiscount = discountError(quote);
   if (invalidDiscount) throw new Error(invalidDiscount);
   const pricingIssue = quotePricingIssue(quote);
@@ -69,12 +70,10 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   };
 
   let qrDataUrl: string | null = null;
-  if (!hideFooterBanner) {
+  if (!hideFooterBanner && !options?.excludeQr) {
     try {
-      const site = settings.website || '';
-      if (site) {
-        qrDataUrl = await QRCode.toDataURL(site, { width: 150, margin: 1 });
-      }
+      const target = resolveQrTarget(settings.website);
+      if (target.ok) qrDataUrl = await QRCode.toDataURL(target.url, { width: 150, margin: 1 });
     } catch { qrDataUrl = null; }
   }
 
