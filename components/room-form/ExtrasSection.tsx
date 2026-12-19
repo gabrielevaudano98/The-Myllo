@@ -7,6 +7,7 @@ import { hasInvalidCustomArea } from '../../src/utils/roomMeasures';
 import { ExtraItem, SurfaceType } from '../../types';
 import { isPaintingExtra, money } from '../../src/domain/quote';
 import { roomRows, type RoomRow } from '../../src/domain/roomLines';
+import { ceilingRate } from '../../src/domain/ceilingPaint';
 
 const billingLabel = (extra: ExtraItem) => {
   if (extra.type === 'per_sqm') return isPaintingExtra(extra) ? '€/mq' : 'Calcolo per superficie';
@@ -46,7 +47,7 @@ interface ExtrasSectionProps {
   ceilingBasePrice?: number;
   ceilingCustomPaintColor?: string;
   setCeilingPaintType: (t: string) => void;
-  setCeilingBasePrice: (p: number) => void;
+  setCeilingBasePrice: (p: number | undefined) => void;
   setCeilingCustomPaintColor: (c: string) => void;
   [key: string]: any;
 }
@@ -71,6 +72,9 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
     surfaceType, priceMode, paintCostPerSqm: basePrice, ceilingPaintCost: ceilingBasePrice,
     areaWalls, areaCeiling, totalArea: areaWalls + areaCeiling, extras: selectedExtras,
   });
+
+  // #90: show which ceiling rate is applied and whether it is explicit or inherited from the walls.
+  const appliedCeilingRate = ceilingRate(basePrice, ceilingBasePrice);
 
   const togglePresetExtra = (extra: { name: string; defaultPrice: number; type: string }) => {
     const existing = selectedExtras.find((e: ExtraItem) => e.name === extra.name);
@@ -323,13 +327,23 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
                                       <label className="text-[10px] text-slate-400 font-bold uppercase pl-1">Prezzo €/mq</label>
                                       <div className={numberInputWrapperClasses}>
                                          <span className="mr-2 text-slate-400 font-bold">€</span>
-                                         <NumberInput value={ceilingBasePrice || 0} onChange={setCeilingBasePrice} className="w-full text-right bg-transparent outline-none font-bold" />
+                                         <NumberInput aria-label="Prezzo soffitto €/mq" value={ceilingBasePrice ?? 0} placeholder={appliedCeilingRate.source === 'inherited' ? `${basePrice || 0} (pareti)` : undefined} onChange={setCeilingBasePrice} className="w-full text-right bg-transparent outline-none font-bold" />
                                       </div>
                                    </div>
                                    <div className="space-y-1">
                                       <label className="text-[10px] text-slate-400 font-bold uppercase pl-1">Codice</label>
                                       <input value={ceilingCustomPaintColor || ''} onChange={(e) => setCeilingCustomPaintColor(e.target.value)} placeholder="es. Bianco standard" className={inputClasses} />
                                    </div>
+                                </div>
+                                <div className="text-xs text-slate-500 dark:text-slate-400 space-y-1" aria-live="polite">
+                                  <p>Pittura soffitto: <span className="font-bold text-slate-700 dark:text-slate-200">{ceilingPaintType || `stessa delle pareti (${paintType})`}</span></p>
+                                  <p>
+                                    Tariffa usata: <span className="font-bold text-slate-700 dark:text-slate-200">{money(appliedCeilingRate.price)}/m²</span>{' '}
+                                    {appliedCeilingRate.source === 'inherited' ? '(ereditata dalle pareti)' : appliedCeilingRate.price === 0 ? '(impostata a zero)' : '(impostata per il soffitto)'}
+                                  </p>
+                                  {appliedCeilingRate.source === 'explicit' && (
+                                    <button type="button" onClick={() => setCeilingBasePrice(undefined)} className="underline font-bold text-slate-600 dark:text-slate-300">Usa la tariffa delle pareti</button>
+                                  )}
                                 </div>
                               </div>
                             )}
