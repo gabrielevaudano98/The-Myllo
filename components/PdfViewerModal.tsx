@@ -138,7 +138,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
             «Apri per stampare» apre il PDF in una nuova scheda: poi usa Stampa del visualizzatore. Non avvia la stampa e non invia nulla.
           </p>
           {pdfUrl
-            ? <p className="pdf-preview-fallback">Se l’anteprima non è visibile, <a href={pdfUrl} target="_blank" rel="noopener noreferrer" onClick={event => { event.preventDefault(); openPdfTab(); }}>Apri PDF</a> oppure usa Scarica.</p>
+            ? <p className="pdf-preview-fallback">Se l’anteprima non è visibile, <a href={pdfUrl} target="_blank" rel="noopener noreferrer" onClick={event => { event.preventDefault(); openPdfTab(); }}>apri il PDF in una nuova scheda</a> oppure usa Scarica.</p>
             : <p className="pdf-preview-fallback">Anteprima non disponibile. <button type="button" className="quiet" onClick={onClose}>Torna al preventivo</button>: il preventivo resta modificabile.</p>}
 
           <div className="pdf-preview-frame">
@@ -147,7 +147,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
                 src={pdfUrl}
                 title="Anteprima preventivo"
                 tabIndex={-1}
-                ref={frame => { if (frame && !frame.dataset.errorBound) { frame.dataset.errorBound = '1'; frame.addEventListener('error', () => setNotice('Il browser non riesce a mostrare il PDF qui. Usa Apri PDF o Scarica.')); } }}
+                ref={frame => { if (frame && !frame.dataset.errorBound) { frame.dataset.errorBound = '1'; frame.addEventListener('error', () => setNotice('Il browser non riesce a mostrare il PDF qui. Usa «apri il PDF in una nuova scheda» o Scarica.')); } }}
               />
             ) : (
               <div>{error ? 'Anteprima non disponibile.' : 'Caricamento PDF...'}</div>

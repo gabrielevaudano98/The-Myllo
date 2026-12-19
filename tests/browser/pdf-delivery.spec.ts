@@ -3,7 +3,7 @@ import { expect, test, type Page, type Locator } from '@playwright/test';
 const fixture = '/tests/visual/pdf.html';
 const triggerName = 'Apri anteprima PDF';
 const previewName = 'Anteprima preventivo';
-const fallbackName = 'Apri PDF';
+const fallbackName = 'apri il PDF in una nuova scheda';
 
 test.beforeEach(async ({ context }) => {
   // Synthetic PDF and local Vite assets only; deny every provider/API request.
@@ -163,6 +163,6 @@ test('embedded viewer failure keeps Apri PDF and Scarica available', async ({ pa
   const dialog = await openPreview(page, 'present', false, 100);
   await dialog.locator('iframe').evaluate(frame => frame.dispatchEvent(new Event('error')));
   await expect(dialog.getByRole('alert')).toContainText('non riesce a mostrare il PDF');
-  await expect(dialog.getByRole('link', { name: 'Apri PDF' })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: fallbackName })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Scarica', exact: true })).toBeEnabled();
 });
