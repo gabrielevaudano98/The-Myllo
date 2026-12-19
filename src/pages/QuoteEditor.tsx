@@ -176,7 +176,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     return () => { disposed = true; clearTimeout(timer); window.removeEventListener('online', schedule); };
   }, []);
 
-  const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean, excludeQr: boolean }) => {
+  const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean, excludeQr: boolean, imageSelection?: import('../domain/pdfImages').PdfImageSelection }) => {
     if (generatingPdf.current || writeStatus !== 'ready' || editingModule || needsPricingReview ||
         validateDiscountText(latestQuote.current, discountTextRef.current)) return;
     const pricingIssue = quotePricingIssue(latestQuote.current);
@@ -369,7 +369,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       )}
       <ModuleLeaveDialog isOpen={pendingLeave !== null && editingModule} canSave={moduleStatus.canSave}
         onSave={() => resolveLeave('save')} onDiscard={() => resolveLeave('discard')} onContinue={closeLeaveDialog} />
-      <LanguageSelectModal website={companySettings.website} isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
+      <LanguageSelectModal quote={localQuote} website={companySettings.website} isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
       <PdfViewerModal qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? selectedClientInfo.email}
         onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}
         isSending={isSendingEmail} isOpen={isPdfModalOpen && canFinalize} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />

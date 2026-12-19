@@ -1,18 +1,26 @@
 import '../styles/pdf-dialogs.css';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from './Button';
 import { Globe, Check, EyeOff, LayoutList, Camera } from 'lucide-react';
 import { resolveQrTarget } from '../domain/qrTarget';
 import Portal from '../../components/Portal';
+import type { Quote } from '../../types';
+import { loadImage } from '../services/helpers';
+import {
+  buildPdfImageItems, countByGroup, moveKey, orderItems, problemCount, resolveSelection, statusOf,
+  type PdfImageChoice, type PdfImageSelection,
+} from '../domain/pdfImages';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (lang: string, options: { hideFooter: boolean; showDetails: boolean; showImages: boolean; excludeQr: boolean }) => void;
+  onConfirm: (lang: string, options: { hideFooter: boolean; showDetails: boolean; showImages: boolean; excludeQr: boolean; imageSelection: PdfImageSelection }) => void;
   /** Company website as saved in the profile; the QR target is derived from it. */
   website?: string;
   initialShowImages?: boolean;
   initialLanguage?: string;
+  /** Quote whose photos can be chosen and ordered (#118) and checked for missing files (#81). */
+  quote?: Pick<Quote, 'type' | 'rooms' | 'renderingPhotos'>;
 }
 
 const LANGUAGES = [
@@ -24,7 +32,7 @@ const LANGUAGES = [
   { value: 'pl', label: 'Polski' },
 ];
 
-export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfirm, initialShowImages = true, initialLanguage = 'it', website }) => {
+export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfirm, initialShowImages = true, initialLanguage = 'it', website, quote }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -35,13 +43,56 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
   const [showImages, setShowImages] = useState(initialShowImages);
   const [excludeQr, setExcludeQr] = useState(false);
   const qr = resolveQrTarget(website);
+  const items = useMemo(() => buildPdfImageItems(quote ?? { type: undefined as never, rooms: [], renderingPhotos: [] }), [quote]);
+  const [order, setOrder] = useState<string[]>([]);
+  const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [unreadable, setUnreadable] = useState<Set<string>>(new Set());
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [announce, setAnnounce] = useState('');
+  const choice: PdfImageChoice = { order, excluded, unreadable };
+  const ordered = orderItems(items, order);
+  const counts = countByGroup(items, choice);
+  const problems = problemCount(items, choice);
+  const includedTotal = resolveSelection(items, choice).entries.length;
+  const needsAck = showImages && problems > 0 && !acknowledged;
 
   useEffect(() => {
     if (isOpen) {
       setSelected(LANGUAGES.some(language => language.value === initialLanguage) ? initialLanguage : 'it');
       setShowImages(initialShowImages);
+      setOrder([]); setExcluded(new Set()); setAcknowledged(false); setAnnounce('');
     }
   }, [isOpen, initialLanguage, initialShowImages]);
+
+  // Probe the stored photos so unreadable files are counted before generating (#81).
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    setUnreadable(new Set());
+    (async () => {
+      const bad = new Set<string>();
+      for (const item of items) {
+        if (!item.available) continue;
+        const image = await loadImage(item.dataUrl);
+        if (!image || !image.width || !image.height) bad.add(item.key);
+      }
+      if (!cancelled) setUnreadable(bad);
+    })();
+    return () => { cancelled = true; };
+  }, [isOpen, items]);
+
+  const toggle = (key: string, on: boolean) => setExcluded(prev => { const n = new Set(prev); if (on) n.delete(key); else n.add(key); return n; });
+  const toggleGroup = (groupId: string, on: boolean) => setExcluded(prev => {
+    const n = new Set(prev);
+    for (const item of items) if (item.groupId === groupId) { if (on) n.delete(item.key); else n.add(item.key); }
+    return n;
+  });
+  const move = (key: string, delta: -1 | 1) => {
+    const next = moveKey(items, order, key, delta);
+    setOrder(next);
+    const item = items.find(i => i.key === key);
+    setAnnounce(`${item?.label ?? 'Foto'} spostata alla posizione ${next.indexOf(key) + 1} di ${next.length}`);
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -65,7 +116,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
   return (
     <Portal>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="pdf-options-title" className="pdf-dialog pdf-options fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-        <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-sm w-full p-6 max-h-[90vh] overflow-y-auto border border-slate-100 dark:border-slate-700">
+        <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto border border-slate-100 dark:border-slate-700">
           <div className="flex items-center gap-3 mb-4">
             <div className="w-10 h-10 bg-brand-50 dark:bg-brand-500/10 text-brand-600 rounded-xl flex items-center justify-center">
               <Globe size={20} />
@@ -116,6 +167,74 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
                  />
                </label>
             </div>
+
+
+            {showImages && (
+              <section aria-labelledby="pdf-images-title" className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 space-y-3" data-testid="pdf-images">
+                <h4 id="pdf-images-title" className="text-xs font-bold text-slate-700 dark:text-slate-200">Foto da condividere</h4>
+                {items.length === 0 ? (
+                  <p className="text-xs text-slate-600 dark:text-slate-300" data-testid="pdf-images-empty">Nessuna foto nel preventivo: il PDF non avrà la pagina degli allegati.</p>
+                ) : (<>
+                  <p className="text-xs text-slate-600 dark:text-slate-300" role="status" data-testid="pdf-images-count">
+                    {includedTotal} {includedTotal === 1 ? 'foto verrà inclusa' : 'foto verranno incluse'} su {items.length}
+                    {includedTotal === 0 ? ' · nessuna pagina allegati' : ''}
+                  </p>
+                  <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300" aria-label="Riepilogo per ambiente">
+                    {counts.map(g => (
+                      <li key={g.groupId} data-testid={`pdf-images-summary-${g.groupId}`}>
+                        <strong>{g.label}</strong>: {g.available} disponibili · {g.excluded} escluse · {g.missing + g.unreadable} mancanti o illeggibili
+                      </li>
+                    ))}
+                  </ul>
+                  {problems > 0 && (
+                    <div role="alert" className="text-xs text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/10 rounded-xl p-2" data-testid="pdf-images-problems">
+                      <p>{problems} {problems === 1 ? 'foto non è disponibile' : 'foto non sono disponibili'} su questo dispositivo (mancanti o illeggibili). Per recuperarle apri il preventivo sul dispositivo dove sono state scattate e caricale di nuovo, oppure sostituiscile.</p>
+                      <label className="flex items-center gap-2 mt-2 min-h-[44px] cursor-pointer">
+                        <input type="checkbox" className="pdf-checkbox w-5 h-5" checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />
+                        <span>Genera il PDF senza queste foto</span>
+                      </label>
+                    </div>
+                  )}
+                  {counts.map(g => {
+                    const groupItems = ordered.filter(i => i.groupId === g.groupId);
+                    const allIncluded = groupItems.every(i => !excluded.has(i.key));
+                    return (
+                      <div key={g.groupId} role="group" aria-label={g.label}>
+                        <label className="flex items-center gap-2 min-h-[44px] text-xs font-bold cursor-pointer">
+                          <input type="checkbox" className="pdf-checkbox w-5 h-5" checked={allIncluded} onChange={e => toggleGroup(g.groupId, e.target.checked)} aria-label={`Includi tutte le foto: ${g.label}`} />
+                          {g.label}
+                        </label>
+                        <ol className="space-y-1">
+                          {groupItems.map(item => {
+                            const status = statusOf(item, choice);
+                            const position = ordered.indexOf(item) + 1;
+                            return (
+                              <li key={item.key} className="flex items-center gap-2" data-status={status} data-testid="pdf-image-row">
+                                <input type="checkbox" className="pdf-checkbox w-5 h-5" checked={!excluded.has(item.key)} disabled={status === 'missing'}
+                                  onChange={e => toggle(item.key, e.target.checked)} aria-label={`Includi ${item.label} (${g.label})`} />
+                                {item.available
+                                  ? <img src={item.dataUrl} alt="" className="w-10 h-10 object-cover rounded" />
+                                  : <span className="w-10 h-10 rounded bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-[10px]" aria-hidden="true">N/D</span>}
+                                <span className="flex-1 min-w-0 truncate text-xs">
+                                  {position}. {item.label}
+                                  {status === 'missing' && ' · mancante'}{status === 'unreadable' && ' · illeggibile'}{status === 'excluded' && ' · esclusa'}
+                                </span>
+                                <button type="button" className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-100 dark:bg-slate-700 text-xs" disabled={position === 1}
+                                  aria-label={`Sposta su ${item.label}`} onClick={() => move(item.key, -1)}>Su</button>
+                                <button type="button" className="min-w-[44px] min-h-[44px] rounded-lg bg-slate-100 dark:bg-slate-700 text-xs" disabled={position === ordered.length}
+                                  aria-label={`Sposta giù ${item.label}`} onClick={() => move(item.key, 1)}>Giù</button>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </div>
+                    );
+                  })}
+                  <p className="sr-only" aria-live="polite">{announce}</p>
+                  <p className="text-[10px] text-slate-400">Escludere una foto non elimina il file originale dal preventivo.</p>
+                </>)}
+              </section>
+            )}
 
             {/* Toggle for Hiding Details Column */}
             <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700">
@@ -179,7 +298,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
           </p>
           <div className="flex gap-3">
             <button onClick={onClose} className="flex-1 min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-700">Annulla</button>
-            <Button onClick={() => onConfirm(selected, { hideFooter, showDetails, showImages, excludeQr })} className="flex-1">Conferma</Button>
+            <Button disabled={needsAck} onClick={() => onConfirm(selected, { hideFooter, showDetails, showImages, excludeQr, imageSelection: resolveSelection(items, choice) })} className="flex-1">Conferma</Button>
           </div>
         </div>
       </div>
