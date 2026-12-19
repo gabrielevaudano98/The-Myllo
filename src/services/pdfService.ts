@@ -6,6 +6,7 @@ import { companyFooterLines, companyHeaderLines } from "../domain/companyContact
 import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
 import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
+import { publicRoomNote } from '../domain/roomNotes';
 import { translateHtmlViaGemini } from './translation';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable/es';
@@ -267,6 +268,11 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
           detail = await safeTranslate(paintType || '') || '-';
         }
         tableBody.push([rowLabel, ...(showDetailsColumn ? [detail] : []), ...formatLine(row)]);
+      }
+      // Only the reviewed client note is exported; internal notes never reach the PDF or the translator (#80).
+      const clientNote = publicRoomNote(room);
+      if (clientNote) {
+        tableBody.push([{ content: await safeTranslate(clientNote), colSpan: colSpanCount, styles: { fontStyle: 'italic', textColor: COLORS.textMed } }]);
       }
     }
   } else {

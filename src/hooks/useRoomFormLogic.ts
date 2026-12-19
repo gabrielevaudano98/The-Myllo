@@ -57,7 +57,10 @@ export const useRoomFormLogic = (
 
   const [selectedExtras, setSelectedExtras] = useState<ExtraItem[]>(() => withWorkKinds(initialData?.extras ?? []));
   const [internalNotes, setInternalNotes] = useState(initialData?.internalNotes || '');
-  const [clientNotes, setClientNotes] = useState(initialData?.clientNotes || ''); 
+  const [clientNotes, setClientNotes] = useState(initialData?.clientNotes || '');
+  // Legacy notes were never exported: they stay internal until the user confirms them.
+  const legacyClientNote = Boolean(initialData && initialData.clientNotes?.trim() && initialData.clientNotesReviewed !== true);
+  const [clientNotesReviewed, setClientNotesReviewed] = useState(!legacyClientNote);
   const [referencePhotos, setReferencePhotos] = useState<ReferencePhoto[]>(initialData?.referencePhotos || []);
 
   // --- Effects ---
@@ -124,22 +127,23 @@ export const useRoomFormLogic = (
       roomTotalCost: calculations.totalCost,
       internalNotes: internalNotes.trim() || undefined,
       clientNotes: clientNotes.trim() || undefined,
+      clientNotesReviewed: clientNotes.trim() ? clientNotesReviewed : undefined,
       referencePhotos: referencePhotos.length > 0 ? referencePhotos : undefined,
     };
-  }, [roomId, name, customName, priceMode, paintType, customPaintColor, basePrice, ceilingPaintType, ceilingCustomPaintColor, ceilingBasePrice, calcMode, dims, surfaceType, calculations, selectedExtras, internalNotes, clientNotes, referencePhotos]);
+  }, [roomId, name, customName, priceMode, paintType, customPaintColor, basePrice, ceilingPaintType, ceilingCustomPaintColor, ceilingBasePrice, calcMode, dims, surfaceType, calculations, selectedExtras, internalNotes, clientNotes, clientNotesReviewed, referencePhotos]);
 
   return {
     state: {
       roomId, name, customName, calcMode, dims, manualWalls, manualCeiling,
       surfaceType, priceMode, paintType, basePrice, customPaintColor,
       ceilingPaintType, ceilingBasePrice, ceilingCustomPaintColor,
-      selectedExtras, internalNotes, clientNotes, referencePhotos, isEditing
+      selectedExtras, internalNotes, clientNotes, clientNotesReviewed, legacyClientNote, referencePhotos, isEditing
     },
     setters: {
       setName, setCustomName, setCalcMode, setDims, setManualWalls, setManualCeiling,
       setSurfaceType, setPriceMode, setPaintType, setBasePrice, setCustomPaintColor,
       setCeilingPaintType, setCeilingBasePrice, setCeilingCustomPaintColor,
-      setSelectedExtras, setInternalNotes, setClientNotes, setReferencePhotos
+      setSelectedExtras, setInternalNotes, setClientNotes, setClientNotesReviewed, setReferencePhotos
     },
     calculations,
     measureErrors: measures.errors,

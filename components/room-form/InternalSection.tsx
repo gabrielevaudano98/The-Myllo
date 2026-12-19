@@ -9,6 +9,9 @@ interface InternalSectionProps {
   setInternalNotes: (val: string) => void;
   clientNotes?: string;
   setClientNotes: (val: string) => void;
+  clientNotesReviewed?: boolean;
+  legacyClientNote?: boolean;
+  setClientNotesReviewed?: (val: boolean) => void;
   referencePhotos: ReferencePhoto[];
   setReferencePhotos: (photos: ReferencePhoto[]) => void;
 }
@@ -16,7 +19,7 @@ interface InternalSectionProps {
 const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8MB
 
 export const InternalSection: React.FC<InternalSectionProps> = (props) => {
-  const { clientNotes = '', setClientNotes, referencePhotos, setReferencePhotos } = props;
+  const { internalNotes, setInternalNotes, clientNotes = '', setClientNotes, clientNotesReviewed, legacyClientNote, setClientNotesReviewed, referencePhotos, setReferencePhotos } = props;
   
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
@@ -71,16 +74,35 @@ export const InternalSection: React.FC<InternalSectionProps> = (props) => {
       </h3>
       <div className="space-y-4">
         
-        {/* Client Notes (Internal Only) */}
         <div>
-          <label className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1">
-             Note per il cliente
+          <label htmlFor="room-client-notes" className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2 block">
+            Nota per il cliente — compare nel PDF
           </label>
-          <textarea 
+          <textarea
+            id="room-client-notes"
             value={clientNotes}
             onChange={(e) => setClientNotes(e.target.value)}
-            placeholder="Scrivi qui eventuali note aggiuntive per il cliente (solo visualizzazione a schermo)..."
-            className="w-full h-20 p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none transition-all resize-none"
+            placeholder="Testo visibile al cliente nel PDF, sotto questo ambiente..."
+            className="w-full h-20 p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 border-l-4 border-l-brand-500 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none transition-all resize-none"
+          />
+          {legacyClientNote && clientNotes.trim() && (
+            <label className="mt-2 flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300">
+              <input type="checkbox" checked={clientNotesReviewed === true} onChange={(e) => setClientNotesReviewed?.(e.target.checked)} className="mt-0.5" />
+              <span>Questa nota è precedente alla distinzione e finora non è mai stata nel PDF. Ho verificato il testo: pubblicalo nel PDF. Senza conferma resta interna.</span>
+            </label>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="room-internal-notes" className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2 block">
+            Nota interna — non va nel PDF
+          </label>
+          <textarea
+            id="room-internal-notes"
+            value={internalNotes}
+            onChange={(e) => setInternalNotes(e.target.value)}
+            placeholder="Appunti su lavorazioni, materiali... Solo per te: mai nel PDF, nella traduzione o nell'email."
+            className="w-full h-20 p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 border-l-4 border-l-slate-600 dark:border-l-slate-400 rounded-lg text-sm focus:ring-2 focus:ring-brand-500 outline-none transition-all resize-none"
           />
         </div>
 
@@ -126,4 +148,4 @@ export const InternalSection: React.FC<InternalSectionProps> = (props) => {
       </div>
     </div>
   );
-};
+};

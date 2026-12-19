@@ -65,6 +65,8 @@ export interface CalculatedRoom {
   roomTotalCost: number;
   internalNotes?: string;
   clientNotes?: string;
+  /** True once the client note has been confirmed for the PDF; absent on legacy rooms (see src/domain/roomNotes.ts). */
+  clientNotesReviewed?: boolean;
   referencePhotos?: ReferencePhoto[];
 }
 
