@@ -109,11 +109,11 @@
       "paths": [],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "main",
-      "state": "blocked",
-      "updatedAt": "2026-12-19T17:01:51.727Z",
+      "state": "working",
+      "updatedAt": "2026-12-19T17:10:33.661Z",
       "reviewAfter": "2026-12-19T20:59:02.624Z",
       "pr": null,
-      "checkpoint": "OTP success and replay rejection both; QA A reset/callback/new sign-in pass, prior cookie revoked, reset replay rejected; B original session unaffected. Fresh magic link delivered, first test within ~2 mins returned INVALID_TOKEN, correct callback/no session; provider root cause unresolved. No customer archives or provider config."
+      "checkpoint": "Luna/Terra independent diagnosis: direct mailbox click test without sharing link to distinguish prefetch consumption; send once to controlled QA alias; no provider config or code."
     }
   ]
 }
