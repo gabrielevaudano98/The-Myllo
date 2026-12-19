@@ -47,6 +47,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
   const [order, setOrder] = useState<string[]>([]);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [unreadable, setUnreadable] = useState<Set<string>>(new Set());
+  const [probing, setProbing] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [announce, setAnnounce] = useState('');
   const choice: PdfImageChoice = { order, excluded, unreadable };
@@ -54,7 +55,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
   const counts = countByGroup(items, choice);
   const problems = problemCount(items, choice);
   const includedTotal = resolveSelection(items, choice).entries.length;
-  const needsAck = showImages && problems > 0 && !acknowledged;
+  const needsAck = showImages && ((problems > 0 && !acknowledged) || probing);
 
   useEffect(() => {
     if (isOpen) {
@@ -69,6 +70,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
     if (!isOpen) return;
     let cancelled = false;
     setUnreadable(new Set());
+    setProbing(items.some(item => item.available));
     (async () => {
       const bad = new Set<string>();
       for (const item of items) {
@@ -76,7 +78,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
         const image = await loadImage(item.dataUrl);
         if (!image || !image.width || !image.height) bad.add(item.key);
       }
-      if (!cancelled) setUnreadable(bad);
+      if (!cancelled) { setUnreadable(bad); setProbing(false); }
     })();
     return () => { cancelled = true; };
   }, [isOpen, items]);
@@ -296,6 +298,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
           <p className="text-sm text-slate-600 dark:text-slate-300 mb-4" aria-live="polite">
             {LANGUAGES.find(lang => lang.value === selected)?.label} · Foto {showImages ? 'incluse' : 'escluse'} · Dettagli {showDetails ? 'visibili' : 'nascosti'} · Piè di pagina {hideFooter ? 'nascosto' : 'visibile'}
           </p>
+          {probing && showImages && <p id="pdf-probe-status" role="status" className="text-xs text-slate-500 mb-2">Verifica delle foto in corso…</p>}
           <div className="flex gap-3">
             <button onClick={onClose} className="flex-1 min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-700">Annulla</button>
             <Button disabled={needsAck} onClick={() => onConfirm(selected, { hideFooter, showDetails, showImages, excludeQr, imageSelection: resolveSelection(items, choice) })} className="flex-1">Conferma</Button>

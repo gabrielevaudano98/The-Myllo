@@ -194,7 +194,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     
     try {
       await preparePdfExport();
-      const { generatePDF } = await loadPdfService();
+      const { generatePDF, getSkippedPdfImages } = await loadPdfService();
       const doc = await generatePDF(quoteSnapshot, clientSnapshot, companySettings, options);
       if (version !== writeVersion.current || validateDiscountText(latestQuote.current, discountTextRef.current)) {
         toast.error('Gli importi sono cambiati. Controlla il preventivo e rigenera il PDF.', { id: loadingToast });
@@ -207,7 +207,11 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         setPdfDelivery({ quote: quoteSnapshot, client: clientSnapshot });
         setPdfName(`Preventivo_${localQuote.quoteNumber || localQuote.id.slice(0, 6)}.pdf`);
         setIsPdfModalOpen(true);
-        toast.success("PDF pronto!", { id: loadingToast });
+        const skipped = getSkippedPdfImages(doc);
+        if (skipped.length) {
+          const names = skipped.map(item => item.caption || `foto ${item.index + 1}`).join(', ');
+          toast(`PDF pronto, ma ${skipped.length === 1 ? '1 foto non è stata inserita' : `${skipped.length} foto non sono state inserite`}: ${names}.`, { id: loadingToast, icon: '⚠️', duration: 9000 });
+        } else toast.success("PDF pronto!", { id: loadingToast });
       } else toast.error('PDF non creato. Riprova.', { id: loadingToast });
     } catch (error) {
       console.error('PDF generation failed', error);

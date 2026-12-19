@@ -112,3 +112,11 @@ test('#78 unsupported or ambiguous historical modes are flagged, not silently pr
   assert.deepEqual(roomPricingIssues({ ...base, extras: [], roomTotalCost: 84.5 }), []);
   assert.equal(quotePricingIssue({ type: QuoteType.GENERICA, rooms: [stored] }), null);
 });
+
+test('#78 per m² painting with a non-finite room rate and fallback price blocks finalisation', () => {
+  const room = { ...base, paintCostPerSqm: Number.NaN, extras: [{ id: 'p', name: 'Tinteggiatura', type: 'per_sqm', price: Number.NaN }] };
+  assert.equal(roomPricingIssues(room).length, 1);
+  assert.match(quotePricingIssue({ type: QuoteType.INTERNI, rooms: [room] }) ?? '', /prezzo valido/);
+  const fallback = { ...base, paintCostPerSqm: Number.NaN, extras: [{ id: 'p', name: 'Tinteggiatura', type: 'per_sqm', price: 7 }] };
+  assert.deepEqual(roomPricingIssues(fallback), []);
+});

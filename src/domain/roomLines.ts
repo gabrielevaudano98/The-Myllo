@@ -59,7 +59,12 @@ export function roomRows(room: RoomInput) {
   const paint = paintIndex >= 0 ? extras[paintIndex] : undefined;
   const others = extras.filter((_, index) => index !== paintIndex);
   const { paintLines, extraLines } = roomLines(room);
-  const paintIssue = paint ? extraIssue(paint) ?? undefined : undefined;
+  // The per-m² rate falls back to the extra price when the room rate is missing: it must be a number then.
+  const fallbackPrice = Number.isFinite(room.paintCostPerSqm) ? room.paintCostPerSqm : paint?.price;
+  const paintIssue = paint
+    ? extraIssue(paint) ?? (paint.type === 'per_sqm' && fallbackPrice !== undefined && !Number.isFinite(fallbackPrice)
+      ? 'Inserisci un prezzo valido per «Tinteggiatura».' : undefined)
+    : undefined;
 
   const rows: RoomRow[] = [
     ...paintLines.map(line => ({
