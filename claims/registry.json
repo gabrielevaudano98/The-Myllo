@@ -167,6 +167,24 @@
       "reviewAfter": "2026-12-20T00:09:07.467Z",
       "pr": null,
       "checkpoint": "Owner authorized isolated synthetic client + quote per existing QA account on production and exact cleanup, no real data. Verified exact two prior QA identities, both verified. Fresh sign-in OTP requests accepted HTTP200 for both; awaiting owner codes. No customer/quote write or read yet. Use authenticated Data API on exact generated IDs, verify own visible / other absent, delete only those generated IDs; do not extract session credentials from database. No #14 takeover."
+    },
+    {
+      "id": "terra-20261219-auth-a11y",
+      "role": "Terra",
+      "issues": [
+        8
+      ],
+      "paths": [
+        "src/pages/Login.css",
+        "tests/browser/auth-accessibility.spec.ts"
+      ],
+      "baseSha": "e5320ccdcc11a527d23f3f5a659f9fa548d37f62",
+      "branch": "codex/002-8-auth-a11y",
+      "state": "working",
+      "updatedAt": "2026-12-19T21:13:27.460Z",
+      "reviewAfter": "2026-12-20T01:13:27.460Z",
+      "pr": null,
+      "checkpoint": "Independent CSS contrast, keyboard focus, touch size, responsive 320 and zoom/dark synthetic tests only; Login.tsx reserved by #137. No closure until field errors/real device/SR."
     }
   ]
 }
