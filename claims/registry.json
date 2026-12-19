@@ -167,6 +167,21 @@
       "reviewAfter": "2026-12-19T22:00:09.097Z",
       "pr": null,
       "checkpoint": "Audit #84 evidence 3 righe generiche 1484px vs 844; compact accessible mobile rows and aligned desktop, preserve pricing; synthetic tests, isolated worktree."
+    },
+    {
+      "id": "astra-20261219-merge-cedar",
+      "role": "Astra",
+      "issues": [],
+      "paths": [
+        "@merge/main"
+      ],
+      "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
+      "branch": "main",
+      "state": "review",
+      "updatedAt": "2026-12-19T18:01:04.173Z",
+      "reviewAfter": "2026-12-19T22:01:04.173Z",
+      "pr": 144,
+      "checkpoint": "UX #144 exact head d45db2657aa273e32b8790cb2b5d911ad920c391; independent review, CI 50520489651 success, Vercel Preview READY. Production verification after expected-SHA squash."
     }
   ]
 }
