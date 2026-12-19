@@ -114,3 +114,19 @@ export function dateKey(s: string) {
   const parts = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
   return parts ? Date.UTC(+parts[3], +parts[2]-1, +parts[1]) : Date.parse(s) || 0;
 }
+
+/** Technical creation stamp for new quotes; legacy quotes without it are never given an invented one on read. */
+export const creationStamp = (now: Date = new Date()) => ({
+  date: now.toLocaleDateString('it-IT'),
+  createdAt: now.toISOString(),
+});
+
+/** Newest-first comparator: document day, then technical timestamp (missing = 0), then ID (descending). */
+export function compareQuotesNewest(a: Pick<Quote, 'id' | 'date' | 'createdAt'>, b: Pick<Quote, 'id' | 'date' | 'createdAt'>) {
+  const t = (q: Pick<Quote, 'createdAt'>) => Date.parse(q.createdAt || '') || 0;
+  const diff = dateKey(b.date) - dateKey(a.date) || t(b) - t(a);
+  if (diff) return diff;
+  return a.id === b.id ? 0 : a.id < b.id ? 1 : -1;
+}
+/** Exact reverse of compareQuotesNewest, so oldest-first is the mirror of newest-first. */
+export const compareQuotesOldest: typeof compareQuotesNewest = (a, b) => compareQuotesNewest(b, a);
