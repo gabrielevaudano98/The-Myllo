@@ -95,3 +95,28 @@ test('replay does not convert an uncertain session check into authorization or d
   globalThis.__fakeReplaySession = async () => { throw networkError; };
   await assert.rejects(db.verifyReplaySession('synthetic-owner'), error => error === networkError);
 });
+
+test('one future-version quote does not block ten valid ones and is never written back', async () => {
+  const writes = [];
+  const valid = Array.from({ length: 10 }, (_, i) => ({
+    id: `q${i}`, client_id: 'c1', quote_number: i + 1, created_at: '2025-01-01T00:00:00Z',
+    quote_data: { id: `q${i}`, rooms: [], discount: 0, totalCost: 100, schemaVersion: 1 },
+  }));
+  const future = { id: 'qf', client_id: 'c1', quote_number: 99, created_at: '2025-01-02T00:00:00Z',
+    quote_data: { id: 'qf', schemaVersion: 99, rooms: 'new-format', extra: { keep: true } } };
+  const broken = { id: 'qb', client_id: 'c1', quote_number: 100, quote_data: null };
+  const before = JSON.stringify(future);
+  globalThis.__fakeDataApi = table => {
+    const rows = table === 'clients' ? [{ id: 'c1', name: 'Synthetic' }] : [...valid, future, broken];
+    const q = { select: () => q, eq: () => q, order: async () => ({ data: rows, error: null }),
+      update: () => { writes.push('update'); return q; }, upsert: () => { writes.push('upsert'); return q; } };
+    return q;
+  };
+  const [client] = await db.getClientsWithQuotes('u');
+  assert.equal(client.quotes.length, 10);
+  assert.deepEqual(client.unreadableQuotes.map(u => [u.id, u.reason, u.quoteNumber]),
+    [['qf', 'future-version', '99'], ['qb', 'invalid-shape', '100']]);
+  assert.equal(JSON.stringify(future), before);
+  assert.equal(client.unreadableQuotes[0].raw, future.quote_data);
+  assert.deepEqual(writes, []);
+});
