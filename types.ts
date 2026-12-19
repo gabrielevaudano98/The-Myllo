@@ -62,15 +62,19 @@ export interface CustomModule {
   id: string;
   title?: string;
   content: string;
+  /** Quote types the template is offered for; absent or empty means every type ("Tutti i tipi"). */
   appliesTo?: QuoteType[];
 }
 
 export interface QuoteModuleInstance {
   id: string;
-  /** Original template identifier, absent for custom and legacy modules. */
+  /** Original template identifier (origin), absent for custom and legacy modules. */
   templateId?: string;
   title?: string;
+  /** Copy of the text: later changes to the origin template never alter it. */
   content: string;
+  /** True once the professional changed this copy inside the document. */
+  edited?: boolean;
 }
 
 export interface WorkItem {

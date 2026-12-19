@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Edit, Plus, Trash2 } from 'lucide-react';
 import { CustomModule, QuoteType } from '../types';
 import { RichTextEditor } from '../src/components/RichTextEditor';
 import { Button } from './Button';
+import { ALL_QUOTE_TYPES, isDestinationSelected, moduleDestinationLabel, moduleQuoteTypes, toggleModuleDestination } from '../src/domain/modules';
 
 interface Props {
   savedModules: CustomModule[];
@@ -11,7 +12,8 @@ interface Props {
   disabled?: boolean;
 }
 
-const types = [
+const destinations = [
+  [ALL_QUOTE_TYPES, 'Tutti i tipi'],
   [QuoteType.INTERNI, 'Interni'],
   [QuoteType.ESTERNI, 'Esterni'],
   [QuoteType.GENERICA, 'Generico'],
@@ -24,7 +26,7 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
   function open(module?: CustomModule) {
     if (locked) return;
     setNewModule(!module);
-    setDraft(module ? { ...module, appliesTo: [...(module.appliesTo || [])] } : {
+    setDraft(module ? { ...module, appliesTo: moduleQuoteTypes(module) } : {
       id: crypto.randomUUID(), title: '', content: '', appliesTo: [],
     });
     onEditingChange?.(true);
@@ -61,7 +63,7 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
         {savedModules.map((module, index) => <div key={module.id} className="module-row">
           <div className="min-w-0">
             <h3>{module.title || 'Senza titolo'}</h3>
-            <p className="settings-muted">{module.appliesTo?.length ? types.filter(([type]) => module.appliesTo?.includes(type)).map(([,label]) => label).join(' · ') : 'Tutti i preventivi'}</p>
+            <p className="settings-muted">{moduleDestinationLabel(module)}</p>
           </div>
           <div className="module-actions">
             <Button variant="outline" aria-label={`Sposta su ${module.title}`} disabled={locked || index === 0} onClick={() => move(index, -1)}><ArrowUp size={17}/></Button>
@@ -79,11 +81,10 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
       </label>
       <div className="settings-stack">
         <h3>Tipologie di preventivo</h3>
-        <p className="settings-muted">Se non ne selezioni nessuna, il modulo è disponibile per tutti.</p>
-        <div className="module-types" role="group" aria-label="Tipologie">
-          {types.map(([type, label]) => <button key={type} type="button" aria-pressed={draft.appliesTo?.includes(type) ?? false} onClick={() => {
-            const selected = draft.appliesTo || [];
-            setDraft({ ...draft, appliesTo: selected.includes(type) ? selected.filter(value => value !== type) : [...selected, type] });
+        <p className="settings-muted" id="module-types-help">Scegli “Tutti i tipi” oppure una o più tipologie: il modulo compare solo nei preventivi indicati. I moduli già inseriti nei preventivi non cambiano.</p>
+        <div className="module-types" role="group" aria-label="Tipologie" aria-describedby="module-types-help">
+          {destinations.map(([choice, label]) => <button key={choice} type="button" aria-pressed={isDestinationSelected(draft.appliesTo, choice)} onClick={() => {
+            setDraft({ ...draft, appliesTo: toggleModuleDestination(draft.appliesTo, choice) });
           }}>{label}</button>)}
         </div>
       </div>
