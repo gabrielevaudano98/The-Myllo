@@ -102,11 +102,11 @@
       ],
       "baseSha": "b89cdf141c50015afbde5f3ea3055aac05d7ceb8",
       "branch": "codex/003-84-quote-rows-elm",
-      "state": "working",
-      "updatedAt": "2026-12-19T18:10:54.306Z",
+      "state": "review",
+      "updatedAt": "2026-12-19T18:14:43.911Z",
       "reviewAfter": "2026-12-19T22:00:09.097Z",
-      "pr": null,
-      "checkpoint": "Approved independent 12/12 focused and adversarial decimal/focus; rebased on main b89cdf1, combined gates running; 3 synthetic screenshot evidence. #84 physical/staging remains open."
+      "pr": 146,
+      "checkpoint": "PR #146 exact head 6b3c2381361ab0e424960a4f59c78f974ecf4d38, 59 Node/105 browser combined, 12/12 independent, screenshots; #84 staging physical residual. Await CI/preview and verified deploy."
     },
     {
       "id": "terra-20261219-customer-gold",
