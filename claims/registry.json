@@ -22,13 +22,13 @@
         "tests/browser/discount.spec.ts",
         "tests/visual/quote-fixture.tsx"
       ],
-      "baseSha": "821586fca8283fa5d59133725cf6a955614ca086",
+      "baseSha": "368f2039252dec84a3700a9bec5924f23864ab40",
       "branch": "codex/003-85-127-price-saffron",
       "state": "working",
-      "updatedAt": "2026-12-19T12:36:13.391Z",
+      "updatedAt": "2026-12-19T12:36:55.169Z",
       "reviewAfter": "2026-12-19T16:36:13.391Z",
       "pr": null,
-      "checkpoint": "Ripresa sessione dopo interruzione quota; implementazioni e suite 15/15 browser mirata completate, 42 test Node, revisione indipendente preliminare; aggiornamento a main corrente e gate finale prima di PR."
+      "checkpoint": "Fast-forward locale a main 368f203, modifiche altrui disgiunte. Gate completo e review finale in corso."
     },
     {
       "id": "sol-20261219-account-maple",
