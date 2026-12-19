@@ -109,11 +109,11 @@
       "paths": [],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "main",
-      "state": "blocked",
-      "updatedAt": "2026-12-19T16:46:17.531Z",
-      "reviewAfter": "2026-12-19T20:45:19.845Z",
+      "state": "working",
+      "updatedAt": "2026-12-19T16:49:43.089Z",
+      "reviewAfter": "2026-12-19T20:49:43.089Z",
       "pr": null,
-      "checkpoint": "Both controlled test identities still awaiting verified OTP. One 400 INVALID_OTP and one 400 OTP_EXPIRED; fresh resend HTTP 200 x2, receipt confirmed. Owner asked fresh codes; no session or archive access, no source changes."
+      "checkpoint": "Owner supplied fresh verification codes explicitly labelled. Scoped submission to two synthetic production identities; no customer data or provider config."
     }
   ]
 }
