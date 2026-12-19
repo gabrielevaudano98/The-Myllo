@@ -7,6 +7,7 @@ import QuoteWizardStep1 from '../components/QuoteWizardStep1';
 import { QuotePreview, QuoteSummary, QuoteDiscountField } from '../components/QuotePreview';
 import { RoomForm } from '../../components/RoomForm';
 import { ArrowRight, Download } from 'lucide-react';
+import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
 import { LanguageSelectModal } from '../components/LanguageSelectModal';
 import { canPrewarmPdf, preparePdfExport, loadPdfService, pdfPrepared } from '../services/pdfLoader';
@@ -26,6 +27,7 @@ interface QuoteEditorProps {
   onSaveRoom: (room: CalculatedRoom) => void | boolean | Promise<void | boolean>;
   onCancelRoom: () => void;
   onBack: () => void;
+  onCompleteProfile?: () => void;
   onUpdateQuote?: (updated: Quote) => void | boolean | Promise<void | boolean>;
   isRoomFormActive?: boolean;
 }
@@ -48,7 +50,7 @@ const validateDiscountText = (quote: Quote, text: string) => {
 };
 
 export const QuoteEditor: React.FC<QuoteEditorProps> = ({
-  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, onUpdateQuote, isRoomFormActive = false
+  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, onCompleteProfile, onUpdateQuote, isRoomFormActive = false
 }) => {
   if (!selectedQuote || !selectedClientInfo) return null;
 
@@ -331,7 +333,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         </section>
       )}
       <LanguageSelectModal isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
-      <PdfViewerModal clientEmail={pdfDelivery?.client.email ?? selectedClientInfo.email}
+      <PdfViewerModal profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? selectedClientInfo.email}
         onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}
         isSending={isSendingEmail} isOpen={isPdfModalOpen && canFinalize} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
     </div>

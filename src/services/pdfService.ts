@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { discountError, totals, workLine } from '../domain/quote';
 import { quotePricingIssue, roomRows } from '../domain/roomLines';
+import { companyFooterLines, companyHeaderLines } from "../domain/companyContact";
 import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
 import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
@@ -195,7 +196,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const columnWidth = (contentWidth - gap) / 2;
   const cityLine = `${client.zip || ''} ${client.city || ''} ${client.province ? `(${client.province})` : ''}`.trim();
   const details = [
-    [label('SUPPLIER'), settings.name, settings.address, settings.city, settings.vat && `P.IVA: ${settings.vat}`],
+    [label('SUPPLIER'), (settings.name || '').trim(), ...companyHeaderLines(settings)],
     [label('CLIENT'), client.name, client.address, cityLine, client.taxId && `C.F./P.IVA: ${client.taxId}`],
   ].map(([title, name, ...values]) => [
     ...linesFor(title, columnWidth, sizes.small, 'bold').map(text => ({ text, title: true, name: false })),
@@ -393,9 +394,10 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
         const first = lines.length > 1 ? lines[0].slice(0, -2) + '…' : (lines[0] ?? '');
         doc.text(first, x, y);
       };
-      footerLine(settings.name || '', footerY + 8, 'bold', sizes.body);
-      if (settings.website) footerLine(settings.website.replace(/^https?:\/\//, ''), footerY + 14, 'normal');
-      footerLine([settings.email, settings.phone].filter(Boolean).join('  ·  '), footerY + 20, 'normal');
+      const footer = companyFooterLines(settings);
+      if (footer.name) footerLine(footer.name, footerY + 8, 'bold', sizes.body);
+      if (footer.website) footerLine(footer.website, footerY + 14, 'normal');
+      if (footer.contacts) footerLine(footer.contacts, footerY + 20, 'normal');
       type(sizes.footer, 'normal', COLORS.textMed)
         .text(translateLabel(lang, 'PAGE_OF', { page: String(page), total: String(total) }), pageWidth - margin, pageHeight - 4, { align: 'right' });
     }
