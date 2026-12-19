@@ -1,5 +1,34 @@
 {
   "schemaVersion": 1,
   "coordinatorIssue": 134,
-  "active": []
+  "active": [
+    {
+      "id": "sol-20261219-price-saffron",
+      "role": "Sol",
+      "issues": [
+        85,
+        127
+      ],
+      "paths": [
+        "src/domain/quote.ts",
+        "src/components/QuotePreview.tsx",
+        "src/pages/QuoteEditor.tsx",
+        "src/styles/quote-editor.css",
+        "src/services/pdfService.ts",
+        "src/hooks/useQuoteEmail.ts",
+        "tests/economics.test.mjs",
+        "tests/pdf.test.mjs",
+        "tests/price-generative.test.mjs",
+        "tests/browser/discount.spec.ts",
+        "tests/visual/quote-fixture.tsx"
+      ],
+      "baseSha": "821586fca8283fa5d59133725cf6a955614ca086",
+      "branch": "codex/003-85-127-price-saffron",
+      "state": "working",
+      "updatedAt": "2026-12-19T08:19:35.043Z",
+      "reviewAfter": "2026-12-19T12:19:35.043Z",
+      "pr": null,
+      "checkpoint": "Criteri letti; #85 validazione sconto/storico/PDF e #127 oracolo generativo in CI; implementazioni disgiunte e review indipendente."
+    }
+  ]
 }
