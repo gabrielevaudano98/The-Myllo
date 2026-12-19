@@ -123,15 +123,17 @@
         "src/hooks/useClientData.ts",
         "src/services/offline.ts",
         "tests/offline.test.mjs",
-        "tests/browser/customer-idempotence.spec.ts"
+        "tests/browser/customer-idempotence.spec.ts",
+        "docs/ux-evidence/customer-duplicate-in-app.png",
+        "docs/ux-evidence/customer-detail-focused.png"
       ],
       "baseSha": "b89cdf141c50015afbde5f3ea3055aac05d7ceb8",
       "branch": "codex/003-40-92-customer-gold",
       "state": "working",
-      "updatedAt": "2026-12-19T18:12:32.849Z",
+      "updatedAt": "2026-12-19T18:17:16.520Z",
       "reviewAfter": "2026-12-19T22:12:32.849Z",
       "pr": null,
-      "checkpoint": "Released published DATA claims. Follow-up #40 duplicate suggestions real archive and focus return; #92 stable intended ID through creation retry and synthetic latency/timeout/homonyms. Exact files, separate agents and review."
+      "checkpoint": "Actual app synthetic #40 integration 12/12 passed, duplicate hint unfiltered, intentional homonyms, focus return. Reserve 2 evidence screenshots; #92 idempotence in progress."
     }
   ]
 }
