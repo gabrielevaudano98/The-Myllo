@@ -68,21 +68,39 @@ export function roomTotals(room: RoomPricing) {
   return { baseCents, extrasCents, legacyCents, totalCents: baseCents + extrasCents + legacyCents };
 }
 
+const subtotalCents = (q: Quote) => q.type === QuoteType.INTERNI
+  ? (q.rooms ?? []).reduce((sum, room) => sum + roomTotals(room).totalCents, 0)
+  : (q.workItems ?? []).reduce((sum, item) => sum + workLine(item).amountCents, 0);
+
+function discountValidation(discount: number | undefined, amount: number): string | null {
+  const raw = discount === undefined ? 0 : discount;
+  if (!Number.isFinite(raw) || raw * 100 > Number.MAX_SAFE_INTEGER || !Number.isSafeInteger(cents(raw))) {
+    return 'Inserisci uno sconto valido in euro.';
+  }
+  if (raw < 0) return 'Lo sconto non può essere negativo.';
+  if (!Number.isSafeInteger(amount) || amount < 0) return 'Controlla il subtotale prima di applicare lo sconto.';
+  if (cents(raw) > amount) return `Lo sconto non può superare il subtotale (${money(amount / 100)}).`;
+  return null;
+}
+
+/** Validate the entered value; a bounded preview never grants export permission. */
+export const discountError = (q: Quote) => discountValidation(q.discount, subtotalCents(q));
+
 export function totals(q: Quote) {
-  const amount = q.type === QuoteType.INTERNI
-    ? (q.rooms ?? []).reduce((sum, room) => sum + roomTotals(room).totalCents, 0)
-    : (q.workItems ?? []).reduce((sum, item) => sum + workLine(item).amountCents, 0);
-  const discount = cents(quoteDiscount(q.discount));
+  const amount = subtotalCents(q);
+  // Invalid values are displayed as bounded provisional totals only. Preserve the
+  // entered value on the quote and block finalization until it passes validation.
+  const discount = Math.min(Math.max(0, amount), cents(quoteDiscount(q.discount)));
   return { subtotal: amount / 100, discount: discount / 100, totalCost: Math.max(0, amount - discount) / 100 };
 }
 
 export function requiresPricingReview(q: Quote) {
-  return cents(q.totalCost) !== cents(totals(q).totalCost) || quoteDiscount(q.discount) !== q.discount;
+  return discountError(q) !== null || cents(q.totalCost) !== cents(totals(q).totalCost);
 }
 
 export function priced(q: Quote): Quote {
   const { discount, totalCost } = totals(q);
-  return { ...q, discount, totalCost };
+  return { ...q, discount: discountError(q) ? q.discount : discount, totalCost };
 }
 
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });

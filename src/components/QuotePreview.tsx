@@ -1,10 +1,17 @@
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { useId } from 'react';
 import type { CalculatedRoom, Quote } from '../types';
-import { totals, quoteDiscount, money, roomTotals } from '../domain/quote';
-import { NumberInput } from './ui/NumberInput';
+import { totals, money, roomTotals } from '../domain/quote';
 import { RenderingPhotosSection } from './RenderingPhotosSection';
 
-interface QuoteSummaryProps {
+interface DiscountFieldProps {
+  discountText: string;
+  discountError: string | null;
+  onDiscountChange: (text: string) => void;
+  disabled?: boolean;
+}
+
+interface QuoteSummaryProps extends DiscountFieldProps {
   quote: Quote;
   onChange: (patch: Partial<Quote>) => void;
   onNext: () => void;
@@ -17,26 +24,38 @@ interface QuotePreviewProps extends QuoteSummaryProps {
   onRemoveRoom: (id: string) => void;
 }
 
-export function QuoteSummary({ quote, onChange, onNext }: QuoteSummaryProps) {
+export function QuoteDiscountField({ discountText, discountError, onDiscountChange, disabled }: DiscountFieldProps) {
+  const errorId = useId();
+  return (
+    <div>
+      <label className="quote-amount">
+        Sconto (€)
+        <input type="text" inputMode="decimal" value={discountText} disabled={disabled}
+          aria-invalid={Boolean(discountError)} aria-describedby={discountError ? errorId : undefined}
+          onChange={event => onDiscountChange(event.target.value)} />
+      </label>
+      {discountError && <p id={errorId} role="alert" className="quote-discount-error">{discountError}</p>}
+    </div>
+  );
+}
+
+export function QuoteSummary({ quote, onNext, discountText, discountError, onDiscountChange }: QuoteSummaryProps) {
   const { subtotal, totalCost } = totals(quote);
   return (
     <aside className="book quote-panel quote-summary">
       <h2>Importi</h2>
       <div className="quote-amount"><span>Subtotale</span><strong>{money(subtotal)}</strong></div>
-      <label className="quote-amount">
-        Sconto (€)
-        <NumberInput value={quote.discount || 0} onChange={value => onChange({ discount: quoteDiscount(value) })} />
-      </label>
+      <QuoteDiscountField discountText={discountText} discountError={discountError} onDiscountChange={onDiscountChange} />
       <div className="quote-total">
         <span>Totale preventivo</span>
-        <strong>{money(totalCost)}</strong>
+        <strong>{discountError ? 'Da verificare' : money(totalCost)}</strong>
       </div>
-      <button type="button" className="action" onClick={onNext}>Prosegui alle note <ArrowRight size={17} aria-hidden /></button>
+      <button type="button" className="action" disabled={Boolean(discountError)} onClick={onNext}>Prosegui alle note <ArrowRight size={17} aria-hidden /></button>
     </aside>
   );
 }
 
-export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onChange, onNext, roomActionsDisabled }: QuotePreviewProps) {
+export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onChange, onNext, roomActionsDisabled, discountText, discountError, onDiscountChange }: QuotePreviewProps) {
   return (
     <div className="quote-columns">
       <div className="quote-stack">
@@ -58,7 +77,7 @@ export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onCha
         </section>
         <RenderingPhotosSection photos={quote.renderingPhotos || []} onChange={renderingPhotos => onChange({ renderingPhotos })} />
       </div>
-      <QuoteSummary quote={quote} onChange={onChange} onNext={onNext} />
+      <QuoteSummary quote={quote} onChange={onChange} onNext={onNext} discountText={discountText} discountError={discountError} onDiscountChange={onDiscountChange} />
     </div>
   );
 }

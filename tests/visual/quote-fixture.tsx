@@ -19,17 +19,26 @@ const initial: Quote = {
   pdfLanguage: 'it',
 };
 function Fixture() {
-  const [quote, setQuote] = useState(initial);
+  const discountCase = new URLSearchParams(location.search).get('discount');
+  const [quote, setQuote] = useState(() => {
+    if (!discountCase) return initial;
+    const discount = discountCase === 'legacy' ? -10 : discountCase === 'legacy-excess' ? 110 : 0;
+    return { ...initial, discount, totalCost: discountCase === 'legacy-excess' ? 0 : 100 - discount,
+      workItems: initial.workItems?.map(item => ({ ...item, qty: 4 })) };
+  });
+  const [writes, setWrites] = useState(0);
   const [failed, setFailed] = useState(false);
   return <div className="workspace studio">
     <main className="workspace-main">
       <button onClick={() => document.documentElement.classList.toggle('dark')}>Cambia tema</button>
       <button onClick={() => setFailed(previous => !previous)} aria-pressed={failed}>Simula errore salvataggio</button>
+      {discountCase && <output className="break-all" data-testid="stored-quote">{JSON.stringify({ discount: quote.discount, totalCost: quote.totalCost, writes })}</output>}
       <QuoteEditor selectedQuote={quote} selectedClientInfo={client} companySettings={settings} onBack={() => {}}
         onAddRoom={() => {}} onEditRoom={() => {}} onSaveRoom={() => {}} onCancelRoom={() => {}}
         onUpdateQuote={async updated => {
           if (failed) return false;
           setQuote(updated);
+          setWrites(previous => previous + 1);
           return true;
         }}/>
     </main>

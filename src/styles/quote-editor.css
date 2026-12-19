@@ -69,6 +69,9 @@
 .quote-icon:hover { background: var(--soft); color: var(--ink); }
 .quote-summary { display: grid; gap: .75rem; }
 .quote-amount input { max-width: 7rem; text-align: end; }
+.quote-amount input[aria-invalid="true"] { border-color: var(--danger); }
+.quote-discount-error { margin-block-start: .35rem; font-size: .875rem; color: var(--danger); overflow-wrap: anywhere; }
+.quote-review { max-width: 36rem; margin-inline: auto; }
 .quote-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem .7rem; padding: .75rem; border-radius: .5rem; background: var(--soft); }
 .quote-total strong { font-size: clamp(1.15rem, 3vw, 1.5rem); font-variant-numeric: tabular-nums; }
 .quote-summary .action { justify-content: space-between; }

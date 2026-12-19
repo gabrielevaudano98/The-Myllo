@@ -45,6 +45,11 @@ test('embeds Work Sans and keeps long A4 quote content clear of its footer', asy
   };
 
   const { generatePDF, preparePdfFonts, PdfFontError } = require(bundle);
+  // Invalid quote discounts must never produce a document or touch font/translation resources.
+  for (const discount of [-10, 110, Infinity]) {
+    await assert.rejects(generatePDF({ type: 'GENERICA', discount, workItems: [{ billing: 'fixed', price: 100 }] }, {}, {}), /sconto/i);
+  }
+  assert.equal(requests.length, 0);
   const normalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(null, { status: 503 });
   await assert.rejects(generatePDF({ type: 'GENERICA' }, {}, {}), PdfFontError);
@@ -91,4 +96,18 @@ test('embeds Work Sans and keeps long A4 quote content clear of its footer', asy
     assert.ok(Number(yMin) >= 0 && Number(yMax) <= 841.9, `Vertical overflow: ${text}`);
     assert.ok(Number(yMax) < 760 || Number(yMin) > 770, `Content crossed the footer boundary: ${text}`);
   }
+
+  // Verify the actual PDF net amount (not only the shared calculator) at the
+  // accepted discount boundaries with text extraction from synthetic PDFs.
+  for (const [discount, expected] of [[0, '100,00'], [0.01, '99,99'], [99.99, '0,01'], [100, '0,00']]) {
+    const example = await generatePDF({
+      ...quote, pdfLanguage: 'it', subject: 'Preventivo di prova', customModules: [], notes: '',
+      discount, workItems: [{ name: 'Lavorazione di prova', price: 100, qty: 1, billing: 'fixed' }],
+    }, client, settings);
+    const file = join(temp, `discount-${discount}.pdf`);
+    await writeFile(file, Buffer.from(example.output('arraybuffer')));
+    const extracted = execFileSync('pdftotext', ['-raw', file, '-'], { encoding: 'utf8' });
+    assert.ok(extracted.replace(/\s+/g, ' ').includes(`TOTALE NETTO PREVENTIVATO € ${expected}`), extracted);
+  }
+
 });
