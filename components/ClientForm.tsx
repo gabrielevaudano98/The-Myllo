@@ -1,3 +1,4 @@
+import { normalizeCustomerName, validCustomerName } from '../src/domain/customer';
 import React, { useRef, useState } from 'react';
 import { ClientInfo } from '../types';
 import { Button } from './Button';
@@ -43,7 +44,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, onSave, onC
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const handleSubmit = async () => {
-    if (submitting.current || !info.name?.trim() || info.name.trim().length < 3) return;
+    if (submitting.current || !validCustomerName(info.name || '')) return;
     submitting.current = true;
     setIsSaving(true);
     setSaveError('');
@@ -51,7 +52,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, onSave, onC
     const clientData: ClientInfo = {
       id: isEditing ? initialData!.id : Math.random().toString(36).substr(2, 9),
       createdAt: isEditing ? (initialData!.createdAt || new Date().toISOString()) : new Date().toISOString(),
-      name: info.name.trim(),
+      name: normalizeCustomerName(info.name || ''),
       address: info.address || '',
       city: info.city || '',
       zip: info.zip || '',
@@ -71,7 +72,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, onSave, onC
     }
   };
 
-  const isFormValid = (info.name?.trim().length || 0) > 2;
+  const isFormValid = validCustomerName(info.name || '');
 
   const inputClasses = "w-full p-3.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 border-l-4 border-l-slate-600 dark:border-l-slate-400 rounded-xl focus:ring-2 focus:ring-brand-500 outline-none text-slate-900 dark:text-white transition-all";
   const largeInputClasses = "w-full p-3.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 border-l-4 border-l-slate-600 dark:border-l-slate-400 rounded-xl focus:ring-2 focus:ring-brand-500 outline-none text-slate-900 dark:text-white font-bold text-lg placeholder:font-normal transition-all";
@@ -130,7 +131,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, onSave, onC
                     onChange={(e) => handleChange('name', e.target.value)}
                     autoFocus
                   />
-                  <p id="client-name-help" className="text-xs text-slate-500">Inserisci almeno 3 caratteri.</p>
+                  <p id="client-name-help" className="text-xs text-slate-500">Inserisci un nome.</p>
                 </div>
              </div>
           </section>
