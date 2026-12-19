@@ -101,11 +101,11 @@
       ],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "codex/003-40-140-ux-cedar",
-      "state": "working",
-      "updatedAt": "2026-12-19T17:53:26.488Z",
+      "state": "review",
+      "updatedAt": "2026-12-19T17:58:46.517Z",
       "reviewAfter": "2026-12-19T21:52:32.562Z",
-      "pr": null,
-      "checkpoint": "72/72 browser suite, review indipendente, 4/4 guardia; riserva 4 screenshot sintetici prima/dopo per evidenza #141 e report #40."
+      "pr": 144,
+      "checkpoint": "PR #144 head d45db2657aa273e32b8790cb2b5d911ad920c391; local 48 Node/72 browser, independent 30 browser/4 guard, audit screenshots; #40 partial. Wait exact CI/preview, merge lease."
     },
     {
       "id": "luna-20261219-auth-production-qa",
