@@ -8,14 +8,14 @@ async function assertNoHorizontalOverflow(page: Page) {
   expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
 }
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   // Synthetic UI fixtures must never use live Neon, Resend or translation APIs.
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.protocol === 'blob:' || url.protocol === 'data:') return route.continue();
-    if (url.hostname === '127.0.0.1' && url.port === '4179' && !url.pathname.startsWith('/api/')) return route.continue();
+    if (url.origin === baseURL && !url.pathname.startsWith('/api/')) return route.continue();
     if (url.hostname === 'auth.example.invalid') return route.fulfill({
-      status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:4179', 'Access-Control-Allow-Credentials': 'true' }, body: 'null',
+      status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': baseURL!, 'Access-Control-Allow-Credentials': 'true' }, body: 'null',
     });
     return route.abort();
   });
@@ -71,6 +71,7 @@ test('quote draft, editable rows, save failure retry, real synthetic PDF', async
   await page.getByRole('button', { name: 'Annulla', exact: true }).click();
   await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   await expect(page.getByRole('heading', { name: 'Lavorazioni' })).toBeVisible();
+  await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
   await page.getByRole('textbox', { name: 'Quantità' }).fill('2,5');
   await expect(page.getByText('62,50 €').first()).toBeVisible();
   await assertNoHorizontalOverflow(page);

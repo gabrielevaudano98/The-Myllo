@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { WorkItem } from '../types';
 import { QuoteWorkItems } from '../src/components/QuoteWorkItems';
-import { ConfirmationModal } from './ConfirmationModal';
 
 interface Props {
   workItems?: WorkItem[];
@@ -9,8 +8,6 @@ interface Props {
 }
 
 export const GenericEditor: React.FC<Props> = ({ workItems = [], setWorkItems }) => {
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-
   const addItem = () => {
     const id = Math.random().toString(36).substr(2, 9);
     setWorkItems([...workItems, {
@@ -44,27 +41,7 @@ export const GenericEditor: React.FC<Props> = ({ workItems = [], setWorkItems })
     setWorkItems(workItems.filter(w => w.id !== id));
   };
 
-  const confirmRemove = () => {
-    if (confirmDeleteId) {
-      removeItem(confirmDeleteId);
-      setConfirmDeleteId(null);
-    }
-  };
-
-  return (
-    <>
-      <QuoteWorkItems workItems={workItems} showContext onAdd={addItem} onChange={updateItem} onRemove={setConfirmDeleteId} />
-      <ConfirmationModal
-        isOpen={!!confirmDeleteId}
-        title="Elimina voce"
-        message="Sei sicuro di voler eliminare questa voce?"
-        isDanger={true}
-        confirmLabel="Elimina"
-        onConfirm={confirmRemove}
-        onCancel={() => setConfirmDeleteId(null)}
-      />
-    </>
-  );
+  return <QuoteWorkItems workItems={workItems} showContext onAdd={addItem} onChange={updateItem} onRemove={removeItem} />;
 };
 
 export default GenericEditor;

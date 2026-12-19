@@ -6,14 +6,14 @@ const pdfButton = (page: Page) => page.getByRole('button', { name: 'PDF', exact:
 const notesButton = (page: Page) => page.getByRole('button', { name: 'Prosegui alle note' });
 const notePhase = (page: Page) => page.getByRole('button', { name: '3 Note' });
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, baseURL }) => {
   // Only serve the isolated fixture; no real authentication, email, or translation calls.
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.protocol === 'blob:' || url.protocol === 'data:') return route.continue();
-    if (url.hostname === '127.0.0.1' && url.port === '4179' && !url.pathname.startsWith('/api/')) return route.continue();
+    if (url.origin === baseURL && !url.pathname.startsWith('/api/')) return route.continue();
     if (url.hostname === 'auth.example.invalid') return route.fulfill({ status: 200, contentType: 'application/json',
-      headers: { 'Access-Control-Allow-Origin': 'http://127.0.0.1:4179', 'Access-Control-Allow-Credentials': 'true' }, body: 'null' });
+      headers: { 'Access-Control-Allow-Origin': baseURL!, 'Access-Control-Allow-Credentials': 'true' }, body: 'null' });
     return route.abort();
   });
 });
@@ -23,6 +23,7 @@ async function openWork(page: Page) {
   await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   await expect(page.getByRole('heading', { name: 'Lavorazioni' })).toBeVisible();
   await expect(page.locator('.quote-summary')).toContainText('100,00 €');
+  await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
 }
 
 async function expectInvalid(page: Page, text: string) {
@@ -86,7 +87,8 @@ test('reducing subtotal or removing a line revalidates the existing discount wit
   await expect(notePhase(page)).toBeDisabled();
   await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   await expectInvalid(page, '60');
-  await page.getByRole('button', { name: 'Elimina Rasatura parete' }).click();
+  await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
+  await page.getByRole('button', { name: /Elimina Rasatura parete/ }).click();
   await page.getByRole('button', { name: 'Elimina', exact: true }).click();
   await expect(page.getByText('Nessuna lavorazione aggiunta.')).toBeVisible();
   await expectInvalid(page, '60');
