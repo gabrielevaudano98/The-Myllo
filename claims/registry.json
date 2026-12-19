@@ -65,47 +65,13 @@
         "docs/sync-evidence/resumed-editor.png",
         "tests/db-retry.test.mjs"
       ],
-      "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
+      "baseSha": "2e806c4aa8420f308aa866f5ce81f83f7f9c12b6",
       "branch": "codex/003-104-105-sync-amber",
       "state": "working",
-      "updatedAt": "2026-12-19T17:56:41.004Z",
+      "updatedAt": "2026-12-19T18:04:13.207Z",
       "reviewAfter": "2026-12-19T21:52:32.562Z",
       "pr": null,
-      "checkpoint": "Suite completa ha rivelato mock db-retry senza neonAuth export; riservato test per aggiornare fixture e verificare bypass cache sessione."
-    },
-    {
-      "id": "terra-20261219-ux-cedar",
-      "role": "Terra",
-      "issues": [
-        40,
-        140,
-        141
-      ],
-      "paths": [
-        "components/ClientForm.tsx",
-        "src/components/ClientForm.tsx",
-        "src/styles/customer-form.css",
-        "tests/browser/customer-form.spec.ts",
-        "tests/visual/customer-form.html",
-        "tests/visual/customer-form.tsx",
-        "docs/UX-CLIENT-QUOTE-AUDIT.md",
-        "tests/design-system.test.mjs",
-        "components/PdfViewerModal.tsx",
-        "src/styles/pdf-dialogs.css",
-        "tests/browser/pdf-delivery.spec.ts",
-        "tests/visual/pdf-fixture.tsx",
-        "docs/ux-evidence/client-before.jpg",
-        "docs/ux-evidence/client-after.jpg",
-        "docs/ux-evidence/pdf-before.jpg",
-        "docs/ux-evidence/pdf-after.jpg"
-      ],
-      "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
-      "branch": "codex/003-40-140-ux-cedar",
-      "state": "review",
-      "updatedAt": "2026-12-19T17:58:46.517Z",
-      "reviewAfter": "2026-12-19T21:52:32.562Z",
-      "pr": 144,
-      "checkpoint": "PR #144 head d45db2657aa273e32b8790cb2b5d911ad920c391; local 48 Node/72 browser, independent 30 browser/4 guard, audit screenshots; #40 partial. Wait exact CI/preview, merge lease."
+      "checkpoint": "Rebased disjoint DATA candidate onto published #144 exact main; full local baseline gates PASS 55 Node/63 browser, combined 59 Node/93 browser in progress; #105 expiry residual stays open."
     },
     {
       "id": "luna-20261219-auth-production-qa",
@@ -169,21 +135,6 @@
       "reviewAfter": "2026-12-19T22:00:09.097Z",
       "pr": null,
       "checkpoint": "Expanded precise GenericEditor/ExternalEditor paths to centralize accessible delete confirm + focus restoration without behavior/pricing change."
-    },
-    {
-      "id": "astra-20261219-merge-cedar",
-      "role": "Astra",
-      "issues": [],
-      "paths": [
-        "@merge/main"
-      ],
-      "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
-      "branch": "main",
-      "state": "review",
-      "updatedAt": "2026-12-19T18:01:04.173Z",
-      "reviewAfter": "2026-12-19T22:01:04.173Z",
-      "pr": 144,
-      "checkpoint": "UX #144 exact head d45db2657aa273e32b8790cb2b5d911ad920c391; independent review, CI 50520489651 success, Vercel Preview READY. Production verification after expected-SHA squash."
     }
   ]
 }
