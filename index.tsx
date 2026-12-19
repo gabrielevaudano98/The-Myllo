@@ -3,6 +3,9 @@ import ReactDOM from 'react-dom/client';
 import './src/index.css';
 import { App } from './src/App';
 import { SessionProvider } from './src/contexts/SessionContext';
+import { readTheme, applyTheme } from './src/utils/theme';
+
+applyTheme(readTheme());
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

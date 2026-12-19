@@ -109,3 +109,58 @@ test('stale settings fetch cannot replace a newer acknowledged edit', async () =
   assert.equal(await offline.cacheSettingsIfQueueEmpty({ companyName: 'Old' }, 'settings-test', revision), false);
   assert.equal((await offline.getSettings('settings-test')).companyName, 'New');
 });
+
+test('blocked opens reject and late connections close before a retry', async () => {
+  await offline.setUserScope('blocked-case');
+  const original = indexedDB.open.bind(indexedDB);
+  let request;
+  let closed = false;
+  indexedDB.open = () => {
+    request = {};
+    queueMicrotask(() => request.onblocked());
+    return request;
+  };
+  try {
+    await assert.rejects(offline.initDB('blocked-case'), /OFFLINE_DB_BLOCKED/);
+    request.result = { close() { closed = true; } };
+    request.onsuccess();
+    assert.equal(closed, true);
+  } finally {
+    indexedDB.open = original;
+  }
+  await offline.initDB('blocked-case');
+  assert.equal(await offline.pendingCount('blocked-case'), 0);
+});
+
+test('version changes invalidate the cached connection and allow reopening', async () => {
+  await offline.setUserScope('version-case');
+  const original = indexedDB.open.bind(indexedDB);
+  let connection;
+  indexedDB.open = (...args) => {
+    const req = original(...args);
+    req.addEventListener('success', () => { connection = req.result; });
+    return req;
+  };
+  try {
+    await offline.saveClient({ id: 'c', name: 'Preserved' }, 'version-case');
+    const previous = connection;
+    previous.onversionchange();
+    assert.equal((await offline.getAllClientsWithQuotes('version-case'))[0].info.name, 'Preserved');
+    assert.notEqual(connection, previous);
+  } finally {
+    indexedDB.open = original;
+  }
+});
+
+test('remote replacement cannot erase a newly staged local change', async () => {
+  await offline.setUserScope('remote-race');
+  await offline.stageClient({ id: 'local', name: 'Local change' }, 'createClient', 'remote-race');
+  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race'), false);
+  assert.equal((await offline.getAllClientsWithQuotes('remote-race'))[0].info.name, 'Local change');
+  assert.equal(await offline.pendingCount('remote-race'), 1);
+  await offline.processQueue('remote-race');
+  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race', () => false), false);
+  assert.equal((await offline.getAllClientsWithQuotes('remote-race')).length, 1);
+  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race'), true);
+  assert.equal((await offline.getAllClientsWithQuotes('remote-race')).length, 0);
+});

@@ -1,16 +1,9 @@
-/**
- * PDF helper utilities for pdfService.ts
- * - Enhanced renderHtmlBlock to respect block elements and explicit line breaks
- * - Improved list rendering with proper indentation and bullet handling
- * - Added basic page break detection inside rendering loops
- */
-
 export const loadImage = (src: string): Promise<HTMLImageElement | null> => {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => {
-      console.warn(`[pdf] Failed to load image: ${src}`);
+      console.warn('[pdf] Failed to load an attachment image');
       resolve(null);
     };
     img.src = src;
@@ -18,31 +11,38 @@ export const loadImage = (src: string): Promise<HTMLImageElement | null> => {
 };
 
 export const blobToBase64 = (blob: Blob): Promise<string> => {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => {
       const result = reader.result as string;
       const base64 = result.split(',')[1] || '';
-      resolve(base64);
+      if (base64) resolve(base64);
+      else reject(reader.error || new Error('Empty PDF font file'));
     };
+    reader.onerror = () => reject(reader.error || new Error('Could not read the PDF font'));
     reader.readAsDataURL(blob);
   });
 };
 
-export const addFontFromUrl = async (doc: any, url: string, vfsName: string, fontFamily: string, style: 'normal' | 'bold') => {
-  try {
-    const resp = await fetch(url);
-    if (!resp.ok) return;
-    const blob = await resp.blob();
-    const base64 = await blobToBase64(blob);
-    if (typeof doc.addFileToVFS === 'function' && typeof doc.addFont === 'function') {
-      doc.addFileToVFS(vfsName, base64);
-      doc.addFont(vfsName, fontFamily, style);
-    }
-  } catch (e) {
-    console.warn('[pdf] addFontFromUrl failed', url, e);
+const fontCache = new Map<string, Promise<string>>();
+
+export function fetchPdfFont(url: string) {
+  let asset = fontCache.get(url);
+  if (!asset) {
+    asset = fetch(url).then(async response => {
+      if (!response.ok) throw new Error(`Font asset returned ${response.status}`);
+      return blobToBase64(await response.blob());
+    });
+    fontCache.set(url, asset);
+    void asset.catch(() => fontCache.delete(url));
   }
-};
+  return asset;
+}
+
+export async function addFontFromUrl(doc: any, url: string, vfsName: string, fontFamily: string, style: 'normal' | 'bold') {
+  doc.addFileToVFS(vfsName, await fetchPdfFont(url));
+  doc.addFont(vfsName, fontFamily, style);
+}
 
 /**
  * Check and handle page break
@@ -69,11 +69,12 @@ export const renderParagraphTextWithInline = (
   maxWidth: number, 
   FONT: string, 
   fontSize: number, 
-  textColor: number[]
+  textColor: number[],
+  bottomMargin = 15
 ) => {
   const lineHeight = fontSize * 0.48;
   const paragraphSpacing = 1.2;
-  let currentY = checkPageBreak(doc, y, lineHeight);
+  let currentY = checkPageBreak(doc, y, lineHeight, bottomMargin);
   
   const indentSize = prefix ? 6 : 0;
   const contentStartX = x + indentSize;
@@ -81,7 +82,7 @@ export const renderParagraphTextWithInline = (
 
   const drawWord = (word: string, style: any, targetX: number, targetY: number) => {
     const fontStyle = style && style.fontStyle ? style.fontStyle : 'normal';
-    try { doc.setFont(FONT as any, fontStyle); } catch { doc.setFont('helvetica' as any, fontStyle); }
+    try { doc.setFont(style.fontFamily || FONT, fontStyle); } catch { doc.setFont('helvetica' as any, fontStyle); }
     doc.setFontSize(fontSize);
     doc.setTextColor(...textColor);
     doc.text(String(word), targetX, targetY);
@@ -114,33 +115,51 @@ export const renderParagraphTextWithInline = (
 
   // 3. Line wrapping with indentation
   for (const item of wordsWithStyle) {
-    const w = doc.getTextWidth(item.word);
-    
-    if (cursorX + w > x + maxWidth && cursorX > contentStartX) {
-      currentY += lineHeight + paragraphSpacing;
-      currentY = checkPageBreak(doc, currentY, lineHeight);
+    const fontStyle = item.style.fontStyle || 'normal';
+    const useInstalledStyle = doc.getFontList()[FONT]?.includes(fontStyle);
+    const needsUnicode = /[^\u0000-\u00ff]/.test(item.word);
+    const family = useInstalledStyle || needsUnicode ? FONT : 'helvetica';
+    const resolvedStyle = !useInstalledStyle && needsUnicode
+      ? (fontStyle === 'bolditalic' ? 'bold' : 'normal')
+      : fontStyle;
+    doc.setFont(family, resolvedStyle).setFontSize(fontSize);
+    if (item.word === '\n') {
+      currentY = checkPageBreak(doc, currentY + lineHeight, lineHeight, bottomMargin);
       cursorX = contentStartX;
+      continue;
     }
-    
-    if (cursorX === contentStartX && item.word.trim().length === 0) continue;
-
-    const widthUsed = drawWord(item.word, item.style, cursorX, currentY);
-    cursorX += widthUsed;
+    const availableWidth = maxWidth - indentSize;
+    const fragments: string[] = doc.getTextWidth(item.word) > availableWidth
+      ? doc.splitTextToSize(item.word, availableWidth)
+      : [item.word];
+    for (const fragment of fragments) {
+      doc.setFont(family, resolvedStyle).setFontSize(fontSize);
+      if (cursorX + doc.getTextWidth(fragment) > x + maxWidth && cursorX > contentStartX) {
+        currentY = checkPageBreak(doc, currentY + lineHeight, lineHeight, bottomMargin);
+        cursorX = contentStartX;
+      }
+      if (!fragment.trim() && cursorX === contentStartX) continue;
+      cursorX += drawWord(fragment, { ...item.style, fontStyle: resolvedStyle, fontFamily: family }, cursorX, currentY);
+    }
   }
 
   return currentY + lineHeight + paragraphSpacing;
 };
 
-export const renderHtmlBlock = (doc: any, html: string, x: number, y: number, maxWidth: number, FONT: string, sizes: any, textColor: number[]) => {
+export const renderHtmlBlock = (doc: any, html: string, x: number, y: number, maxWidth: number, FONT: string, sizes: any, textColor: number[], bottomMargin = 15) => {
   let parser;
   try {
     parser = new DOMParser();
   } catch (e) {
-    const plain = html.replace(/<\/?[^>]+(>|$)/g, "");
-    doc.setFont(FONT as any, 'normal').setFontSize(sizes.body).setTextColor(...textColor);
-    const lines = doc.splitTextToSize(plain, maxWidth);
-    doc.text(lines, x, y);
-    return y + lines.length * (sizes.body * 0.5);
+    const plain = html.replace(/<br\s*\/?\s*>|<\/(?:p|div|li|h[1-4])>/gi, '\n').replace(/<[^>]+>/g, '');
+    doc.setFont(FONT, 'normal').setFontSize(sizes.body).setTextColor(...textColor);
+    const lineHeight = sizes.body * 0.45;
+    for (const line of doc.splitTextToSize(plain, maxWidth)) {
+      y = checkPageBreak(doc, y, lineHeight, bottomMargin);
+      doc.text(line, x, y);
+      y += lineHeight;
+    }
+    return y;
   }
 
   // Normalize list structure
@@ -164,6 +183,7 @@ export const renderHtmlBlock = (doc: any, html: string, x: number, y: number, ma
     const el = node as Element;
     const tag = el.tagName.toLowerCase();
     const style: any = { ...parentStyle };
+    if (tag === 'br') return [{ text: '\n', style }];
     
     if (['b', 'strong'].includes(tag)) style.fontStyle = 'bold';
     if (['i', 'em'].includes(tag)) style.fontStyle = style.fontStyle === 'bold' ? 'bolditalic' : 'italic';
@@ -184,34 +204,37 @@ export const renderHtmlBlock = (doc: any, html: string, x: number, y: number, ma
 
         if (['h1', 'h2', 'h3', 'h4'].includes(tag)) {
           const size = tag === 'h1' ? sizes.title : tag === 'h2' ? sizes.h1 : sizes.h2;
-          currentY = checkPageBreak(doc, currentY, size * 0.6);
           try { doc.setFont(FONT as any, 'bold'); } catch { doc.setFont('helvetica' as any, 'bold'); }
           doc.setFontSize(size).setTextColor(...textColor);
           const lines = doc.splitTextToSize(el.textContent?.trim() || '', maxWidth);
-          doc.text(lines, x, currentY);
-          currentY += (lines.length * (size * 0.45)) + 4;
+          for (const line of lines) {
+            currentY = checkPageBreak(doc, currentY, size * 0.45, bottomMargin);
+            doc.text(line, x, currentY);
+            currentY += size * 0.45;
+          }
+          currentY += 4;
         } 
         else if (tag === 'ul' || tag === 'ol') {
           const listItems = Array.from(el.querySelectorAll('li'));
           listItems.forEach((li, idx) => {
             const prefix = tag === 'ol' ? `${idx + 1}.` : '•';
             const tokens = processNode(li);
-            currentY = renderParagraphTextWithInline(doc, prefix, tokens, x, currentY, maxWidth, FONT, sizes.body, textColor);
+            currentY = renderParagraphTextWithInline(doc, prefix, tokens, x, currentY, maxWidth, FONT, sizes.body, textColor, bottomMargin);
           });
           currentY += 2;
         } 
         else if (tag === 'li') {
           const tokens = processNode(el);
-          currentY = renderParagraphTextWithInline(doc, '•', tokens, x, currentY, maxWidth, FONT, sizes.body, textColor);
+          currentY = renderParagraphTextWithInline(doc, '•', tokens, x, currentY, maxWidth, FONT, sizes.body, textColor, bottomMargin);
         }
         else if (tag === 'br') {
           currentY += (sizes.body * 0.5) + 2;
-          currentY = checkPageBreak(doc, currentY, 2);
+          currentY = checkPageBreak(doc, currentY, 2, bottomMargin);
         } 
         else if (['p', 'div', 'section', 'article'].includes(tag)) {
           const tokens = processNode(el);
           if (tokens.length > 0 && tokens.some(t => t.text.trim().length > 0)) {
-            currentY = renderParagraphTextWithInline(doc, '', tokens, x, currentY, maxWidth, FONT, sizes.body, textColor);
+            currentY = renderParagraphTextWithInline(doc, '', tokens, x, currentY, maxWidth, FONT, sizes.body, textColor, bottomMargin);
             currentY += 1;
           } else {
             // Handle empty paragraphs as line breaks
@@ -222,7 +245,7 @@ export const renderHtmlBlock = (doc: any, html: string, x: number, y: number, ma
           walk(node.childNodes);
         }
       } else if (node.nodeType === 3 && node.textContent?.trim()) {
-        currentY = renderParagraphTextWithInline(doc, '', [{ text: node.textContent, style: {} }], x, currentY, maxWidth, FONT, sizes.body, textColor);
+        currentY = renderParagraphTextWithInline(doc, '', [{ text: node.textContent, style: {} }], x, currentY, maxWidth, FONT, sizes.body, textColor, bottomMargin);
       }
     });
   };

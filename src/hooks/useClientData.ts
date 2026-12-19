@@ -41,7 +41,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
         if (version !== revision.current) return null;
         // Persist remote authoritative copy into local IndexedDB
         try {
-          await offline.replaceClientsAndQuotes(remoteClients, userId);
+          if (!await offline.replaceClientsAndQuotes(remoteClients, userId, () => mounted && version === revision.current)) return null;
         } catch (e) {
           // eslint-disable-next-line no-console
           console.warn('[useClientData] failed to persist remote clients locally', e);
@@ -93,20 +93,44 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
     // One listener owns replay and refresh. Coalesce reconnects during initialization.
     let pending = initialize();
+    let refreshQueued = false;
     const handleOnlineRefresh = () => {
+      if (!mounted || !isAuthenticated || !userId || !navigator.onLine || refreshQueued) return;
+      refreshQueued = true;
       pending = pending.catch(() => undefined).then(async () => {
         if (!mounted || !navigator.onLine) return;
         const snapshot = await fetchRemoteAndPersist();
         if (mounted && snapshot) setClients(snapshot);
-      });
+      }).catch(error => {
+        console.warn('[useClientData] resume sync failed', error);
+      }).finally(() => { refreshQueued = false; });
+    };
+    // Resuming an already-open editor must not replace its draft with a remote snapshot.
+    // Replay durable operations only; full refresh stays with initialization/reconnection.
+    let replayQueued = false;
+    const handleResume = () => {
+      if (!mounted || !isAuthenticated || !userId || !navigator.onLine || refreshQueued || replayQueued) return;
+      replayQueued = true;
+      pending = pending.catch(() => undefined).then(async () => {
+        if (mounted && navigator.onLine) await offline.processQueue(userId);
+      }).catch(() => undefined).finally(() => { replayQueued = false; });
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') handleResume();
     };
     void pending.catch(fail);
     window.addEventListener('online', handleOnlineRefresh);
+    window.addEventListener('pageshow', handleResume);
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       mounted = false;
       clearTimeout(timeout);
       window.removeEventListener('online', handleOnlineRefresh);
+      window.removeEventListener('pageshow', handleResume);
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleVisibility);
 
     };
   }, [isAuthenticated, userId, onSettingsLoaded, attempt]);

@@ -1,5 +1,5 @@
 import { useQuoteEmail } from '../hooks/useQuoteEmail';
-import { totals, priced, money, requiresPricingReview } from '../domain/quote';
+import { totals, priced, money, requiresPricingReview, quoteLabel } from '../domain/quote';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import QuoteWizardStep1 from '../components/QuoteWizardStep1';
@@ -8,7 +8,7 @@ import { RoomForm } from '../../components/RoomForm';
 import { ArrowRight, Download } from 'lucide-react';
 import { PdfViewerModal } from '../components/PdfViewerModal';
 import { LanguageSelectModal } from '../components/LanguageSelectModal';
-import { generatePDF } from '../services/pdfService';
+import { canPrewarmPdf, preparePdfExport, loadPdfService, pdfPrepared } from '../services/pdfLoader';
 import ExternalEditor from '../../components/ExternalEditor';
 import GenericEditor from '../../components/GenericEditor';
 import { RenderingPhotosSection } from '../components/RenderingPhotosSection';
@@ -56,16 +56,18 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
   const [pdfName, setPdfName] = useState('');
-  const { handleSendEmail, isSendingEmail } = useQuoteEmail(pdfDoc, pdfName, selectedClientInfo, localQuote);
+  const [pdfDelivery, setPdfDelivery] = useState<{ quote: Quote; client: ClientInfo } | null>(null);
+  const { handleSendEmail, isSendingEmail } = useQuoteEmail(pdfDoc, pdfName, pdfDelivery?.client || selectedClientInfo, pdfDelivery?.quote || localQuote);
 
   // The room form saves separately. Ignore older snapshots while a local removal is pending.
   useEffect(() => {
     if (pendingRooms.current === selectedQuote.rooms) pendingRooms.current = null;
     const rooms = pendingRooms.current ?? selectedQuote.rooms;
-    const next = priced({ ...latestQuote.current, rooms, quoteNumber: selectedQuote.quoteNumber });
+    const source = writeStatus === 'ready' && !editingModule && !reviewSaving ? selectedQuote : latestQuote.current;
+    const next = priced({ ...source, rooms, quoteNumber: selectedQuote.quoteNumber });
     latestQuote.current = next;
     setLocalQuote(next);
-  }, [selectedQuote.rooms, selectedQuote.quoteNumber]);
+  }, [selectedQuote]);
 
   useEffect(() => {
     if (!editingModule && writeStatus === 'ready' && !reviewSaving) return;
@@ -96,24 +98,49 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     });
   }, [onUpdateQuote]);
 
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let disposed = false;
+    const schedule = () => {
+      if (!canPrewarmPdf(navigator) || pdfPrepared()) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!disposed) void preparePdfExport().catch(() => { /* explicit export will report errors */ });
+      }, 1100);
+    };
+    schedule();
+    window.addEventListener('online', schedule);
+    return () => { disposed = true; clearTimeout(timer); window.removeEventListener('online', schedule); };
+  }, []);
+
   const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean }) => {
     if (generatingPdf.current || writeStatus !== 'ready' || editingModule) return;
     generatingPdf.current = true;
     setPdfGenerating(true);
     setIsLangModalOpen(false);
-    const loadingToast = toast.loading('Generazione PDF...');
+    const loadingToast = toast.loading(pdfPrepared() ? 'Generazione PDF…' : 'Preparazione del PDF…');
     
     try {
-      const doc = await generatePDF({ ...localQuote, totalCost, pdfLanguage: selectedLang }, selectedClientInfo!, companySettings, options);
+      await preparePdfExport();
+      const { generatePDF } = await loadPdfService();
+      const quoteSnapshot = { ...localQuote, totalCost, pdfLanguage: selectedLang };
+      const clientSnapshot = { ...selectedClientInfo };
+      const doc = await generatePDF(quoteSnapshot, clientSnapshot, companySettings, options);
       if (doc) {
         setPdfDoc(doc);
+        setPdfDelivery({ quote: quoteSnapshot, client: clientSnapshot });
         setPdfName(`Preventivo_${localQuote.quoteNumber || localQuote.id.slice(0, 6)}.pdf`);
         setIsPdfModalOpen(true);
         toast.success("PDF pronto!", { id: loadingToast });
       } else toast.error('PDF non creato. Riprova.', { id: loadingToast });
     } catch (error) {
-      console.error("PDF Error", error);
-      toast.error('PDF non creato. Riprova.', { id: loadingToast });
+      console.error('PDF generation failed', error);
+      const message = error instanceof Error && error.name === 'PdfFontError' ? error.message : !navigator.onLine && !pdfPrepared()
+        ? 'L’esportazione PDF non è ancora pronta offline. Riconnettiti e riprova.'
+        : !pdfPrepared()
+        ? 'Non è stato possibile preparare il PDF. Verifica la connessione e riprova; se hai appena aggiornato Myllo, ricarica dopo avere salvato.'
+        : 'PDF non creato. Riprova.';
+      toast.error(message, { id: loadingToast, duration: 7000 });
     } finally {
       generatingPdf.current = false;
       setPdfGenerating(false);
@@ -168,7 +195,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
           <div className="quote-editor-header">
             <button type="button" className="quiet" onClick={onBack} disabled={!isReady}>‹ Cliente</button>
             <div className="min-w-0">
-              <h1>Preventivo {localQuote.quoteNumber}</h1>
+              <h1>Preventivo {quoteLabel(localQuote)}</h1>
               <p className="quote-muted">{selectedClientInfo.name}</p>
             </div>
             <button type="button" className="quiet" disabled={!isReady || pdfGenerating} onClick={openPdf}>
@@ -229,7 +256,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         </section>
       )}
       <LanguageSelectModal isOpen={isLangModalOpen} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
-      <PdfViewerModal clientEmail={selectedClientInfo.email} onSendEmail={handleSendEmail} isSending={isSendingEmail} isOpen={isPdfModalOpen} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
+      <PdfViewerModal clientEmail={pdfDelivery?.client.email ?? selectedClientInfo.email} onSendEmail={handleSendEmail} isSending={isSendingEmail} isOpen={isPdfModalOpen} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
     </div>
   );
 };

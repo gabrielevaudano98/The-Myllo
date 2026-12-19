@@ -19,6 +19,7 @@ import * as offline from './services/offline';
 import { ModulesSettings } from './pages/ModulesSettings';
 import { DEFAULT_SETTINGS } from './constants/defaults';
 import toast from 'react-hot-toast';
+import { readTheme, persistTheme, applyTheme } from './utils/theme';
 
 enum Screen {
   DASHBOARD = 'DASHBOARD',
@@ -99,16 +100,10 @@ const Workspace: React.FC = () => {
     onConfirm: () => {}
   });
 
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    return (localStorage.getItem('theme') as 'light' | 'dark') || 'light';
-  });
-
-  useEffect(() => { localStorage.removeItem('artimillo_settings_minimal'); }, []);
-
+  const [theme, setTheme] = useState<'light' | 'dark'>(readTheme);
   useEffect(() => {
-    if (theme === 'dark') document.documentElement.classList.add('dark');
-    else document.documentElement.classList.remove('dark');
-    localStorage.setItem('theme', theme);
+    applyTheme(theme);
+    persistTheme(theme);
   }, [theme]);
 
   const selectedClient = clients.find(c => c.info.id === selectedClientId) || null;
