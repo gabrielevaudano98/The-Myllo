@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Trash2, FileText, Tag, Edit, Check, X, PlusCircle, Copy } from 'lucide-react';
+import { Trash2, FileText, Tag, Edit, Check, X, PlusCircle, Copy, ArrowUp, ArrowDown } from 'lucide-react';
 import { QuoteModuleInstance, CustomModule, Quote } from '../types';
-import { duplicateInstance, planTemplateToggle, removeInstance as withoutInstance, templateInstances, toggleTemplate as toggledTemplate } from '../domain/modules';
+import { canMoveInstance, duplicateInstance, moveInstance, planTemplateToggle, removeInstance as withoutInstance, templateInstances, toggleTemplate as toggledTemplate, type MoveDirection } from '../domain/modules';
 import { canConfirmDraft, initialModuleEditor, isDraftDirty, moduleEditorReducer, type ModuleEditorAction, type ModuleEditorState } from '../domain/moduleEditor';
 import { RichTextEditor } from './RichTextEditor';
 
@@ -30,6 +30,8 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
   const [notice, setNotice] = useState('');
   const newButtonRef = useRef<HTMLButtonElement>(null);
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
+  const moveButtons = useRef(new Map<string, HTMLButtonElement>());
+  const [moveAnnouncement, setMoveAnnouncement] = useState('');
   const selected = editor.items;
   const draft = editor.draft;
   const editingInstanceId = draft?.instanceId ?? null;
@@ -104,6 +106,22 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
     if (next.items.some(item => item.id === newId)) requestAnimationFrame(() => editButtons.current.get(newId)?.focus());
   };
 
+  // Manual order of the quote's clauses (#100): changes only the instance order, never the template library.
+  const move = (id: string, direction: MoveDirection) => {
+    const before = editorRef.current.items;
+    if (!canMoveInstance(before, id, direction)) return;
+    setNotice('');
+    const next = dispatch({ type: 'setItems', items: moveInstance(before, id, direction) });
+    const position = next.items.findIndex(item => item.id === id) + 1;
+    setMoveAnnouncement(`Spostato in posizione ${position} di ${next.items.length}`);
+    // The same button keeps focus; at a boundary the button becomes disabled, so focus goes to the other arrow.
+    requestAnimationFrame(() => {
+      const same = moveButtons.current.get(`${id}:${direction}`);
+      const other = moveButtons.current.get(`${id}:${direction === 'up' ? 'down' : 'up'}`);
+      (same && !same.disabled ? same : other)?.focus();
+    });
+  };
+
   const cancelEditing = () => { dispatch({ type: 'cancel' }); };
   const startEditing = (m: QuoteModuleInstance) => { setNotice(''); dispatch({ type: 'startEdit', id: m.id }); };
   const saveEditedInstance = () => { dispatch({ type: 'confirm' }); };
@@ -170,6 +188,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
            </div>
 
            {notice && <p role="status" className="text-sm text-slate-500 px-2">{notice}</p>}
+           <p aria-live="polite" className="sr-only">{moveAnnouncement}</p>
            {draft?.isNew && <div className="space-y-3 rounded-2xl border border-brand-500 bg-white dark:bg-slate-800 p-4">
              <p className="font-semibold">Nuovo modulo · bozza</p>
              <p className="text-sm text-slate-500">Conferma per aggiungerlo al preventivo.</p>
@@ -224,6 +243,8 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
                            </div>
                         </div>
                         <div className="flex gap-1 shrink-0">
+                           <button ref={element => { if (element) moveButtons.current.set(`${s.id}:up`, element); else moveButtons.current.delete(`${s.id}:up`); }} onClick={() => move(s.id, 'up')} disabled={!!editingInstanceId || !canMoveInstance(selected, s.id, 'up')} aria-label={`Sposta sopra ${s.title || 'modulo'}`} className="p-1.5 text-slate-400 hover:text-brand-600 transition-colors disabled:opacity-30 disabled:hover:text-slate-400"><ArrowUp size={14}/></button>
+                           <button ref={element => { if (element) moveButtons.current.set(`${s.id}:down`, element); else moveButtons.current.delete(`${s.id}:down`); }} onClick={() => move(s.id, 'down')} disabled={!!editingInstanceId || !canMoveInstance(selected, s.id, 'down')} aria-label={`Sposta sotto ${s.title || 'modulo'}`} className="p-1.5 text-slate-400 hover:text-brand-600 transition-colors disabled:opacity-30 disabled:hover:text-slate-400"><ArrowDown size={14}/></button>
                            <button ref={element => { if (element) editButtons.current.set(s.id, element); else editButtons.current.delete(s.id); }} onClick={() => startEditing(s)} disabled={!!editingInstanceId} aria-label={`Modifica ${s.title || 'modulo'}`} className="p-1.5 text-slate-400 hover:text-brand-600 transition-colors"><Edit size={14}/></button>
                            <button onClick={() => duplicate(s.id)} disabled={!!editingInstanceId} aria-label={`Duplica ${s.title || 'modulo'}`} className="p-1.5 text-slate-400 hover:text-brand-600 transition-colors"><Copy size={14}/></button>
                            <button onClick={() => removeInstance(s.id)} disabled={!!editingInstanceId} aria-label={`Rimuovi ${s.title || 'modulo'}`} className="p-1.5 text-slate-300 hover:text-red-500 transition-colors"><Trash2 size={14}/></button>

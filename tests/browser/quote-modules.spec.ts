@@ -74,3 +74,31 @@ test('modules: destination, cancel, leave guard and single confirm', async ({ pa
   await expect.poll(async () => (await storedModules(page)).map((item: { templateId?: string }) => item.templateId ?? null))
     .toEqual([null, 'myllo-decorazione']);
 });
+
+test('clauses: move up/down keeps focus, announces position and disables boundaries (#100)', async ({ page }) => {
+  await page.goto('/tests/visual/quote.html?modules=1');
+  await expect(page.getByRole('heading', { name: 'Preventivo 42' })).toBeVisible();
+  await phase(page, /Descrizione/).click();
+  const template = (name: string) => page.getByRole('button', { name: new RegExp(`^${name} (Seleziona|Selezionato)`) });
+  await template('Ripristino e rasatura').click();
+  await template('Finitura decorativa').click();
+  const order = async () => (await storedModules(page)).map((item: { title: string }) => item.title);
+  const first = await order();
+  expect(first).toHaveLength(2);
+
+  // First item cannot move up; last cannot move down.
+  await expect(page.getByRole('button', { name: `Sposta sopra ${first[0]}` })).toBeDisabled();
+  await expect(page.getByRole('button', { name: `Sposta sotto ${first[1]}` })).toBeDisabled();
+
+  // Move the second clause up: order persisted, focus on its own "Sposta sopra", live announcement.
+  await page.getByRole('button', { name: `Sposta sopra ${first[1]}` }).click();
+  await expect.poll(order).toEqual([first[1], first[0]]);
+  await expect(page.getByText('Spostato in posizione 1 di 2', { exact: true })).toBeAttached();
+  await expect(page.getByRole('button', { name: `Sposta sopra ${first[1]}` })).toBeDisabled();
+  await expect(page.getByRole('button', { name: `Sposta sotto ${first[1]}` })).toBeFocused();
+
+  // Reopening the step keeps the instance order (persisted in the quote, not the templates).
+  await phase(page, /Lavori/).click();
+  await phase(page, /Descrizione/).click();
+  await expect.poll(order).toEqual([first[1], first[0]]);
+});
