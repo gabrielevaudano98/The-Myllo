@@ -43,37 +43,6 @@
       "checkpoint": "Draft #143 head ca5e94c378323b18d3fdd23b2bf4b062c0df2842; independent draft review and local gates pass 49 Node/27 browser; awaits isolated real mail/provider proof and CI/preview; no activation, no merge or deploy. Do not duplicate."
     },
     {
-      "id": "sol-20261219-sync-amber",
-      "role": "Sol",
-      "issues": [
-        104,
-        105
-      ],
-      "paths": [
-        "src/components/Header.tsx",
-        "src/styles/workspace.css",
-        "src/services/offline.ts",
-        "src/services/db.ts",
-        "src/hooks/useClientData.ts",
-        "src/App.tsx",
-        "tests/offline.test.mjs",
-        "tests/browser/sync-status.spec.ts",
-        "tests/browser/sync-resume.spec.ts",
-        "docs/sync-evidence/queue-read-error.png",
-        "docs/sync-evidence/queue-waiting.png",
-        "docs/sync-evidence/queue-confirmed-empty.png",
-        "docs/sync-evidence/resumed-editor.png",
-        "tests/db-retry.test.mjs"
-      ],
-      "baseSha": "2e806c4aa8420f308aa866f5ce81f83f7f9c12b6",
-      "branch": "codex/003-104-105-sync-amber",
-      "state": "review",
-      "updatedAt": "2026-12-19T18:07:29.292Z",
-      "reviewAfter": "2026-12-19T21:52:32.562Z",
-      "pr": 145,
-      "checkpoint": "PR #145 head 0305b1586cb8122ec0766f6094c72cbd0f65fa83, exact rebased main 2e806c4aa8420f308aa866f5ce81f83f7f9c12b6; combined 59 Node/93 browser, independent review corrected stale race, #105 expiry residual. Await CI/preview and verified deploy."
-    },
-    {
       "id": "luna-20261219-auth-production-qa",
       "role": "Luna",
       "issues": [
@@ -140,19 +109,29 @@
       "checkpoint": "Approved independent 12/12 focused and adversarial decimal/focus; rebased on main b89cdf1, combined gates running; 3 synthetic screenshot evidence. #84 physical/staging remains open."
     },
     {
-      "id": "astra-20261219-merge-amber",
-      "role": "Astra",
-      "issues": [],
-      "paths": [
-        "@merge/main"
+      "id": "terra-20261219-customer-gold",
+      "role": "Terra",
+      "issues": [
+        40,
+        92
       ],
-      "baseSha": "2e806c4aa8420f308aa866f5ce81f83f7f9c12b6",
-      "branch": "main",
-      "state": "review",
-      "updatedAt": "2026-12-19T18:08:58.567Z",
-      "reviewAfter": "2026-12-19T22:08:58.567Z",
-      "pr": 145,
-      "checkpoint": "Exact DATA head 0305b1586cb8122ec0766f6094c72cbd0f65fa83; CI 50521288138 success; Vercel Preview READY; 59/93 and re-review. #104 preview protected staging browser gap and #105 auth expiry gap remain open."
+      "paths": [
+        "src/App.tsx",
+        "src/pages/Dashboard.tsx",
+        "src/pages/ClientDetails.tsx",
+        "tests/browser/customer-creation.spec.ts",
+        "src/hooks/useClientData.ts",
+        "src/services/offline.ts",
+        "tests/offline.test.mjs",
+        "tests/browser/customer-idempotence.spec.ts"
+      ],
+      "baseSha": "b89cdf141c50015afbde5f3ea3055aac05d7ceb8",
+      "branch": "codex/003-40-92-customer-gold",
+      "state": "working",
+      "updatedAt": "2026-12-19T18:12:32.849Z",
+      "reviewAfter": "2026-12-19T22:12:32.849Z",
+      "pr": null,
+      "checkpoint": "Released published DATA claims. Follow-up #40 duplicate suggestions real archive and focus return; #92 stable intended ID through creation retry and synthetic latency/timeout/homonyms. Exact files, separate agents and review."
     }
   ]
 }
