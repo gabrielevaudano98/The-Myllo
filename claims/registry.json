@@ -62,15 +62,16 @@
         "docs/sync-evidence/queue-read-error.png",
         "docs/sync-evidence/queue-waiting.png",
         "docs/sync-evidence/queue-confirmed-empty.png",
-        "docs/sync-evidence/resumed-editor.png"
+        "docs/sync-evidence/resumed-editor.png",
+        "tests/db-retry.test.mjs"
       ],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "codex/003-104-105-sync-amber",
       "state": "working",
-      "updatedAt": "2026-12-19T17:55:28.924Z",
+      "updatedAt": "2026-12-19T17:56:41.004Z",
       "reviewAfter": "2026-12-19T21:52:32.562Z",
       "pr": null,
-      "checkpoint": "Review DATA dopo race fix APPROVE implementazione, 19/19 engine e 18/18 resume, 3/3 stato. Expiry reale perde draft puramente memoria; #105 resta open. Riserva 4 screenshot sintetici per PR."
+      "checkpoint": "Suite completa ha rivelato mock db-retry senza neonAuth export; riservato test per aggiornare fixture e verificare bypass cache sessione."
     },
     {
       "id": "terra-20261219-ux-cedar",
