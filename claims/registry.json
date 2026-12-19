@@ -126,15 +126,18 @@
         "tests/browser/workspace.spec.ts",
         "tests/browser/discount.spec.ts",
         "components/GenericEditor.tsx",
-        "components/ExternalEditor.tsx"
+        "components/ExternalEditor.tsx",
+        "docs/ux-evidence/quote-rows-320-light.png",
+        "docs/ux-evidence/quote-rows-390-dark-edit.png",
+        "docs/ux-evidence/quote-rows-1440-light.png"
       ],
-      "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
+      "baseSha": "b89cdf141c50015afbde5f3ea3055aac05d7ceb8",
       "branch": "codex/003-84-quote-rows-elm",
       "state": "working",
-      "updatedAt": "2026-12-19T18:01:28.789Z",
+      "updatedAt": "2026-12-19T18:10:54.306Z",
       "reviewAfter": "2026-12-19T22:00:09.097Z",
       "pr": null,
-      "checkpoint": "Expanded precise GenericEditor/ExternalEditor paths to centralize accessible delete confirm + focus restoration without behavior/pricing change."
+      "checkpoint": "Approved independent 12/12 focused and adversarial decimal/focus; rebased on main b89cdf1, combined gates running; 3 synthetic screenshot evidence. #84 physical/staging remains open."
     },
     {
       "id": "astra-20261219-merge-amber",
