@@ -4,7 +4,10 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Moon, Sun, LogOut, Check } from 'lucide-react';
 import { Button } from './Button';
 import { CompanySettings } from '../types';
+import { pruneEdits, createDraftStore, type SettingsEdits } from '../src/domain/settingsDraft';
 import '../src/styles/settings.css';
+
+const draftStore = createDraftStore();
 
 interface SettingsPageProps {
   theme: 'light' | 'dark';
@@ -26,22 +29,25 @@ const fields = [
 ] as const;
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onBack, settings, onSaveSettings, onOpenModules }) => {
-  const [formData, setFormData] = useState<CompanySettings>(settings);
-  const [savedData, setSavedData] = useState<CompanySettings>(settings);
+  const { session, signOut } = useSession();
+  const accountId = session?.user.id ?? 'anonymous';
+  const [edits, setEdits] = useState<SettingsEdits>(() => pruneEdits(settings, draftStore.get(accountId)));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saveMessage, setSaveMessage] = useState('');
-  const { session, signOut } = useSession();
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
-  const hasChanges = JSON.stringify(formData) !== JSON.stringify(savedData);
+  const dirty = pruneEdits(settings, edits);
+  const formData: CompanySettings = { ...settings, ...dirty };
+  const hasChanges = Object.keys(dirty).length > 0;
   const busy = saving || signingOut;
-  useEffect(() => {
-    if (!hasChanges && !busy) {
-      setFormData(settings);
-      setSavedData(settings);
-    }
-  }, [settings, hasChanges, busy]);
+  useEffect(() => { draftStore.set(accountId, dirty); });
+  function discardDraft() {
+    draftStore.discard(accountId);
+    setEdits({});
+    setSaveMessage('Bozza scartata.');
+    setSaveError('');
+  }
   useEffect(() => {
     if (!hasChanges && !saving) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -50,7 +56,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
   }, [hasChanges, saving]);
 
   function leave(action: () => void) {
-    if (!busy && (!hasChanges || window.confirm('Vuoi uscire senza salvare le modifiche?'))) action();
+    if (!busy && (!hasChanges || window.confirm('Vuoi uscire senza salvare le modifiche?'))) { draftStore.discard(accountId); action(); }
+  }
+  function openModules() {
+    if (busy) return;
+    draftStore.set(accountId, dirty);
+    onOpenModules();
   }
   async function handleSignOut() {
     if (busy || (hasChanges && !window.confirm('Vuoi uscire senza salvare le modifiche?'))) return;
@@ -64,7 +75,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
     }
   }
   function handleChange(field: keyof CompanySettings, value: string) {
-    setFormData(previous => ({ ...previous, [field]: value }));
+    setEdits(previous => ({ ...previous, [field]: value }));
     setSaveMessage('');
     setSaveError('');
   }
@@ -74,8 +85,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
     setSaving(true);
     setSaveError('');
     try {
-      if (await onSaveSettings(formData)) {
-        setSavedData(formData);
+      if (await onSaveSettings({ ...settings, ...dirty })) {
+        draftStore.discard(accountId);
+        setEdits({});
         setSaveMessage('Modifiche salvate sul dispositivo.');
       } else setSaveError('Salvataggio non riuscito. Le modifiche non sono state perse: riprova.');
     } catch {
@@ -104,7 +116,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
           <section className="settings-section">
             <h2>Moduli riutilizzabili</h2>
             <p className="settings-muted">{settings.savedModules?.length ?? 0} modelli per i preventivi</p>
-            <Button variant="outline" disabled={busy} onClick={() => leave(onOpenModules)}>Gestisci moduli <ArrowRight size={17} aria-hidden/></Button>
+            {hasChanges && <p className="settings-muted">Le modifiche ai dati aziendali restano in bozza finché non torni qui.</p>}
+            <Button variant="outline" disabled={busy} onClick={() => openModules()}>Gestisci moduli <ArrowRight size={17} aria-hidden/></Button>
           </section>
           <AccountSecurity />
         </div>
@@ -135,6 +148,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
           <div className="settings-save">
             <div role="status">{saveMessage || (hasChanges ? 'Modifiche da salvare' : '')}</div>
             {saveError && <p role="alert" className="settings-error">{saveError}</p>}
+            {hasChanges && <Button type="button" variant="outline" onClick={discardDraft} disabled={busy}>Scarta modifiche</Button>}
             <Button type="submit" disabled={!hasChanges || busy}><Check size={18} aria-hidden/>{saving ? 'Salvataggio…' : 'Salva modifiche'}</Button>
           </div>
         </form>
