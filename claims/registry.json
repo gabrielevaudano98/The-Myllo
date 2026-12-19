@@ -67,6 +67,31 @@
       "reviewAfter": "2026-12-19T16:48:05.654Z",
       "pr": null,
       "checkpoint": "Criteri letti; #104 stati outbox/accessibilità, #105 ripresa con sessione fresca e replay coordinato anche due schede; nessuna modifica auth provider o schema. Agenti disgiunti + review."
+    },
+    {
+      "id": "terra-20261219-ux-cedar",
+      "role": "Terra",
+      "issues": [
+        40,
+        140
+      ],
+      "paths": [
+        "components/ClientForm.tsx",
+        "src/components/ClientForm.tsx",
+        "src/styles/customer-form.css",
+        "tests/browser/customer-form.spec.ts",
+        "tests/visual/customer-form.html",
+        "tests/visual/customer-form.tsx",
+        "docs/UX-CLIENT-QUOTE-AUDIT.md",
+        "tests/design-system.test.mjs"
+      ],
+      "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
+      "branch": "codex/003-40-140-ux-cedar",
+      "state": "working",
+      "updatedAt": "2026-12-19T12:53:43.236Z",
+      "reviewAfter": "2026-12-19T16:53:43.236Z",
+      "pr": null,
+      "checkpoint": "Prima tranche del redesign #36: form cliente canonico, test reali sintetici, guardia design system e audit; App.tsx resta riservato al DATA; integrazione suggerimenti duplicati dopo coordinamento."
     }
   ]
 }
