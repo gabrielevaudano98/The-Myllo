@@ -66,7 +66,8 @@ export function Login() {
     ? 'Password aggiornata. Accedi con quella nuova.' : '');
   const [retryAt, setRetryAt] = useState(0);
   const [now, setNow] = useState(Date.now);
-  const pending = useRef(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   const alertRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
@@ -90,47 +91,63 @@ export function Login() {
     setRetryAt(0);
     setMode(next); setPassword(''); setShow(false); setOtp(''); setError(''); setNotice('');
   };
-  const run = async (execute: () => Promise<void>, action = 'form') => {
+  const run = async (execute: (signal: AbortSignal) => Promise<void>, action = 'form') => {
     if (pending.current) return;
     if (!navigator.onLine) { setError('Sei offline. Riconnettiti e riprova.'); return; }
-    pending.current = true;
+    const attempt = new AbortController();
+    pending.current = attempt;
     setBusy(true); setBusyAction(action); setError(''); setNotice('');
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => {
+      if (pending.current !== attempt) return;
+      pending.current = null;
+      setBusy(false);
+      setBusyAction('');
+    };
+    const timer = setTimeout(() => {
+      if (attempt.signal.aborted) return;
+      attempt.abort();
+      setError('La richiesta ha impiegato troppo tempo. Controlla la connessione e riprova.');
+      finish();
+    }, 20_000);
     try {
-      await Promise.race([execute(), new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('timeout')), 20000);
-      })]);
-    }
-    catch { setError('Connessione al servizio interrotta. Riprova tra poco.'); }
-    finally { clearTimeout(timer); pending.current = false; setBusy(false); setBusyAction(''); }
-  };
-  const acceptSession = async () => {
-    if (!await refreshSession()) {
-      setError('Sessione non disponibile. Consenti i cookie per Myllo e riprova, oppure richiedi un link via email.');
+      await execute(attempt.signal);
+    } catch {
+      if (!attempt.signal.aborted) setError('Connessione al servizio interrotta. Riprova tra poco.');
+    } finally {
+      clearTimeout(timer);
+      if (!attempt.signal.aborted) finish();
     }
   };
-  const verifyAddress = async (address: string) => {
+  const acceptSession = async (signal: AbortSignal) => {
+    if (!await refreshSession(signal) && !signal.aborted) {
+      setError('Sessione non disponibile. Consenti i cookie per Myllo e riprova.');
+    }
+  };
+  const verifyAddress = async (address: string, signal: AbortSignal) => {
     setMode('verify'); setPassword(''); setShow(false); armResend();
     const { error: sendError } = await neonAuth.emailOtp.sendVerificationOtp({
       email: address, type: 'email-verification',
-    });
+    }, { signal });
+    if (signal.aborted) return;
     if (sendError) setError(errorText(sendError));
     else setNotice('Controlla la posta in arrivo e la cartella spam.');
   };
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    void run(async () => {
+    void run(async signal => {
       const address = email.trim();
       switch (mode) {
         case 'login': {
-          const result = await neonAuth.signIn.email({ email: address, password });
-          if (result.error?.code === 'EMAIL_NOT_VERIFIED') await verifyAddress(address);
+          const result = await neonAuth.signIn.email({ email: address, password }, { signal });
+          if (signal.aborted) return;
+          if (result.error?.code === 'EMAIL_NOT_VERIFIED') await verifyAddress(address, signal);
           else if (result.error) setError(errorText(result.error));
-          else await acceptSession();
+          else await acceptSession(signal);
           break;
         }
         case 'register': {
-          const result = await neonAuth.signUp.email({ name: name.trim(), email: address, password });
+          const result = await neonAuth.signUp.email({ name: name.trim(), email: address, password }, { signal });
+          if (signal.aborted) return;
           if (result.error?.code === 'USER_ALREADY_EXISTS' || result.error?.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
             setNotice('Puoi provare ad accedere o a recuperare la password.');
           } else if (result.error) setError(errorText(result.error));
@@ -141,28 +158,32 @@ export function Login() {
           break;
         }
         case 'verify': {
-          const result = await neonAuth.emailOtp.verifyEmail({ email: address, otp: otp.trim() });
+          const result = await neonAuth.emailOtp.verifyEmail({ email: address, otp: otp.trim() }, { signal });
+          if (signal.aborted) return;
           if (result.error) { setError(errorText(result.error)); break; }
-          if (!await refreshSession()) {
+          if (!await refreshSession(signal) && !signal.aborted) {
             setMode('login'); setOtp(''); setNotice('Email verificata. Accedi con la tua password.');
           }
           break;
         }
         case 'forgot': {
-          const result = await neonAuth.requestPasswordReset({ email: address, redirectTo: callback('reset') });
+          const result = await neonAuth.requestPasswordReset({ email: address, redirectTo: callback('reset') }, { signal });
+          if (signal.aborted) return;
           if (result.error && result.error.status !== 404) setError(errorText(result.error));
           else { armResend(); setNotice('Se esiste un account associato, riceverai le istruzioni. Controlla anche lo spam.'); }
           break;
         }
         case 'magic': {
-          const result = await neonAuth.signIn.magicLink({ email: address, callbackURL: callback(), errorCallbackURL: callback() });
+          const result = await neonAuth.signIn.magicLink({ email: address, callbackURL: callback(), errorCallbackURL: callback() }, { signal });
+          if (signal.aborted) return;
           if (result.error && result.error.status !== 404) setError(errorText(result.error));
           else { armResend(); setNotice('Se esiste un account associato, riceverai un link per accedere.'); }
           break;
         }
         case 'reset': {
           if (!resetToken) { setError('Il link è scaduto o non è valido. Richiedine uno nuovo.'); break; }
-          const result = await neonAuth.resetPassword({ token: resetToken, newPassword: password });
+          const result = await neonAuth.resetPassword({ token: resetToken, newPassword: password }, { signal });
+          if (signal.aborted) return;
           if (result.error) setError(errorText(result.error));
           else {
             location.replace(callback('password-updated'));
@@ -172,9 +193,14 @@ export function Login() {
       }
     });
   };
-  const social = (provider: Provider) => void run(async () => {
-    const result = await neonAuth.signIn.social({ provider, callbackURL: callback(), errorCallbackURL: callback() });
-    if (result.error) setError(errorText(result.error));
+  const social = (provider: Provider) => void run(async signal => {
+    const result = await neonAuth.signIn.social({ provider, disableRedirect: true, callbackURL: callback(), errorCallbackURL: callback() }, { signal });
+    if (signal.aborted) return;
+    if (result.error) { setError(errorText(result.error)); return; }
+    // Only the active attempt may follow the provider's authorization URL.
+    const url = result.data?.url;
+    if (!url || new URL(url).protocol !== 'https:') { setError(errorText(null)); return; }
+    location.assign(url);
   }, provider);
   const passwordMode = mode === 'login' || mode === 'register' || mode === 'reset';
   const emailMode = mode !== 'reset' && mode !== 'verify';
@@ -279,7 +305,7 @@ export function Login() {
           {mode === 'verify' && <div className="auth-secondary">
             <span>Non hai ricevuto il codice?</span>
             <button type="button" className="auth-text-button" disabled={busy || remaining > 0}
-              onClick={() => void run(() => verifyAddress(email.trim()), 'resend')}>
+              onClick={() => void run(signal => verifyAddress(email.trim(), signal), 'resend')}>
               {busyAction === 'resend' ? 'Invio…' : remaining ? 'Invia di nuovo tra ' + remaining + ' s' : 'Invia un nuovo codice'}
             </button>
           </div>}

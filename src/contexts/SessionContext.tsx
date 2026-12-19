@@ -6,7 +6,7 @@ interface SessionContextType {
   session: Session | null;
   isLoading: boolean;
   userId: string | null;
-  refreshSession: () => Promise<boolean>;
+  refreshSession: (signal?: AbortSignal) => Promise<boolean>;
   signOut: () => Promise<void>;
   sessionError: boolean;
 }
@@ -19,21 +19,25 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   const [sessionError, setSessionError] = useState(false);
   const generation = useRef(0);
   const signingOut = useRef(false);
+  const interactiveRead = useRef<AbortSignal | null>(null);
 
   // The SDK may return a successful sign-in without an auth-state event.
   // Read the actual session after each interactive flow and on the first load.
-  const refreshSession = useCallback(async () => {
-    if (signingOut.current) return false;
+  const refreshSession = useCallback(async (signal?: AbortSignal) => {
+    if (signingOut.current || signal?.aborted) return false;
+    // A background resume must not supersede an interactive sign-in read.
+    if (!signal && interactiveRead.current && !interactiveRead.current.aborted) return false;
+    if (signal) interactiveRead.current = signal;
     const current = ++generation.current;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const result = await Promise.race([
-        neonAuth.getSession(),
+        neonAuth.getSession(signal ? { fetchOptions: { signal } } : undefined),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new Error('SESSION_TIMEOUT')), 12000);
         }),
       ]);
-      if (current !== generation.current) return false;
+      if (signal?.aborted || current !== generation.current) return false;
       if (result.error && result.error.status !== 401) throw result.error;
       const next = result.data?.user?.id ? result.data : null;
       if (next && new URLSearchParams(location.search).get('auth') === 'callback') {
@@ -44,6 +48,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       return Boolean(next);
     } finally {
       clearTimeout(timer);
+      if (interactiveRead.current === signal) interactiveRead.current = null;
       if (current === generation.current) setIsLoading(false);
     }
   }, []);
