@@ -9,6 +9,7 @@ import { RoomForm } from '../../components/RoomForm';
 import { ArrowRight, Download } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
+import { resolveQrTarget } from '../domain/qrTarget';
 import { LanguageSelectModal } from '../components/LanguageSelectModal';
 import { canPrewarmPdf, preparePdfExport, loadPdfService, pdfPrepared } from '../services/pdfLoader';
 import ExternalEditor from '../../components/ExternalEditor';
@@ -77,6 +78,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
+  const [qrNote, setQrNote] = useState('');
   const [pdfName, setPdfName] = useState('');
   const [pdfDelivery, setPdfDelivery] = useState<{ quote: Quote; client: ClientInfo } | null>(null);
   const { handleSendEmail, isSendingEmail } = useQuoteEmail(pdfDoc, pdfName, pdfDelivery?.client || selectedClientInfo, pdfDelivery?.quote || localQuote);
@@ -161,7 +163,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     return () => { disposed = true; clearTimeout(timer); window.removeEventListener('online', schedule); };
   }, []);
 
-  const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean }) => {
+  const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean, excludeQr: boolean }) => {
     if (generatingPdf.current || writeStatus !== 'ready' || editingModule || needsPricingReview ||
         validateDiscountText(latestQuote.current, discountTextRef.current)) return;
     const pricingIssue = quotePricingIssue(latestQuote.current);
@@ -186,6 +188,8 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         return;
       }
       if (doc) {
+        const qr = resolveQrTarget(companySettings.website);
+        setQrNote(options.hideFooter || options.excludeQr ? 'QR escluso dal PDF.' : qr.ok ? `Il QR del PDF apre ${qr.url}` : `QR non inserito: ${qr.message}`);
         setPdfDoc(doc);
         setPdfDelivery({ quote: quoteSnapshot, client: clientSnapshot });
         setPdfName(`Preventivo_${localQuote.quoteNumber || localQuote.id.slice(0, 6)}.pdf`);
@@ -332,8 +336,8 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
           </div>
         </section>
       )}
-      <LanguageSelectModal isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
-      <PdfViewerModal profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? selectedClientInfo.email}
+      <LanguageSelectModal website={companySettings.website} isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
+      <PdfViewerModal qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? selectedClientInfo.email}
         onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}
         isSending={isSendingEmail} isOpen={isPdfModalOpen && canFinalize} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
     </div>

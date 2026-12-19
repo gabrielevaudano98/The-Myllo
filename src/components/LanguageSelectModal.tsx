@@ -2,12 +2,15 @@ import '../styles/pdf-dialogs.css';
 import React, { useEffect, useRef, useState } from 'react';
 import { Button } from './Button';
 import { Globe, Check, EyeOff, LayoutList, Camera } from 'lucide-react';
+import { resolveQrTarget } from '../domain/qrTarget';
 import Portal from '../../components/Portal';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (lang: string, options: { hideFooter: boolean; showDetails: boolean; showImages: boolean }) => void;
+  onConfirm: (lang: string, options: { hideFooter: boolean; showDetails: boolean; showImages: boolean; excludeQr: boolean }) => void;
+  /** Company website as saved in the profile; the QR target is derived from it. */
+  website?: string;
   initialShowImages?: boolean;
   initialLanguage?: string;
 }
@@ -21,7 +24,7 @@ const LANGUAGES = [
   { value: 'pl', label: 'Polski' },
 ];
 
-export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfirm, initialShowImages = true, initialLanguage = 'it' }) => {
+export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfirm, initialShowImages = true, initialLanguage = 'it', website }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -30,6 +33,8 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
   const [hideFooter, setHideFooter] = useState(false);
   const [showDetails, setShowDetails] = useState(true);
   const [showImages, setShowImages] = useState(initialShowImages);
+  const [excludeQr, setExcludeQr] = useState(false);
+  const qr = resolveQrTarget(website);
 
   useEffect(() => {
     if (isOpen) {
@@ -153,6 +158,20 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
                  />
                </label>
             </div>
+            {!hideFooter && <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700">
+               <label className="flex items-center justify-between cursor-pointer group">
+                 <div className="flex flex-col">
+                   <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Escludi solo il QR</span>
+                   <span className="text-[10px] text-slate-400">Mantiene sito e contatti nel piè di pagina</span>
+                 </div>
+                 <input type="checkbox" className="pdf-checkbox w-5 h-5 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                   checked={excludeQr} onChange={(e) => setExcludeQr(e.target.checked)} />
+               </label>
+               <p className="text-xs mt-2 break-all text-slate-600 dark:text-slate-300" data-testid="qr-target">
+                 {excludeQr ? 'QR escluso dal PDF.' : qr.ok ? <>Il QR aprirà: <strong>{qr.url}</strong></> : null}
+               </p>
+               {!excludeQr && !qr.ok && <p role="alert" className="text-xs mt-2 text-red-600 dark:text-red-400">{qr.message}</p>}
+            </div>}
           </div>
 
           <p className="text-sm text-slate-600 dark:text-slate-300 mb-4" aria-live="polite">
@@ -160,7 +179,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
           </p>
           <div className="flex gap-3">
             <button onClick={onClose} className="flex-1 min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-700">Annulla</button>
-            <Button onClick={() => onConfirm(selected, { hideFooter, showDetails, showImages })} className="flex-1">Conferma</Button>
+            <Button onClick={() => onConfirm(selected, { hideFooter, showDetails, showImages, excludeQr })} className="flex-1">Conferma</Button>
           </div>
         </div>
       </div>
