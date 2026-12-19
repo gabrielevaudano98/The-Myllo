@@ -9,10 +9,14 @@ const DB_NAME_PREFIX = 'the_myllo_offline_';
 const DB_VERSION = 1;
 let activeUserScope = 'guest';
 let dbPromise: Promise<IDBDatabase> | null = null;
+// An older tab must not resume writes once it has been asked to release its
+// connection for a schema change. Reloading the app resets this in-memory gate.
+const changedScopes = new Set<string>();
 
 async function openDb(userId?: string | null): Promise<IDBDatabase> {
   const scope = userId ? encodeURIComponent(userId) : activeUserScope;
   if (scope !== activeUserScope) throw new Error('OFFLINE_SCOPE_CHANGED');
+  if (changedScopes.has(scope)) throw new Error('OFFLINE_DB_VERSION_CHANGED');
   let opening = dbPromise;
   if (!opening) {
     opening = new Promise<IDBDatabase>((resolve, reject) => {
@@ -38,11 +42,20 @@ async function openDb(userId?: string | null): Promise<IDBDatabase> {
         const db = req.result;
         if (abandoned) { db.close(); return; }
         const invalidate = () => {
+          const isCurrent = dbPromise === opening && activeUserScope === scope;
+          // close() disallows new transactions immediately but lets existing
+          // transactions finish; never delete the database to unblock an upgrade.
           db.close();
-          if (dbPromise === opening) dbPromise = null;
+          if (isCurrent) dbPromise = null;
+          return isCurrent;
         };
-        db.onversionchange = invalidate;
-        db.onclose = invalidate;
+        db.onversionchange = (event) => {
+          // A genuine upgrade or deletion request supersedes this tab's schema.
+          // Preserve known durable work, including any transaction already active.
+          if (event && (event.newVersion === null || event.newVersion > db.version)) changedScopes.add(scope);
+          if (invalidate()) window.dispatchEvent(new Event('myllo:offline-versionchange'));
+        };
+        db.onclose = () => { invalidate(); };
         resolve(db);
       };
       req.onerror = () => reject(req.error);
@@ -60,7 +73,9 @@ async function openDb(userId?: string | null): Promise<IDBDatabase> {
     if (dbPromise === opening) dbPromise = null;
     throw error;
   }
-  if (scope !== activeUserScope || dbPromise !== opening) throw new Error('OFFLINE_SCOPE_CHANGED');
+  if (scope !== activeUserScope) throw new Error('OFFLINE_SCOPE_CHANGED');
+  if (changedScopes.has(scope)) throw new Error('OFFLINE_DB_VERSION_CHANGED');
+  if (dbPromise !== opening) throw new Error('OFFLINE_SCOPE_CHANGED');
   return database;
 }
 

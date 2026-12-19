@@ -7,13 +7,26 @@ import * as offline from '../services/offline';
 import { useAuth } from './useAuth';
 import { DEFAULT_SETTINGS, DEFAULT_SAVED_MODULES } from '../constants/defaults';
 
+type ArchiveError = 'unavailable' | 'blocked' | 'version-changed';
+
+function classifyArchiveError(error: unknown): ArchiveError {
+  if (error instanceof Error && error.message === 'OFFLINE_DB_BLOCKED') return 'blocked';
+  if (error instanceof Error && (error.name === 'VersionError' || error.message === 'OFFLINE_DB_VERSION_CHANGED')) return 'version-changed';
+  return 'unavailable';
+}
+
 export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) => {
   const { isAuthenticated, userId } = useAuth();
 
-  const [dataError, setDataError] = useState(false);
+  const [dataError, setDataError] = useState<ArchiveError | null>(null);
+  const [storageUpdateRequired, setStorageUpdateRequired] = useState(false);
   const [attempt, retry] = useState(0);
+  const opening = useRef(true);
   const retryData = () => {
-    setDataError(false);
+    // React state/render is asynchronous; two clicks must share one retry.
+    if (opening.current) return;
+    opening.current = true;
+    setDataError(null);
     setIsDataLoading(true);
     retry(value => value + 1);
   };
@@ -22,14 +35,23 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
   const [isDataLoading, setIsDataLoading] = useState(true);
 
   useEffect(() => {
+    const onVersionChange = () => setStorageUpdateRequired(true);
+    window.addEventListener('myllo:offline-versionchange', onVersionChange);
+    return () => window.removeEventListener('myllo:offline-versionchange', onVersionChange);
+  }, []);
+
+  useEffect(() => {
     let mounted = true;
-    const fail = () => {
+    opening.current = true;
+    const fail = (error?: unknown) => {
       if (!mounted) return;
       mounted = false;
-      setDataError(true);
+      clearTimeout(timeout);
+      opening.current = false;
+      setDataError(classifyArchiveError(error));
       setIsDataLoading(false);
     };
-    const timeout = setTimeout(fail, 22000);
+    const timeout = setTimeout(() => fail(), 22000);
 
     const fetchRemoteAndPersist = async () => {
       if (!isAuthenticated || !userId || !navigator.onLine) return null;
@@ -89,6 +111,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
         if (navigator.onLine && !pending) toast('Archivio locale aperto. Sincronizzazione non disponibile.', { id: 'local-archive' });
       }
       clearTimeout(timeout);
+      opening.current = false;
       setIsDataLoading(false);
     };
 
@@ -240,7 +263,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void) =>
 
   return {
     clients,
-    isDataLoading, dataError, retryData,
+    isDataLoading, dataError, retryData, storageUpdateRequired,
     handleCreateClient,
     handleUpdateClient,
     handleDeleteClient,
