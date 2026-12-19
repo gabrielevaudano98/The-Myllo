@@ -164,3 +164,68 @@ test('remote replacement cannot erase a newly staged local change', async () => 
   assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race'), true);
   assert.equal((await offline.getAllClientsWithQuotes('remote-race')).length, 0);
 });
+
+test('temporary open failure retries once concurrently in the same scope without dropping cached work', async () => {
+  const scope = 'temporary-open-case';
+  await offline.setUserScope(scope);
+  await offline.stageClient({ id: 'preserved', name: 'Synthetic customer' }, 'createClient', scope);
+  await offline.stageNewQuote('preserved', { id: 'draft', subject: 'Unsent draft' }, scope);
+  const expectedQueue = await offline.peekQueue(scope);
+  await offline.setUserScope('temporary-open-other');
+  await offline.setUserScope(scope);
+
+  const original = indexedDB.open.bind(indexedDB);
+  let opens = 0;
+  indexedDB.open = (...args) => {
+    if (++opens === 1) {
+      const request = { error: new DOMException('Synthetic transient failure', 'UnknownError') };
+      queueMicrotask(() => request.onerror());
+      return request;
+    }
+    return original(...args);
+  };
+  try {
+    const failed = await Promise.allSettled([offline.initDB(scope), offline.initDB(scope)]);
+    assert.equal(opens, 1, 'concurrent first callers share the failed open');
+    assert.equal(failed.every(result => result.status === 'rejected' && result.reason.name === 'UnknownError'), true);
+
+    await Promise.all([offline.initDB(scope), offline.initDB(scope)]);
+    assert.equal(opens, 2, 'two retry callers share exactly one replacement connection');
+    assert.deepEqual(await offline.peekQueue(scope), expectedQueue);
+    const [client] = await offline.getAllClientsWithQuotes(scope);
+    assert.equal(client.info.id, 'preserved');
+    assert.equal(client.quotes[0].subject, 'Unsent draft');
+    assert.equal(opens, 2, 'later operations reuse the new connection');
+  } finally {
+    indexedDB.open = original;
+  }
+});
+
+test('a delayed failed opening for a previous scope does not invalidate the current scope connection', async () => {
+  await offline.setUserScope('failed-previous-scope');
+  const original = indexedDB.open.bind(indexedDB);
+  let oldRequest;
+  let opens = 0;
+  indexedDB.open = (...args) => {
+    if (++opens === 1) {
+      oldRequest = { error: new DOMException('Synthetic transient failure', 'UnknownError') };
+      return oldRequest;
+    }
+    return original(...args);
+  };
+  try {
+    const old = offline.initDB('failed-previous-scope');
+    const rejected = assert.rejects(old, { name: 'UnknownError' });
+    // setUserScope changes the active scope synchronously, then waits for the
+    // previous request; the new scope can already establish its own connection.
+    const switching = offline.setUserScope('current-after-failure');
+    await offline.stageClient({ id: 'current', name: 'Current customer' }, 'createClient', 'current-after-failure');
+    oldRequest.onerror();
+    await Promise.all([switching, rejected]);
+    assert.equal(await offline.pendingCount('current-after-failure'), 1);
+    assert.equal((await offline.getAllClientsWithQuotes('current-after-failure'))[0].info.id, 'current');
+    assert.equal(opens, 2, 'previous-scope failure leaves the current open connection intact');
+  } finally {
+    indexedDB.open = original;
+  }
+});

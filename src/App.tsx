@@ -69,7 +69,7 @@ const Workspace: React.FC = () => {
 
   const {
     clients,
-    isDataLoading, dataError, retryData,
+    isDataLoading, dataError, retryData, storageUpdateRequired,
     handleCreateClient: createClient,
     handleUpdateClient: updateClient,
     handleDeleteClient: deleteClient,
@@ -225,8 +225,14 @@ const Workspace: React.FC = () => {
 
   if (dataError) return <div role="alert" className="min-h-screen flex flex-col gap-4 items-center justify-center p-6 text-center">
     <h1 className="text-2xl">Accesso effettuato</h1>
-    <p>Non è stato possibile aprire l’archivio. Controlla la connessione e lo spazio disponibile.</p>
-    <button className="action" onClick={retryData}>Riprova</button>
+    <p>{dataError === 'blocked'
+      ? 'L’aggiornamento dell’archivio è bloccato. Chiudi le altre schede di Myllo e poi premi Riprova.'
+      : dataError === 'version-changed'
+        ? 'L’archivio locale richiede una versione più recente di Myllo. Ricarica la pagina per continuare.'
+        : 'Non è stato possibile aprire l’archivio. Controlla la connessione e lo spazio disponibile.'}</p>
+    {dataError === 'version-changed'
+      ? <button className="action" onClick={() => window.location.reload()}>Ricarica Myllo</button>
+      : <button className="action" onClick={retryData}>Riprova</button>}
   </div>;
   if (isAuthLoading || isDataLoading) return <Waiting label="Apertura dell’archivio…" />;
 
@@ -243,6 +249,12 @@ const Workspace: React.FC = () => {
   return (
     <AppLayout section={section} onNavigate={screen === Screen.DASHBOARD || screen === Screen.CLIENT_DETAILS ? navigate : undefined}>
       <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main">
+        {storageUpdateRequired && <div className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <p role="alert">Un’altra scheda sta aggiornando l’archivio locale. I nuovi salvataggi non sono disponibili fino alla ricarica. Verifica prima le modifiche non salvate.</p>
+          <button type="button" className="mt-2 underline font-semibold" onClick={() => {
+            if (window.confirm('Le modifiche non salvate andranno perse. Vuoi ricaricare Myllo?')) window.location.reload();
+          }}>Ricarica Myllo</button>
+        </div>}
         {screen === Screen.DASHBOARD && (
           <Dashboard documents={documents} setDocuments={setDocuments}
             onOpenQuote={handleOpenQuote}
