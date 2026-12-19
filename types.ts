@@ -101,6 +101,8 @@ export interface Quote {
   id: string;
   quoteNumber?: string;
   date: string;
+  /** Technical creation instant (ISO); separate from the visible document date. Absent on legacy quotes. */
+  createdAt?: string;
   type: QuoteType;
   rooms: CalculatedRoom[];
   discount: number;
