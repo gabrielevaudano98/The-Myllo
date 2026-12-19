@@ -171,7 +171,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
 
             {showImages && (
               <section aria-labelledby="pdf-images-title" className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 space-y-3" data-testid="pdf-images">
-                <h4 id="pdf-images-title" className="text-xs font-bold text-slate-700 dark:text-slate-200">Foto da condividere</h4>
+                <p id="pdf-images-title" className="text-xs font-bold text-slate-700 dark:text-slate-200">Foto da condividere</p>
                 {items.length === 0 ? (
                   <p className="text-xs text-slate-600 dark:text-slate-300" data-testid="pdf-images-empty">Nessuna foto nel preventivo: il PDF non avrà la pagina degli allegati.</p>
                 ) : (<>
