@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, Download, Printer, Mail } from 'lucide-react';
 import { Button } from './Button';
 import Portal from './Portal';
+import { isValidEmail, normalizeEmail } from '../src/domain/deliveryChecks';
 
 interface PdfViewerModalProps {
   isOpen: boolean;
@@ -17,6 +18,8 @@ interface PdfViewerModalProps {
   onCompleteProfile?: () => void;
   /** Short description of what the QR code opens (or that it is excluded), shown before export. */
   qrNote?: string;
+  /** Saves only the client's email; returns false (or throws) on failure. Never sends anything. */
+  onSaveEmail?: (email: string) => boolean | void | Promise<boolean | void>;
 }
 
 export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
@@ -30,6 +33,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   profileMissing = [],
   onCompleteProfile,
   qrNote,
+  onSaveEmail,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -38,6 +42,16 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   const [error, setError] = useState('');
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [addingEmail, setAddingEmail] = useState(false);
+  const [emailDraft, setEmailDraft] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [emailSaving, setEmailSaving] = useState(false);
+  const [emailSaved, setEmailSaved] = useState('');
+  const addingRef = useRef(false);
+  addingRef.current = addingEmail;
+  const cancelEmailRef = useRef<() => void>(() => {});
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const addEmailRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let url: string | null = null;
@@ -69,7 +83,12 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     const previous = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); onCloseRef.current(); return; }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        // Escape first cancels the email form and returns to the same preview.
+        if (addingRef.current) { cancelEmailRef.current(); return; }
+        onCloseRef.current(); return;
+      }
       if (event.key !== 'Tab' || !dialogRef.current) return;
       const items = Array.from(dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'));
       if (!items.length) { event.preventDefault(); return; }
@@ -80,6 +99,39 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); previous?.focus(); };
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) { setAddingEmail(false); setEmailDraft(''); setEmailError(''); setEmailSaved(''); }
+  }, [isOpen]);
+  useEffect(() => { if (addingEmail) emailInputRef.current?.focus(); }, [addingEmail]);
+
+  const cancelEmail = () => {
+    setAddingEmail(false); setEmailDraft(''); setEmailError('');
+    requestAnimationFrame(() => addEmailRef.current?.focus());
+  };
+  cancelEmailRef.current = cancelEmail;
+
+  const saveEmail = async () => {
+    if (!onSaveEmail || emailSaving) return;
+    const email = normalizeEmail(emailDraft);
+    if (!isValidEmail(email)) {
+      setEmailError('Indirizzo email non valido. Controlla di avere scritto nome@dominio.it.');
+      emailInputRef.current?.focus();
+      return;
+    }
+    setEmailSaving(true);
+    setEmailError('');
+    try {
+      const saved = await onSaveEmail(email);
+      if (saved === false) throw new Error('save');
+      setAddingEmail(false); setEmailDraft('');
+      setEmailSaved(navigator.onLine ? 'Email del cliente salvata.' : 'Email salvata sul dispositivo: verrà sincronizzata alla riconnessione. Per inviare il PDF serve Internet.');
+    } catch {
+      setEmailError('Non è stato possibile salvare l’email. Riprova: il PDF e le sue opzioni non sono cambiati.');
+    } finally {
+      setEmailSaving(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -125,9 +177,21 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
           </header>
 
           {onSendEmail && <div role="status" id="pdf-delivery-recipient" className="pdf-preview-status">
-            {clientEmail ? (isSending ? 'Invio in corso…' : 'Destinatario · ' + clientEmail)
+            {clientEmail ? (isSending ? 'Invio in corso…' : 'Destinatario confermato · ' + clientEmail + '. Nulla viene inviato finché non premi «Invia email».')
               : 'Per inviare il PDF, aggiungi un indirizzo email nella scheda cliente.'}
+            {!clientEmail && onSaveEmail && !addingEmail && <>{' '}<button type="button" ref={addEmailRef} className="quiet" onClick={() => { setAddingEmail(true); setEmailSaved(''); }}>Aggiungi email</button></>}
           </div>}
+          {emailSaved && <div role="status" className="pdf-preview-status">{emailSaved}</div>}
+          {addingEmail && onSaveEmail && <form className="pdf-preview-status" noValidate onSubmit={event => { event.preventDefault(); void saveEmail(); }}>
+            <label htmlFor="pdf-client-email">Email del cliente</label>{' '}
+            <input id="pdf-client-email" ref={emailInputRef} type="email" inputMode="email" autoComplete="off" value={emailDraft}
+              aria-invalid={Boolean(emailError)} aria-describedby={emailError ? 'pdf-client-email-error' : undefined}
+              disabled={emailSaving} onChange={event => { setEmailDraft(event.target.value); setEmailError(''); }} />{' '}
+            <Button type="submit" disabled={emailSaving}>{emailSaving ? 'Salvataggio…' : 'Salva email'}</Button>{' '}
+            <button type="button" className="quiet" onClick={cancelEmail} disabled={emailSaving}>Annulla</button>
+            <p className="pdf-preview-fallback">Modifica solo il contatto del cliente: non invia il PDF.</p>
+            {emailError && <p id="pdf-client-email-error" role="alert" className="pdf-preview-error">{emailError}</p>}
+          </form>}
           {onCompleteProfile && profileMissing.length > 0 && <div role="status" className="pdf-preview-status">
             Profilo aziendale incompleto ({profileMissing.join(', ')}). <button type="button" className="quiet" onClick={onCompleteProfile}>Completa profilo</button>
           </div>}

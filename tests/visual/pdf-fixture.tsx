@@ -14,6 +14,8 @@ function Fixture() {
   const [sent, setSent] = useState(0);
   const [lastFilename, setLastFilename] = useState('');
   const [sending, setSending] = useState(false);
+  const [email, setEmail] = useState(params.get('email') === 'missing' ? '' : 'cliente@example.com');
+  const [savedEmails, setSavedEmails] = useState(0);
   const [fakePdf] = useState(() => ({
     output: () => URL.createObjectURL(new Blob(['Synthetic PDF preview'], { type: 'application/pdf' })),
     save: (filename: string) => {
@@ -32,10 +34,14 @@ function Fixture() {
     <button onClick={() => setDialog('options')}>Apri opzioni PDF</button>
     <button onClick={() => setDialog('preview')}>Apri anteprima PDF</button>
     <button onClick={() => document.documentElement.classList.toggle('dark')}>Cambia tema</button>
-    <output className="sr-only" data-testid="pdf-action-result">{JSON.stringify({ downloaded, sent, lastFilename })}</output>
+    <output className="sr-only" data-testid="pdf-action-result">{JSON.stringify({ downloaded, sent, lastFilename, savedEmails })}</output>
     <LanguageSelectModal isOpen={dialog === 'options'} onClose={() => setDialog('')} onConfirm={() => setDialog('preview')} />
     <PdfViewerModal isOpen={dialog === 'preview'} pdfDoc={fakePdf} fileName="esempio.pdf"
-      clientEmail={params.get('email') === 'missing' ? '' : 'cliente@example.com'}
+      clientEmail={email}
+      onSaveEmail={params.get('addEmail') ? async (value: string) => {
+        if (params.get('addEmail') === 'fail') return false;
+        setEmail(value); setSavedEmails(n => n + 1);
+      } : undefined}
       onSendEmail={send} isSending={sending} onClose={() => setDialog('')} />
   </main>;
 }
