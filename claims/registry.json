@@ -135,6 +135,21 @@
       "reviewAfter": "2026-12-19T22:00:09.097Z",
       "pr": null,
       "checkpoint": "Expanded precise GenericEditor/ExternalEditor paths to centralize accessible delete confirm + focus restoration without behavior/pricing change."
+    },
+    {
+      "id": "astra-20261219-merge-amber",
+      "role": "Astra",
+      "issues": [],
+      "paths": [
+        "@merge/main"
+      ],
+      "baseSha": "2e806c4aa8420f308aa866f5ce81f83f7f9c12b6",
+      "branch": "main",
+      "state": "review",
+      "updatedAt": "2026-12-19T18:08:58.567Z",
+      "reviewAfter": "2026-12-19T22:08:58.567Z",
+      "pr": 145,
+      "checkpoint": "Exact DATA head 0305b1586cb8122ec0766f6094c72cbd0f65fa83; CI 50521288138 success; Vercel Preview READY; 59/93 and re-review. #104 preview protected staging browser gap and #105 auth expiry gap remain open."
     }
   ]
 }
