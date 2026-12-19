@@ -1,39 +1,65 @@
+/// <reference types="vite/client" />
 import { roomLines, roomTotals, totals, workLine } from '../domain/quote';
 import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
-import { loadImage, addFontFromUrl, renderHtmlBlock } from './helpers';
+import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
 import { translateHtmlViaGemini } from './translation';
 import { jsPDF } from 'jspdf';
-import 'jspdf-autotable';
+import autoTable from 'jspdf-autotable/es';
 import QRCode from 'qrcode';
 
-export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean }): Promise<any | undefined> => {
-  const lang = (quote.pdfLanguage || client.pdfLanguage || settings.pdfLanguage || 'it') as string;
+const FONT_FILES = [
+  ['WorkSans-Regular.ttf', 'normal'],
+  ['WorkSans-SemiBold.ttf', 'bold'],
+] as const;
+const fontUrl = (file: string) => `${import.meta.env?.BASE_URL ?? '/'}assets/fonts/${file}`;
+
+export async function preparePdfFonts() {
+  try { await Promise.all(FONT_FILES.map(([file]) => fetchPdfFont(fontUrl(file)))); }
+  catch (error) { throw new PdfFontError(error); }
+}
+
+export class PdfFontError extends Error {
+  readonly cause: unknown;
+
+  constructor(cause: unknown) {
+    super('Font del PDF non disponibile. Riconnettiti a Internet e riprova.');
+    this.cause = cause;
+    this.name = 'PdfFontError';
+  }
+}
+
+export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean }): Promise<jsPDF> => {
+  const language = (quote.pdfLanguage || client.pdfLanguage || settings.pdfLanguage || 'it').toLowerCase();
+  const lang = language === 'italiano' ? 'it' : language.split(/[-_]/)[0];
   const hideFooterBanner = options?.hideFooter || false;
   const showDetailsColumn = options?.showDetails !== false;
   const includeImages = options?.showImages !== false;
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
 
-  await Promise.all([
-    addFontFromUrl(doc, '/assets/fonts/ComicNeue-Regular.ttf', 'ComicNeue-Regular.ttf', 'ComicNeue', 'normal'),
-    addFontFromUrl(doc, '/assets/fonts/ComicNeue-Bold.ttf', 'ComicNeue-Bold.ttf', 'ComicNeue', 'bold')
-  ]).catch(() => { });
+  const FONT = 'WorkSans';
+  try {
+    await Promise.all(FONT_FILES.map(([file, style]) => addFontFromUrl(doc, fontUrl(file), file, FONT, style)));
+  } catch (error) {
+    throw new PdfFontError(error);
+  }
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 15;
   const contentWidth = pageWidth - margin * 2;
 
-  const FONT = 'ComicNeue';
+  const bottomMargin = hideFooterBanner ? 15 : 34;
+  const pageBottom = pageHeight - bottomMargin;
   const sizes = { title: 22, h1: 14, h2: 12, body: 9.5, small: 8, footer: 7 };
 
   const COLORS: Record<"primary" | "accent" | "accentLight" | "textMed" | "divider", [number, number, number]> = {
-    primary: [15, 23, 42],
+    primary: [23, 47, 44],
     accent: [16, 63, 57], 
-    accentLight: [237, 243, 236],
-    textMed: [71, 85, 105],
-    divider: [203, 213, 225]
+    accentLight: [248, 247, 239],
+    textMed: [72, 92, 85],
+    divider: [213, 222, 214]
   };
 
   let qrDataUrl: string | null = null;
@@ -52,7 +78,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     return v === 'it' || v === 'italiano' || v.startsWith('it');
   };
 
-  const safeTranslate = async (text: string | undefined): Promise<string> => {
+  const translate = async (text: string | undefined): Promise<string> => {
     if (!text) return '';
     if (isItalian(lang)) return text;
     const looksLikeHtml = /<[^>]+>/g.test(text);
@@ -74,6 +100,17 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     } catch (e) {
       try { return translateHtml(text, lang); } catch { return text; }
     }
+  };
+
+  const translations = new Map<string, Promise<string>>();
+  const safeTranslate = (text?: string) => {
+    if (!text || lang === 'it') return Promise.resolve(text || '');
+    let pending = translations.get(text);
+    if (!pending) {
+      pending = translate(text);
+      translations.set(text, pending);
+    }
+    return pending;
   };
 
   const localizeUnit = (u: string | undefined) => {
@@ -101,92 +138,99 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     return u;
   };
 
-  // Header Banner
-  doc.setFillColor(...COLORS.accent);
-  doc.rect(0, 0, pageWidth, 65, 'F');
-  let currentY = 18; 
-
-  doc.setFont(FONT, 'bold').setFontSize(15).setTextColor(255,255,255);
-  doc.text(settings.name || '', margin, currentY + 12, { maxWidth: 80 });
-
-  doc.setFont(FONT, 'bold').setFontSize(sizes.title).setTextColor(255, 255, 255);
-  doc.text(translateLabel(lang, 'PREVENTIVO'), pageWidth - margin, currentY + 12, { align: 'right' });
+  const label = (key: string) => translateLabel(lang, key);
+  const numberLocale = (() => {
+    try { return Intl.NumberFormat(lang).resolvedOptions().locale; } catch { return 'it-IT'; }
+  })();
+  const amountFormat = new Intl.NumberFormat(numberLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const unitsFormat = new Intl.NumberFormat(numberLocale, { maximumSignificantDigits: 15, useGrouping: false });
+  const priceFormat = new Intl.NumberFormat(numberLocale, { minimumFractionDigits: 2, maximumFractionDigits: 12 });
+  const amount = (value: number) => `€ ${amountFormat.format(value)}`;
   const displayId = quote.quoteNumber || (quote.id || '').substring(0, 6).toUpperCase();
-  doc.setFont(FONT, 'normal').setFontSize(sizes.body).setTextColor(255, 255, 255);
-  doc.text(`${translateLabel(lang, 'DOCUMENT_NUMBER')}: ${displayId}`, pageWidth - margin, currentY + 20, { align: 'right' });
-  doc.text(`${translateLabel(lang, 'DATE_LABEL')}: ${quote.date || ''}`, pageWidth - margin, currentY + 25, { align: 'right' });
+  let currentY = 35;
+  const newPage = () => { doc.addPage(); currentY = 25; };
+  const reserve = (height: number) => {
+    if (currentY + height > pageBottom) newPage();
+  };
+  const type = (size: number, weight: 'normal' | 'bold', color = COLORS.primary) =>
+    doc.setFont(FONT, weight).setFontSize(size).setTextColor(...color);
+  const linesFor = (text: string, width: number, size: number, weight: 'normal' | 'bold') => {
+    type(size, weight);
+    return doc.splitTextToSize(text, width) as string[];
+  };
+  const flow = (text: string, size = sizes.body, weight: 'normal' | 'bold' = 'normal', color = COLORS.textMed) => {
+    const lines = linesFor(text, contentWidth, size, weight);
+    for (const line of lines) {
+      reserve(size * .45);
+      type(size, weight, color).text(line, margin, currentY);
+      currentY += size * .45;
+    }
+  };
+  const heading = (text: string, keepWith = 10) => {
+    reserve(keepWith + 12);
+    flow(text, sizes.h1, 'bold', COLORS.accent);
+    doc.setDrawColor(...COLORS.divider).setLineWidth(.3).line(margin, currentY, pageWidth - margin, currentY);
+    currentY += 6;
+  };
 
-  // Address Section
-  currentY = 75;
-  doc.setFont(FONT, 'bold').setFontSize(8).setTextColor(...COLORS.accent);
-  doc.text(translateLabel(lang, 'SUPPLIER'), margin, currentY);
-  doc.setFont(FONT, 'bold').setFontSize(10).setTextColor(...COLORS.primary);
-  doc.text(settings.name || '', margin, currentY + 5);
-  doc.setFont(FONT, 'normal').setFontSize(sizes.body).setTextColor(...COLORS.textMed);
-  let senderY = currentY + 10;
-  if (settings.address) { doc.text(settings.address, margin, senderY); senderY += 5; }
-  if (settings.city) { doc.text(settings.city, margin, senderY); senderY += 5; }
-  if (settings.vat) { doc.text(`P.IVA: ${settings.vat}`, margin, senderY); senderY += 5; }
-
-  const rightX = margin + ((contentWidth - 10) / 2) + 10;
-  doc.setFont(FONT, 'bold').setFontSize(8).setTextColor(...COLORS.accent);
-  doc.text(translateLabel(lang, 'CLIENT'), rightX, currentY);
-  doc.setFont(FONT, 'bold').setFontSize(11).setTextColor(...COLORS.primary);
-  doc.text(client.name || '', rightX, currentY + 5.5);
-  doc.setFont(FONT, 'normal').setFontSize(sizes.body).setTextColor(...COLORS.textMed);
-  let clientY = currentY + 11;
-  if (client.address) { doc.text(client.address, rightX, clientY); clientY += 5; }
-  const cityLine = `${client.zip || ''} ${client.city || ''} ${client.province ? `(${client.province})` : ''}`.trim();
-  if (cityLine) { doc.text(cityLine, rightX, clientY); clientY += 5; }
-  if (client.taxId) { doc.text(`C.F./P.IVA: ${client.taxId}`, rightX, clientY); }
-
-  currentY = Math.max(senderY, clientY) + 15;
-
-  // Subject
-  if (quote.subject) {
-    const boxHeight = 15;
-    doc.setFillColor(...COLORS.accentLight);
-    doc.rect(margin, currentY, contentWidth, boxHeight, 'F');
-    doc.setFillColor(...COLORS.accent);
-    doc.rect(margin, currentY, 1.8, boxHeight, 'F');
-    doc.setFont(FONT, 'bold').setFontSize(10).setTextColor(...COLORS.primary);
-    const translatedSubject = await safeTranslate(quote.subject);
-    doc.text(`${translateLabel(lang, 'SUBJECT')}: ${translatedSubject}`, margin + 5, currentY + 9);
-    currentY += boxHeight + 18;
+  doc.setFillColor(...COLORS.accent).rect(0, 0, pageWidth, 44, 'F');
+  type(26, 'bold', [255, 255, 255]).text(label('PREVENTIVO'), margin, 19, { maxWidth: contentWidth });
+  // The colored masthead has space for document metadata. Long values flow into the body.
+  const metadata = `${label('DOCUMENT_NUMBER')}: ${displayId}   ·   ${label('DATE_LABEL')}: ${quote.date || ''}`;
+  if (linesFor(metadata, contentWidth, sizes.body, 'normal').length <= 2) {
+    flow(metadata, sizes.body, 'normal', [255, 255, 255]);
+    currentY = 56;
+  } else {
+    currentY = 56;
+    flow(metadata);
+    currentY += 6;
   }
 
-  // Work Description (Modules)
-  if (quote.customModules && quote.customModules.length > 0) {
-    doc.setFont(FONT, 'bold').setFontSize(sizes.h1).setTextColor(...COLORS.accent);
-    doc.text(translateLabel(lang, 'DESCRIPTION_WORKS'), margin, currentY);
-    doc.setDrawColor(...COLORS.accent);
-    doc.setLineWidth(0.6);
-    doc.line(margin, currentY + 2, margin + 25, currentY + 2);
-    currentY += 12;
+  const gap = 10;
+  const columnWidth = (contentWidth - gap) / 2;
+  const cityLine = `${client.zip || ''} ${client.city || ''} ${client.province ? `(${client.province})` : ''}`.trim();
+  const details = [
+    [label('SUPPLIER'), settings.name, settings.address, settings.city, settings.vat && `P.IVA: ${settings.vat}`],
+    [label('CLIENT'), client.name, client.address, cityLine, client.taxId && `C.F./P.IVA: ${client.taxId}`],
+  ].map(([title, name, ...values]) => [
+    ...linesFor(title, columnWidth, sizes.small, 'bold').map(text => ({ text, title: true, name: false })),
+    ...linesFor(name || '', columnWidth, sizes.body, 'bold').map(text => ({ text, title: false, name: true })),
+    ...values.filter(Boolean).flatMap(value => linesFor(value!, columnWidth, sizes.body, 'normal').map(text => ({ text, title: false, name: false }))),
+  ]);
+  const detailRows = Math.max(...details.map(column => column.length));
+  for (let index = 0; index < detailRows; index++) {
+    reserve(5);
+    details.forEach((column, columnIndex) => {
+      const row = column[index];
+      if (!row) return;
+      const color = row.title ? COLORS.accent : row.name ? COLORS.primary : COLORS.textMed;
+      type(row.title ? sizes.small : sizes.body, row.title || row.name ? 'bold' : 'normal', color)
+        .text(row.text, margin + columnIndex * (columnWidth + gap), currentY);
+    });
+    currentY += 5;
+  }
+  currentY += 9;
 
+  if (quote.subject) {
+    reserve(14);
+    type(sizes.small, 'bold', COLORS.accent).text(label('SUBJECT'), margin, currentY);
+    currentY += 5.5;
+    flow(await safeTranslate(quote.subject), sizes.h2, 'bold', COLORS.primary);
+    currentY += 7;
+  }
+
+  if (quote.customModules?.length) {
+    heading(label('DESCRIPTION_WORKS'));
     for (const mod of quote.customModules) {
-      if (currentY > pageHeight - 50) { doc.addPage(); currentY = 25; }
-      if (mod.title) {
-        const translatedTitle = await safeTranslate(mod.title);
-        doc.setFont(FONT, 'bold').setFontSize(sizes.body + 0.5).setTextColor(...COLORS.primary);
-        doc.text(translatedTitle, margin, currentY);
-        currentY += 5.5;
-      }
+      reserve(13);
+      if (mod.title) flow(await safeTranslate(mod.title), sizes.body + .5, 'bold', COLORS.primary);
       const contentHtml = await safeTranslate(mod.content);
-      currentY = renderHtmlBlock(doc, contentHtml, margin, currentY, contentWidth, FONT, sizes, COLORS.textMed);
-      currentY += 10;
+      currentY = renderHtmlBlock(doc, contentHtml, margin, currentY, contentWidth, FONT, sizes, COLORS.textMed, bottomMargin);
+      currentY += 6;
     }
   }
 
-  // Economic Detail Table
-  if (currentY > pageHeight - 120) { doc.addPage(); currentY = 25; }
-  doc.setFont(FONT, 'bold').setFontSize(sizes.h1).setTextColor(...COLORS.accent);
-  doc.text(translateLabel(lang, 'ECONOMIC_DETAIL'), margin, currentY);
-  doc.setDrawColor(...COLORS.accent);
-  doc.setLineWidth(0.6);
-  doc.line(margin, currentY + 2, margin + 25, currentY + 2);
-  currentY += 10;
-
+  heading(label('ECONOMIC_DETAIL'), 24);
   const tableHead = [[
     translateLabel(lang, 'TABLE_DESCR'),
     ...(showDetailsColumn ? [translateLabel(lang, 'TABLE_DETAIL')] : []),
@@ -201,8 +245,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const formatLine = (line: ReturnType<typeof workLine>) => {
     const { price, billing, qty, amountCents } = line;
     const unit = billing === 'per_sqm' ? 'mq' : billing === 'per_hour' ? 'h' : 'un';
-    const displayedQuantity = String(Number(qty.toPrecision(15)));
-    return [`€ ${price.toFixed(2)}`, localizeUnit(unit), displayedQuantity, `€ ${(amountCents / 100).toFixed(2)}`];
+    return [`€ ${priceFormat.format(price)}`, localizeUnit(unit), unitsFormat.format(qty), amount(amountCents / 100)];
   };
 
 
@@ -210,9 +253,9 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     for (const room of quote.rooms ?? []) {
       const translatedRoomName = await safeTranslate(room.name);
       const { legacyCents } = roomTotals(room);
-      const styles = { fillColor: [248, 250, 252], fontStyle: 'bold', textColor: COLORS.primary, cellPadding: 3 };
+      const styles = { fillColor: COLORS.accentLight, fontStyle: 'bold', textColor: COLORS.primary, cellPadding: 3 };
       const roomHeader = [{ content: translatedRoomName, colSpan: legacyCents ? colSpanCount - 1 : colSpanCount, styles }];
-      if (legacyCents) roomHeader.push({ content: `€ ${(legacyCents / 100).toFixed(2)}`, colSpan: 1, styles });
+      if (legacyCents) roomHeader.push({ content: amount(legacyCents / 100), colSpan: 1, styles });
       tableBody.push(roomHeader);
 
       const { paintLines, extraLines } = roomLines(room);
@@ -243,160 +286,116 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     ? { 0: { cellWidth: 55 }, 1: { cellWidth: 40 }, 2: { halign: 'right' }, 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { halign: 'right', fontStyle: 'bold' } }
     : { 0: { cellWidth: 95 }, 1: { halign: 'right' }, 2: { halign: 'center' }, 3: { halign: 'center' }, 4: { halign: 'right', fontStyle: 'bold' } };
 
-  (doc as any).autoTable({
+  autoTable(doc, {
     startY: currentY,
     head: tableHead,
     body: tableBody,
-    theme: 'plain',
+    theme: 'striped',
     styles: { font: FONT, fontSize: 8.5, cellPadding: 2.5, textColor: COLORS.primary },
     headStyles: { fillColor: COLORS.primary, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 },
     columnStyles: columnStyles,
-    margin: { left: margin, right: margin }
+    alternateRowStyles: { fillColor: COLORS.accentLight },
+    rowPageBreak: 'avoid',
+    showHead: 'everyPage',
+    margin: { left: margin, right: margin, top: 25, bottom: bottomMargin }
   });
 
-  currentY = (doc as any).lastAutoTable.finalY + 15;
-  if (currentY > pageHeight - 150) { doc.addPage(); currentY = 25; }
+  currentY = (doc as any).lastAutoTable.finalY + 9;
 
-  // Summary Box
-  const { subtotal: subtotalValue, discount: discountValue, totalCost: finalTotal } = totals(quote);
-  const totalsBoxHeight = 62;
-  doc.setFillColor(...COLORS.accentLight);
-  doc.roundedRect(margin, currentY, contentWidth, totalsBoxHeight, 4, 4, 'F');
-  const padding = 8;
-  const leftColX = margin + padding;
-  const rightColX = margin + contentWidth * 0.62 + padding / 2;
-  const rightColW = contentWidth * 0.38 - padding * 1.5;
-  doc.setFont(FONT, 'normal').setFontSize(9).setTextColor(...COLORS.textMed);
-  doc.text(translateLabel(lang, 'SUBTOTAL'), leftColX, currentY + 14);
-  doc.setFont(FONT, 'bold').setFontSize(12).setTextColor(...COLORS.primary);
-  doc.text(`€ ${subtotalValue.toFixed(2)}`, leftColX, currentY + 22);
-  if (discountValue > 0) {
-    doc.setFont(FONT, 'normal').setFontSize(9).setTextColor(185, 28, 28);
-    doc.text(translateLabel(lang, 'DISCOUNT'), leftColX, currentY + 36);
-    doc.setFont(FONT, 'bold').setFontSize(11).setTextColor(185, 28, 28);
-    doc.text(`- € ${discountValue.toFixed(2)}`, leftColX, currentY + 44);
-  }
-  doc.setFillColor(...COLORS.accent);
-  doc.roundedRect(rightColX, currentY + 10, rightColW, 36, 4, 4, 'F');
-  doc.setFont(FONT, 'normal').setFontSize(8).setTextColor(255, 255, 255);
-  doc.text(translateLabel(lang, 'NET_TOTAL'), rightColX + 8, currentY + 20);
-  doc.setFont(FONT, 'bold').setFontSize(18).setTextColor(255, 255, 255);
-  doc.text(`€ ${finalTotal.toFixed(2)}`, rightColX + rightColW - 8, currentY + 32, { align: 'right' });
-  currentY += totalsBoxHeight + 14;
+  const { subtotal, discount, totalCost } = totals(quote);
+  const rows = [
+    [label('SUBTOTAL'), amount(subtotal)],
+    ...(discount > 0 ? [[label('DISCOUNT'), `− ${amount(discount)}`]] : []),
+  ];
+  const boxHeight = rows.length * 7 + 24;
+  reserve(boxHeight);
+  const totalWidth = contentWidth * .42;
+  doc.setFillColor(...COLORS.accentLight).rect(margin, currentY, contentWidth, boxHeight, 'F');
+  doc.setFillColor(...COLORS.accent).rect(pageWidth - margin - totalWidth, currentY, totalWidth, boxHeight, 'F');
+  rows.forEach(([text, value], index) => {
+    const y = currentY + 11 + index * 7;
+    type(sizes.small, 'normal', COLORS.textMed).text(text, margin + 6, y, { maxWidth: contentWidth * .32 });
+    type(sizes.body, 'bold');
+    const width = contentWidth * .22;
+    if (doc.getTextWidth(value) > width) doc.setFontSize(sizes.body * width / doc.getTextWidth(value));
+    doc.text(value, pageWidth - margin - totalWidth - 5, y, { align: 'right' });
+  });
+  const totalX = pageWidth - margin - totalWidth + 6;
+  type(sizes.small, 'bold', [255, 255, 255]).text(label('NET_TOTAL'), totalX, currentY + 10, { maxWidth: totalWidth - 12 });
+  const value = amount(totalCost);
+  type(21, 'bold', [255, 255, 255]);
+  if (doc.getTextWidth(value) > totalWidth - 12) doc.setFontSize(21 * (totalWidth - 12) / doc.getTextWidth(value));
+  doc.text(value, totalX, currentY + boxHeight - 8);
+  currentY += boxHeight + 10;
 
-  // Global Quote Notes
   if (quote.notes) {
-    if (currentY > pageHeight - 60) { doc.addPage(); currentY = 25; }
-    const notesTitle = await safeTranslate('NOTE');
-    doc.setFont(FONT, 'bold').setFontSize(sizes.h2).setTextColor(...COLORS.accent);
-    doc.text(notesTitle, margin, currentY);
-    doc.setDrawColor(...COLORS.accent); doc.setLineWidth(0.4); doc.line(margin, currentY + 2, margin + 20, currentY + 2);
-    currentY += 12;
+    heading(await safeTranslate('NOTE'));
     const translatedNotes = await safeTranslate(quote.notes);
-    const notesHtml = `<div style="font-size: 11pt; color: rgb(${COLORS.primary.join(',')});">${translatedNotes.replace(/\n/g, '<br/>')}</div>`;
-    currentY = renderHtmlBlock(doc, notesHtml, margin, currentY, contentWidth, FONT, { ...sizes, body: 11 }, COLORS.primary);
-    currentY += 15;
+    currentY = renderHtmlBlock(doc, translatedNotes.replace(/\n/g, '<br/>'), margin, currentY, contentWidth, FONT, sizes, COLORS.primary, bottomMargin);
+    currentY += 7;
   }
 
-  if (currentY > pageHeight - 80) { doc.addPage(); currentY = 25; }
+  if (settings.disclaimer || settings.footnote) {
+    heading(label('TERMS'));
+    const disclaimer = await safeTranslate(settings.disclaimer);
+    const footnote = await safeTranslate(settings.footnote);
+    const terms = [disclaimer, footnote].filter(Boolean).map(text => `<p>${text.replace(/\n/g, '<br/>')}</p>`).join('');
+    currentY = renderHtmlBlock(doc, terms, margin, currentY, contentWidth, FONT, sizes, COLORS.textMed, bottomMargin);
+  }
 
-  // Terms and Conditions
-  doc.setFont(FONT, 'bold').setFontSize(sizes.h2).setTextColor(...COLORS.accent);
-  doc.text(translateLabel(lang, 'TERMS'), margin, currentY);
-  doc.setDrawColor(...COLORS.accent); doc.setLineWidth(0.4); doc.line(margin, currentY + 2, margin + 20, currentY + 2);
-  currentY += 12;
-  const translatedDisclaimer = await safeTranslate(settings.disclaimer);
-  const translatedFootnote = await safeTranslate(settings.footnote);
-  const termsHtml = `<div style="font-size: 10.5pt; color: rgb(${COLORS.textMed.join(',')});">${translatedDisclaimer ? `<p>${translatedDisclaimer}</p>` : ''}${translatedFootnote ? `<p>${translatedFootnote.replace(/\n/g, '<br/>')}</p>` : ''}</div>`;
-  currentY = renderHtmlBlock(doc, termsHtml, margin, currentY, contentWidth, FONT, { ...sizes, body: 10.5 }, COLORS.textMed);
-
-  // SECTION: ALLEGATI (Images)
   if (includeImages) {
-    // 1. Room-specific photos (Interni)
-    if (quote.type === QuoteType.INTERNI) {
-      for (const room of quote.rooms) {
-        if (room.referencePhotos && room.referencePhotos.length > 0) {
-          doc.addPage();
-          currentY = 25;
-          const roomTitle = await safeTranslate(`ALLEGATI: ${room.name}`);
-          doc.setFont(FONT, 'bold').setFontSize(sizes.h1).setTextColor(...COLORS.accent);
-          doc.text(roomTitle, margin, currentY);
-          doc.setDrawColor(...COLORS.accent); doc.setLineWidth(0.6); doc.line(margin, currentY + 2, margin + 50, currentY + 2);
-          currentY += 15;
-
-          for (const photo of room.referencePhotos) {
-            const img = await loadImage(photo.dataUrl);
-            if (img) {
-              const maxWidth = contentWidth;
-              const maxHeight = 100;
-              const ratio = img.height / img.width;
-              let imgW = maxWidth;
-              let imgH = imgW * ratio;
-              if (imgH > maxHeight) { imgH = maxHeight; imgW = imgH / ratio; }
-
-              if (currentY + imgH + 10 > pageHeight - 30) { doc.addPage(); currentY = 25; }
-              doc.addImage(photo.dataUrl, 'JPEG', margin + (contentWidth - imgW)/2, currentY, imgW, imgH);
-              currentY += imgH + 15;
-            }
-          }
+    const groups = [
+      ...(quote.type === QuoteType.INTERNI ? (quote.rooms ?? []).map(room => ({
+        title: `ALLEGATI: ${room.name}`,
+        photos: (room.referencePhotos ?? []).map(photo => ({ dataUrl: photo.dataUrl, description: '' })),
+      })) : []),
+      { title: 'ALLEGATI', photos: quote.renderingPhotos ?? [] },
+    ];
+    for (const group of groups) {
+      let started = false;
+      for (const photo of group.photos) {
+        const image = await loadImage(photo.dataUrl);
+        if (!image || !image.width || !image.height) continue;
+        const ratio = image.height / image.width;
+        const width = Math.min(contentWidth, 108 / ratio);
+        const height = width * ratio;
+        if (!started) {
+          newPage();
+          heading(await safeTranslate(group.title), height + 10);
+          started = true;
         }
-      }
-    }
-
-    // 2. Global Rendering photos (Esterni/Generica)
-    if (quote.renderingPhotos && quote.renderingPhotos.length > 0) {
-      doc.addPage();
-      currentY = 25;
-      const renderingTitle = await safeTranslate('ALLEGATI');
-      doc.setFont(FONT, 'bold').setFontSize(sizes.h1).setTextColor(...COLORS.accent);
-      doc.text(renderingTitle, margin, currentY);
-      doc.setDrawColor(...COLORS.accent); doc.setLineWidth(0.6); doc.line(margin, currentY + 2, margin + 40, currentY + 2);
-      currentY += 15;
-
-      for (const photo of quote.renderingPhotos) {
-        const img = await loadImage(photo.dataUrl);
-        if (img) {
-          const maxWidth = contentWidth;
-          const maxHeight = 100;
-          const ratio = img.height / img.width;
-          let imgW = maxWidth;
-          let imgH = imgW * ratio;
-          if (imgH > maxHeight) { imgH = maxHeight; imgW = imgH / ratio; }
-
-          if (currentY + imgH + 20 > pageHeight - 30) { doc.addPage(); currentY = 25; }
-          doc.addImage(photo.dataUrl, 'JPEG', margin + (contentWidth - imgW)/2, currentY, imgW, imgH);
-          currentY += imgH + 5;
-
-          if (photo.description) {
-            const translatedDesc = await safeTranslate(photo.description);
-            doc.setFont(FONT, 'normal').setFontSize(sizes.body).setTextColor(...COLORS.textMed);
-            const lines = doc.splitTextToSize(translatedDesc, contentWidth - 10);
-            doc.text(lines, margin + 5, currentY);
-            currentY += (lines.length * (sizes.body * 0.5)) + 15;
-          } else {
-            currentY += 10;
-          }
-        }
+        reserve(height + 8);
+        doc.addImage(image, margin + (contentWidth - width) / 2, currentY, width, height);
+        currentY += height + 5;
+        if (photo.description) flow(await safeTranslate(photo.description));
+        currentY += 7;
       }
     }
   }
 
-  // Footer Banner
   if (!hideFooterBanner) {
-    const totalPages = doc.getNumberOfPages();
-    for (let i = 1; i <= totalPages; i++) {
-      doc.setPage(i);
-      const footerY = pageHeight - 42;
-      doc.setFillColor(...COLORS.accentLight); doc.rect(0, footerY, pageWidth, 42, 'F');
-      doc.setDrawColor(...COLORS.accent); doc.setLineWidth(0.5); doc.line(0, footerY, pageWidth, footerY);
-      if (qrDataUrl) doc.addImage(qrDataUrl, 'PNG', margin, footerY + 6, 22, 22);
-      doc.setFont(FONT, 'bold').setFontSize(10).setTextColor(...COLORS.primary);
-      doc.text(settings.name || '', qrDataUrl ? margin + 30 : margin, footerY + 11);
-      doc.setFont(FONT, 'normal').setFontSize(8.5).setTextColor(...COLORS.textMed);
-      if (settings.website) doc.text(`Web: ${settings.website.replace('https://', '')}`, qrDataUrl ? margin + 30 : margin, footerY + 17);
-      doc.text(`${settings.email || ''}  |  Tel: ${settings.phone || ''}`, qrDataUrl ? margin + 30 : margin, footerY + 23);
-      doc.setFontSize(sizes.footer).setTextColor(...COLORS.textMed);
-      doc.text(translateLabel(lang, 'PAGE_OF', { page: String(i), total: String(totalPages) }), pageWidth - margin, pageHeight - 6, { align: 'right' });
+    const total = doc.getNumberOfPages();
+    for (let page = 1; page <= total; page++) {
+      doc.setPage(page);
+      const footerY = pageHeight - 29;
+      doc.setFillColor(...COLORS.accentLight).rect(0, footerY, pageWidth, 29, 'F');
+      doc.setDrawColor(...COLORS.divider).setLineWidth(.3).line(margin, footerY, pageWidth - margin, footerY);
+      if (qrDataUrl) doc.addImage(qrDataUrl, 'PNG', margin, footerY + 5, 17, 17);
+      const x = qrDataUrl ? margin + 23 : margin;
+      const width = pageWidth - margin - x;
+      const footerLine = (text: string, y: number, style: 'normal' | 'bold', size = sizes.small) => {
+        type(size, style, COLORS.textMed);
+        const actualWidth = doc.getTextWidth(text);
+        if (actualWidth > width) doc.setFontSize(Math.max(6, size * width / actualWidth));
+        const lines: string[] = doc.splitTextToSize(text, width);
+        const first = lines.length > 1 ? lines[0].slice(0, -2) + '…' : (lines[0] ?? '');
+        doc.text(first, x, y);
+      };
+      footerLine(settings.name || '', footerY + 8, 'bold', sizes.body);
+      if (settings.website) footerLine(settings.website.replace(/^https?:\/\//, ''), footerY + 14, 'normal');
+      footerLine([settings.email, settings.phone].filter(Boolean).join('  ·  '), footerY + 20, 'normal');
+      type(sizes.footer, 'normal', COLORS.textMed)
+        .text(translateLabel(lang, 'PAGE_OF', { page: String(page), total: String(total) }), pageWidth - margin, pageHeight - 4, { align: 'right' });
     }
   }
 

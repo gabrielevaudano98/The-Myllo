@@ -1,0 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+const manifest = JSON.parse(readFileSync('dist/.vite/manifest.json', 'utf8'));
+const initial = new Set();
+function visit(key) {
+  if (initial.has(key)) return;
+  initial.add(key);
+  for (const dependency of manifest[key]?.imports ?? []) visit(dependency);
+}
+for (const [key, file] of Object.entries(manifest)) if (file.isEntry) visit(key);
+if (!initial.size) throw new Error('Production entry not found');
+const pdf = Object.entries(manifest).find(([, file]) => file.name === 'pdfService');
+if (!pdf || !pdf[1].isDynamicEntry || initial.has(pdf[0])) throw new Error('PDF is not lazily loaded');
+const size = [...initial].map(key => gzipSync(readFileSync('dist/' + manifest[key].file)).length).reduce((a, b) => a + b, 0);
+const budget = 250 * 1024;
+console.log(`Initial JavaScript: ${(size / 1024).toFixed(1)} KiB gzip, budget: ${budget / 1024} KiB; PDF separate.`);
+if (size > budget) throw new Error('Initial JavaScript budget exceeded');

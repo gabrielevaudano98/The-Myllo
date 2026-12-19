@@ -42,7 +42,7 @@ export const getClientsWithQuotes = async (userId: string): Promise<Client[]> =>
     const quoteData = q.quote_data;
     const mapped: Quote = {
       id: quoteData?.id || q.id,
-      quoteNumber: q.quote_number,
+      quoteNumber: q.quote_number == null ? undefined : String(q.quote_number),
       date: quoteData?.date || (q.created_at ? new Date(q.created_at).toLocaleDateString('it-IT') : ''),
       type: quoteData?.type || QuoteType.INTERNI,
       rooms: quoteData?.rooms || [],

@@ -16,6 +16,7 @@ async function openDb(userId?: string | null): Promise<IDBDatabase> {
   let opening = dbPromise;
   if (!opening) {
     opening = new Promise<IDBDatabase>((resolve, reject) => {
+      let abandoned = false;
       const req = indexedDB.open(`${DB_NAME_PREFIX}${scope}`, DB_VERSION);
       req.onupgradeneeded = (ev) => {
         const idb = (ev.target as IDBOpenDBRequest).result;
@@ -33,13 +34,32 @@ async function openDb(userId?: string | null): Promise<IDBDatabase> {
           idb.createObjectStore('queue', { autoIncrement: true });
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => { if (dbPromise === opening) dbPromise = null; reject(req.error); };
-      req.onblocked = () => console.warn('[offline] db blocked');
+      req.onsuccess = () => {
+        const db = req.result;
+        if (abandoned) { db.close(); return; }
+        const invalidate = () => {
+          db.close();
+          if (dbPromise === opening) dbPromise = null;
+        };
+        db.onversionchange = invalidate;
+        db.onclose = invalidate;
+        resolve(db);
+      };
+      req.onerror = () => reject(req.error);
+      // An open request cannot be cancelled. Close any eventual connection.
+      req.onblocked = () => {
+        abandoned = true;
+        reject(new Error('OFFLINE_DB_BLOCKED'));
+      };
     });
     dbPromise = opening;
   }
-  const database = await opening;
+  let database: IDBDatabase;
+  try { database = await opening; }
+  catch (error) {
+    if (dbPromise === opening) dbPromise = null;
+    throw error;
+  }
   if (scope !== activeUserScope || dbPromise !== opening) throw new Error('OFFLINE_SCOPE_CHANGED');
   return database;
 }
@@ -321,39 +341,46 @@ export async function cacheSettingsIfQueueEmpty(settings: import('../../types').
 // Replace entire clients + quotes stores with remote authoritative copy.
 // This is used when the app fetches remote data and wants the local DB to mirror it.
 // Replace both stores atomically. Keep local-only photo data for matching references.
-export const replaceClientsAndQuotes = async (remoteClients: Client[], userId?: string | null) => {
+export const replaceClientsAndQuotes = async (remoteClients: Client[], userId?: string | null, isCurrent = () => true) => {
   const idb = await openDb(userId);
-  return new Promise<void>((resolve, reject) => {
-    const tx = idb.transaction(['clients', 'quotes'], 'readwrite');
+  return new Promise<boolean>((resolve, reject) => {
+    const tx = idb.transaction(['clients', 'quotes', 'queue'], 'readwrite');
     const clients = tx.objectStore('clients');
     const quotes = tx.objectStore('quotes');
-    tx.oncomplete = () => resolve();
+    let replaced = false;
+    tx.oncomplete = () => resolve(replaced);
     tx.onabort = () => reject(tx.error ?? new Error('Aggiornamento locale annullato'));
-    const read = quotes.getAll();
-    read.onsuccess = () => {
-      try {
-        const cache = new Map<string, Quote>(read.result.map(row => [row.id, row.quote_data]));
-        clients.clear();
-        quotes.clear();
-        for (const {info, quotes: documents} of remoteClients) {
-          clients.put(info);
-          for (const q of documents) {
-            const previous = cache.get(q.id);
-            for (const room of q.rooms ?? []) {
-              if (!room.referencePhotos?.length) continue;
-              const saved = previous?.rooms?.find(r => r.id === room.id)?.referencePhotos;
-              for (const photo of room.referencePhotos) {
-                const url = saved?.find(p => p.id === photo.id)?.dataUrl;
-                if (!photo.dataUrl && url) photo.dataUrl = url;
+    const queueCount = tx.objectStore('queue').count();
+    queueCount.onsuccess = () => {
+      if (queueCount.result || !isCurrent()) return;
+      const read = quotes.getAll();
+      read.onsuccess = () => {
+        if (!isCurrent()) return;
+        try {
+          const cache = new Map<string, Quote>(read.result.map(row => [row.id, row.quote_data]));
+          clients.clear();
+          quotes.clear();
+          for (const {info, quotes: documents} of remoteClients) {
+            clients.put(info);
+            for (const q of documents) {
+              const previous = cache.get(q.id);
+              for (const room of q.rooms ?? []) {
+                if (!room.referencePhotos?.length) continue;
+                const saved = previous?.rooms?.find(r => r.id === room.id)?.referencePhotos;
+                for (const photo of room.referencePhotos) {
+                  const url = saved?.find(p => p.id === photo.id)?.dataUrl;
+                  if (!photo.dataUrl && url) photo.dataUrl = url;
+                }
               }
+              quotes.put({id: q.id, client_id: info.id, quote_data: q});
             }
-            quotes.put({id: q.id, client_id: info.id, quote_data: q});
           }
+          replaced = true;
+        } catch (error) {
+          tx.abort();
+          reject(error);
         }
-      } catch (error) {
-        tx.abort();
-        reject(error);
-      }
+      };
     };
   });
 };

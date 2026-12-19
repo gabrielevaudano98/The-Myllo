@@ -11,14 +11,6 @@ export const useMobileEnhancements = () => {
         document.documentElement.classList.remove('is-native');
       }
 
-      // Ensure theme-color meta matches the runtime; this helps status bar coloring on Android / PWAs
-      const meta = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null;
-      if (meta) {
-        // choose a darker color for native to match header
-        const color = native ? '#0c4a6e' : '#0ea5e9';
-        meta.setAttribute('content', color);
-      }
-
       // Example: You could initialize Capacitor native plugins here via dynamic imports.
       // We avoid importing Capacitor plugins eagerly so the web build stays clean.
       // If running on native and you want to call StatusBar plugin, do a dynamic import:

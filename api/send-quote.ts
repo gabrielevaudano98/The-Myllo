@@ -34,8 +34,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  const body = req.body as { clientId?: string; quoteId?: string; pdfBase64?: string; fileName?: string } | undefined;
-  const { clientId, quoteId, pdfBase64, fileName } = body || {};
+  const body = req.body as { clientId?: string; quoteId?: string; pdfBase64?: string; fileName?: string; expectedEmail?: string; expectedQuoteNumber?: string | null } | undefined;
+  const { clientId, quoteId, pdfBase64, fileName, expectedEmail, expectedQuoteNumber } = body || {};
   if (typeof clientId !== 'string' || typeof quoteId !== 'string' ||
       typeof pdfBase64 !== 'string' || typeof fileName !== 'string' || !fileName.trim()) {
     res.status(400).json({ error: 'Mancano i dati del preventivo.' });
@@ -75,6 +75,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
 
+    // The preview may have been produced before a local contact edit synchronized.
+    // Never use an address supplied by the caller as the actual recipient.
+    if (expectedEmail !== undefined && (typeof expectedEmail !== 'string' || expectedEmail.trim() !== client.email.trim())) {
+      res.status(409).json({ error: 'Il destinatario è cambiato o non è ancora sincronizzato. Controlla la scheda cliente e rigenera il PDF.' });
+      return;
+    }
+
     const quoteUrl = new URL(`${dataApiUrl.replace(/\/$/, '')}/quotes`);
     quoteUrl.searchParams.set('id', `eq.${quoteId}`);
     quoteUrl.searchParams.set('client_id', `eq.${clientId}`);
@@ -88,6 +95,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const quote = quotes[0];
     if (!quote) {
       res.status(404).json({ error: 'Preventivo non trovato per questo cliente.' });
+      return;
+    }
+
+    if (expectedQuoteNumber !== undefined &&
+        (typeof expectedQuoteNumber !== 'string' || !expectedQuoteNumber || String(quote.quote_number ?? '') !== expectedQuoteNumber)) {
+      res.status(409).json({ error: 'Il numero del preventivo non è ancora aggiornato. Attendi la sincronizzazione e rigenera il PDF.' });
       return;
     }
 
@@ -115,7 +128,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       res.status(502).json({ error: 'Il servizio email non ha accettato il messaggio.' });
       return;
     }
-    res.status(200).json({ sent: true });
+    res.status(200).json({ sent: true, recipient: client.email, quoteNumber: String(quote.quote_number ?? '') });
   } catch (error) {
     console.error('[send-quote] request failed:', error);
     res.status(500).json({ error: 'Errore durante l’invio del preventivo.' });

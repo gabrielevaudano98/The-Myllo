@@ -1,0 +1,16 @@
+.pdf-dialog { font-family: var(--ui-font, 'Work Sans', sans-serif); color: var(--ink); }
+.pdf-dialog > div { background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 16px; }
+.pdf-dialog h3 { color: var(--ink); font-family: Georgia, serif; font-weight: 400; font-size: 1.5rem; }
+.pdf-dialog p, .pdf-dialog [role=status] { color: var(--muted); }
+.pdf-dialog button { min-height: 44px; }
+.pdf-dialog button:focus-visible, .pdf-dialog a:focus-visible, .pdf-dialog input:focus-visible { outline: 3px solid #ca7637; outline-offset: 2px; }
+.pdf-dialog a { color: var(--ink); text-underline-offset: 3px; }
+.pdf-options button[aria-pressed=true] { background: var(--primary-action); border-color: var(--primary-action); color: var(--on-primary); }
+.pdf-options button[aria-pressed=false], .pdf-options label, .pdf-options label > div { color: var(--ink); }
+.pdf-options button[aria-pressed=false], .pdf-options .space-y-3 > div { background: var(--soft); border-color: var(--rule); }
+.pdf-options label span { color: var(--ink); font-size: .8rem; }
+@media (max-width: 600px) { .pdf-dialog > div { max-height: 95dvh; } .pdf-dialog button { font-size: .8rem; } }
+
+.pdf-options h3:focus { outline: none; }
+.pdf-checkbox { flex-shrink: 0; accent-color: var(--primary-action); }
+@media (max-width: 600px) { .pdf-options > div { padding: 18px; } .pdf-options label > div > div:first-child { flex-shrink: 0; } }
