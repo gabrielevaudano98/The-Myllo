@@ -10,6 +10,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable/es';
 import QRCode from 'qrcode';
 import { resolveQrTarget } from "../domain/qrTarget";
+import { planPdfImage, type SkippedPdfImage } from '../utils/pdfImageFormat';
 
 const FONT_FILES = [
   ['WorkSans-Regular.ttf', 'normal'],
@@ -345,6 +346,8 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     currentY = renderHtmlBlock(doc, terms, margin, currentY, contentWidth, FONT, sizes, COLORS.textMed, bottomMargin);
   }
 
+  const skippedImages: SkippedPdfImage[] = [];
+  let photoCounter = 0;
   if (includeImages) {
     const groups = [
       ...(quote.type === QuoteType.INTERNI ? (quote.rooms ?? []).map(room => ({
@@ -356,8 +359,9 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     for (const group of groups) {
       let started = false;
       for (const photo of group.photos) {
+        const photoIndex = photoCounter++;
         const image = await loadImage(photo.dataUrl);
-        if (!image || !image.width || !image.height) continue;
+        if (!image || !image.width || !image.height) { skippedImages.push({ index: photoIndex, caption: photo.description || group.title, reason: 'Immagine non leggibile' }); continue; }
         const ratio = image.height / image.width;
         const width = Math.min(contentWidth, 108 / ratio);
         const height = width * ratio;
@@ -367,7 +371,9 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
           started = true;
         }
         reserve(height + 8);
-        doc.addImage(image, margin + (contentWidth - width) / 2, currentY, width, height);
+        const embedded = embedPhoto(photo.dataUrl, image);
+        if (!embedded) { skippedImages.push({ index: photoIndex, caption: photo.description || group.title, reason: 'Formato immagine non supportato' }); continue; }
+        doc.addImage(embedded.data, embedded.format, margin + (contentWidth - width) / 2, currentY, width, height);
         currentY += height + 5;
         if (photo.description) flow(await safeTranslate(photo.description));
         currentY += 7;
@@ -402,5 +408,27 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     }
   }
 
+  skippedPdfImages.set(doc, skippedImages);
   return doc;
+}
+
+const skippedPdfImages = new WeakMap<object, SkippedPdfImage[]>();
+/** Photos that could not be embedded in the given PDF (empty when all were inserted). */
+export const getSkippedPdfImages = (doc: object): SkippedPdfImage[] => skippedPdfImages.get(doc) ?? [];
+
+/** Returns data jsPDF can embed natively, converting WebP/AVIF/rotated JPEG through canvas. */
+function embedPhoto(dataUrl: string, image: HTMLImageElement): { data: string; format: 'JPEG' | 'PNG' } | null {
+  const plan = planPdfImage(dataUrl);
+  if (plan.detected === 'unknown') return null;
+  if (!plan.convert && plan.pdfFormat) return { data: dataUrl, format: plan.pdfFormat };
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth || image.width;
+    canvas.height = image.naturalHeight || image.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    if (plan.flattenWhite) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return { data: canvas.toDataURL(plan.target === 'PNG' ? 'image/png' : 'image/jpeg', 0.85), format: plan.target };
+  } catch { return null; }
 };
