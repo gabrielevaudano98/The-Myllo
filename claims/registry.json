@@ -109,11 +109,11 @@
       "paths": [],
       "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
       "branch": "main",
-      "state": "working",
-      "updatedAt": "2026-12-19T16:59:02.623Z",
+      "state": "blocked",
+      "updatedAt": "2026-12-19T17:00:53.513Z",
       "reviewAfter": "2026-12-19T20:59:02.624Z",
       "pr": null,
-      "checkpoint": "Owner provided scoped reset and magic links for synthetic test identities. Validate exact auth and return origins; execute controlled test, no existing account or customer data."
+      "checkpoint": "OTP success and replay rejection both; QA A password reset + authorized callback + new sign-in pass, prior cookie revoked, reset replay rejected; B original session unaffected. Magic link error callback/no new session, fresh link sent and delivered, await owner. Independent review, no customer archives or provider config."
     }
   ]
 }
