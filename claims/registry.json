@@ -3,34 +3,6 @@
   "coordinatorIssue": 134,
   "active": [
     {
-      "id": "sol-20261219-price-saffron",
-      "role": "Sol",
-      "issues": [
-        85,
-        127
-      ],
-      "paths": [
-        "src/domain/quote.ts",
-        "src/components/QuotePreview.tsx",
-        "src/pages/QuoteEditor.tsx",
-        "src/styles/quote-editor.css",
-        "src/services/pdfService.ts",
-        "src/hooks/useQuoteEmail.ts",
-        "tests/economics.test.mjs",
-        "tests/pdf.test.mjs",
-        "tests/price-generative.test.mjs",
-        "tests/browser/discount.spec.ts",
-        "tests/visual/quote-fixture.tsx"
-      ],
-      "baseSha": "368f2039252dec84a3700a9bec5924f23864ab40",
-      "branch": "codex/003-85-127-price-saffron",
-      "state": "review",
-      "updatedAt": "2026-12-19T12:41:32.468Z",
-      "reviewAfter": "2026-12-19T16:36:13.391Z",
-      "pr": 139,
-      "checkpoint": "PR #139 merged 23b306d3f1ae8903d6780b434226a4d2a1bceaa8; tree f65b101ec26699d44704b0e041e0ac0c16160b3e identico al testato; CI PR 50488383797 success, preview READY; CI main / deployment produzione in corso."
-    },
-    {
       "id": "sol-20261219-account-maple",
       "role": "Sol",
       "issues": [
@@ -69,21 +41,6 @@
       "reviewAfter": "2026-12-19T13:15:42.991Z",
       "pr": null,
       "checkpoint": "Reserve #10 isolated auth mail webhook hardening and synthetic signed-event tests; no provider/config changes, no activation or sending real mail."
-    },
-    {
-      "id": "astra-20261219-saffron-merge",
-      "role": "Astra",
-      "issues": [],
-      "paths": [
-        "@merge/main"
-      ],
-      "baseSha": "368f2039252dec84a3700a9bec5924f23864ab40",
-      "branch": "codex/003-85-127-price-saffron",
-      "state": "review",
-      "updatedAt": "2026-12-19T12:41:32.468Z",
-      "reviewAfter": "2026-12-19T16:40:04.790Z",
-      "pr": 139,
-      "checkpoint": "PR #139 merged 23b306d3f1ae8903d6780b434226a4d2a1bceaa8; tree f65b101ec26699d44704b0e041e0ac0c16160b3e identico al testato; CI PR 50488383797 success, preview READY; CI main / deployment produzione in corso."
     }
   ]
 }
