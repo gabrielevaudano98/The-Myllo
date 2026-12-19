@@ -55,6 +55,21 @@
       "reviewAfter": "2026-12-19T11:56:50.089Z",
       "pr": null,
       "checkpoint": "Investigate stale sign-in outcome and add safe isolated tests. Real provider flow stays gated."
+    },
+    {
+      "id": "astra-20261219-merge-coordination",
+      "role": "Astra",
+      "issues": [],
+      "paths": [
+        "@merge/main"
+      ],
+      "baseSha": "60856ceacbf2fc5a39d6cae2833610145773da47",
+      "branch": "codex/coordination-002-003",
+      "state": "review",
+      "updatedAt": "2026-12-19T07:57:59.383Z",
+      "reviewAfter": "2026-12-19T08:57:59.383Z",
+      "pr": 135,
+      "checkpoint": "Coordination-only PR; CI success, preview READY; pending independent review."
     }
   ]
 }
