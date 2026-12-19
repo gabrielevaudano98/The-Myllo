@@ -59,9 +59,14 @@ test.beforeEach(async ({ page }) => {
             options?.fetchOptions?.cache === 'no-store';
           const root = document.documentElement.dataset;
           root.freshRead = fresh ? 'yes' : 'no';
-          // A stale local SDK session must never be treated as proof.
-          if (!fresh) return { data: { user: { id: 'stale-cache' } }, error: null };
+          root.sessionReads = String(Number(root.sessionReads || 0) + 1);
           const data = session;
+          // Initial online and interactive reads would receive a stale SDK
+          // identity without cache bypass. Routine offline/wake reads use the
+          // cached local workspace policy and have separate DATA replay checks.
+          if (!fresh && ((root.sessionReads === '1' && navigator.onLine) || data)) {
+            return { data: { user: { id: 'stale-cache' } }, error: null };
+          }
           if (root.nextSlowRead === 'yes') {
             root.nextSlowRead = 'started';
             options.fetchOptions.signal.addEventListener('abort', () => { root.backgroundAborted = 'yes'; });
@@ -81,6 +86,7 @@ test.beforeEach(async ({ page }) => {
   }));
   await page.goto('/tests/visual/auth.html');
   await expect(page.getByRole('button', { name: 'Accedi', exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-fresh-read', 'yes');
 });
 
 async function submit(page: Page, name: string) {
@@ -220,9 +226,36 @@ test('interactive sign-in cancels a stale background session read even if the SD
   const root = page.locator('html');
   await root.evaluate(el => { (el as HTMLElement).dataset.nextSlowRead = 'yes'; window.dispatchEvent(new Event('pageshow')); });
   await expect(root).toHaveAttribute('data-next-slow-read', 'started');
+  const reads = await root.getAttribute('data-session-reads');
+  await page.evaluate(() => { window.dispatchEvent(new Event('online')); window.dispatchEvent(new Event('pageshow')); });
+  await expect(root).toHaveAttribute('data-session-reads', reads!);
+  await expect(root).not.toHaveAttribute('data-background-aborted', 'yes');
   await submit(page, 'valid');
   await expect(root).toHaveAttribute('data-background-aborted', 'yes');
   await expect(page.getByRole('heading', { name: 'Sessione valid' })).toBeVisible();
   await page.clock.fastForward(8000);
   await expect(page.getByRole('heading', { name: 'Sessione valid' })).toBeVisible();
+});
+
+
+test('offline bootstrap and its ordinary wake retain the cached restoration policy', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true,
+      get: () => document.documentElement?.dataset.testOnline === 'yes' });
+  });
+  await page.goto('/tests/visual/auth.html');
+  const root = page.locator('html');
+  await expect(page.getByRole('button', { name: 'Accedi', exact: true })).toBeVisible();
+  await expect(root).toHaveAttribute('data-fresh-read', 'no');
+  const reads = Number(await root.getAttribute('data-session-reads'));
+  await root.evaluate(el => {
+    (el as HTMLElement).dataset.testOnline = 'yes';
+    window.dispatchEvent(new Event('online'));
+  });
+  await expect.poll(async () => Number(await root.getAttribute('data-session-reads'))).toBeGreaterThan(reads);
+  await expect(root).toHaveAttribute('data-fresh-read', 'no');
+  // An explicit successful login after resume must still force a fresh read.
+  await submit(page, 'valid');
+  await expect(page.getByRole('heading', { name: 'Sessione valid' })).toBeVisible();
+  await expect(root).toHaveAttribute('data-fresh-read', 'yes');
 });
