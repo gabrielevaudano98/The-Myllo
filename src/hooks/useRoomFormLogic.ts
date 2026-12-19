@@ -4,39 +4,9 @@ import { DEFAULT_HEIGHT, ROOM_PRESETS, PAINT_TYPES } from '../constants';
 
 import { getRoomMeasures } from '../utils/roomMeasures';
 import { roomTotals } from '../domain/quote';
+import { ceilingPaintFields, initialCeilingPaint, paintLabel, parsePaintState } from '../domain/ceilingPaint';
 
 export type CalculationMode = 'manual' | 'auto';
-
-// Helper to parse paint strings back to state objects
-const parsePaintState = (paintNameString: string, price: number) => {
-  // Check for custom color pattern: "Type Name (Color Code)"
-  let type = paintNameString;
-  let customColor = '';
-
-  const colorMatch = paintNameString.match(/(.*) \((.*)\)$/);
-  if (colorMatch) {
-      type = colorMatch[1];
-      customColor = colorMatch[2];
-  }
-
-  // Check if it's a known standard type
-  const knownType = PAINT_TYPES.find((t: { name: string }) => t.name === type);
-  if (knownType) {
-      return { type: knownType.name, price: price, customColor: customColor };
-  }
-
-  // Legacy fallback for old "Personalizzato: Color" format
-  if (paintNameString.startsWith('Personalizzato: ')) {
-    return { 
-      type: 'Vernice personalizzata', 
-      price: price, 
-      customColor: paintNameString.replace('Personalizzato: ', '') 
-    };
-  }
-
-  // Fallback for custom manual input or legacy data
-  return { type: type, price: price, customColor: customColor };
-};
 
 export const useRoomFormLogic = (
   initialData: CalculatedRoom | undefined
@@ -67,13 +37,13 @@ export const useRoomFormLogic = (
   const [priceMode, setPriceMode] = useState<'unified' | 'split'>(initialData?.priceMode || 'unified');
 
   // Paint State Setup
-  const initialWallPaint = initialData 
-    ? parsePaintState(initialData.paintType, initialData.paintCostPerSqm)
+  const initialWallPaint = initialData
+    ? { ...parsePaintState(initialData.paintType), price: initialData.paintCostPerSqm }
     : { type: PAINT_TYPES[0].name, price: PAINT_TYPES[0].price, customColor: '' };
 
-  const initialCeilingPaint = (initialData && initialData.ceilingPaintType && initialData.ceilingPaintCost !== undefined)
-    ? parsePaintState(initialData.ceilingPaintType, initialData.ceilingPaintCost)
-    : { type: PAINT_TYPES[0].name, price: PAINT_TYPES[0].price, customColor: '' };
+  // #90: keep the saved ceiling product and rate (explicit zero included). Without a saved
+  // rate the ceiling inherits the wall rate; no catalogue product is applied automatically.
+  const savedCeilingPaint = initialCeilingPaint(initialData);
 
   // Unified / Walls State
   const [paintType, setPaintType] = useState(initialWallPaint.type);
@@ -81,9 +51,9 @@ export const useRoomFormLogic = (
   const [customPaintColor, setCustomPaintColor] = useState(initialWallPaint.customColor);
 
   // Ceiling State
-  const [ceilingPaintType, setCeilingPaintType] = useState(initialCeilingPaint.type);
-  const [ceilingBasePrice, setCeilingBasePrice] = useState(initialCeilingPaint.price);
-  const [ceilingCustomPaintColor, setCeilingCustomPaintColor] = useState(initialCeilingPaint.customColor);
+  const [ceilingPaintType, setCeilingPaintType] = useState(savedCeilingPaint.type);
+  const [ceilingBasePrice, setCeilingBasePrice] = useState<number | undefined>(savedCeilingPaint.price);
+  const [ceilingCustomPaintColor, setCeilingCustomPaintColor] = useState(savedCeilingPaint.customColor);
 
   const [selectedExtras, setSelectedExtras] = useState<ExtraItem[]>(initialData ? initialData.extras : []);
   const [internalNotes, setInternalNotes] = useState(initialData?.internalNotes || '');
@@ -130,19 +100,7 @@ export const useRoomFormLogic = (
   const constructRoomData = useCallback((): CalculatedRoom => {
     const finalName = name === 'Altro' ? customName || 'Stanza Generica' : name;
     
-    let finalPaintType = paintType;
-    if (customPaintColor.trim()) {
-       if (!finalPaintType.includes(`(${customPaintColor})`)) {
-          finalPaintType = `${paintType} (${customPaintColor})`;
-       }
-    }
-
-    let finalCeilingPaintType = ceilingPaintType;
-    if (ceilingCustomPaintColor.trim()) {
-       if (!finalCeilingPaintType.includes(`(${ceilingCustomPaintColor})`)) {
-          finalCeilingPaintType = `${ceilingPaintType} (${ceilingCustomPaintColor})`;
-       }
-    }
+    const finalPaintType = paintLabel(paintType, customPaintColor);
 
     const finalDims = calcMode === 'manual'
       ? { length: 0, width: 0, height: 0 }
@@ -156,8 +114,9 @@ export const useRoomFormLogic = (
       priceMode,
       paintType: finalPaintType,
       paintCostPerSqm: basePrice,
-      ceilingPaintType: priceMode === 'split' ? finalCeilingPaintType : undefined,
-      ceilingPaintCost: priceMode === 'split' ? ceilingBasePrice : undefined,
+      ...ceilingPaintFields(priceMode, surfaceType, {
+        type: ceilingPaintType, customColor: ceilingCustomPaintColor, price: ceilingBasePrice,
+      }),
       areaWalls: calculations.areaWalls,
       areaCeiling: calculations.areaCeiling,
       totalArea: calculations.totalArea,

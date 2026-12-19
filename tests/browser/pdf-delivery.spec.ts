@@ -121,29 +121,16 @@ test('delivery actions keep their behavior, missing email prevents sending, and 
   const output = page.getByTestId('pdf-action-result');
   await expect(output).toHaveText(JSON.stringify({ downloaded: 1, sent: 0, lastFilename: 'esempio.pdf' }));
 
-  // Capture the anchor opened by the existing print behavior without opening
-  // a native print UI or loading a provider.
+  // Printing only opens the blob in a new tab; it must not generate, send or download.
   await page.evaluate(() => {
-    document.addEventListener('click', event => {
-      const a = event.target instanceof HTMLAnchorElement ? event.target : null;
-      if (a?.href.startsWith('blob:') && a.target === '_blank') {
-        event.preventDefault();
-        document.body.dataset.printedBlob = a.href;
-      }
-    }, true);
-    // handlePrint clicks a detached anchor: probe that equivalent code path.
-    const original = HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click = function() {
-      if (this.href.startsWith('blob:') && this.target === '_blank') {
-        document.body.dataset.printedBlob = this.href;
-        return;
-      }
-      original.call(this);
-    };
+    (window as any).__opened = [];
+    window.open = ((url: string) => { (window as any).__opened.push(url); return { opener: null } as any; }) as any;
   });
   await dialog.getByRole('button', { name: 'Apri per stampare' }).click();
   const blobUrl = await dialog.getByRole('link', { name: fallbackName }).getAttribute('href');
-  expect(await page.locator('body').getAttribute('data-printed-blob')).toBe(blobUrl);
+  expect(await page.evaluate(() => (window as any).__opened)).toEqual([blobUrl]);
+  await expect(dialog).toContainText('Stampa del visualizzatore');
+  await expect(output).toHaveText(JSON.stringify({ downloaded: 1, sent: 0, lastFilename: 'esempio.pdf' }));
   await dialog.getByRole('button', { name: 'Invia email', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Invio…' })).toBeDisabled();
   await expect(output).toHaveText(JSON.stringify({ downloaded: 1, sent: 1, lastFilename: 'esempio.pdf' }));
@@ -159,4 +146,65 @@ test('delivery actions keep their behavior, missing email prevents sending, and 
   await page.getByRole('button', { name: triggerName }).click();
   await page.getByRole('dialog', { name: previewName }).getByRole('button', { name: 'Scarica' }).click();
   await expect(page.getByRole('alert')).toHaveText('Impossibile scaricare il PDF. Riprova.');
+});
+
+test('blocked popup shows a message and keeps download available', async ({ page }) => {
+  const dialog = await openPreview(page, 'present', false, 100);
+  await page.evaluate(() => { window.open = (() => null) as any; });
+  await dialog.getByRole('link', { name: fallbackName }).click();
+  await expect(dialog.getByRole('alert')).toContainText('bloccato');
+  await dialog.getByRole('button', { name: 'Apri per stampare' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('bloccato');
+  await dialog.getByRole('button', { name: 'Scarica', exact: true }).click();
+  await expect(page.getByTestId('pdf-action-result')).toContainText('"downloaded":1');
+});
+
+test('embedded viewer failure keeps Apri PDF and Scarica available', async ({ page }) => {
+  const dialog = await openPreview(page, 'present', false, 100);
+  await dialog.locator('iframe').evaluate(frame => frame.dispatchEvent(new Event('error')));
+  await expect(dialog.getByRole('alert')).toContainText('non riesce a mostrare il PDF');
+  await expect(dialog.getByRole('link', { name: fallbackName })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Scarica', exact: true })).toBeEnabled();
+});
+
+// #118/#81: photo selection, order and missing-photo handling in the PDF options dialog.
+const imagesFixture = '/tests/visual/pdf-images.html';
+const generated = async (page: Page) => {
+  await expect(page.getByTestId('result')).not.toBeEmpty({ timeout: 30_000 });
+  return JSON.parse(await page.getByTestId('result').innerText()) as { pages: number; widths: number[] };
+};
+
+test('photos can be excluded and reordered; the PDF has exactly the chosen photos in order', async ({ page }) => {
+  await page.goto(`${imagesFixture}?scenario=three`);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('pdf-images-count')).toContainText('3 foto verranno incluse su 3');
+  await dialog.getByRole('checkbox', { name: 'Includi Foto due (Ambiente A)' }).uncheck();
+  await expect(dialog.getByTestId('pdf-images-count')).toContainText('2 foto verranno incluse su 3');
+  await expect(dialog.getByTestId('pdf-images-summary-room:A')).toContainText('1 escluse');
+  // Invert the two remaining photos (Foto tre moves above Foto uno).
+  await dialog.getByRole('button', { name: 'Sposta su Foto tre' }).click();
+  await dialog.getByRole('button', { name: 'Sposta su Foto tre' }).click();
+  await dialog.getByRole('button', { name: 'Conferma' }).click();
+  const out = await generated(page);
+  expect(out.widths).toEqual([33, 31]);
+});
+
+test('missing and unreadable photos are counted and need an explicit choice; no photos means no attachments page', async ({ page }) => {
+  await page.goto(`${imagesFixture}?scenario=broken`);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('pdf-images-problems')).toContainText('2 foto non sono disponibili');
+  await expect(dialog.getByTestId('pdf-images-summary-room:A')).toContainText('2 mancanti o illeggibili');
+  await expect(dialog.getByTestId('pdf-images-count')).toContainText('1 foto verrà inclusa su 3');
+  await expect(dialog.getByRole('button', { name: 'Conferma' })).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'Genera il PDF senza queste foto' }).check();
+  await dialog.getByRole('button', { name: 'Conferma' }).click();
+  const withPhotos = await generated(page);
+  expect(withPhotos.widths).toEqual([31]);
+
+  await page.goto(`${imagesFixture}?scenario=none`);
+  await expect(page.getByTestId('pdf-images-empty')).toContainText('non avrà la pagina degli allegati');
+  await page.getByRole('button', { name: 'Conferma' }).click();
+  const none = await generated(page);
+  expect(none.widths).toEqual([]);
+  expect(none.pages).toBeLessThan(withPhotos.pages);
 });

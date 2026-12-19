@@ -1,4 +1,5 @@
 import { QuoteType, SurfaceType, type CalculatedRoom, type ExtraItem, type Quote, type WorkItem } from '../../types.ts';
+import { formatMoney } from './format.ts';
 import { getExtraAppliedArea } from '../utils/roomMeasures.ts';
 
 const cents = (amount: number) => {
@@ -103,8 +104,7 @@ export function priced(q: Quote): Quote {
   return { ...q, discount: discountError(q) ? q.discount : discount, totalCost };
 }
 
-const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
-export const money = (amount: number) => euro.format(amount);
+export const money = (amount: number, locale?: string) => formatMoney(amount, locale);
 
 export const matchKey = (s: string) => s.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export const quoteLabel = (q: Quote) => q.quoteNumber || '#' + q.id.slice(0, 6).toUpperCase();
@@ -114,3 +114,19 @@ export function dateKey(s: string) {
   const parts = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
   return parts ? Date.UTC(+parts[3], +parts[2]-1, +parts[1]) : Date.parse(s) || 0;
 }
+
+/** Technical creation stamp for new quotes; legacy quotes without it are never given an invented one on read. */
+export const creationStamp = (now: Date = new Date()) => ({
+  date: now.toLocaleDateString('it-IT'),
+  createdAt: now.toISOString(),
+});
+
+/** Newest-first comparator: document day, then technical timestamp (missing = 0), then ID (descending). */
+export function compareQuotesNewest(a: Pick<Quote, 'id' | 'date' | 'createdAt'>, b: Pick<Quote, 'id' | 'date' | 'createdAt'>) {
+  const t = (q: Pick<Quote, 'createdAt'>) => Date.parse(q.createdAt || '') || 0;
+  const diff = dateKey(b.date) - dateKey(a.date) || t(b) - t(a);
+  if (diff) return diff;
+  return a.id === b.id ? 0 : a.id < b.id ? 1 : -1;
+}
+/** Exact reverse of compareQuotesNewest, so oldest-first is the mirror of newest-first. */
+export const compareQuotesOldest: typeof compareQuotesNewest = (a, b) => compareQuotesNewest(b, a);

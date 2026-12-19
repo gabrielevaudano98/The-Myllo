@@ -62,15 +62,19 @@ export interface CustomModule {
   id: string;
   title?: string;
   content: string;
+  /** Quote types the template is offered for; absent or empty means every type ("Tutti i tipi"). */
   appliesTo?: QuoteType[];
 }
 
 export interface QuoteModuleInstance {
   id: string;
-  /** Original template identifier, absent for custom and legacy modules. */
+  /** Original template identifier (origin), absent for custom and legacy modules. */
   templateId?: string;
   title?: string;
+  /** Copy of the text: later changes to the origin template never alter it. */
   content: string;
+  /** True once the professional changed this copy inside the document. */
+  edited?: boolean;
 }
 
 export interface WorkItem {
@@ -101,6 +105,8 @@ export interface Quote {
   id: string;
   quoteNumber?: string;
   date: string;
+  /** Technical creation instant (ISO); separate from the visible document date. Absent on legacy quotes. */
+  createdAt?: string;
   type: QuoteType;
   rooms: CalculatedRoom[];
   discount: number;
@@ -115,9 +121,22 @@ export interface Quote {
   notes?: string;
 }
 
+/** Stored quote that this app version cannot read safely: shown read-only, never re-saved. */
+export interface UnreadableQuote {
+  id: string;
+  clientId: string;
+  quoteNumber?: string;
+  createdAt?: string;
+  reason: 'future-version' | 'invalid-shape';
+  detail: string;
+  /** Untouched stored payload, kept for recovery/export. */
+  raw: unknown;
+}
+
 export interface Client {
   info: ClientInfo;
   quotes: Quote[];
+  unreadableQuotes?: UnreadableQuote[];
 }
 
 export interface CompanySettings {

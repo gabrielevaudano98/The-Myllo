@@ -19,7 +19,7 @@ interface Props {
   ceilingBasePrice?: number;
   ceilingCustomPaintColor?: string;
   setCeilingPaintType: (t: string) => void;
-  setCeilingBasePrice: (p: number) => void;
+  setCeilingBasePrice: (p: number | undefined) => void;
   setCeilingCustomPaintColor: (c: string) => void;
 
   areaWalls: number;

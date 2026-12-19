@@ -1,0 +1,76 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Synthetic fixture only (#87, #88, #89): no authentication, email or translation calls.
+test.beforeEach(async ({ page, baseURL }) => {
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.protocol === 'blob:' || url.protocol === 'data:') return route.continue();
+    if (url.origin === baseURL && !url.pathname.startsWith('/api/')) return route.continue();
+    return route.abort();
+  });
+});
+
+const storedModules = async (page: Page) => JSON.parse(await page.getByTestId('stored-modules').textContent() || '[]');
+const phase = (page: Page, name: RegExp) => page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name });
+const leaveDialog = (page: Page) => page.getByRole('alertdialog', { name: 'Modifiche al modulo non confermate' });
+
+test('modules: destination, cancel, leave guard and single confirm', async ({ page }) => {
+  await page.goto('/tests/visual/quote.html?modules=1');
+  await expect(page.getByRole('heading', { name: 'Preventivo 42' })).toBeVisible();
+  // GENERICA quote: system templates limited to other types are not offered, whatever their ID.
+  await expect(page.getByRole('button', { name: /Ripristino e rasatura/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Finitura decorativa/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Protezione degli ambienti/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Tinteggiatura della facciata/ })).toHaveCount(0);
+
+  // New → Annulla leaves the document unchanged and returns focus to the button.
+  await page.getByRole('button', { name: 'Nuovo modulo' }).click();
+  await page.getByRole('textbox', { name: 'Titolo', exact: true }).fill('Bozza da scartare');
+  await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Nuovo modulo' })).toBeFocused();
+  expect(await storedModules(page)).toEqual([]);
+
+  // Changing step with unconfirmed text asks first and keeps the text until the choice.
+  await page.getByRole('button', { name: 'Nuovo modulo' }).click();
+  const title = page.getByRole('textbox', { name: 'Titolo', exact: true });
+  await title.fill('Garanzia');
+  await phase(page, /Lavori/).click();
+  await expect(leaveDialog(page)).toBeVisible();
+  await leaveDialog(page).getByRole('button', { name: 'Continua a modificare' }).click();
+  await expect(title).toHaveValue('Garanzia');
+  await phase(page, /Lavori/).click();
+  await leaveDialog(page).getByRole('button', { name: 'Scarta' }).click();
+  await expect(page.getByRole('heading', { name: 'Lavorazioni' })).toBeVisible();
+  expect(await storedModules(page)).toEqual([]);
+
+  // Double confirm inserts exactly one instance and focus returns to it.
+  await phase(page, /Descrizione/).click();
+  await page.getByRole('button', { name: 'Nuovo modulo' }).click();
+  await page.getByRole('textbox', { name: 'Titolo', exact: true }).fill('Garanzia');
+  // Two activations before React re-renders, as a fast double tap would produce.
+  await page.getByRole('button', { name: 'Conferma modulo' }).evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  await expect(page.getByRole('button', { name: 'Modifica Garanzia' })).toBeFocused();
+  await expect.poll(async () => (await storedModules(page)).length).toBe(1);
+
+  // Edit → change step → Salva stores the edit once and then proceeds.
+  await page.getByRole('button', { name: 'Modifica Garanzia' }).click();
+  await page.getByRole('textbox', { name: 'Titolo modulo' }).fill('Garanzia biennale');
+  await phase(page, /Lavori/).click();
+  await leaveDialog(page).getByRole('button', { name: 'Salva' }).click();
+  await expect(page.getByRole('heading', { name: 'Lavorazioni' })).toBeVisible();
+  const modules = await storedModules(page);
+  expect(modules).toHaveLength(1);
+  expect(modules[0].title).toBe('Garanzia biennale');
+
+  // Two identical-looking selections stay independent: templates are matched by origin ID.
+  await phase(page, /Descrizione/).click();
+  const template = (name: string) => page.getByRole('button', { name: new RegExp(`^${name} (Seleziona|Selezionato)`) });
+  await template('Ripristino e rasatura').click();
+  await template('Finitura decorativa').click();
+  await expect(template('Ripristino e rasatura')).toHaveAttribute('aria-pressed', 'true');
+  await template('Ripristino e rasatura').click();
+  await expect(template('Ripristino e rasatura')).toHaveAttribute('aria-pressed', 'false');
+  await expect(template('Finitura decorativa')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => (await storedModules(page)).map((item: { templateId?: string }) => item.templateId ?? null))
+    .toEqual([null, 'myllo-decorazione']);
+});

@@ -12,6 +12,11 @@ interface PdfViewerModalProps {
   clientEmail?: string;
   onSendEmail?: () => void | Promise<void>;
   isSending?: boolean;
+  /** Missing company data; shows a "Completa profilo" action when set with onCompleteProfile. */
+  profileMissing?: string[];
+  onCompleteProfile?: () => void;
+  /** Short description of what the QR code opens (or that it is excluded), shown before export. */
+  qrNote?: string;
 }
 
 export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
@@ -22,6 +27,9 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   clientEmail,
   onSendEmail,
   isSending = false,
+  profileMissing = [],
+  onCompleteProfile,
+  qrNote,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -29,6 +37,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   const closeRef = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState('');
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let url: string | null = null;
@@ -38,6 +47,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
         url = pdfDoc.output('bloburl');
         setPdfUrl(url);
         setError('');
+        setNotice('');
       } catch {
         setPdfUrl(null);
         setError('Impossibile caricare l’anteprima. Riprova.');
@@ -79,14 +89,13 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     }
   };
 
-  const handlePrint = () => {
-    if (pdfDoc) {
-      // Use the blob URL for printing as well, opening it in a new window
-      if (pdfUrl) {
-        const link = document.createElement('a');
-        link.href = pdfUrl; link.target = '_blank'; link.rel = 'noopener'; link.click();
-      } else setError('Il PDF non è ancora disponibile.');
-    }
+  // Opens the PDF in a new tab. A blocked popup (null) is reported, never silent.
+  const openPdfTab = () => {
+    if (!pdfUrl) { setError('Il PDF non è disponibile. Usa Scarica oppure torna al preventivo.'); return; }
+    let opened: Window | null = null;
+    try { opened = window.open(pdfUrl, '_blank'); } catch { opened = null; }
+    if (!opened) setNotice('Il browser ha bloccato l’apertura del PDF. Usa Scarica per salvarlo sul telefono.');
+    else { setNotice(''); try { opened.opener = null; } catch { /* cross-origin */ } }
   };
 
   return (
@@ -103,7 +112,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
               <Button onClick={handleDownload} className="pdf-preview-download">
                 <Download size={18} aria-hidden="true" /><span>Scarica</span>
               </Button>
-              <Button variant="secondary" onClick={handlePrint}>
+              <Button variant="secondary" onClick={openPdfTab} aria-describedby="pdf-print-hint">
                 <Printer size={18} aria-hidden="true" /><span>Apri per stampare</span>
               </Button>
               <Button variant="secondary"
@@ -119,8 +128,18 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
             {clientEmail ? (isSending ? 'Invio in corso…' : 'Destinatario · ' + clientEmail)
               : 'Per inviare il PDF, aggiungi un indirizzo email nella scheda cliente.'}
           </div>}
+          {onCompleteProfile && profileMissing.length > 0 && <div role="status" className="pdf-preview-status">
+            Profilo aziendale incompleto ({profileMissing.join(', ')}). <button type="button" className="quiet" onClick={onCompleteProfile}>Completa profilo</button>
+          </div>}
           {error && <p role="alert" className="pdf-preview-error">{error}</p>}
-          {pdfUrl && <p className="pdf-preview-fallback">Se l’anteprima non è visibile, <a href={pdfUrl} target="_blank" rel="noopener noreferrer">apri il PDF in una nuova scheda</a> oppure scaricalo.</p>}
+          {qrNote && <div role="status" data-testid="pdf-qr-note" className="pdf-preview-status">{qrNote}</div>}
+          {notice && <p role="alert" className="pdf-preview-error">{notice}</p>}
+          <p id="pdf-print-hint" className="pdf-preview-fallback">
+            «Apri per stampare» apre il PDF in una nuova scheda: poi usa Stampa del visualizzatore. Non avvia la stampa e non invia nulla.
+          </p>
+          {pdfUrl
+            ? <p className="pdf-preview-fallback">Se l’anteprima non è visibile, <a href={pdfUrl} target="_blank" rel="noopener noreferrer" onClick={event => { event.preventDefault(); openPdfTab(); }}>apri il PDF in una nuova scheda</a> oppure usa Scarica.</p>
+            : <p className="pdf-preview-fallback">Anteprima non disponibile. <button type="button" className="quiet" onClick={onClose}>Torna al preventivo</button>: il preventivo resta modificabile.</p>}
 
           <div className="pdf-preview-frame">
             {pdfUrl ? (
@@ -128,6 +147,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
                 src={pdfUrl}
                 title="Anteprima preventivo"
                 tabIndex={-1}
+                ref={frame => { if (frame && !frame.dataset.errorBound) { frame.dataset.errorBound = '1'; frame.addEventListener('error', () => setNotice('Il browser non riesce a mostrare il PDF qui. Usa «apri il PDF in una nuova scheda» o Scarica.')); } }}
               />
             ) : (
               <div>{error ? 'Anteprima non disponibile.' : 'Caricamento PDF...'}</div>

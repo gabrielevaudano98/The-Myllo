@@ -1,12 +1,17 @@
 import { useQuoteEmail } from '../hooks/useQuoteEmail';
 import { totals, priced, money, requiresPricingReview, quoteLabel, discountError } from '../domain/quote';
+import { quotePricingIssue } from '../domain/roomLines';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
-import QuoteWizardStep1 from '../components/QuoteWizardStep1';
+import QuoteWizardStep1, { type ModuleEditingStatus, type QuoteWizardStep1Handle } from '../components/QuoteWizardStep1';
+import { ModuleLeaveDialog } from '../components/ModuleLeaveDialog';
+import { templatesForQuote } from '../domain/modules';
 import { QuotePreview, QuoteSummary, QuoteDiscountField } from '../components/QuotePreview';
 import { RoomForm } from '../../components/RoomForm';
 import { ArrowRight, Download } from 'lucide-react';
+import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
+import { resolveQrTarget } from '../domain/qrTarget';
 import { LanguageSelectModal } from '../components/LanguageSelectModal';
 import { canPrewarmPdf, preparePdfExport, loadPdfService, pdfPrepared } from '../services/pdfLoader';
 import ExternalEditor from '../../components/ExternalEditor';
@@ -25,6 +30,7 @@ interface QuoteEditorProps {
   onSaveRoom: (room: CalculatedRoom) => void | boolean | Promise<void | boolean>;
   onCancelRoom: () => void;
   onBack: () => void;
+  onCompleteProfile?: () => void;
   onUpdateQuote?: (updated: Quote) => void | boolean | Promise<void | boolean>;
   isRoomFormActive?: boolean;
 }
@@ -47,7 +53,7 @@ const validateDiscountText = (quote: Quote, text: string) => {
 };
 
 export const QuoteEditor: React.FC<QuoteEditorProps> = ({
-  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, onUpdateQuote, isRoomFormActive = false
+  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, onCompleteProfile, onUpdateQuote, isRoomFormActive = false
 }) => {
   if (!selectedQuote || !selectedClientInfo) return null;
 
@@ -57,7 +63,14 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const [discountText, setDiscountText] = useState(() => formatDiscountText(selectedQuote.discount));
   const discountTextRef = useRef(discountText);
   const pendingRooms = useRef<Quote['rooms'] | null>(null);
-  const [editingModule, setEditingModule] = useState(false);
+  const [moduleStatus, setModuleStatus] = useState<ModuleEditingStatus>({ editing: false, dirty: false, canSave: false });
+  const editingModule = moduleStatus.editing;
+  const step1Ref = useRef<QuoteWizardStep1Handle>(null);
+  // Navigation requested while a module has unconfirmed changes: wait for Salva / Scarta / Continua.
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
+  const updateModuleStatus = useCallback((status: ModuleEditingStatus) => {
+    setModuleStatus(previous => previous.editing === status.editing && previous.dirty === status.dirty && previous.canSave === status.canSave ? previous : status);
+  }, []);
   // A legacy calculation can disagree by cents or reflect a historical bug.
   // Never update a previously saved amount without the professional's approval.
   const [storedAmount] = useState(selectedQuote.totalCost);
@@ -68,12 +81,14 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const reviewing = useRef(false);
   const pendingWrite = useRef(Promise.resolve());
   const writeVersion = useRef(0);
+  const writeFailed = useRef(false);
   const [writeStatus, setWriteStatus] = useState<'ready' | 'saving' | 'failed'>('ready');
   const generatingPdf = useRef(false);
   const [pdfGenerating, setPdfGenerating] = useState(false);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
+  const [qrNote, setQrNote] = useState('');
   const [pdfName, setPdfName] = useState('');
   const [pdfDelivery, setPdfDelivery] = useState<{ quote: Quote; client: ClientInfo } | null>(null);
   const { handleSendEmail, isSendingEmail } = useQuoteEmail(pdfDoc, pdfName, pdfDelivery?.client || selectedClientInfo, pdfDelivery?.quote || localQuote);
@@ -117,9 +132,12 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       if (version !== writeVersion.current) return;
       try {
         const saved = await onUpdateQuote?.(next);
-        if (version === writeVersion.current) setWriteStatus(saved === false ? 'failed' : 'ready');
+        if (version === writeVersion.current) {
+          writeFailed.current = saved === false;
+          setWriteStatus(saved === false ? 'failed' : 'ready');
+        }
       } catch {
-        if (version === writeVersion.current) setWriteStatus('failed');
+        if (version === writeVersion.current) { writeFailed.current = true; setWriteStatus('failed'); }
       }
     });
   }, [onUpdateQuote]);
@@ -158,9 +176,14 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     return () => { disposed = true; clearTimeout(timer); window.removeEventListener('online', schedule); };
   }, []);
 
-  const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean }) => {
+  const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean, excludeQr: boolean, imageSelection?: import('../domain/pdfImages').PdfImageSelection }) => {
     if (generatingPdf.current || writeStatus !== 'ready' || editingModule || needsPricingReview ||
         validateDiscountText(latestQuote.current, discountTextRef.current)) return;
+    const pricingIssue = quotePricingIssue(latestQuote.current);
+    if (pricingIssue) {
+      toast.error(`${pricingIssue} Completa l’ambiente prima di creare il PDF.`, { duration: 7000 });
+      return;
+    }
     const quoteSnapshot = { ...latestQuote.current, totalCost: totals(latestQuote.current).totalCost, pdfLanguage: selectedLang };
     const clientSnapshot = { ...selectedClientInfo };
     const version = writeVersion.current;
@@ -171,18 +194,24 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     
     try {
       await preparePdfExport();
-      const { generatePDF } = await loadPdfService();
+      const { generatePDF, getSkippedPdfImages } = await loadPdfService();
       const doc = await generatePDF(quoteSnapshot, clientSnapshot, companySettings, options);
       if (version !== writeVersion.current || validateDiscountText(latestQuote.current, discountTextRef.current)) {
         toast.error('Gli importi sono cambiati. Controlla il preventivo e rigenera il PDF.', { id: loadingToast });
         return;
       }
       if (doc) {
+        const qr = resolveQrTarget(companySettings.website);
+        setQrNote(options.hideFooter || options.excludeQr ? 'QR escluso dal PDF.' : qr.ok ? `Il QR del PDF apre ${qr.url}` : `QR non inserito: ${qr.message}`);
         setPdfDoc(doc);
         setPdfDelivery({ quote: quoteSnapshot, client: clientSnapshot });
         setPdfName(`Preventivo_${localQuote.quoteNumber || localQuote.id.slice(0, 6)}.pdf`);
         setIsPdfModalOpen(true);
-        toast.success("PDF pronto!", { id: loadingToast });
+        const skipped = getSkippedPdfImages(doc);
+        if (skipped.length) {
+          const names = skipped.map(item => item.caption || `foto ${item.index + 1}`).join(', ');
+          toast(`PDF pronto, ma ${skipped.length === 1 ? '1 foto non è stata inserita' : `${skipped.length} foto non sono state inserite`}: ${names}.`, { id: loadingToast, icon: '⚠️', duration: 9000 });
+        } else toast.success("PDF pronto!", { id: loadingToast });
       } else toast.error('PDF non creato. Riprova.', { id: loadingToast });
     } catch (error) {
       console.error('PDF generation failed', error);
@@ -235,7 +264,10 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const isReady = writeStatus === 'ready' && !editingModule;
   const canFinalize = isReady && !discountValidationError;
   const openPdf = () => {
-    if (canFinalize && !validateDiscountText(latestQuote.current, discountTextRef.current)) setIsLangModalOpen(true);
+    if (!canFinalize || validateDiscountText(latestQuote.current, discountTextRef.current)) return;
+    const pricingIssue = quotePricingIssue(latestQuote.current);
+    if (pricingIssue) toast.error(`${pricingIssue} Completa l’ambiente prima di creare il PDF.`, { duration: 7000 });
+    else setIsLangModalOpen(true);
   };
   const next = () => {
     if (!validateDiscountText(latestQuote.current, discountTextRef.current)) setStep(3);
@@ -243,6 +275,22 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const runWhenSaved = (action: () => void) => {
     if (isReady) action();
   };
+  // Leaving the description step never unmounts a module editor with unconfirmed text.
+  const leaveModuleEditor = (action: () => void) => {
+    if (!moduleStatus.editing) return action();
+    if (!moduleStatus.dirty) { step1Ref.current?.discard(); return action(); }
+    setPendingLeave(() => action);
+  };
+  const resolveLeave = (choice: 'save' | 'discard' | 'continue') => {
+    const action = pendingLeave;
+    setPendingLeave(null);
+    if (choice === 'continue' || !action) return;
+    if (choice === 'discard') { step1Ref.current?.discard(); action(); return; }
+    if (!step1Ref.current?.save()) return;
+    // Proceed only once the confirmed module is stored; a failed save keeps the user here with Riprova.
+    void pendingWrite.current.then(() => { if (!writeFailed.current) action(); });
+  };
+  const closeLeaveDialog = () => setPendingLeave(null);
   const removeRoom = (id: string) => runWhenSaved(() => {
     const room = latestQuote.current.rooms.find(item => item.id === id);
     if (!room || !window.confirm(`Eliminare “${room.name}” dal preventivo?`)) return;
@@ -254,9 +302,9 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       {!roomFormActive && (
         <>
           <div className="quote-editor-header">
-            <button type="button" className="quiet" onClick={() => {
+            <button type="button" className="quiet" onClick={() => leaveModuleEditor(() => {
               if (parseDiscountText(discountTextRef.current) !== null || window.confirm('Lo sconto non valido non è stato salvato. Uscire comunque?')) onBack();
-            }} disabled={!isReady}>‹ Cliente</button>
+            })} disabled={writeStatus !== 'ready'}>‹ Cliente</button>
             <div className="min-w-0">
               <h1>Preventivo {quoteLabel(localQuote)}</h1>
               <p className="quote-muted">{selectedClientInfo.name}</p>
@@ -268,7 +316,9 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
           <nav className="quote-steps" aria-label="Fasi del preventivo">
             {(['Descrizione', 'Lavori', 'Note'] as const).map((name, index) => {
               const phase = (index + 1) as 1 | 2 | 3;
-              return <button type="button" key={name} disabled={(editingModule && step !== phase) || (phase === 3 && Boolean(discountValidationError))} aria-current={step === phase ? 'step' : undefined} onClick={() => phase === 3 ? next() : setStep(phase)}><span>{phase}</span>{name}</button>;
+              return <button type="button" key={name} disabled={phase === 3 && Boolean(discountValidationError)} aria-current={step === phase ? 'step' : undefined} onClick={() => {
+                if (phase !== step) leaveModuleEditor(() => phase === 3 ? next() : setStep(phase));
+              }}><span>{phase}</span>{name}</button>;
             })}
           </nav>
           {editingModule && <p role="status" className="quote-save-error">Conferma o annulla le modifiche al modulo per proseguire.</p>}
@@ -278,7 +328,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       )}
       {step === 1 ? (
         <div className="quote-stack">
-          <QuoteWizardStep1 quote={localQuote} templates={(companySettings.savedModules || []).filter(template => !template.appliesTo?.length || template.appliesTo.includes(localQuote.type))} onChange={updateQuoteData} onEditingChange={setEditingModule} />
+          <QuoteWizardStep1 ref={step1Ref} quote={localQuote} templates={templatesForQuote(companySettings.savedModules, localQuote)} onChange={updateQuoteData} onEditingChange={updateModuleStatus} />
           <div className="quote-end"><button type="button" className="action" disabled={editingModule} onClick={() => setStep(2)}>Prosegui ai lavori <ArrowRight size={17} aria-hidden /></button></div>
         </div>
       ) : step === 2 ? (
@@ -321,8 +371,10 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
           </div>
         </section>
       )}
-      <LanguageSelectModal isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
-      <PdfViewerModal clientEmail={pdfDelivery?.client.email ?? selectedClientInfo.email}
+      <ModuleLeaveDialog isOpen={pendingLeave !== null && editingModule} canSave={moduleStatus.canSave}
+        onSave={() => resolveLeave('save')} onDiscard={() => resolveLeave('discard')} onContinue={closeLeaveDialog} />
+      <LanguageSelectModal quote={localQuote} website={companySettings.website} isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
+      <PdfViewerModal qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? selectedClientInfo.email}
         onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}
         isSending={isSendingEmail} isOpen={isPdfModalOpen && canFinalize} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
     </div>

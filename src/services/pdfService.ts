@@ -1,5 +1,8 @@
 /// <reference types="vite/client" />
-import { discountError, roomLines, roomTotals, totals, workLine } from '../domain/quote';
+import { discountError, totals, workLine } from '../domain/quote';
+import { quotePricingIssue, roomRows } from '../domain/roomLines';
+import { formatMoney, formatNumber, resolveLocale, unitSymbol } from '../domain/format';
+import { companyFooterLines, companyHeaderLines } from "../domain/companyContact";
 import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
 import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
@@ -7,6 +10,9 @@ import { translateHtmlViaGemini } from './translation';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable/es';
 import QRCode from 'qrcode';
+import { resolveQrTarget } from "../domain/qrTarget";
+import { buildPdfImageItems, type PdfImageSelection } from '../domain/pdfImages';
+import { planPdfImage, type SkippedPdfImage } from '../utils/pdfImageFormat';
 
 const FONT_FILES = [
   ['WorkSans-Regular.ttf', 'normal'],
@@ -29,9 +35,11 @@ export class PdfFontError extends Error {
   }
 }
 
-export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean }): Promise<jsPDF> => {
+export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean, excludeQr?: boolean, imageSelection?: PdfImageSelection }): Promise<jsPDF> => {
   const invalidDiscount = discountError(quote);
   if (invalidDiscount) throw new Error(invalidDiscount);
+  const pricingIssue = quotePricingIssue(quote);
+  if (pricingIssue) throw new Error(pricingIssue);
   const language = (quote.pdfLanguage || client.pdfLanguage || settings.pdfLanguage || 'it').toLowerCase();
   const lang = language === 'italiano' ? 'it' : language.split(/[-_]/)[0];
   const hideFooterBanner = options?.hideFooter || false;
@@ -65,12 +73,10 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   };
 
   let qrDataUrl: string | null = null;
-  if (!hideFooterBanner) {
+  if (!hideFooterBanner && !options?.excludeQr) {
     try {
-      const site = settings.website || '';
-      if (site) {
-        qrDataUrl = await QRCode.toDataURL(site, { width: 150, margin: 1 });
-      }
+      const target = resolveQrTarget(settings.website);
+      if (target.ok) qrDataUrl = await QRCode.toDataURL(target.url, { width: 150, margin: 1 });
     } catch { qrDataUrl = null; }
   }
 
@@ -118,14 +124,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const localizeUnit = (u: string | undefined) => {
     if (!u) return '';
     const code = u.toLowerCase();
-    if (code === 'mq' || code === 'm²' || code === 'sqm') {
-      switch (lang) {
-        case 'it': return 'mq';
-        case 'en': return 'sqm';
-        default: return 'm²';
-      }
-    }
-    if (code === 'h' || code === 'ore') return 'h';
+    if (unitSymbol(u) !== u.trim() || code === 'h') return unitSymbol(u);
     if (code === 'un' || code === 'pcs' || code === 'unit') {
       switch (lang) {
         case 'it': return 'un';
@@ -141,13 +140,10 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   };
 
   const label = (key: string) => translateLabel(lang, key);
-  const numberLocale = (() => {
-    try { return Intl.NumberFormat(lang).resolvedOptions().locale; } catch { return 'it-IT'; }
-  })();
-  const amountFormat = new Intl.NumberFormat(numberLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const unitsFormat = new Intl.NumberFormat(numberLocale, { maximumSignificantDigits: 15, useGrouping: false });
-  const priceFormat = new Intl.NumberFormat(numberLocale, { minimumFractionDigits: 2, maximumFractionDigits: 12 });
-  const amount = (value: number) => `€ ${amountFormat.format(value)}`;
+  const numberLocale = resolveLocale(lang);
+  // Keep (narrow) no-break spaces out of the PDF text so every embedded font renders them as a plain gap.
+  const pdfText = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ');
+  const amount = (value: number) => pdfText(formatMoney(value, numberLocale));
   const displayId = quote.quoteNumber || (quote.id || '').substring(0, 6).toUpperCase();
   let currentY = 35;
   const newPage = () => { doc.addPage(); currentY = 25; };
@@ -192,7 +188,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const columnWidth = (contentWidth - gap) / 2;
   const cityLine = `${client.zip || ''} ${client.city || ''} ${client.province ? `(${client.province})` : ''}`.trim();
   const details = [
-    [label('SUPPLIER'), settings.name, settings.address, settings.city, settings.vat && `P.IVA: ${settings.vat}`],
+    [label('SUPPLIER'), (settings.name || '').trim(), ...companyHeaderLines(settings)],
     [label('CLIENT'), client.name, client.address, cityLine, client.taxId && `C.F./P.IVA: ${client.taxId}`],
   ].map(([title, name, ...values]) => [
     ...linesFor(title, columnWidth, sizes.small, 'bold').map(text => ({ text, title: true, name: false })),
@@ -247,33 +243,30 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const formatLine = (line: ReturnType<typeof workLine>) => {
     const { price, billing, qty, amountCents } = line;
     const unit = billing === 'per_sqm' ? 'mq' : billing === 'per_hour' ? 'h' : 'un';
-    return [`€ ${priceFormat.format(price)}`, localizeUnit(unit), unitsFormat.format(qty), amount(amountCents / 100)];
+    return [pdfText(formatMoney(price, numberLocale, 12)), localizeUnit(unit), pdfText(formatNumber(qty, numberLocale)), amount(amountCents / 100)];
   };
 
 
   if (quote.type === QuoteType.INTERNI) {
     for (const room of quote.rooms ?? []) {
       const translatedRoomName = await safeTranslate(room.name);
-      const { legacyCents } = roomTotals(room);
+      const { rows, legacyCents } = roomRows(room);
       const styles = { fillColor: COLORS.accentLight, fontStyle: 'bold', textColor: COLORS.primary, cellPadding: 3 };
       const roomHeader = [{ content: translatedRoomName, colSpan: legacyCents ? colSpanCount - 1 : colSpanCount, styles }];
-      if (legacyCents) roomHeader.push({ content: amount(legacyCents / 100), colSpan: 1, styles });
+      if (legacyCents) roomHeader.push({ content: amount(legacyCents / 100), colSpan: 1, styles: { ...styles, halign: 'right' } as any });
       tableBody.push(roomHeader);
 
-      const { paintLines, extraLines } = roomLines(room);
-      if (paintLines.length > 0) {
-        const paintLabel = await safeTranslate('Tinteggiatura');
-        for (const line of paintLines) {
-          const surfaceLabel = line.surface === 'walls' ? 'Pareti' : line.surface === 'ceiling' ? 'Soffitto' : '';
-          const label = surfaceLabel ? paintLabel + ' ' + await safeTranslate(surfaceLabel) : paintLabel;
-          const paintType = line.surface === 'ceiling' ? room.ceilingPaintType || room.paintType : room.paintType;
-          const detail = showDetailsColumn ? [await safeTranslate(paintType || '') || '-'] : [];
-          tableBody.push([label, ...detail, ...formatLine(line)]);
+      // Rows, quantities and units come from the shared domain so the PDF matches the editor.
+      for (const row of rows) {
+        let rowLabel = await safeTranslate(row.name);
+        let detail = '-';
+        if (row.kind === 'paint') {
+          const surfaceLabel = row.surface === 'walls' ? 'Pareti' : row.surface === 'ceiling' ? 'Soffitto' : '';
+          if (surfaceLabel) rowLabel += ' ' + await safeTranslate(surfaceLabel);
+          const paintType = row.surface === 'ceiling' ? room.ceilingPaintType || room.paintType : room.paintType;
+          detail = await safeTranslate(paintType || '') || '-';
         }
-      }
-
-      for (const line of extraLines) {
-        tableBody.push([await safeTranslate(line.name), ...(showDetailsColumn ? ['-'] : []), ...formatLine(line)]);
+        tableBody.push([rowLabel, ...(showDetailsColumn ? [detail] : []), ...formatLine(row)]);
       }
     }
   } else {
@@ -285,8 +278,8 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   }
 
   const columnStyles: any = showDetailsColumn 
-    ? { 0: { cellWidth: 55 }, 1: { cellWidth: 40 }, 2: { halign: 'right' }, 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { halign: 'right', fontStyle: 'bold' } }
-    : { 0: { cellWidth: 95 }, 1: { halign: 'right' }, 2: { halign: 'center' }, 3: { halign: 'center' }, 4: { halign: 'right', fontStyle: 'bold' } };
+    ? { 0: { cellWidth: 55 }, 1: { cellWidth: 40 }, 2: { halign: 'right' }, 3: { halign: 'center' }, 4: { halign: 'right' }, 5: { halign: 'right', fontStyle: 'bold' } }
+    : { 0: { cellWidth: 95 }, 1: { halign: 'right' }, 2: { halign: 'center' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' } };
 
   autoTable(doc, {
     startY: currentY,
@@ -345,33 +338,34 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     currentY = renderHtmlBlock(doc, terms, margin, currentY, contentWidth, FONT, sizes, COLORS.textMed, bottomMargin);
   }
 
+  const skippedImages: SkippedPdfImage[] = [];
+  let photoCounter = 0;
   if (includeImages) {
-    const groups = [
-      ...(quote.type === QuoteType.INTERNI ? (quote.rooms ?? []).map(room => ({
-        title: `ALLEGATI: ${room.name}`,
-        photos: (room.referencePhotos ?? []).map(photo => ({ dataUrl: photo.dataUrl, description: '' })),
-      })) : []),
-      { title: 'ALLEGATI', photos: quote.renderingPhotos ?? [] },
-    ];
-    for (const group of groups) {
-      let started = false;
-      for (const photo of group.photos) {
-        const image = await loadImage(photo.dataUrl);
-        if (!image || !image.width || !image.height) continue;
-        const ratio = image.height / image.width;
-        const width = Math.min(contentWidth, 108 / ratio);
-        const height = width * ratio;
-        if (!started) {
-          newPage();
-          heading(await safeTranslate(group.title), height + 10);
-          started = true;
-        }
-        reserve(height + 8);
-        doc.addImage(image, margin + (contentWidth - width) / 2, currentY, width, height);
-        currentY += height + 5;
-        if (photo.description) flow(await safeTranslate(photo.description));
-        currentY += 7;
+    const allItems = buildPdfImageItems(quote);
+    const byKey = new Map(allItems.map(item => [item.key, item]));
+    const entries = options?.imageSelection ? options.imageSelection.entries : allItems.map(item => ({ key: item.key, groupId: item.groupId }));
+    let currentGroup: string | null = null;
+    for (const entry of entries) {
+      const photo = byKey.get(entry.key);
+      if (!photo) continue;
+      const photoIndex = photoCounter++;
+      const image = photo.available ? await loadImage(photo.dataUrl) : null;
+      if (!image || !image.width || !image.height) { skippedImages.push({ index: photoIndex, caption: photo.caption || photo.groupTitle, reason: 'Immagine non leggibile' }); continue; }
+      const ratio = image.height / image.width;
+      const width = Math.min(contentWidth, 108 / ratio);
+      const height = width * ratio;
+      const embedded = embedPhoto(photo.dataUrl, image);
+      if (!embedded) { skippedImages.push({ index: photoIndex, caption: photo.caption || photo.groupTitle, reason: 'Formato immagine non supportato' }); continue; }
+      if (currentGroup !== photo.groupId) {
+        newPage();
+        heading(await safeTranslate(photo.groupTitle), height + 10);
+        currentGroup = photo.groupId;
       }
+      reserve(height + 8);
+      doc.addImage(embedded.data, embedded.format, margin + (contentWidth - width) / 2, currentY, width, height);
+      currentY += height + 5;
+      if (photo.caption) flow(await safeTranslate(photo.caption));
+      currentY += 7;
     }
   }
 
@@ -393,13 +387,36 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
         const first = lines.length > 1 ? lines[0].slice(0, -2) + '…' : (lines[0] ?? '');
         doc.text(first, x, y);
       };
-      footerLine(settings.name || '', footerY + 8, 'bold', sizes.body);
-      if (settings.website) footerLine(settings.website.replace(/^https?:\/\//, ''), footerY + 14, 'normal');
-      footerLine([settings.email, settings.phone].filter(Boolean).join('  ·  '), footerY + 20, 'normal');
+      const footer = companyFooterLines(settings);
+      if (footer.name) footerLine(footer.name, footerY + 8, 'bold', sizes.body);
+      if (footer.website) footerLine(footer.website, footerY + 14, 'normal');
+      if (footer.contacts) footerLine(footer.contacts, footerY + 20, 'normal');
       type(sizes.footer, 'normal', COLORS.textMed)
         .text(translateLabel(lang, 'PAGE_OF', { page: String(page), total: String(total) }), pageWidth - margin, pageHeight - 4, { align: 'right' });
     }
   }
 
+  skippedPdfImages.set(doc, skippedImages);
   return doc;
+}
+
+const skippedPdfImages = new WeakMap<object, SkippedPdfImage[]>();
+/** Photos that could not be embedded in the given PDF (empty when all were inserted). */
+export const getSkippedPdfImages = (doc: object): SkippedPdfImage[] => skippedPdfImages.get(doc) ?? [];
+
+/** Returns data jsPDF can embed natively, converting WebP/AVIF/rotated JPEG through canvas. */
+function embedPhoto(dataUrl: string, image: HTMLImageElement): { data: string; format: 'JPEG' | 'PNG' } | null {
+  const plan = planPdfImage(dataUrl);
+  if (plan.detected === 'unknown') return null;
+  if (!plan.convert && plan.pdfFormat) return { data: dataUrl, format: plan.pdfFormat };
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth || image.width;
+    canvas.height = image.naturalHeight || image.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    if (plan.flattenWhite) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return { data: canvas.toDataURL(plan.target === 'PNG' ? 'image/png' : 'image/jpeg', 0.85), format: plan.target };
+  } catch { return null; }
 };
