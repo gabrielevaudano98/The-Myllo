@@ -25,10 +25,10 @@
       "baseSha": "368f2039252dec84a3700a9bec5924f23864ab40",
       "branch": "codex/003-85-127-price-saffron",
       "state": "review",
-      "updatedAt": "2026-12-19T12:39:20.807Z",
+      "updatedAt": "2026-12-19T12:41:32.468Z",
       "reviewAfter": "2026-12-19T16:36:13.391Z",
       "pr": 139,
-      "checkpoint": "PR #139 head ee8902c46e2063194bd92dcf8fbaa932f4121908; review indipendente APPROVE; 44 Node, 42 Chromium, build + budget PASS; preview READY; CI in corso. #85 staging effettivo residuo."
+      "checkpoint": "PR #139 merged 23b306d3f1ae8903d6780b434226a4d2a1bceaa8; tree f65b101ec26699d44704b0e041e0ac0c16160b3e identico al testato; CI PR 50488383797 success, preview READY; CI main / deployment produzione in corso."
     },
     {
       "id": "sol-20261219-account-maple",
@@ -80,10 +80,10 @@
       "baseSha": "368f2039252dec84a3700a9bec5924f23864ab40",
       "branch": "codex/003-85-127-price-saffron",
       "state": "review",
-      "updatedAt": "2026-12-19T12:40:04.790Z",
+      "updatedAt": "2026-12-19T12:41:32.468Z",
       "reviewAfter": "2026-12-19T16:40:04.790Z",
       "pr": 139,
-      "checkpoint": "Exclusive integration: PR #139 reviewed, local gate green, Vercel preview READY exact head; waiting final CI before merge."
+      "checkpoint": "PR #139 merged 23b306d3f1ae8903d6780b434226a4d2a1bceaa8; tree f65b101ec26699d44704b0e041e0ac0c16160b3e identico al testato; CI PR 50488383797 success, preview READY; CI main / deployment produzione in corso."
     }
   ]
 }
