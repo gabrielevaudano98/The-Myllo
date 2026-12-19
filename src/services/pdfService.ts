@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { discountError, totals, workLine } from '../domain/quote';
 import { quotePricingIssue, roomRows } from '../domain/roomLines';
+import { formatMoney, formatNumber, resolveLocale, unitSymbol } from '../domain/format';
 import { companyFooterLines, companyHeaderLines } from "../domain/companyContact";
 import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
 import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
@@ -122,14 +123,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const localizeUnit = (u: string | undefined) => {
     if (!u) return '';
     const code = u.toLowerCase();
-    if (code === 'mq' || code === 'm²' || code === 'sqm') {
-      switch (lang) {
-        case 'it': return 'mq';
-        case 'en': return 'sqm';
-        default: return 'm²';
-      }
-    }
-    if (code === 'h' || code === 'ore') return 'h';
+    if (unitSymbol(u) !== u.trim() || code === 'h') return unitSymbol(u);
     if (code === 'un' || code === 'pcs' || code === 'unit') {
       switch (lang) {
         case 'it': return 'un';
@@ -145,13 +139,10 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   };
 
   const label = (key: string) => translateLabel(lang, key);
-  const numberLocale = (() => {
-    try { return Intl.NumberFormat(lang).resolvedOptions().locale; } catch { return 'it-IT'; }
-  })();
-  const amountFormat = new Intl.NumberFormat(numberLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const unitsFormat = new Intl.NumberFormat(numberLocale, { maximumSignificantDigits: 15, useGrouping: false });
-  const priceFormat = new Intl.NumberFormat(numberLocale, { minimumFractionDigits: 2, maximumFractionDigits: 12 });
-  const amount = (value: number) => `€ ${amountFormat.format(value)}`;
+  const numberLocale = resolveLocale(lang);
+  // Keep (narrow) no-break spaces out of the PDF text so every embedded font renders them as a plain gap.
+  const pdfText = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ');
+  const amount = (value: number) => pdfText(formatMoney(value, numberLocale));
   const displayId = quote.quoteNumber || (quote.id || '').substring(0, 6).toUpperCase();
   let currentY = 35;
   const newPage = () => { doc.addPage(); currentY = 25; };
@@ -251,7 +242,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const formatLine = (line: ReturnType<typeof workLine>) => {
     const { price, billing, qty, amountCents } = line;
     const unit = billing === 'per_sqm' ? 'mq' : billing === 'per_hour' ? 'h' : 'un';
-    return [`€ ${priceFormat.format(price)}`, localizeUnit(unit), unitsFormat.format(qty), amount(amountCents / 100)];
+    return [pdfText(formatMoney(price, numberLocale, 12)), localizeUnit(unit), pdfText(formatNumber(qty, numberLocale)), amount(amountCents / 100)];
   };
 
 
@@ -261,7 +252,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
       const { rows, legacyCents } = roomRows(room);
       const styles = { fillColor: COLORS.accentLight, fontStyle: 'bold', textColor: COLORS.primary, cellPadding: 3 };
       const roomHeader = [{ content: translatedRoomName, colSpan: legacyCents ? colSpanCount - 1 : colSpanCount, styles }];
-      if (legacyCents) roomHeader.push({ content: amount(legacyCents / 100), colSpan: 1, styles });
+      if (legacyCents) roomHeader.push({ content: amount(legacyCents / 100), colSpan: 1, styles: { ...styles, halign: 'right' } as any });
       tableBody.push(roomHeader);
 
       // Rows, quantities and units come from the shared domain so the PDF matches the editor.
@@ -286,8 +277,8 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   }
 
   const columnStyles: any = showDetailsColumn 
-    ? { 0: { cellWidth: 55 }, 1: { cellWidth: 40 }, 2: { halign: 'right' }, 3: { halign: 'center' }, 4: { halign: 'center' }, 5: { halign: 'right', fontStyle: 'bold' } }
-    : { 0: { cellWidth: 95 }, 1: { halign: 'right' }, 2: { halign: 'center' }, 3: { halign: 'center' }, 4: { halign: 'right', fontStyle: 'bold' } };
+    ? { 0: { cellWidth: 55 }, 1: { cellWidth: 40 }, 2: { halign: 'right' }, 3: { halign: 'center' }, 4: { halign: 'right' }, 5: { halign: 'right', fontStyle: 'bold' } }
+    : { 0: { cellWidth: 95 }, 1: { halign: 'right' }, 2: { halign: 'center' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' } };
 
   autoTable(doc, {
     startY: currentY,
