@@ -145,6 +145,28 @@
       "reviewAfter": "2026-12-19T21:44:23.767Z",
       "pr": 137,
       "checkpoint": "Coordinator-authorized continuation of existing draft #137, no duplicate PR. Preserve prior changes; add dedicated magic-error callback, neutral recovery/password fallback, tests; no provider config and no source changes beyond reserved paths. Revalidate exact head before update."
+    },
+    {
+      "id": "terra-20261219-quote-rows-elm",
+      "role": "Terra",
+      "issues": [
+        84
+      ],
+      "paths": [
+        "src/components/QuoteWorkItems.tsx",
+        "src/styles/quote-editor.css",
+        "tests/browser/quote-work-items.spec.ts",
+        "tests/visual/quote-fixture.tsx",
+        "tests/browser/workspace.spec.ts",
+        "tests/browser/discount.spec.ts"
+      ],
+      "baseSha": "23b306d3f1ae8903d6780b434226a4d2a1bceaa8",
+      "branch": "codex/003-84-quote-rows-elm",
+      "state": "working",
+      "updatedAt": "2026-12-19T18:00:09.097Z",
+      "reviewAfter": "2026-12-19T22:00:09.097Z",
+      "pr": null,
+      "checkpoint": "Audit #84 evidence 3 righe generiche 1484px vs 844; compact accessible mobile rows and aligned desktop, preserve pricing; synthetic tests, isolated worktree."
     }
   ]
 }
