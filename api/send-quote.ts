@@ -8,6 +8,8 @@ type VercelResponse = {
   json: (body: unknown) => void;
 };
 
+import { selectTransport, simulateSend, isNonProduction } from './_lib/mailTransport.ts';
+
 const safeFileName = (value: string) => value.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -29,7 +31,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.status(503).json({ error: 'Neon Data API non configurata.' });
     return;
   }
-  if (!resendApiKey) {
+  if (!resendApiKey && !isNonProduction(process.env)) {
     res.status(503).json({ error: 'Invio email non ancora configurato.' });
     return;
   }
@@ -111,6 +113,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     }[char] as string));
 
+    const attachmentName = safeFileName(fileName.replace(/\.pdf$/i, "")) + ".pdf";
+    const transport = selectTransport(process.env, client.email);
+    if (transport === 'blocked') {
+      console.error('[send-quote] recipient blocked in non-production');
+      res.status(403).json({ error: 'Destinatario non autorizzato in questo ambiente di test.', code: 'EMAIL_RECIPIENT_NOT_ALLOWED' });
+      return;
+    }
+    if (transport === 'simulator') {
+      const outcome = await simulateSend(process.env, { to: [client.email], subject, attachments: [{ filename: attachmentName, content: pdfBase64 }] });
+      if (!outcome.ok) {
+        console.error('[send-quote] simulated send failed:', outcome.code);
+        res.status(outcome.code === 'EMAIL_TIMEOUT' ? 504 : 502).json({ error: 'Il servizio email non ha accettato il messaggio.', code: outcome.code });
+        return;
+      }
+      res.status(200).json({ sent: true, simulated: true, recipient: client.email, quoteNumber: String(quote.quote_number ?? '') });
+      return;
+    }
+    if (!resendApiKey) {
+      res.status(503).json({ error: 'Invio email non ancora configurato.' });
+      return;
+    }
+
     const resendResponse = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
@@ -120,7 +144,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         subject,
         text: `Ciao ${client.name}, in allegato trovi il tuo preventivo ${number}.\n\nMyllo`,
         html: `<p>Ciao ${escapedName},</p><p>in allegato trovi il tuo preventivo ${number.replace(/[<>&]/g, "")}.</p><p>Myllo</p>`,
-        attachments: [{ filename: safeFileName(fileName.replace(/\.pdf$/i, "")) + ".pdf", content: pdfBase64 }],
+        attachments: [{ filename: attachmentName, content: pdfBase64 }],
       }),
     });
     if (!resendResponse.ok) {

@@ -44,3 +44,13 @@ Use npm for the quality workflow. The legacy pnpm lockfile is not updated by thi
 2. Finish atomic settings/delete operations, conflict/revision control, and storage/quota failure recovery.
 3. Design system and mobile-first workspace/editor/PDF redesign per milestone #36, then accessibility regression tests.
 4. Implement remaining 0.0.3 issues as small changes and close only after verified acceptance.
+
+## Email isolation in non-production (#130)
+
+`api/send-quote.ts` selects its transport through `api/_lib/mailTransport.ts`:
+
+- `VERCEL_ENV=production` (and unset) always uses Resend; the simulator can never be enabled there.
+- `VERCEL_ENV=preview|development`: no external delivery by default. Messages go to a local recorder (metadata only, no attachment content).
+- `EMAIL_TEST_ALLOWLIST` (default empty): comma-separated exact addresses or `@domain`. When set, listed recipients are really sent; anyone else is blocked with HTTP 403 `EMAIL_RECIPIENT_NOT_ALLOWED`.
+- `EMAIL_TRANSPORT=simulator` forces the simulator even with an allowlist.
+- `EMAIL_SIMULATOR_OUTCOME=accept|reject|timeout|retry` (default `accept`) simulates responses; errors `EMAIL_REJECTED` (502) and `EMAIL_TIMEOUT` (504). Timeouts are retried once.
