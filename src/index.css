@@ -10,8 +10,18 @@
   font-display: swap;
 }
 
+/* Metric-adjusted local fallback: limits layout shift while the WOFF2 loads or fails. */
+@font-face {
+  font-family: "Work Sans Fallback";
+  src: local("Arial"), local("Helvetica Neue"), local("Liberation Sans");
+  size-adjust: 107%;
+  ascent-override: 87%;
+  descent-override: 20%;
+  line-gap-override: 0%;
+}
+
 :root{
-        --ui-font: "Work Sans", system-ui, sans-serif;
+        --ui-font: "Work Sans", "Work Sans Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
         --safe-top: env(safe-area-inset-top, 0px);
         --safe-bottom: env(safe-area-inset-bottom, 0px);
         --safe-left: env(safe-area-inset-left, 0px);
