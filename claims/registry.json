@@ -18,11 +18,11 @@
       ],
       "baseSha": "368f2039252dec84a3700a9bec5924f23864ab40",
       "branch": "codex/002-14-16-account-maple",
-      "state": "working",
-      "updatedAt": "2026-12-19T09:16:58.056Z",
+      "state": "blocked",
+      "updatedAt": "2026-12-19T13:54:58.852Z",
       "reviewAfter": "2026-12-19T13:11:18.644Z",
-      "pr": null,
-      "checkpoint": "Expanded precise scope to add independent SDK cache bypass regression; no network calls."
+      "pr": 142,
+      "checkpoint": "Draft #142 head 1f13a60c0343dd92a4054288df82d5a616154a66; independent draft review and local gates pass 41 Node/51 browser; awaits isolated real provider proof and CI/preview, integration with #137; no merge or deploy. Do not duplicate; coordinator may hand off."
     },
     {
       "id": "sol-20261219-email-birch",
