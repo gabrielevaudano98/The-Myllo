@@ -409,3 +409,28 @@ test('if auth itself loses the account, unmount revokes the old replay scope and
   expect(durable.clients[0].quotes[0].subject).toBe(updatedSubject);
   expect(durable.clients[0].quotes[0].rooms[0].referencePhotos).toHaveLength(1);
 });
+
+test('#30 two tabs editing the same quote: the stale tab gets an explicit conflict, never a silent overwrite', async ({ context, page }) => {
+  await installSyntheticEndpoints(context);
+  await seedArchive(context);
+  await openWorkspace(page);
+  const other = await context.newPage();
+  await openWorkspace(other);
+  await openQuote(page);
+  await openQuote(other);
+  const first = 'Modifica della prima scheda';
+  await page.getByRole('textbox', { name: 'Oggetto del preventivo' }).fill(first);
+  await expect.poll(async () => (await localSnapshot(page)).clients[0].quotes[0].subject).toBe(first);
+  // The second tab still shows the copy it opened: its save must not win silently.
+  await other.getByRole('textbox', { name: 'Oggetto del preventivo' }).fill('Modifica della seconda scheda');
+  const banner = other.getByRole('alert').filter({ hasText: 'Preventivo modificato altrove.' });
+  await expect(banner).toBeVisible();
+  expect((await localSnapshot(other)).clients[0].quotes[0].subject).toBe(first);
+  // Explicit choice: overwrite with the second tab's version.
+  await banner.getByRole('button', { name: 'Sovrascrivi con la mia versione' }).click();
+  await expect(banner).toHaveCount(0);
+  await expect.poll(async () => (await localSnapshot(other)).clients[0].quotes[0].subject).toBe('Modifica della seconda scheda');
+  // The archive of a tab without an open editor follows the other tab's save.
+  await page.getByRole('link', { name: 'Preventivi' }).first().click();
+  await expect(page.getByText('Modifica della seconda scheda').first()).toBeVisible();
+});

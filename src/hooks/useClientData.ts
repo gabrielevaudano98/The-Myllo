@@ -9,6 +9,8 @@ import { fetchCompleteArchive } from '../services/archiveSnapshot';
 import { useAuth } from './useAuth';
 import { DEFAULT_SETTINGS, DEFAULT_SAVED_MODULES } from '../constants/defaults';
 import { logger } from '../services/logger';
+import { quoteRevision } from '../domain/quoteRevision';
+import { clearQuoteConflict, getQuoteConflict, reportQuoteConflict } from './useQuoteConflict';
 
 type ArchiveError = 'unavailable' | 'blocked' | 'version-changed';
 
@@ -50,6 +52,21 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
   // archive. It is applied only once no editor/form holds the screen.
   const staleArchive = useRef(false);
   const resumeRef = useRef<(() => void) | null>(null);
+  // #30: revision of each quote as this tab last loaded or saved it. A save
+  // presents it, so a copy changed meanwhile by another tab (or by an archive
+  // refresh that tab ran) is reported as a conflict, never overwritten.
+  const baselines = useRef(new Map<string, string>());
+  const resetBaselines = (list: Client[]) => {
+    const next = new Map<string, string>();
+    for (const client of list) for (const quote of client.quotes) {
+      const revision = quoteRevision(quote);
+      if (revision) next.set(quote.id, revision);
+    }
+    baselines.current = next;
+  };
+  // Another tab changed local documents while a form held the screen.
+  const staleLocal = useRef(false);
+  const localReloadRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const onVersionChange = () => setStorageUpdateRequired(true);
@@ -138,6 +155,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       const snapshot = await fetchRemoteAndPersist(true);
       if (!mounted) return;
       if (snapshot?.isCurrent()) {
+        resetBaselines(snapshot.clients);
         setClients(snapshot.clients);
       } else {
         const [cached, settings, pending] = await Promise.all([
@@ -146,6 +164,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
         if (!mounted) return;
         // Never present a failed first fetch as an empty customer archive.
         if (!cached.length && !settings && !pending) return fail();
+        resetBaselines(cached);
         setClients(cached);
         if (settings) onSettingsLoaded(settings);
         if (navigator.onLine && !pending) toast('Archivio locale aperto. Sincronizzazione non disponibile.', { id: 'local-archive' });
@@ -185,7 +204,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
           // fetchRemoteAndPersist always replays; the gate above prevents
           // remote reads/cache replacement when a form is open.
           const snapshot = await fetchRemoteAndPersist();
-          if (snapshot?.isCurrent()) setClients(snapshot.clients);
+          if (snapshot?.isCurrent()) { resetBaselines(snapshot.clients); setClients(snapshot.clients); }
         }).catch(error => {
           logger.warn('clientdata.resume_sync_failed', { error: error });
         }).finally(() => {
@@ -207,6 +226,50 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
         handleResume();
       }
     };
+    // #30: another tab of this account staged, deleted or refreshed documents.
+    // Reload this tab's copy from the account's IDB, but never under an open
+    // editor/form: there the save-time revision check reports the conflict,
+    // and the list is reloaded once the screen is released.
+    let localRunning = false;
+    let localAgain = false;
+    const reloadLocal = async () => {
+      if (!mounted || !userId) return;
+      if (localRunning) { localAgain = true; return; }
+      localRunning = true;
+      try {
+        await initialized;
+        for (let attempt = 0; attempt < 3 && mounted; attempt++) {
+          localAgain = false;
+          if (!refreshGate.current.allowed) { staleLocal.current = true; return; }
+          const version = revision.current;
+          const cached: Client[] = await offline.getAllClientsWithQuotes(userId);
+          if (!mounted) return;
+          if (!refreshGate.current.allowed) { staleLocal.current = true; return; }
+          if (version !== revision.current || localAgain) continue;
+          staleLocal.current = false;
+          resetBaselines(cached);
+          // Server-only read-only records are not cached locally: keep them.
+          setClients(prev => {
+            const unreadable = new Map(prev.map(c => [c.info.id, c.unreadableQuotes]));
+            return cached.map(c => unreadable.get(c.info.id)?.length ? { ...c, unreadableQuotes: unreadable.get(c.info.id) } : c);
+          });
+          return;
+        }
+        staleLocal.current = true;
+      } catch (error) {
+        logger.warn('clientdata.local_reload_failed', { error });
+      } finally {
+        localRunning = false;
+      }
+    };
+    // Coalesce the bursts of an autosaving editor in the other tab.
+    let localTimer: ReturnType<typeof setTimeout> | undefined;
+    const onRecordsChanged = () => {
+      clearTimeout(localTimer);
+      localTimer = setTimeout(() => { void reloadLocal(); }, 250);
+    };
+    localReloadRef.current = onRecordsChanged;
+    window.addEventListener('myllo:records-changed', onRecordsChanged);
     const onSuspended = () => { suspensionEpoch++; };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') handleResume();
@@ -226,6 +289,10 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       clearTimeout(resumeTimer);
       window.removeEventListener('offline', onSuspended);
       window.removeEventListener('myllo:archive-stale', onStale);
+      window.removeEventListener('myllo:records-changed', onRecordsChanged);
+      clearTimeout(localTimer);
+      if (localReloadRef.current === onRecordsChanged) localReloadRef.current = null;
+      clearQuoteConflict();
       if (resumeRef.current === handleResume) resumeRef.current = null;
       window.removeEventListener('online', handleResume);
       window.removeEventListener('pageshow', handleResume);
@@ -238,7 +305,9 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
   }, [isAuthenticated, userId, onSettingsLoaded, attempt]);
 
   useEffect(() => {
-    if (!allowArchiveRefresh || !staleArchive.current) return;
+    if (!allowArchiveRefresh) return;
+    if (staleLocal.current) localReloadRef.current?.();
+    if (!staleArchive.current) return;
     staleArchive.current = false;
     resumeRef.current?.();
   }, [allowArchiveRefresh]);
@@ -345,6 +414,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     }
 
     await offline.stageNewQuote(clientId, quote, userId);
+    const created = quoteRevision(quote);
+    if (created) baselines.current.set(quote.id, created);
     setClients(prev => prev.map(c => c.info.id === clientId ? { ...c, quotes: [quote, ...c.quotes] } : c));
     if (navigator.onLine) offline.scheduleSync(userId);
 
@@ -358,12 +429,28 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       toast.error('Sessione non disponibile. Riprova dopo aver effettuato l’accesso.');
       return false;
     }
+    // A conflict waits for the user's decision: refuse further saves quietly
+    // (the editor shows the choice), unless they chose to overwrite.
+    const conflict = getQuoteConflict(updatedQuote.id);
+    if (conflict && !conflict.overwrite) return false;
+    const expected = conflict?.overwrite ? conflict.current : baselines.current.get(updatedQuote.id);
     try {
-      await offline.stageQuote(clientId, updatedQuote, userId);
+      await offline.stageQuote(clientId, updatedQuote, userId, expected);
     } catch (error) {
+      if (error instanceof offline.QuoteConflictError) {
+        reportQuoteConflict({ quoteId: updatedQuote.id, current: error.current, deleted: error.deleted });
+        toast.error(error.deleted
+          ? 'Questo preventivo è stato eliminato in un’altra scheda. Le modifiche non sono state salvate.'
+          : 'Questo preventivo è stato modificato in un’altra scheda o da un aggiornamento. Le modifiche non sono state salvate: scegli quale versione tenere.',
+        { id: 'quote-conflict', duration: 10000 });
+        return false;
+      }
       toast.error(error instanceof offline.StorageFullError ? error.message : 'Salvataggio sul dispositivo non riuscito. Verifica lo spazio libero prima di uscire.', {id: 'save-failed', duration: 10000});
       return false;
     }
+    const saved = quoteRevision(updatedQuote);
+    if (saved) baselines.current.set(updatedQuote.id, saved);
+    if (conflict) clearQuoteConflict(updatedQuote.id);
     setClients(prev => prev.map(c => c.info.id === clientId
       ? { ...c, quotes: c.quotes.map(q => q.id === updatedQuote.id ? { ...updatedQuote, quoteNumber: q.quoteNumber ?? updatedQuote.quoteNumber } : q) } : c));
     if (navigator.onLine) offline.scheduleSync(userId);

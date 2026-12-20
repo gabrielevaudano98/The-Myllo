@@ -1,4 +1,4 @@
-import { getReplayStatus, queueStatus, processQueue, retryQueueEntry } from '../services/offline';
+import { discardConflictingEdit, getReplayStatus, queueStatus, processQueue, retryQueueEntry } from '../services/offline';
 import { useAuth } from '../hooks/useAuth';
 import React from 'react';
 import { AlertCircle, CheckCircle2, Clock3, CloudOff, RefreshCw } from 'lucide-react';
@@ -89,6 +89,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
   const [snapshot, setSnapshot] = React.useState(() => initialView(userId));
   const retryAction = React.useRef<() => void>(() => {});
   const retryEntryAction = React.useRef<(key: IDBValidKey) => void>(() => {});
+  const discardEntryAction = React.useRef<(key: IDBValidKey) => void>(() => {});
 
   React.useEffect(() => {
     let disposed = false;
@@ -160,6 +161,21 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
       });
     };
 
+    // #30: keep the server copy of a quote changed on another device. The
+    // archive refresh then replaces the local copy once the queue is empty.
+    discardEntryAction.current = (key) => {
+      if (disposed || retrying || !userId) return;
+      retrying = true;
+      update({ retrying: true });
+      void (async () => {
+        if (await discardConflictingEdit(key, userId) && !disposed) window.dispatchEvent(new Event('myllo:archive-stale'));
+      })().catch(() => undefined).finally(() => {
+        retrying = false;
+        update({ retrying: false });
+        if (!disposed) void refresh();
+      });
+    };
+
     const refreshEvent = () => { void refresh(); };
     const events = ['online', 'offline', 'myllo:queue'];
     events.forEach(name => window.addEventListener(name, refreshEvent));
@@ -169,6 +185,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
       clearTimeout(deadlineTimer);
       retryAction.current = () => {};
       retryEntryAction.current = () => {};
+      discardEntryAction.current = () => {};
       events.forEach(name => window.removeEventListener(name, refreshEvent));
     };
   }, [userId]);
@@ -203,8 +220,11 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
     </div>
     {state === 'blocked' && view.read.kind === 'known' && <ul className="workspace-sync-blocked" aria-label="Modifiche rifiutate dal server">
       {view.read.blockedOperations.map(op => <li key={String(op.key)}>
-        <span>{operationLabels[op.type] ?? 'Modifica'}{op.label ? `: ${op.label}` : ''} — {blockReasonLabels[op.reason] ?? blockReasonLabels.rejected}</span>
-        <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Riprova</button>
+        <span>{operationLabels[op.type] ?? 'Modifica'}{op.label ? `: ${op.label}` : ''} — {op.revisionConflict ? 'modificato anche su un altro dispositivo dopo l’ultima sincronizzazione' : blockReasonLabels[op.reason] ?? blockReasonLabels.rejected}</span>
+        {op.revisionConflict ? <>
+          <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Sovrascrivi con la mia versione</button>
+          <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => discardEntryAction.current(op.key)}>Usa la versione del server</button>
+        </> : <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Riprova</button>}
       </li>)}
     </ul>}
   </div>

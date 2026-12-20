@@ -35,6 +35,7 @@ import { BackLink } from '../components/BackLink';
 import '../styles/quote-editor.css';
 import toast from 'react-hot-toast';
 import { logger } from '../services/logger';
+import { acceptQuoteOverwrite, useQuoteConflict } from '../hooks/useQuoteConflict';
 import { saveStatusView, type SaveState } from '../services/errors';
 
 // What undo/redo restores: rows, quantities and prices. Sends and other documents are untouched.
@@ -147,6 +148,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const [reviewSaving, setReviewSaving] = useState(false);
   const reviewing = useRef(false);
   const [writeStatus, setWriteStatus] = useState<'ready' | 'saving' | 'failed'>('ready');
+  // #30: the stored copy changed elsewhere after this editor loaded it.
+  const conflict = useQuoteConflict(selectedQuote.id);
   // Single serialised writer: every write carries the editor's latest full quote.
   const persistQuote = useRef(onUpdateQuote);
   persistQuote.current = onUpdateQuote;
@@ -652,7 +655,16 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
           </header>
           <QuoteStepper current={step} type={localQuote.type} progress={progress} onSelect={target => { if (target !== step) goTo(target); }} />
           <div className="quote-alerts">
-            {writeStatus === 'failed' && <InlineStatus tone="danger" title="Salvataggio non riuscito."
+            {conflict && <InlineStatus tone="danger" title={conflict.deleted ? 'Preventivo eliminato in un’altra scheda.' : 'Preventivo modificato altrove.'}
+              action={<>
+                {!conflict.deleted && <Button variant="outline" onClick={() => { acceptQuoteOverwrite(localQuote.id); updateQuoteData({}); }}>Sovrascrivi con la mia versione</Button>}
+                <Button variant="outline" onClick={() => window.location.reload()}>{conflict.deleted ? 'Ricarica' : 'Usa l’altra versione'}</Button>
+              </>}>
+              {conflict.deleted
+                ? 'Le modifiche di questa pagina non possono essere salvate. Ricarica per tornare all’archivio aggiornato.'
+                : 'Dopo l’apertura, questo preventivo è stato salvato in un’altra scheda o aggiornato dal server. Le tue ultime modifiche restano solo in questa pagina: sovrascrivi l’altra versione, oppure usa l’altra versione e perdi queste modifiche.'}
+            </InlineStatus>}
+            {writeStatus === 'failed' && !conflict && <InlineStatus tone="danger" title="Salvataggio non riuscito."
               action={<Button variant="outline" onClick={() => updateQuoteData({})}>Riprova</Button>}>
               Le modifiche restano in questa pagina: riprova prima di uscire.
             </InlineStatus>}
