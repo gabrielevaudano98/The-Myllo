@@ -156,10 +156,10 @@
       "baseSha": "9def36d172b44a4bbcbc589ea6b504abd48387d3",
       "branch": "codex/003-29-47-residual-cedar",
       "state": "working",
-      "updatedAt": "2026-12-20T20:46:12.830Z",
+      "updatedAt": "2026-12-20T20:48:25.465Z",
       "reviewAfter": "2026-12-21T00:38:17.711Z",
-      "pr": null,
-      "checkpoint": "Three related remaining app UX/state/replay fixes combined after separate worktree authors and independent initial reviews. #36 transferred from terra-20261220-ux-fir; 18/18 focused browser and 15/15 Node, no open PR on fir. Final independent retry review and combined gates pending. Actual Retry-After SDK/CORS and real staging remain gaps."
+      "pr": 161,
+      "checkpoint": "PR #161 head 969398ba72e419f65ca025523c6f22fa88212178. Independent review favorable for scoped increment; exact local/CI/preview gates pending; acceptance residuals explicitly remain open. No prod data; do not duplicate."
     },
     {
       "id": "astra-20261220-architecture-spruce",
@@ -177,10 +177,10 @@
       "baseSha": "9def36d172b44a4bbcbc589ea6b504abd48387d3",
       "branch": "codex/003-27-architecture-spruce",
       "state": "working",
-      "updatedAt": "2026-12-20T20:39:30.487Z",
+      "updatedAt": "2026-12-20T20:48:25.466Z",
       "reviewAfter": "2026-12-21T00:39:30.487Z",
-      "pr": null,
-      "checkpoint": "Claude #158/#159 completed ADR 0001–0005 and structural work. Only missing architecture diagrams, ADR state/errors/security/data compatibility, evidence honest current-v-target; no schema or code edits."
+      "pr": 160,
+      "checkpoint": "PR #160 head 2b207ad52a2f7e3ec868fd5c438817088cd10ae6. Independent review favorable for scoped increment; exact local/CI/preview gates pending; acceptance residuals explicitly remain open. No prod data; do not duplicate."
     }
   ]
 }
