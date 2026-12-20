@@ -1,9 +1,10 @@
 import type { Client, Quote } from '../../types';
 // Lightweight IndexedDB helper + sync queue for offline-first support.
 // Stores: clients, quotes, settings, queue
-// Queue entries are objects: { id(auto), type: string, payload: any, ts: number }
+// Queue entries are objects: { id(auto), v: number, type: string, payload: any, keys: string[], ts: number }
 
 import * as remoteDb from './db';
+import { isCompleteArchive, type CompleteArchive } from './archiveContract';
 
 const DB_NAME_PREFIX = 'the_myllo_offline_';
 const DB_VERSION = 1;
@@ -80,6 +81,51 @@ async function openDb(userId?: string | null): Promise<IDBDatabase> {
   if (changedScopes.has(scope)) throw new Error('OFFLINE_DB_VERSION_CHANGED');
   if (dbPromise !== opening) throw new Error('OFFLINE_SCOPE_CHANGED');
   return database;
+}
+
+// Durable outbox format. `v` is the format revision that wrote the entry and
+// `keys` names every record the operation reads or writes. An older build keeps
+// (quarantines) any entry it cannot interpret, together with every later entry
+// that shares one of its keys, and still replays independent work. An entry
+// without readable keys conservatively holds back all work queued after it.
+// Bump the version only for changes an older build must not try to replay.
+export const QUEUE_FORMAT_VERSION = 1;
+type QueueEntry = { v?: number; type: string; payload: any; keys?: string[]; ts: number };
+
+function derivedKeys(type: string, payload: any): string[] | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const id = (value: unknown) => typeof value === 'string' && value ? value : null;
+  const client = (value: unknown) => id(value) && `client:${value}`;
+  const quote = (value: unknown) => id(value) && `quote:${value}`;
+  let keys: (string | null | false)[];
+  if (type === 'createClient' || type === 'updateClient') keys = [client(payload.client?.id)];
+  else if (type === 'deleteClient') keys = [client(payload.clientId)];
+  else if (type === 'createQuote') keys = [client(payload.clientId), quote(payload.quote?.id)];
+  else if (type === 'updateQuote') keys = [quote(payload.quote?.id)];
+  else if (type === 'deleteQuote') keys = [quote(payload.quoteId)];
+  else if (type === 'upsertCompanySettings') keys = ['settings'];
+  else return null;
+  return keys.every(Boolean) ? keys as string[] : null;
+}
+
+function queueEntry(type: string, payload: any, extraKeys: string[] = []): QueueEntry {
+  const keys = derivedKeys(type, payload);
+  return { v: QUEUE_FORMAT_VERSION, type, payload, ...(keys ? { keys: [...new Set([...keys, ...extraKeys])] } : {}), ts: Date.now() };
+}
+
+// Dependency keys of a stored entry: as declared by the build that wrote it,
+// otherwise derived for a legacy (unversioned) known entry, otherwise unknown.
+function entryKeys(entry: QueueEntry | undefined): string[] | null {
+  if (Array.isArray(entry?.keys) && entry.keys.length && entry.keys.every(key => typeof key === 'string' && key)) return entry.keys;
+  return entry ? derivedKeys(entry.type, entry.payload) : null;
+}
+
+/** Whether this build can replay the entry exactly as it was written. */
+function interpretable(entry: QueueEntry | undefined): entry is QueueEntry {
+  if (!entry || typeof entry !== 'object') return false;
+  const version = entry.v ?? 1;
+  return Number.isSafeInteger(version) && version >= 1 && version <= QUEUE_FORMAT_VERSION &&
+    Object.prototype.hasOwnProperty.call(operationHandlers, entry.type) && derivedKeys(entry.type, entry.payload) !== null;
 }
 
 // Basic helpers
@@ -254,7 +300,7 @@ export async function stageClient(client: import('../../types').ClientInfo, oper
     tx.onabort = () => reject(tx.error);
     try {
       tx.objectStore('clients').put(client);
-      tx.objectStore('queue').add({ type: operation, payload: { client }, ts: Date.now() });
+      tx.objectStore('queue').add(queueEntry(operation, { client }));
     } catch (error) {
       tx.abort();
       reject(error);
@@ -314,7 +360,7 @@ export async function stageDeleteClient(clientId: string, userId: string) {
         if (cursor.value.client_id === clientId) cursor.delete();
         cursor.continue();
       };
-      tx.objectStore('queue').add({ type: 'deleteClient', payload: { clientId }, ts: Date.now() });
+      tx.objectStore('queue').add(queueEntry('deleteClient', { clientId }));
     } catch (error) {
       tx.abort();
       reject(error);
@@ -349,7 +395,7 @@ export async function stageNewQuote(clientId: string, quote: Quote, userId: stri
     tx.onabort = () => reject(tx.error);
     try {
       tx.objectStore('quotes').put({ id: quote.id, client_id: clientId, quote_data: quote });
-      tx.objectStore('queue').add({ type: 'createQuote', payload: { clientId, quote }, ts: Date.now() });
+      tx.objectStore('queue').add(queueEntry('createQuote', { clientId, quote }));
     } catch (error) {
       tx.abort();
       reject(error);
@@ -379,7 +425,7 @@ export async function stageDeleteQuote(quoteId: string, userId: string) {
     tx.onabort = () => reject(tx.error ?? new Error('Eliminazione annullata'));
     try {
       tx.objectStore('quotes').delete(quoteId);
-      tx.objectStore('queue').add({ type: 'deleteQuote', payload: { quoteId }, ts: Date.now() });
+      tx.objectStore('queue').add(queueEntry('deleteQuote', { quoteId }));
     } catch (error) {
       tx.abort();
       reject(error);
@@ -424,7 +470,7 @@ export async function stageSettings(settings: import('../../types').CompanySetti
     tx.onabort = () => reject(tx.error ?? new Error('Salvataggio annullato'));
     try {
       tx.objectStore('settings').put({ id: 'main', data: settings });
-      tx.objectStore('queue').add({ type: 'upsertCompanySettings', payload: { settings }, ts: Date.now() });
+      tx.objectStore('queue').add(queueEntry('upsertCompanySettings', { settings }));
     } catch (error) {
       tx.abort();
       reject(error);
@@ -449,9 +495,15 @@ export async function cacheSettingsIfQueueEmpty(settings: import('../../types').
 }
 
 // Replace entire clients + quotes stores with remote authoritative copy.
-// This is used when the app fetches remote data and wants the local DB to mirror it.
-// Replace both stores atomically. Keep local-only photo data for matching references.
-export const replaceClientsAndQuotes = async (remoteClients: Client[], userId: string, isCurrent: () => boolean, expectedToken: number) => {
+// Only a snapshot satisfying the completeness contract (archiveSnapshot.ts)
+// may delete local rows: a partial or unproven list is rejected before any
+// transaction, so the last valid local copy stays intact. The verified
+// manifest is checkpointed in the same atomic transaction as the replacement.
+// Keep local-only photo data for matching references.
+export const ARCHIVE_CHECKPOINT_ID = '__myllo_archive_checkpoint';
+export const replaceClientsAndQuotes = async (archive: CompleteArchive, userId: string, isCurrent: () => boolean, expectedToken: number) => {
+  if (!isCompleteArchive(archive)) throw new Error('OFFLINE_SNAPSHOT_INCOMPLETE');
+  const remoteClients: Client[] = archive.clients;
   const idb = await openDb(userId);
   return new Promise<boolean>((resolve, reject) => {
     const tx = idb.transaction(['clients', 'quotes', 'queue', 'settings'], 'readwrite');
@@ -483,6 +535,7 @@ export const replaceClientsAndQuotes = async (remoteClients: Client[], userId: s
               quotes.put({id: q.id, client_id: info.id, quote_data: q});
             }
           }
+          tx.objectStore('settings').put({ id: ARCHIVE_CHECKPOINT_ID, at: Date.now(), clients: archive.counts.clients, quotes: archive.counts.quotes });
           commitSnapshotToken(tx, expectedToken);
           replaced = true;
         } catch (error) {
@@ -511,13 +564,17 @@ export async function pendingCount(userId?: string | null) {
 }
 
 // Queue helpers
-export const enqueueOperation = async (op: { type: string; payload: any; ts?: number }, userId?: string | null) => {
+// Low-level append. Known operations are stamped with this build's format and
+// keys; an already versioned entry (e.g. restored or written by another build)
+// is stored exactly as given so that it is never reinterpreted.
+export const enqueueOperation = async (op: { type: string; payload: any; ts?: number; v?: number; keys?: string[] }, userId?: string | null) => {
   const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction(['queue', 'settings'], 'readwrite');
     advanceToken(tx);
     const store = tx.objectStore('queue');
-    store.add({ ...op, ts: op.ts || Date.now() });
+    const stamped = op.v === undefined && derivedKeys(op.type, op.payload) ? queueEntry(op.type, op.payload) : op;
+    store.add({ ...stamped, ts: op.ts || Date.now() });
     tx.oncomplete = () => { notifyQueue(); resolve(); };
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
@@ -544,14 +601,47 @@ export const peekQueue = async (userId?: string | null): Promise<{ key: IDBValid
   });
 };
 
-const knownOperationTypes = new Set([
-  'createClient', 'updateClient', 'deleteClient', 'createQuote',
-  'updateQuote', 'deleteQuote', 'upsertCompanySettings',
-]);
+type OperationHandler = (payload: any, userId: string) => Promise<{ quoteNumber?: string | number } | void>;
+// The replayable operations of this build. A type missing here, or an entry
+// written by a newer format, is quarantined and never deleted.
+const operationHandlers: Record<string, OperationHandler> = {
+  createClient: async (payload, userId) => { await remoteDb.createClient(payload.client, userId); },
+  updateClient: async (payload, userId) => { await remoteDb.updateClient(payload.client, userId); },
+  deleteClient: async (payload, userId) => { await remoteDb.deleteClient(payload.clientId, userId); },
+  createQuote: async (payload, userId) => ({ quoteNumber: (await remoteDb.createQuote(payload.clientId, payload.quote, userId))?.quote_number }),
+  updateQuote: async (payload, userId) => { await remoteDb.updateQuote(payload.quote, userId); },
+  deleteQuote: async (payload, userId) => { await remoteDb.deleteQuote(payload.quoteId, userId); },
+  upsertCompanySettings: async (payload, userId) => { await remoteDb.upsertCompanySettings(userId, payload.settings); },
+};
+
+/**
+ * Split the committed queue, in order, into entries this build may send now
+ * and entries held back: uninterpretable entries (quarantined) and any later
+ * entry depending on them. Nothing is removed from storage here.
+ */
+function planReplay<T extends { value: any }>(entries: T[]) {
+  const blocked = new Set<string>();
+  let blockAll = false;
+  const sendable: T[] = [];
+  let quarantined = 0;
+  let held = 0;
+  for (const entry of entries) {
+    const keys = entryKeys(entry.value);
+    if (!interpretable(entry.value)) {
+      quarantined++;
+      if (keys) keys.forEach(key => blocked.add(key)); else blockAll = true;
+    } else if (blockAll || keys!.some(key => blocked.has(key))) {
+      held++;
+      keys!.forEach(key => blocked.add(key));
+    } else sendable.push(entry);
+  }
+  return { sendable, quarantined, held };
+}
 
 export async function queueStatus(userId?: string | null) {
   const entries = await peekQueue(userId);
-  return { count: entries.length, hasUnsupportedOperation: entries.some(entry => !knownOperationTypes.has(entry.value?.type)) };
+  const { quarantined, held } = planReplay(entries);
+  return { count: entries.length, quarantined, held, hasUnsupportedOperation: quarantined > 0 };
 }
 
 export const clearQueueItem = async (key: IDBValidKey, userId?: string | null) => {
@@ -610,10 +700,12 @@ export async function stageQuote(clientId: string, quote: Quote, userId?: string
       last.onsuccess = () => {
         const previous = last.result;
         // Acknowledge by unique key so an older upload cannot clear this version.
-        if (previous?.value.type === 'updateQuote' && previous.value.payload.quote.id === quote.id) {
-          previous.delete();
+        // Never coalesce into an entry this build cannot interpret (e.g. a
+        // newer format with the same type name).
+        if (interpretable(previous?.value) && previous!.value.type === 'updateQuote' && previous!.value.payload.quote.id === quote.id) {
+          previous!.delete();
         }
-        queue.add({type: 'updateQuote', payload: {quote}, ts: Date.now()});
+        queue.add(queueEntry('updateQuote', {quote}, [`client:${clientId}`]));
       };
     } catch (error) {
       tx.abort();
@@ -741,24 +833,18 @@ async function replay(userId: string, generation: number): Promise<ReplayResult>
     stopped = interruption(userId, generation);
     if (stopped) return stopped;
     if (entries.length === 0) return { outcome: 'confirmed' };
+    // Quarantined entries (and their dependants) stay durable for a
+    // compatible build; independent work is still replayed.
+    const { sendable } = planReplay(entries);
+    if (sendable.length === 0) return { outcome: 'unsupported', reason: 'unsupported' };
     if (pass === MAX_PASSES) return { outcome: 'pending', reason: 'pending' };
 
-    for (const { key, value } of entries) {
+    for (const { key, value } of sendable) {
       stopped = interruption(userId, generation);
       if (stopped) return stopped;
-      if (!knownOperationTypes.has(value?.type)) return { outcome: 'unsupported', reason: 'unsupported' };
-      const { type, payload } = value;
+      const { type, payload } = value as QueueEntry;
       try {
-        let quoteNumber: string | number | undefined;
-        if (type === 'createClient') await remoteDb.createClient(payload.client, userId);
-        else if (type === 'updateClient') await remoteDb.updateClient(payload.client, userId);
-        else if (type === 'deleteClient') await remoteDb.deleteClient(payload.clientId, userId);
-        else if (type === 'createQuote') {
-          const created = await remoteDb.createQuote(payload.clientId, payload.quote, userId);
-          quoteNumber = created?.quote_number;
-        } else if (type === 'updateQuote') await remoteDb.updateQuote(payload.quote, userId);
-        else if (type === 'deleteQuote') await remoteDb.deleteQuote(payload.quoteId, userId);
-        else if (type === 'upsertCompanySettings') await remoteDb.upsertCompanySettings(userId, payload.settings);
+        const quoteNumber = (await operationHandlers[type](payload, userId))?.quoteNumber;
         // If the server has acknowledged the operation, finish its local
         // acknowledgement even if connectivity just dropped; use the original
         // unique key so a newer staged version remains queued.
