@@ -156,7 +156,7 @@ test('deleting a quote collects blobs only it referenced', { skip: !hasBlobs }, 
   assert.equal((await readAll(scope, 'blobs')).length, 0);
 });
 
-test('storage report and cleanup remove only recoverable blobs; quota maps to a clear error (#107)', async () => {
+test('storage report and cleanup remove only recoverable blobs (#107)', async () => {
   const mod = offline;
   await mod.setUserScope('u107');
   const photo = (id, dataUrl) => ({ id, name: id, dataUrl });

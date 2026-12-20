@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from './Button';
 import { cleanupPlan, formatBytes, summarizeEstimate, type CleanupCategory } from '../domain/storageUsage';
 import { cleanupStorage, getStorageReport, type StorageReport } from '../services/offline';
@@ -9,7 +9,14 @@ export const StoragePanel: React.FC<{ userId: string }> = ({ userId }) => {
   const [picked, setPicked] = useState<CleanupCategory[]>(['orphan', 'rebuildable']);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const previewRef = useRef<HTMLParagraphElement>(null);
+  const openerRef = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (confirming) previewRef.current?.focus();
+    else if (restoreFocus.current) { restoreFocus.current = false; openerRef.current?.querySelector('button')?.focus(); }
+  }, [confirming]);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
   const load = useCallback(async () => {
     try { setReport(await getStorageReport(userId)); setFailed(false); } catch { setFailed(true); }
@@ -24,10 +31,11 @@ export const StoragePanel: React.FC<{ userId: string }> = ({ userId }) => {
     setBusy(true);
     try {
       const done = await cleanupStorage(picked, userId);
-      setMessage(`Liberati ${formatBytes(done.bytes)} (${done.count} elementi). Le foto non ancora caricate non sono state toccate.`);
+      setMessage({ tone: 'ok', text: `Liberati ${formatBytes(done.bytes)} (${done.count} elementi). Le foto non ancora caricate non sono state toccate.` });
+      restoreFocus.current = true;
       setConfirming(false);
       await load();
-    } catch { setMessage('Pulizia non riuscita. Nessun dato è stato eliminato.'); }
+    } catch { setMessage({ tone: 'error', text: 'Pulizia non riuscita. Nessun dato è stato eliminato.' }); }
     finally { setBusy(false); }
   };
 
@@ -54,7 +62,7 @@ export const StoragePanel: React.FC<{ userId: string }> = ({ userId }) => {
             Usati {formatBytes(est.usage)} di {formatBytes(est.quota)} ({Math.round(est.ratio * 100)}%)
           </p>
           <div style={{ height: 8, marginTop: 8, borderRadius: 4, background: 'var(--soft)', overflow: 'hidden' }} role="progressbar" aria-label="Spazio usato" aria-valuenow={Math.round(est.ratio * 100)} aria-valuemin={0} aria-valuemax={100}>
-            <div style={{ height: '100%', background: est.level === 'ok' ? 'var(--ink)' : 'var(--accent, #b7791f)', width: `${Math.round(est.ratio * 100)}%` }} />
+            <div style={{ height: '100%', background: est.level === 'ok' ? 'var(--ink)' : 'var(--accent)', width: `${Math.round(est.ratio * 100)}%` }} />
           </div>
           {est.level !== 'ok' && <p className="settings-error" role="status">Spazio quasi esaurito: libera i dati recuperabili prima di aggiungere altre foto.</p>}
         </div>
@@ -76,17 +84,19 @@ export const StoragePanel: React.FC<{ userId: string }> = ({ userId }) => {
         ))}
       </fieldset>
 
-      {message && <p role="status" className="settings-muted">{message}</p>}
+      {message && (message.tone === 'error'
+        ? <p role="alert" className="settings-error">{message.text}</p>
+        : <p role="status" className="settings-muted">{message.text}</p>)}
       {confirming ? (
-        <div role="alert" style={{ display: 'grid', gap: 12 }} data-testid="storage-preview">
-          <p>Anteprima: verranno eliminati {plan.count} elementi per circa {formatBytes(plan.bytes)}. Nessun originale non sincronizzato sarà toccato.</p>
+        <div role="group" aria-label="Conferma pulizia" style={{ display: 'grid', gap: 12 }} data-testid="storage-preview">
+          <p ref={previewRef} tabIndex={-1}>Anteprima: verranno eliminati {plan.count} elementi per circa {formatBytes(plan.bytes)}. Nessun originale non sincronizzato sarà toccato.</p>
           <div style={{ display: 'flex', gap: 8 }}>
             <Button onClick={run} disabled={busy || plan.count === 0}>Conferma pulizia</Button>
-            <Button variant="outline" onClick={() => setConfirming(false)} disabled={busy}>Annulla</Button>
+            <Button variant="outline" onClick={() => { restoreFocus.current = true; setConfirming(false); }} disabled={busy}>Annulla</Button>
           </div>
         </div>
       ) : (
-        <Button variant="outline" onClick={() => setConfirming(true)} disabled={c.blocked || plan.count === 0}>Anteprima pulizia</Button>
+        <div ref={openerRef}><Button variant="outline" onClick={() => setConfirming(true)} disabled={c.blocked || plan.count === 0}>Anteprima pulizia</Button></div>
       )}
     </section>
   );

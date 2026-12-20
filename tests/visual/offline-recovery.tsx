@@ -26,7 +26,7 @@ export const offlineRecovery = {
     await offline.stageClient(customer, 'createClient', scope);
     await offline.stageNewQuote(customer.id, draft, scope);
   },
-  // A confirmed quote whose rendering photo can be downloaded again, plus a blob no record references.
+  // A confirmed quote whose rendering photo can be downloaded again.
   async seedRebuildable(scope: string) {
     await offline.setUserScope(scope);
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=';
