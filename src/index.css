@@ -1,3 +1,5 @@
+@import "./styles/tokens.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -37,11 +39,14 @@
         font-family: var(--ui-font);
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
-        background-color: #f8fafc;
-        color: #0f172a;
+        background-color: var(--color-canvas);
+        color: var(--color-ink);
+        font-size: var(--text-body);
+        line-height: var(--leading-body);
+        font-kerning: normal;
+        text-rendering: optimizeLegibility;
         overflow-x: hidden;
       }
-      html.dark body { background-color: #020617; color: #e6eef9; }
 
       .safe-app {
         padding-top: var(--safe-top);
@@ -89,8 +94,6 @@
       }
 
 
-:root {--sheet:#f8f8f3;--ink:#172f2c;--rule:#d8dfda;--muted:#526661;--soft:#e6eee8;--panel:white;--pine:#103f39}
-html.dark {--sheet:#101e20;--ink:#f3f5ef;--rule:#354549;--muted:#b7c8c3;--soft:#243c3b;--panel:#17282a;color-scheme:dark}
 body,.studio,.welcome {background:var(--sheet);color:var(--ink);font-variant-numeric:tabular-nums}
 .mast {border-bottom:1px solid var(--rule);background:var(--panel)}
 .mast>div,.book {max-width:980px;margin:auto}
@@ -100,14 +103,14 @@ body,.studio,.welcome {background:var(--sheet);color:var(--ink);font-variant-num
 .line {justify-content:space-between}
 .action,.quiet,.steps button,.entry button {min-height:46px;font-size:15px;font-weight:600}
 .action,.quiet {gap:7px;justify-content:center;white-space:nowrap;border-radius:8px}
-.action {padding:0 16px;background:var(--pine);color:white}
-.dark .action,.action:hover {background:#21645a}
+.action {padding:0 16px;background:var(--color-primary);color:var(--color-on-primary);transition:background-color var(--duration-fast) var(--ease-out)}
+.action:hover {background:var(--color-primary-hover)}
 .quiet,.caption,small {color:var(--muted)}
 .quiet:hover {text-decoration:underline}
 .book h1,.welcome h1,.access h2 {font:normal clamp(32px,5vw,54px)/1.07 Georgia,serif;letter-spacing:-.04em}
 .steps {margin:20px 0;border-bottom:1px solid var(--rule);gap:22px}
 .steps button {color:var(--muted);border-bottom:3px solid transparent}
-.steps :is([aria-pressed=true],[aria-current=step]) {color:var(--ink);border-color:#ca7637}
+.steps :is([aria-pressed=true],[aria-current=step]) {color:var(--ink);border-color:var(--color-accent)}
 .controls label,.controls select {background:var(--panel);padding:0 14px;min-height:50px;border:1px solid var(--rule);border-radius:8px}
 .controls label,.controls input,.entry span,.entry button:first-child {flex:1;min-width:0}
 .controls input {background:none;width:100%;height:46px}
@@ -121,21 +124,21 @@ body,.studio,.welcome {background:var(--sheet);color:var(--ink);font-variant-num
 .entry b {white-space:nowrap;font-weight:600}
 .entry:hover {background:var(--soft)}
 .remove {width:44px;justify-content:center;color:var(--muted)}
-.remove:hover {color:#b44338}
+.remove:hover {color:var(--color-danger)}
 .blank {padding:36px 0;color:var(--muted)}
 .welcome {min-height:100dvh;display:grid;grid-template-columns:1fr 1fr}
-.welcome aside {position:relative;overflow:hidden;padding:8vw 6vw;background:var(--pine);color:#fffaf0}
+.welcome aside {position:relative;overflow:hidden;padding:8vw 6vw;background:var(--color-brand-surface);color:var(--color-on-brand)}
 .welcome h1 {margin:10vh 0 24px;font-size:clamp(38px,5vw,80px)}
 .welcome p {max-width:36ch;line-height:1.55;font-size:18px}
-.paper {margin:60px 0 -18vw;width:75%;height:25vw;border:2px solid #f3b364;padding:10%;transform:rotate(-12deg);box-shadow:14px 14px #f3b364}
-.paper div {border-top:2px solid ivory;margin-bottom:12%}
+.paper {margin:60px 0 -18vw;width:75%;height:25vw;border:2px solid var(--color-accent-fill);padding:10%;transform:rotate(-12deg);box-shadow:14px 14px var(--color-accent-fill)}
+.paper div {border-top:2px solid var(--color-on-brand);margin-bottom:12%}
 .paper div:first-child {width:45%}
 .access {align-self:center;justify-self:center;width:min(85%,390px);padding:36px 0}
 .access h2 {font-size:36px;margin-bottom:28px}
 .access :is(input,button) {min-height:48px}
-.studio :is(.rounded-3xl,.rounded-2xl){border-radius:12px;box-shadow:none}
+.studio :is(.rounded-3xl,.rounded-2xl){border-radius:var(--radius-lg);box-shadow:none}
 .studio :is(input:not([type=checkbox]),textarea,select):not(.controls input){border:1px solid var(--rule)}
-body :is(button,input,select,textarea,a):focus-visible {outline:3px solid #cc812e;outline-offset:2px}
+body :is(button,input,select,textarea,a,summary,[tabindex]):focus-visible {outline:3px solid var(--color-focus);outline-offset:2px}
 @media(max-width:740px){
  .welcome {display:block}
  .welcome aside {padding:30px 7vw}
@@ -154,7 +157,7 @@ body :is(button,input,select,textarea,a):focus-visible {outline:3px solid #cc812
  .steps {gap:14px}
  .studio input,.studio textarea {font-size:16px}
 }
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
 body :is(button,input,textarea,select,option,optgroup,fieldset,legend,label,[contenteditable="true"]),
 body input::file-selector-button,
@@ -162,3 +165,40 @@ body .access :is(a,span,p,div) {
   font-family: var(--ui-font) !important;
 }
 body :is(input,textarea)::placeholder { font-family: inherit; }
+
+/* ---------------------------------------------------------------------------
+ * #36 global coherence layer. Retires legacy visual habits app-wide without
+ * touching markup, so every screen reads as one system while the epics
+ * (#38–#46) rebuild their structure on components/ui primitives.
+ * ------------------------------------------------------------------------- */
+html { background-color: var(--color-canvas); }
+::selection { background: var(--color-accent-fill); color: var(--color-on-accent); }
+:is(input,textarea)::placeholder { color: var(--color-ink-muted); opacity: .78; }
+input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--color-primary); }
+h1, h2, h3, h4 { text-wrap: balance; }
+p { text-wrap: pretty; }
+/* Automatic hyphenation fragments Italian UI copy ("ri-mosse"); long tokens still wrap via overflow-wrap. */
+body, p, h1, h2, h3, h4, input, textarea, button, a { hyphens: manual; }
+/* Tabular figures wherever amounts or measures are shown. */
+:is(td, th, output, .tabular-nums, [data-amount]) { font-variant-numeric: tabular-nums; }
+
+/* Hallmark tell: tracked capitals on labels. Labels are sentence case. */
+.uppercase { text-transform: none; }
+.tracking-wider, .tracking-widest, .tracking-wide { letter-spacing: 0; }
+/* Impeccable tell: micro text. Nothing below the 13px caption size. */
+.text-\[8px\], .text-\[9px\], .text-\[10px\], .text-\[11px\] { font-size: var(--text-caption); line-height: 1.35; }
+/* Decorative blur behind overlays costs battery and contrast on site. */
+.backdrop-blur-sm, .backdrop-blur, .backdrop-blur-md { backdrop-filter: none; }
+.animate-scale-in, .animate-slide-up, .animate-slide-in, .animate-fade-in { animation-duration: var(--duration-base); }
+
+/* Toasts (react-hot-toast): same surface, type and radius as inline status. */
+.myllo-toast {
+  font-family: var(--ui-font) !important;
+  font-size: var(--text-small) !important;
+  color: var(--color-ink) !important;
+  background: var(--color-surface) !important;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--shadow-2) !important;
+  max-width: min(28rem, calc(100vw - 32px)) !important;
+}

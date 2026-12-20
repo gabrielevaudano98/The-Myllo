@@ -1,14 +1,4 @@
-import React from 'react';
-
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'danger' | 'outline';
-  fullWidth?: boolean;
-}
-
-export const Button: React.FC<ButtonProps> = ({
-  children, variant = 'primary', fullWidth = false, className = '', type = 'button', ...props
-}) => (
-  <button type={type} className={`myllo-button myllo-button--${variant} ${fullWidth ? 'w-full' : ''} ${className}`} {...props}>
-    {children}
-  </button>
-);
+// Canonical import path kept for existing features; the implementation is the
+// components/ui primitive (#36).
+export { Button, buttonClass, type ButtonProps, type ButtonVariant, type ButtonSize } from './ui/Button';
+export { Button as default } from './ui/Button';

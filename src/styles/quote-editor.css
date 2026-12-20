@@ -8,14 +8,14 @@
   gap: .75rem;
 }
 .quote-editor-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .65rem; }
-.quote-editor-header h1 { font-family: Georgia, serif; font-size: clamp(1.15rem, 3vw, 1.8rem); line-height: 1.2; overflow-wrap: anywhere; }
+.quote-editor-header h1 { font-family: var(--font-display); font-weight: 400; font-size: clamp(1.15rem, 3vw, 1.8rem); line-height: 1.2; overflow-wrap: anywhere; }
 .quote-editor-header p { overflow-wrap: anywhere; }
 .quote-muted, .quote-work-amount small, .quote-room small { color: var(--muted); font-size: .875rem; }
 .quote-steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-bottom: 1px solid var(--rule); }
 .quote-steps button { display: flex; justify-content: center; align-items: center; gap: .4rem; min-height: 48px; color: var(--muted); border-bottom: 3px solid transparent; font-size: .875rem; }
 .quote-steps button span { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--soft); }
-.quote-steps button[aria-current] { border-color: var(--pine); color: var(--ink); font-weight: 700; }
-.dark .quote-steps button[aria-current] { border-color: #9dc5b3; }
+.quote-steps button[aria-current] { border-color: var(--color-primary); color: var(--ink); font-weight: 700; }
+.dark .quote-steps button[aria-current] { border-color: var(--color-primary); }
 .quote-columns { display: grid; align-items: start; gap: 1rem; }
 @media (min-width: 980px) {
   .quote-columns { grid-template-columns: minmax(0, 1fr) minmax(245px, 30%); }
