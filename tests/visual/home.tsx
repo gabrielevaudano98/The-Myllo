@@ -1,0 +1,124 @@
+// Home + navigation fixture (#41/#42) with synthetic data only, no auth.
+// /tests/visual/home.html?state=returning|empty|partial&theme=dark&dirty
+import { useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import '../../src/index.css';
+import '../../src/styles/workspace.css';
+import AppLayout from '../../src/components/AppLayout';
+import { SessionContext } from '../../src/contexts/SessionContext';
+import { Home } from '../../src/pages/Home';
+import { Dashboard } from '../../src/pages/Dashboard';
+import { ClientDetails } from '../../src/pages/ClientDetails';
+import { NotFound } from '../../src/pages/NotFound';
+import { NewQuoteDialog, type NewQuoteRequest } from '../../src/components/NewQuoteDialog';
+import { ConfirmationModal } from '../../components/ConfirmationModal';
+import { useWorkspaceRouter } from '../../src/navigation/useWorkspaceRouter';
+import { backTarget, destinationLabel, documentTitle, isSectionRoot, sectionRoot, type Section } from '../../src/navigation/routes';
+import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
+import { setUserScope } from '../../src/services/offline';
+import { QuoteType, type Client, type CompanySettings, type Quote } from '../../types';
+
+const params = new URLSearchParams(location.search);
+document.documentElement.classList.toggle('dark', params.get('theme') === 'dark');
+const state = params.get('state') ?? 'returning';
+// Fixed, synthetic "now" so screenshots are stable.
+const NOW = new Date(2026, 11, 14, 9, 30);
+
+const info = (id: string, name: string, city: string, phone: string, createdAt: string) =>
+  ({ id, name, city, phone, email: '', address: '', zip: '', province: '', taxId: '', createdAt });
+const quote = (id: string, subject: string, quoteNumber: string, date: string, totalCost: number, createdAt: string): Quote =>
+  ({ id, subject, quoteNumber, date, totalCost, createdAt, type: QuoteType.INTERNI, rooms: [], discount: 0 });
+
+const names = ['Anna Esempio', 'Bruno Campione', 'Carla Prova', 'Dario Fittizio', 'Elena Modello', 'Franco Demo', 'Giulia Saggio', 'Luca Bozza'];
+function archive(): Client[] {
+  if (state === 'empty') return [];
+  if (state === 'partial') return [{ info: info('c1', 'Anna Esempio', 'Torino', '+39 011 000 0001', '2026-12-01T09:00:00Z'), quotes: [] }];
+  return names.map((name, i) => ({
+    info: info(`c${i + 1}`, name, ['Torino', 'Moncalieri', 'Chieri', 'Rivoli'][i % 4], `+39 011 000 00${10 + i}`, `2026-0${(i % 9) + 1}-02T09:00:00Z`),
+    quotes: i < 6 ? [quote(`q${i + 1}`, ['Tinteggiatura appartamento', 'Facciata condominio', 'Ripristino soffitto bagno', 'Rasatura pareti soggiorno', 'Verniciatura ringhiere', 'Cartongesso camera'][i],
+      `2026/${String(40 + i).padStart(3, '0')}`, `${String(12 - i).padStart(2, '0')}/12/2026`, [1840.5, 12650, 420, 2310.75, 980, 3150][i], `2026-12-${String(12 - i).padStart(2, '0')}T10:00:00Z`)] : [],
+  }));
+}
+
+const settings: CompanySettings = { ...DEFAULT_SETTINGS, name: state === 'returning' ? 'Bottega Esempio' : '' };
+const session = { session: null, isLoading: false, userId: 'fixture-home', refreshSession: async () => true, signOut: async () => {}, sessionError: false };
+
+function Placeholder({ title, back }: { title: string; back?: { label: string; go: () => void } }) {
+  return <div className="registry">{back && <button className="quiet" onClick={back.go}>‹ {back.label}</button>}<h1 className="font-serif text-3xl">{title}</h1></div>;
+}
+
+function Fixture() {
+  const router = useWorkspaceRouter();
+  const { route, navigate, back } = router;
+  const [clients, setClients] = useState(archive);
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<'newest' | 'oldest' | 'alphabetical' | 'alphabetical_reverse'>('newest');
+  const [hidden, setHidden] = useState(false);
+  const [dialog, setDialog] = useState(params.has('dialog'));
+  const lookup = useMemo(() => ({
+    ready: true,
+    clientName: (id: string) => clients.find(c => c.info.id === id)?.info.name,
+    quoteLabel: (id: string) => { const q = clients.flatMap(c => c.quotes).find(item => item.id === id); return q ? q.subject || 'Nuovo preventivo' : undefined; },
+  }), [clients]);
+  document.title = documentTitle(route, lookup);
+  const target = backTarget(route, router.entry);
+  const backLabel = target ? destinationLabel(target.route, lookup) : 'Home';
+  const go = (section: Section) => section === router.section && isSectionRoot(route) ? window.scrollTo(0, 0) : navigate(sectionRoot[section]);
+  const create = async ({ clientId, newClientName, type, subject }: NewQuoteRequest) => {
+    let id = clientId;
+    const next = [...clients];
+    if (!id) { id = `c${next.length + 1}`; next.unshift({ info: info(id, newClientName || '', '', '', new Date(NOW).toISOString()), quotes: [] }); }
+    const q = { ...quote(`q${Date.now()}`, subject || '', '', '14/12/2026', 0, NOW.toISOString()), type };
+    setClients(next.map(c => c.info.id === id ? { ...c, quotes: [q, ...c.quotes] } : c));
+    setDialog(false);
+    navigate({ name: 'quote', quoteId: q.id }, { force: true });
+  };
+  const client = route.name === 'client' ? clients.find(c => c.info.id === route.clientId) : undefined;
+  const quoteEntry = route.name === 'quote' ? clients.flatMap(c => c.quotes).find(q => q.id === route.quoteId) : undefined;
+  return <AppLayout section={router.section} onNavigate={go}>
+    <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main">
+      {route.name === 'home' && <Home clients={clients} settings={settings} lastQuoteId={state === 'returning' ? 'q3' : null} now={NOW}
+        onboardingHidden={hidden} onHideOnboarding={() => setHidden(true)}
+        onNewQuote={() => setDialog(true)} onNewClient={() => navigate({ name: 'client-new' })}
+        onOpenQuote={id => navigate({ name: 'quote', quoteId: id })} onOpenClient={id => navigate({ name: 'client', clientId: id })}
+        onOpenProfile={() => navigate({ name: 'settings' })} onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })} />}
+      {(route.name === 'clients' || route.name === 'quotes') && <Dashboard documents={route.name === 'quotes'} setDocuments={v => v ? navigate({ name: 'quotes' }) : setDialog(true)}
+        onOpenQuote={id => navigate({ name: 'quote', quoteId: id })} filteredClients={clients} searchTerm={search} setSearchTerm={setSearch}
+        sortOption={sort} setSortOption={setSort} onCreateClient={() => navigate({ name: 'client-new' })}
+        onOpenClient={id => navigate({ name: 'client', clientId: id })} onDeleteClient={() => {}} />}
+      {route.name === 'client' && (client
+        ? <ClientDetails client={client} backLabel={backLabel} onBack={() => back({ force: true })} onEditClient={() => {}} onCreateQuote={() => {}}
+          onOpenQuote={id => navigate({ name: 'quote', quoteId: id })} onDeleteQuote={() => {}} />
+        : <NotFound kind="client" onRecover={() => navigate({ name: 'clients' }, { replace: true, force: true })} />)}
+      {route.name === 'quote' && (quoteEntry
+        ? <div>
+          <Placeholder title={quoteEntry.subject || 'Nuovo preventivo'} back={{ label: backLabel, go: () => back({ force: true }) }} />
+          {params.has('dirty') && <DirtyField />}
+        </div>
+        : <NotFound kind="quote" onRecover={() => navigate({ name: 'quotes' }, { replace: true, force: true })} />)}
+      {route.name === 'client-new' && <Placeholder title="Nuovo cliente" back={{ label: backLabel, go: () => back({ force: true }) }} />}
+      {route.name === 'settings' && <Placeholder title="Impostazioni" />}
+      {(route.name === 'not-found' || route.name === 'room' || route.name === 'client-edit' || route.name === 'modules') && <NotFound kind="page" onRecover={() => navigate({ name: 'home' }, { replace: true, force: true })} />}
+    </main>
+    <NewQuoteDialog open={dialog} clients={clients} onClose={() => setDialog(false)} onCreate={create} />
+    <ConfirmationModal isOpen={!!router.pending} title="Uscire senza salvare?" message="Le modifiche non salvate in questa schermata andranno perse."
+      confirmLabel="Esci senza salvare" isDanger onConfirm={() => router.pending?.confirm()} onCancel={() => router.pending?.cancel()} />
+  </AppLayout>;
+}
+
+/** A field that registers beforeunload while edited, like the real forms. */
+function DirtyField() {
+  const [value, setValue] = useState('');
+  if (typeof window !== 'undefined') {
+    const w = window as unknown as { __dirtyGuard?: (e: Event) => void };
+    if (w.__dirtyGuard) window.removeEventListener('beforeunload', w.__dirtyGuard);
+    w.__dirtyGuard = (event: Event) => { if (value) event.preventDefault(); };
+    window.addEventListener('beforeunload', w.__dirtyGuard);
+  }
+  return <label className="ui-field" style={{ marginTop: 24 }}><span className="ui-field__label">Nota di prova</span>
+    <input className="ui-input" value={value} onChange={event => setValue(event.target.value)} /></label>;
+}
+
+// The header's sync strip reads this account's (empty, synthetic) local queue.
+void setUserScope(session.userId);
+createRoot(document.getElementById('root')!).render(<SessionContext.Provider value={session}><Fixture /></SessionContext.Provider>);

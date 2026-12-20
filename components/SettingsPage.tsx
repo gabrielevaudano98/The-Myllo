@@ -16,6 +16,8 @@ interface SettingsPageProps {
   theme: 'light' | 'dark';
   setTheme: (t: 'light' | 'dark') => void;
   onBack: () => void;
+  /** Back destination name (#41); null hides the link. */
+  backLabel?: string | null;
   settings: CompanySettings;
   onSaveSettings: (c: SettingsCommand) => Promise<SaveOutcome>;
   onOpenModules: () => void;
@@ -31,7 +33,7 @@ const fields = [
   { key: 'phone', label: 'Telefono', type: 'tel', autoComplete: 'tel' },
 ] as const;
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onBack, settings, onSaveSettings, onOpenModules }) => {
+export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onBack, backLabel = 'Archivio', settings, onSaveSettings, onOpenModules }) => {
   const { session, signOut } = useSession();
   const accountId = session?.user.id ?? 'anonymous';
   const [edits, setEdits] = useState<SettingsEdits>(() => pruneEdits(settings, draftStore.get(accountId)));
@@ -102,7 +104,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
   }
   return (
     <div className="settings-page">
-      <button type="button" className="settings-back" onClick={() => leave(onBack)} disabled={busy}><ArrowLeft size={18} aria-hidden/> Archivio</button>
+      {backLabel !== null && <button type="button" className="settings-back" onClick={() => leave(onBack)} disabled={busy}><ArrowLeft size={18} aria-hidden/> {backLabel}</button>}
       <h1>Impostazioni</h1>
       <div className="settings-grid">
         <div className="settings-stack">

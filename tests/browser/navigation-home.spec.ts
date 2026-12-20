@@ -1,0 +1,149 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// Home + navigation (#41/#42) on the synthetic fixture tests/visual/home.html:
+// no auth, no network, synthetic names only.
+const fixture = '/tests/visual/home.html';
+
+test.beforeEach(async ({ page, baseURL }) => {
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.protocol === 'blob:' || url.protocol === 'data:') return route.continue();
+    if (url.origin === baseURL && !url.pathname.startsWith('/api/')) return route.continue();
+    return route.abort();
+  });
+});
+
+const nav = (page: Page) => page.getByRole('navigation', { name: 'Navigazione principale' });
+
+async function assertNoHorizontalOverflow(page: Page) {
+  const { content, viewport } = await page.evaluate(() => ({ content: document.documentElement.scrollWidth, viewport: window.innerWidth }));
+  expect(content).toBeLessThanOrEqual(viewport + 1);
+}
+
+test('four fixed destinations, current one marked, bottom bar on phones', async ({ page }) => {
+  await page.goto(fixture);
+  await expect(page.getByRole('heading', { level: 1, name: 'Buongiorno, Bottega Esempio' })).toBeVisible();
+  for (const name of ['Home', 'Clienti', 'Preventivi', 'Impostazioni']) await expect(nav(page).getByRole('link', { name })).toBeVisible();
+  await expect(nav(page).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveTitle('Home · Myllo');
+
+  const box = await nav(page).boundingBox();
+  const viewport = page.viewportSize()!;
+  if (viewport.width < 600) {
+    expect(Math.round(box!.y + box!.height)).toBe(viewport.height);
+    const height = await page.evaluate(() => getComputedStyle(document.querySelector('.workspace')!).getPropertyValue('--app-bottom-nav-height').trim());
+    expect(height).not.toBe('0px');
+    for (const link of await nav(page).getByRole('link').all()) {
+      const target = await link.boundingBox();
+      expect(target!.height).toBeGreaterThanOrEqual(44);
+    }
+  } else {
+    expect(box!.y).toBeLessThan(120);
+  }
+  await assertNoHorizontalOverflow(page);
+
+  await nav(page).getByRole('link', { name: 'Preventivi' }).click();
+  await expect(page).toHaveURL(/#\/preventivi$/);
+  await expect(nav(page).getByRole('link', { name: 'Preventivi' })).toHaveAttribute('aria-current', 'page');
+  await expect(page).toHaveTitle('Preventivi · Myllo');
+});
+
+test('a row opened from home names home in its back link and Back restores scroll and focus', async ({ page }) => {
+  await page.goto(fixture);
+  const row = page.getByRole('link', { name: /^Carla Prova, 1 preventivo/ });
+  await row.scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Carla Prova' })).toBeFocused();
+  await expect(page).toHaveURL(/#\/clienti\/c3$/);
+  await expect(page).toHaveTitle('Carla Prova · Myllo');
+  // Drilling down keeps the tab you came from.
+  await expect(nav(page).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+
+  await page.getByRole('button', { name: '‹ Home' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Buongiorno/ })).toBeVisible();
+  await expect(row).toBeFocused();
+  expect(Math.abs(await page.evaluate(() => window.scrollY) - before)).toBeLessThanOrEqual(2);
+
+  // Browser Back/Forward use the same history entries.
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/$/);
+  await page.goForward();
+  await expect(page.getByRole('heading', { level: 1, name: 'Carla Prova' })).toBeVisible();
+});
+
+test('a direct link to a client falls back to the archive, an invalid id is recoverable', async ({ page }) => {
+  await page.goto(`${fixture}#/clienti/c2`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Bruno Campione' })).toBeVisible();
+  await expect(nav(page).getByRole('link', { name: 'Clienti' })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('button', { name: '‹ Clienti' }).click();
+  await expect(page).toHaveURL(/#\/clienti$/);
+
+  await page.goto(`${fixture}#/preventivi/non-esiste`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Preventivo non trovato' })).toBeVisible();
+  await expect(page).toHaveTitle('Preventivo non trovato · Myllo');
+  await page.getByRole('button', { name: 'Torna ai preventivi' }).click();
+  await expect(page).toHaveURL(/#\/preventivi$/);
+
+  await page.goto(`${fixture}#/qualcosa/di/strano`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Pagina non trovata' })).toBeVisible();
+  await page.getByRole('button', { name: 'Vai alla home' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Buongiorno/ })).toBeVisible();
+});
+
+test('leaving a screen with unsaved changes asks first, by nav and by browser Back', async ({ page }) => {
+  await page.goto(`${fixture}?dirty#/preventivi/q1`);
+  await page.getByRole('textbox', { name: 'Nota di prova' }).fill('modifica');
+
+  await nav(page).getByRole('link', { name: 'Home' }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Uscire senza salvare?' });
+  await expect(confirm).toBeVisible();
+  await expect(confirm.getByRole('button', { name: 'Annulla' })).toBeFocused();
+  await confirm.getByRole('button', { name: 'Annulla' }).click();
+  await expect(page.getByRole('textbox', { name: 'Nota di prova' })).toHaveValue('modifica');
+  await expect(page).toHaveURL(/#\/preventivi\/q1$/);
+
+  await nav(page).getByRole('link', { name: 'Clienti' }).click();
+  await confirm.getByRole('button', { name: 'Esci senza salvare' }).click();
+  await expect(page).toHaveURL(/#\/clienti$/);
+});
+
+test('first run: checklist with progress, one-step first quote creates client and opens it', async ({ page }) => {
+  await page.goto(`${fixture}?state=empty`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Buongiorno' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Per iniziare' })).toBeVisible();
+  await expect(page.getByText('0 di 3 passi fatti')).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+
+  await page.getByRole('button', { name: 'Crea il primo preventivo' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
+  await expect(dialog.getByText('Inserisci il nome del cliente')).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: /Nome del cliente/ })).toBeFocused();
+  await dialog.getByRole('textbox', { name: /Nome del cliente/ }).fill('Cliente Di Prova');
+  await dialog.getByRole('radio', { name: 'Esterni' }).click();
+  await dialog.getByRole('textbox', { name: /Oggetto/ }).fill('Facciata di prova');
+  await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Facciata di prova' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/preventivi\/q/);
+
+  await nav(page).getByRole('link', { name: 'Home' }).click();
+  await expect(page.getByRole('heading', { name: 'Riprendi da dove eri rimasto' })).toBeVisible();
+});
+
+test('hiding the checklist keeps the quick actions', async ({ page }) => {
+  await page.goto(`${fixture}?state=partial`);
+  await expect(page.getByText('1 di 3 passi fatti')).toBeVisible();
+  await page.getByRole('button', { name: 'Nascondi la guida per iniziare' }).click();
+  await expect(page.getByRole('heading', { name: 'Per iniziare' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Crea il primo preventivo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nuovo cliente' })).toBeVisible();
+});
+
+test('home in dark theme has no overflow', async ({ page }) => {
+  await page.goto(`${fixture}?theme=dark`);
+  await expect(page.getByRole('heading', { name: 'Metti il tuo nome sui PDF' })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+});

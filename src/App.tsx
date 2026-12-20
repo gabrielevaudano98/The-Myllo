@@ -1,22 +1,24 @@
 import { customerMatches } from './domain/customer';
 import { useSession } from './contexts/SessionContext';
 import { deleteQuoteConfirmation } from './domain/deleteConfirmation';
-import { matchKey, quoteKey } from './domain/quote';
+import { matchKey, quoteKey, quoteLabel } from './domain/quote';
 import { persistSort, readSort, sortClients, type SortOption } from './domain/clientSort';
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
 import AppLayout from './components/AppLayout';
-import type { WorkspaceSection } from './components/Header';
 import { ConfirmationModal } from '../components/ConfirmationModal';
+import { InlineStatus, Skeleton, Button } from '../components/ui';
 import { useAuth } from './hooks/useAuth';
 import { useClientData } from './hooks/useClientData';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { ClientDetails } from './pages/ClientDetails';
+import { Home } from './pages/Home';
+import { NotFound } from './pages/NotFound';
+import { NewQuoteDialog, type NewQuoteRequest } from './components/NewQuoteDialog';
 import { Loader2 } from 'lucide-react';
 import { ClientForm } from '../components/ClientForm';
-import { pickFocusTarget } from './domain/focusReturn';
 import { useMobileEnhancements } from './hooks/useMobileEnhancements';
 import * as offline from './services/offline';
 import { createSaveGuard, executeSettingsCommand, saveFeedback, type SettingsCommand, type SaveOutcome as SettingsSaveOutcome } from './domain/settingsSave';
@@ -25,22 +27,13 @@ import { importWithRetry } from './services/chunkRecovery';
 import { DEFAULT_SETTINGS } from './constants/defaults';
 import toast from 'react-hot-toast';
 import { readTheme, persistTheme, applyTheme } from './utils/theme';
+import { useWorkspaceRouter } from './navigation/useWorkspaceRouter';
+import { backTarget, destinationLabel, documentTitle, isSectionRoot, sectionRoot, type LabelLookup, type Route, type Section } from './navigation/routes';
+import { persistOnboardingHidden, readLastQuote, readOnboardingHidden, rememberLastQuote } from './domain/home';
 
 const QuoteEditor = React.lazy(() => importWithRetry(() => import('./pages/QuoteEditor')).then(m => ({ default: m.QuoteEditor })));
 const SettingsScreen = React.lazy(() => importWithRetry(() => import('./pages/SettingsScreen')).then(m => ({ default: m.SettingsScreen })));
 const ModulesSettings = React.lazy(() => importWithRetry(() => import('./pages/ModulesSettings')).then(m => ({ default: m.ModulesSettings })));
-
-enum Screen {
-  DASHBOARD = 'DASHBOARD',
-  CREATE_CLIENT = 'CREATE_CLIENT',
-  EDIT_CLIENT = 'EDIT_CLIENT',
-  CLIENT_DETAILS = 'CLIENT_DETAILS',
-  QUOTE_EDITOR = 'QUOTE_EDITOR',
-  ADD_ROOM_MODAL = 'ADD_ROOM_MODAL',
-  SETTINGS = 'SETTINGS',
-  MODULES_SETTINGS = 'MODULES_SETTINGS'
-}
-
 
 export const App: React.FC = () => {
   const { userId, isLoading, sessionError, refreshSession } = useSession();
@@ -49,9 +42,11 @@ export const App: React.FC = () => {
   if (isLoading) return <Waiting label="Verifica dell’accesso…" />;
   if (!userId && !sessionError) return <Login />;
   return <>
-    {sessionError && <div role="alert" className="p-4 text-center bg-amber-50 text-amber-950">
-      Non riesco a verificare la sessione. Controlla la connessione.{' '}
-      <button className="underline" onClick={() => void refreshSession().catch(() => toast.error('Connessione non disponibile. Riprova.'))}>Riprova</button>
+    {sessionError && <div className="session-banner">
+      <InlineStatus tone="warning" live="assertive"
+        action={<Button variant="outline" onClick={() => void refreshSession().catch(() => toast.error('Connessione non disponibile. Riprova.'))}>Riprova</Button>}>
+        Non riesco a verificare la sessione. Controlla la connessione.
+      </InlineStatus>
     </div>}
     {userId && <Workspace key={userId} />}
   </>;
@@ -63,18 +58,31 @@ function Waiting({ label }: { label: string }) {
   </div>;
 }
 
+/** Shell-level loading: navigation stays usable, content shows a skeleton (#42). */
+function ArchiveLoading() {
+  return <div className="workspace-loading">
+    <InlineStatus quiet>Apertura dell’archivio…</InlineStatus>
+    <Skeleton lines={1} className="workspace-loading__title" />
+    <Skeleton lines={3} />
+    <Skeleton lines={3} />
+  </div>;
+}
+
+const linkGoogle = () => new URLSearchParams(location.search).get('auth') === 'link-google';
+const ARCHIVE_ROUTES = new Set<Route['name']>(['home', 'clients', 'quotes']);
+
 const Workspace: React.FC = () => {
   useMobileEnhancements();
 
   const { isAuthenticated, isLoading: isAuthLoading, userId } = useAuth();
+  const router = useWorkspaceRouter(linkGoogle() ? { name: 'settings' } : undefined);
+  const { route, navigate, back } = router;
 
   const [companySettings, setCompanySettings] = useState<CompanySettings>(() => ({ ...DEFAULT_SETTINGS }));
 
   const handleSettingsLoaded = useCallback((loadedSettings: CompanySettings) => {
     setCompanySettings(prev => ({ ...prev, ...loadedSettings }));
   }, []);
-
-  const [screen, setScreen] = useState<Screen>(() => new URLSearchParams(location.search).get('auth') === 'link-google' ? Screen.SETTINGS : Screen.DASHBOARD);
 
   const {
     clients,
@@ -85,17 +93,16 @@ const Workspace: React.FC = () => {
     handleCreateQuote: createQuote,
     handleUpdateQuote: updateQuote,
     handleDeleteQuote: deleteQuote
-  } = useClientData(handleSettingsLoaded, screen === Screen.DASHBOARD);
+  } = useClientData(handleSettingsLoaded, ARCHIVE_ROUTES.has(route.name));
 
-  const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
-  const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
-  const [settingsReturn, setSettingsReturn] = useState<Screen | null>(null);
-  const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
-
-  const [documents, setDocuments] = useState(false);
+  // Archive filters live here, so they survive opening a document and coming back (#41).
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<SortOption>(() => readSort(userId));
   const changeSort = useCallback((v: SortOption) => { setSortOption(v); persistSort(userId, v); }, [userId]);
+
+  const [lastQuoteId, setLastQuoteId] = useState(() => readLastQuote(userId));
+  const [onboardingHidden, setOnboardingHidden] = useState(() => readOnboardingHidden(userId));
+  const [newQuote, setNewQuote] = useState<{ open: boolean; clientId: string | null }>({ open: false, clientId: null });
 
   const [modalConfig, setModalConfig] = useState<{
     isOpen: boolean;
@@ -117,35 +124,43 @@ const Workspace: React.FC = () => {
     persistTheme(theme);
   }, [theme]);
 
-  const selectedClient = clients.find(c => c.info.id === selectedClientId) || null;
-  const selectedQuote = selectedClient?.quotes.find(q => q.id === selectedQuoteId) || null;
+  // The URL names the resource; the client of a quote is found from the archive.
+  const routeClientId = route.name === 'client' || route.name === 'client-edit' ? route.clientId : null;
+  const routeQuoteId = route.name === 'quote' || route.name === 'room' ? route.quoteId : null;
+  const selectedClient = useMemo(() => routeClientId
+    ? clients.find(c => c.info.id === routeClientId) ?? null
+    : routeQuoteId ? clients.find(c => c.quotes.some(q => q.id === routeQuoteId)) ?? null : null,
+  [clients, routeClientId, routeQuoteId]);
+  const selectedQuote = routeQuoteId ? selectedClient?.quotes.find(q => q.id === routeQuoteId) ?? null : null;
+  const editingRoomId = route.name === 'room' ? route.roomId : null;
 
   // Full archive (not the search-filtered list) so duplicate hints see every client.
   const clientInfos = useMemo(() => clients.map(c => c.info), [clients]);
 
-  // Control that opened the client form, kept to restore focus when the form closes.
-  const formOpener = useRef<{ element: HTMLElement | null; id: string } | null>(null);
-  const openClientForm = (target: Screen.CREATE_CLIENT | Screen.EDIT_CLIENT, openerId: string) => {
-    const active = document.activeElement;
-    formOpener.current = { element: active instanceof HTMLElement && active !== document.body ? active : null, id: openerId };
-    setScreen(target);
-  };
+  const lookup: LabelLookup = useMemo(() => ({
+    ready: !isAuthLoading && !isDataLoading,
+    clientName: id => clients.find(c => c.info.id === id)?.info.name,
+    quoteLabel: id => {
+      for (const c of clients) {
+        const q = c.quotes.find(item => item.id === id);
+        if (q) return q.subject || `Preventivo ${quoteLabel(q)}`;
+      }
+      return undefined;
+    },
+  }), [clients, isAuthLoading, isDataLoading]);
+
+  useEffect(() => { document.title = documentTitle(route, lookup); }, [route, lookup]);
+
   useEffect(() => {
-    if (screen === Screen.CREATE_CLIENT || screen === Screen.EDIT_CLIENT) return;
-    const opener = formOpener.current;
-    if (!opener) return;
-    formOpener.current = null;
-    const target = pickFocusTarget(
-      opener.element,
-      () => document.getElementById(opener.id),
-      () => {
-        const heading = document.querySelector<HTMLElement>('#workspace-main h1');
-        if (heading && !heading.hasAttribute('tabindex')) heading.tabIndex = -1;
-        return heading;
-      },
-    );
-    target?.focus();
-  }, [screen]);
+    if (!selectedQuote) return;
+    rememberLastQuote(userId, selectedQuote.id);
+    setLastQuoteId(selectedQuote.id);
+  }, [selectedQuote?.id, userId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** «‹ Preventivi», «‹ Maria Rossi»: the name of where Back goes. Null on a section root opened from the nav. */
+  const target = backTarget(route, router.entry);
+  const backLabel = target ? destinationLabel(target.route, lookup) : null;
+  const rootBackLabel = target && !isSectionRoot(target.route) ? backLabel : null;
 
   const filteredClients = useMemo(() => {
     const term = matchKey(searchTerm);
@@ -168,35 +183,49 @@ const Workspace: React.FC = () => {
     setModalConfig({ isOpen: true, title, message, onConfirm: () => { closeModal(); void Promise.resolve().then(onConfirm).catch(() => toast.error('Operazione non riuscita. Riprova.')); }, isDanger, confirmLabel });
   };
 
+  const openClient = (clientId: string) => navigate({ name: 'client', clientId });
+  const openQuote = (quoteId: string) => navigate({ name: 'quote', quoteId });
+  const openNewQuote = (clientId: string | null = null) => setNewQuote({ open: true, clientId });
+
   const handleCreateClient = async (info: ClientInfo) => {
     const client = await createClient(info);
     setSearchTerm('');
-    setDocuments(false);
-    openClientDetails(client.id);
+    // The form is done: replace it, so Back from the new client returns to where the form was opened.
+    navigate({ name: 'client', clientId: client.id }, { replace: true, force: true });
   };
 
   const handleUpdateClient = async (info: ClientInfo) => {
     await updateClient(info);
-    setScreen(Screen.CLIENT_DETAILS);
+    back({ force: true });
   };
 
   const requestDeleteClient = (clientId: string) => {
     const clientToDelete = clients.find(c => c.info.id === clientId);
     if (!clientToDelete) return;
-    showConfirm('Elimina Cliente', `Eliminare "${clientToDelete.info.name}" e tutti i suoi preventivi (${clientToDelete.quotes.length})?`, async () => {
-      await deleteClient(clientId);
-      if (selectedClientId === clientId) {
-        setSelectedClientId(null);
-        setScreen(Screen.DASHBOARD);
-      }
-    }, true, 'Elimina');
+    const count = clientToDelete.quotes.length;
+    showConfirm(`Eliminare “${clientToDelete.info.name}”?`,
+      count ? `Verranno eliminati anche ${count === 1 ? 'il suo preventivo' : `i suoi ${count} preventivi`}. L’operazione non si può annullare.` : 'L’operazione non si può annullare.',
+      async () => {
+        if (routeClientId === clientId) navigate({ name: 'clients' }, { replace: true, force: true });
+        await deleteClient(clientId);
+      }, true, 'Elimina cliente');
   };
 
   const handleCreateQuote = async (type: QuoteType, subject?: string) => {
-    if (!selectedClientId) return;
-    const newQuote = await createQuote(selectedClientId, type, subject);
-    setSelectedQuoteId(newQuote.id);
-    setScreen(Screen.QUOTE_EDITOR);
+    if (!selectedClient) return;
+    const created = await createQuote(selectedClient.info.id, type, subject);
+    navigate({ name: 'quote', quoteId: created.id }, { force: true });
+  };
+
+  const handleNewQuote = async ({ clientId, newClientName, type, subject }: NewQuoteRequest) => {
+    let id = clientId;
+    if (!id) {
+      const client = await createClient({ id: '', name: newClientName || '', address: '', city: '', zip: '', province: '', taxId: '', email: '', phone: '', createdAt: '' });
+      id = client.id;
+    }
+    const created = await createQuote(id, type, subject);
+    setNewQuote({ open: false, clientId: null });
+    navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
 
   const requestDeleteQuote = (quoteId: string) => {
@@ -220,24 +249,13 @@ const Workspace: React.FC = () => {
     if (!selectedClient) return saveFailed('Cliente non disponibile. Riapri il preventivo e riprova.');
     const outcome = await commitLocal(() => updateQuote(selectedClient.info.id, quote), navigator.onLine);
     if (!outcome.ok) return outcome;
-    setEditingRoomId(null);
-    setScreen(Screen.QUOTE_EDITOR);
+    back({ force: true });
     return outcome;
-  }, [selectedClient, updateQuote]);
+  }, [selectedClient, updateQuote, back]);
 
-  const handleEditRoom = (room: CalculatedRoom) => { setEditingRoomId(room.id); setScreen(Screen.ADD_ROOM_MODAL); };
-  const handleCancelRoom = () => { setEditingRoomId(null); setScreen(Screen.QUOTE_EDITOR); };
-
-  const handleOpenQuote = (quoteId: string, clientId: string) => {
-    setSelectedClientId(clientId);
-    setSelectedQuoteId(quoteId);
-    setScreen(Screen.QUOTE_EDITOR);
-  };
-
-  const openClientDetails = (clientId: string) => {
-    setSelectedClientId(clientId);
-    setScreen(Screen.CLIENT_DETAILS);
-  };
+  const handleEditRoom = (room: CalculatedRoom) => { if (routeQuoteId) navigate({ name: 'room', quoteId: routeQuoteId, roomId: room.id }, { force: true }); };
+  const handleAddRoom = () => { if (routeQuoteId) navigate({ name: 'room', quoteId: routeQuoteId, roomId: null }, { force: true }); };
+  const handleCancelRoom = () => back({ force: true });
 
   const settingsRef = useRef(companySettings);
   useEffect(() => { settingsRef.current = companySettings; }, [companySettings]);
@@ -253,7 +271,13 @@ const Workspace: React.FC = () => {
     return outcome;
   }), [saveGuard, isAuthenticated, userId]);
 
-  const openModulesSettings = () => setScreen(Screen.MODULES_SETTINGS);
+  /** Bottom/top navigation: a tab opens its root; the current root's tab scrolls back to the top. */
+  const goSection = (next: Section) => {
+    if (next === router.section && isSectionRoot(route)) { window.scrollTo({ top: 0 }); return; }
+    navigate(sectionRoot[next]);
+  };
+
+  const hideOnboarding = () => { setOnboardingHidden(true); persistOnboardingHidden(userId, true); };
 
   if (dataError) return <div role="alert" className="min-h-screen flex flex-col gap-4 items-center justify-center p-6 text-center">
     <h1 className="text-2xl">Accesso effettuato</h1>
@@ -266,104 +290,119 @@ const Workspace: React.FC = () => {
       ? <button className="action" onClick={() => window.location.reload()}>Ricarica Myllo</button>
       : <button className="action" onClick={retryData}>Riprova</button>}
   </div>;
-  if (isAuthLoading || isDataLoading) return <Waiting label="Apertura dell’archivio…" />;
 
-  const section: WorkspaceSection = screen === Screen.SETTINGS || screen === Screen.MODULES_SETTINGS
-    ? 'settings' : screen === Screen.QUOTE_EDITOR || screen === Screen.ADD_ROOM_MODAL || (screen === Screen.DASHBOARD && documents)
-      ? 'quotes' : 'clients';
-  const navigate = (next: WorkspaceSection) => {
-    if (next === 'settings') setScreen(Screen.SETTINGS);
-    else {
-      setDocuments(next === 'quotes');
-      setScreen(Screen.DASHBOARD);
-    }
+  const loading = isAuthLoading || isDataLoading;
+  const missing = (kind: 'quote' | 'client' | 'page') => {
+    const unreadable = kind === 'quote' && routeQuoteId && clients.some(c => c.unreadableQuotes?.some(u => u.id === routeQuoteId));
+    const root: Route = kind === 'quote' ? { name: 'quotes' } : kind === 'client' ? { name: 'clients' } : { name: 'home' };
+    return <NotFound kind={unreadable ? 'unreadable-quote' : kind} onRecover={() => navigate(root, { replace: true, force: true })} />;
   };
+
+  const screen = (() => {
+    if (loading) return <ArchiveLoading />;
+    switch (route.name) {
+      case 'home':
+        return <Home clients={clients} settings={companySettings} lastQuoteId={lastQuoteId}
+          onboardingHidden={onboardingHidden} onHideOnboarding={hideOnboarding}
+          onNewQuote={() => openNewQuote()} onNewClient={() => navigate({ name: 'client-new' })}
+          onOpenQuote={openQuote} onOpenClient={openClient}
+          onOpenProfile={() => navigate({ name: 'settings' })}
+          onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })} />;
+      case 'clients':
+      case 'quotes':
+        return <Dashboard documents={route.name === 'quotes'}
+          // The archive's own "Nuovo preventivo" asks to leave the quotes list: open the one-step dialog instead.
+          setDocuments={value => value ? navigate({ name: 'quotes' }) : route.name === 'quotes' ? openNewQuote() : undefined}
+          onOpenQuote={id => openQuote(id)}
+          filteredClients={filteredClients}
+          searchTerm={searchTerm}
+          setSearchTerm={setSearchTerm}
+          sortOption={sortOption}
+          setSortOption={changeSort}
+          onCreateClient={() => navigate({ name: 'client-new' })}
+          onOpenClient={openClient}
+          onDeleteClient={requestDeleteClient}
+        />;
+      case 'client-new':
+      case 'client-edit':
+        if (route.name === 'client-edit' && !selectedClient) return missing('client');
+        return <div className="max-w-4xl mx-auto">
+          <ClientForm
+            initialData={route.name === 'client-edit' && selectedClient ? selectedClient.info : undefined}
+            existingClients={clientInfos}
+            onSave={route.name === 'client-edit' ? handleUpdateClient : handleCreateClient}
+            onCancel={() => back({ force: true })}
+          />
+        </div>;
+      case 'client':
+        if (!selectedClient) return missing('client');
+        return <ClientDetails
+          client={selectedClient}
+          backLabel={backLabel ?? 'Clienti'}
+          onBack={() => back({ force: true })}
+          onEditClient={() => navigate({ name: 'client-edit', clientId: selectedClient.info.id })}
+          onCreateQuote={(type, subject) => handleCreateQuote(type, subject)}
+          onOpenQuote={openQuote}
+          onDeleteQuote={requestDeleteQuote}
+        />;
+      case 'quote':
+      case 'room':
+        if (!selectedQuote || !selectedClient) return missing('quote');
+        return <QuoteEditor key={selectedQuote.id}
+          selectedQuote={selectedQuote}
+          selectedClientInfo={selectedClient.info}
+          companySettings={companySettings}
+          editingRoomId={editingRoomId}
+          isRoomFormActive={route.name === 'room'}
+          backLabel={route.name === 'quote' ? backLabel ?? 'Preventivi' : 'Preventivi'}
+          onAddRoom={handleAddRoom}
+          onEditRoom={handleEditRoom}
+          onSaveRoom={handleSaveRoom}
+          onCancelRoom={handleCancelRoom}
+          onBack={() => back({ force: true })}
+          onUpdateQuote={handleUpdateQuote}
+          onUpdateClient={updateClient}
+          onCompleteProfile={() => navigate({ name: 'settings' }, { force: true })}
+        />;
+      case 'settings':
+        return <SettingsScreen
+          theme={theme}
+          setTheme={setTheme}
+          backLabel={rootBackLabel}
+          onBack={() => back({ force: true, fallback: { name: 'home' } })}
+          settings={companySettings}
+          onSaveSettings={handleSaveSettings}
+          onOpenModules={() => navigate({ name: 'modules' }, { force: true })}
+        />;
+      case 'modules':
+        return <ModulesSettings
+          settings={companySettings}
+          onSaveSettings={handleSaveSettings}
+          onBack={() => back({ force: true })}
+        />;
+      case 'not-found':
+        return missing('page');
+    }
+  })();
+
   return (
-    <AppLayout section={section} onNavigate={screen === Screen.DASHBOARD || screen === Screen.CLIENT_DETAILS ? navigate : undefined}>
-      <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main">
-        <ChunkErrorBoundary key={screen === Screen.ADD_ROOM_MODAL ? Screen.QUOTE_EDITOR : screen}>
+    <AppLayout section={router.section} onNavigate={goSection}>
+      <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main" data-route={route.name}>
+        <ChunkErrorBoundary key={route.name === 'room' ? 'quote' : route.name}>
         <React.Suspense fallback={<Waiting label="Caricamento…" />}>
-        {storageUpdateRequired && <div className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950">
-          <p role="alert">Un’altra scheda sta aggiornando l’archivio locale. I nuovi salvataggi non sono disponibili fino alla ricarica. Verifica prima le modifiche non salvate.</p>
-          <button type="button" className="mt-2 underline font-semibold" onClick={() => {
+        {storageUpdateRequired && <InlineStatus tone="warning" live="assertive" className="mb-4"
+          action={<Button variant="outline" onClick={() => {
             if (window.confirm('Le modifiche non salvate andranno perse. Vuoi ricaricare Myllo?')) window.location.reload();
-          }}>Ricarica Myllo</button>
-        </div>}
-        {screen === Screen.DASHBOARD && (
-          <Dashboard documents={documents} setDocuments={setDocuments}
-            onOpenQuote={handleOpenQuote}
-            filteredClients={filteredClients}
-            searchTerm={searchTerm}
-            setSearchTerm={setSearchTerm}
-            sortOption={sortOption}
-            setSortOption={changeSort}
-            onCreateClient={() => openClientForm(Screen.CREATE_CLIENT, 'new-client-action')}
-            onOpenClient={openClientDetails}
-            onDeleteClient={requestDeleteClient}
-          />
-        )}
-
-        {(screen === Screen.CREATE_CLIENT || screen === Screen.EDIT_CLIENT) && (
-          <div className="max-w-4xl mx-auto">
-            <ClientForm
-              initialData={screen === Screen.EDIT_CLIENT && selectedClient ? selectedClient.info : undefined}
-              existingClients={clientInfos}
-              onSave={screen === Screen.EDIT_CLIENT ? handleUpdateClient : handleCreateClient}
-              onCancel={() => setScreen(screen === Screen.EDIT_CLIENT && selectedClient ? Screen.CLIENT_DETAILS : Screen.DASHBOARD)}
-            />
-          </div>
-        )}
-
-        {screen === Screen.CLIENT_DETAILS && selectedClient && (
-          <ClientDetails
-            client={selectedClient}
-            onBack={() => setScreen(Screen.DASHBOARD)}
-            onEditClient={() => openClientForm(Screen.EDIT_CLIENT, 'edit-client-action')}
-            onCreateQuote={(type, subject) => handleCreateQuote(type, subject)}
-            onOpenQuote={(quoteId) => handleOpenQuote(quoteId, selectedClient.info.id)}
-            onDeleteQuote={requestDeleteQuote}
-          />
-        )}
-
-        {(screen === Screen.QUOTE_EDITOR || screen === Screen.ADD_ROOM_MODAL) && selectedQuote && selectedClient && (
-          <QuoteEditor key={selectedQuote.id}
-            selectedQuote={selectedQuote}
-            selectedClientInfo={selectedClient.info}
-            companySettings={companySettings}
-            editingRoomId={editingRoomId}
-            isRoomFormActive={screen === Screen.ADD_ROOM_MODAL}
-            onAddRoom={() => { setEditingRoomId(null); setScreen(Screen.ADD_ROOM_MODAL); }}
-            onEditRoom={handleEditRoom}
-            onSaveRoom={handleSaveRoom}
-            onCancelRoom={handleCancelRoom}
-            onBack={() => setScreen(Screen.CLIENT_DETAILS)}
-            onUpdateQuote={handleUpdateQuote}
-            onUpdateClient={updateClient}
-            onCompleteProfile={() => { setSettingsReturn(Screen.QUOTE_EDITOR); setScreen(Screen.SETTINGS); }}
-          />
-        )}
-
-        {screen === Screen.SETTINGS && (
-          <SettingsScreen
-            theme={theme}
-            setTheme={setTheme}
-            onBack={() => { const back = settingsReturn === Screen.QUOTE_EDITOR && selectedQuote ? Screen.QUOTE_EDITOR : Screen.DASHBOARD; setSettingsReturn(null); setScreen(back); }}
-            settings={companySettings}
-            onSaveSettings={handleSaveSettings}
-            onOpenModules={openModulesSettings}
-          />
-        )}
-
-        {screen === Screen.MODULES_SETTINGS && (
-          <ModulesSettings
-            settings={companySettings}
-            onSaveSettings={handleSaveSettings}
-            onBack={() => setScreen(Screen.SETTINGS)}
-          />
-        )}
+          }}>Ricarica Myllo</Button>}>
+          Un’altra scheda sta aggiornando l’archivio locale. I nuovi salvataggi non sono disponibili fino alla ricarica. Verifica prima le modifiche non salvate.
+        </InlineStatus>}
+        {screen}
         </React.Suspense>
         </ChunkErrorBoundary>
       </main>
+
+      <NewQuoteDialog open={newQuote.open} clients={clients} clientId={newQuote.clientId}
+        onClose={() => setNewQuote({ open: false, clientId: null })} onCreate={handleNewQuote} />
 
       <ConfirmationModal
         isOpen={modalConfig.isOpen}
@@ -373,6 +412,16 @@ const Workspace: React.FC = () => {
         isDanger={modalConfig.isDanger}
         onConfirm={modalConfig.onConfirm}
         onCancel={cancelModal}
+      />
+
+      <ConfirmationModal
+        isOpen={!!router.pending}
+        title="Uscire senza salvare?"
+        message="Le modifiche non salvate in questa schermata andranno perse."
+        confirmLabel="Esci senza salvare"
+        isDanger
+        onConfirm={() => router.pending?.confirm()}
+        onCancel={() => router.pending?.cancel()}
       />
     </AppLayout>
   );
