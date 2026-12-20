@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Edit, Plus, Trash2 } from 'lucide-react';
 import { CustomModule, QuoteType } from '../../types';
 import { RichTextEditor } from './RichTextEditor';
+import { ConfirmationModal } from './ConfirmationModal';
 import { Button, Card, EmptyState, IconButton, TextField } from '../../components/ui';
 import { ALL_QUOTE_TYPES, isDestinationSelected, moduleDestinationLabel, moduleQuoteTypes, toggleModuleDestination } from '../domain/modules';
 
@@ -22,6 +23,9 @@ const destinations = [
 export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange, onEditingChange, disabled }) => {
   const [draft, setDraft] = useState<CustomModule | null>(null);
   const [newModule, setNewModule] = useState(false);
+  const [pendingRemove, setPendingRemove] = useState<CustomModule | null>(null);
+  const newButtonRef = useRef<HTMLButtonElement>(null);
+  const editButtons = useRef(new Map<string, HTMLButtonElement>());
   const locked = Boolean(disabled || draft);
   function open(module?: CustomModule) {
     if (locked) return;
@@ -48,13 +52,21 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
     [rows[index], rows[next]] = [rows[next], rows[index]];
     onChange(rows);
   }
-  function remove(module: CustomModule) {
-    if (locked || !window.confirm(`Eliminare il modello “${module.title || 'Senza titolo'}”?`)) return;
-    onChange(savedModules.filter(m => m.id !== module.id));
+  function confirmRemove() {
+    const target = pendingRemove;
+    setPendingRemove(null);
+    if (!target || locked) return;
+    const index = savedModules.findIndex(module => module.id === target.id);
+    if (index < 0) return;
+    const neighbor = savedModules[index + 1] ?? savedModules[index - 1];
+    onChange(savedModules.filter(module => module.id !== target.id));
+    // The trigger was deleted; restore focus to the next surviving row or
+    // the creation button, not to an arbitrary part of the page.
+    requestAnimationFrame(() => (neighbor ? editButtons.current.get(neighbor.id) : newButtonRef.current)?.focus());
   }
   return <div className="settings-stack">
     <Card title={`${savedModules.length} ${savedModules.length === 1 ? 'modello' : 'modelli'}`}
-      actions={<Button onClick={() => open()} disabled={locked} iconStart={<Plus size={18} aria-hidden/>}>Nuovo modulo</Button>}>
+      actions={<Button ref={newButtonRef} onClick={() => open()} disabled={locked} iconStart={<Plus size={18} aria-hidden/>}>Nuovo modulo</Button>}>
       {!savedModules.length && <EmptyState title="Nessun modulo ancora" description="Crea un modello di descrizione da riutilizzare nei preventivi." headingLevel={3}/>}
       <div className="module-list">
         {savedModules.map((module, index) => <div key={module.id} className="module-row">
@@ -65,8 +77,8 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
           <div className="module-actions">
             <IconButton variant="ghost" icon={<ArrowUp size={18}/>} label={`Sposta su ${module.title}`} disabled={locked || index === 0} onClick={() => move(index, -1)}/>
             <IconButton variant="ghost" icon={<ArrowDown size={18}/>} label={`Sposta giù ${module.title}`} disabled={locked || index === savedModules.length - 1} onClick={() => move(index, 1)}/>
-            <IconButton variant="outline" icon={<Edit size={18}/>} label={`Modifica ${module.title}`} disabled={locked} onClick={() => open(module)}/>
-            <IconButton variant="danger" icon={<Trash2 size={18}/>} label={`Elimina ${module.title}`} disabled={locked} onClick={() => remove(module)}/>
+            <IconButton ref={element => { if (element) editButtons.current.set(module.id, element); else editButtons.current.delete(module.id); }} variant="outline" icon={<Edit size={18}/>} label={`Modifica ${module.title}`} disabled={locked} onClick={() => open(module)}/>
+            <IconButton variant="danger" icon={<Trash2 size={18}/>} label={`Elimina ${module.title}`} disabled={locked} onClick={() => { if (!locked) setPendingRemove(module); }}/>
           </div>
         </div>)}
       </div>
@@ -90,6 +102,9 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
         </div>
       </div>
     </Card>}
+    <ConfirmationModal isOpen={pendingRemove !== null} title={`Eliminare il modello “${pendingRemove?.title || 'Senza titolo'}”?`}
+      message="Il modello verrà rimosso dall’elenco quando salvi le modifiche. I preventivi che lo usano non cambieranno."
+      confirmLabel="Elimina modello" isDanger onCancel={() => setPendingRemove(null)} onConfirm={confirmRemove} />
   </div>;
 };
 

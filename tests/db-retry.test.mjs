@@ -120,3 +120,45 @@ test('one future-version quote does not block ten valid ones and is never writte
   assert.equal(client.unreadableQuotes[0].raw, future.quote_data);
   assert.deepEqual(writes, []);
 });
+
+test('pinned Neon SDK preserves HTTP status outside the error but does not expose Retry-After headers', async () => {
+  // Use the real pinned SDK transport with a synthetic token and custom fetch.
+  // No external network or provider configuration is accessed.
+  const { createClient } = await import('@neon/neon-js');
+  const { classifyRemoteError } = await import('../src/domain/syncRetry.ts');
+  let status = 429;
+  const client = createClient({ dataApi: {
+    url: 'https://data.example.invalid/rest/v1', getToken: async () => 'synthetic-token',
+    options: { global: { fetch: async () => new Response(JSON.stringify({ message: 'Synthetic rejection' }), {
+      status, headers: { 'Retry-After': '60', 'Content-Type': 'application/json' },
+    }) } },
+  } });
+  globalThis.__fakeDataApi = table => client.from(table);
+  for (const [httpStatus, kind] of [[429, 'transient'], [503, 'transient'], [401, 'auth'], [403, 'permanent']]) {
+    status = httpStatus;
+    await assert.rejects(db.updateClient({ id: 'synthetic-client' }, 'synthetic-owner'), error => {
+      assert.equal(error.status, status);
+      assert.equal(classifyRemoteError(error).kind, kind);
+      assert.equal(error.retryAfter, undefined, 'SDK hides the raw header; do not claim end-to-end Retry-After support');
+      return true;
+    });
+  }
+});
+
+test('create quote propagates a transient ownership check and does not issue the insert', async () => {
+  globalThis.__fakeDataApi = table => {
+    assert.equal(table, 'clients', 'no insert after a failed ownership check');
+    const query = { select: () => query, eq: () => query, single: async () => ({ status: 503, error: { message: 'Synthetic unavailable' } }) };
+    return query;
+  };
+  await assert.rejects(db.createQuote('c', { id: 'q' }, 'u'), error => error.status === 503);
+});
+
+test('an uncertain duplicate-client reconciliation is retried rather than classified as a conflict', async () => {
+  const duplicate = { code: '23505', message: 'unique conflict' };
+  globalThis.__fakeDataApi = () => ({
+    insert: () => ({ select: () => ({ single: async () => ({ status: 409, error: duplicate }) }) }),
+    select: () => ({ match: () => ({ single: async () => ({ status: 429, error: { message: 'Synthetic throttle' } }) }) }),
+  });
+  await assert.rejects(db.createClient({ id: 'c' }, 'u'), error => error.status === 429);
+});

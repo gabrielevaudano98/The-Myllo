@@ -84,25 +84,38 @@ export function classifyError(error: unknown, online: boolean = isOnline()): Use
 /** The message to show a person; the one entry point for toasts and InlineStatus. */
 export const errorMessage = (error: unknown, online?: boolean): string => classifyError(error, online).message;
 
-// --- Save states: the only four wordings used next to a form or in the editor header ---------------
+// --- Local save states: the editor and settings share one vocabulary (#47) ------------------------
 
 export type SaveState =
+  | { state: 'idle' }
+  | { state: 'dirty' }
   | { state: 'saving' }
+  /** An acknowledged local commit only. The workspace sync indicator owns remote status. */
   | { state: 'saved'; at: Date; offline?: boolean }
   | { state: 'failed' };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const formatClock = (at: Date) => `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 
-export interface SaveStatusView { tone: 'info' | 'success' | 'offline' | 'danger'; text: string }
+export interface SaveStatusView {
+  tone: 'info' | 'warning' | 'success' | 'offline' | 'danger';
+  text: string;
+  /** Short wording for the editor's phone bar; never implies remote confirmation. */
+  short: string;
+  time?: string;
+}
 
-/** «Salvato · 10:42», «Salvataggio…», «Salvato offline», «Non salvato» (docs/DESIGN-SYSTEM.md). */
 export function saveStatusView(save: SaveState): SaveStatusView {
   switch (save.state) {
-    case 'saving': return { tone: 'info', text: 'Salvataggio…' };
-    case 'failed': return { tone: 'danger', text: 'Non salvato' };
-    case 'saved': return save.offline
-      ? { tone: 'offline', text: 'Salvato offline' }
-      : { tone: 'success', text: `Salvato · ${formatClock(save.at)}` };
+    case 'idle': return { tone: 'info', text: 'Nessuna modifica da salvare', short: 'Nessuna modifica' };
+    case 'dirty': return { tone: 'warning', text: 'Modifiche non salvate', short: 'Non salvato' };
+    case 'saving': return { tone: 'info', text: 'Salvataggio…', short: 'Salvataggio…' };
+    case 'failed': return { tone: 'danger', text: 'Non salvato', short: 'Non salvato' };
+    case 'saved': {
+      const time = formatClock(save.at);
+      return save.offline
+        ? { tone: 'offline', text: `Salvato offline · ${time}`, short: 'Salvato offline', time }
+        : { tone: 'success', text: `Salvato sul dispositivo · ${time}`, short: 'Salvato qui', time };
+    }
   }
 }

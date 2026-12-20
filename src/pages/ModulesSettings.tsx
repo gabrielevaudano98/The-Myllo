@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BackLink } from '../components/BackLink';
 import { Button, InlineStatus } from '../../components/ui';
 import { ModulesSettingsSection } from '../components/ModulesSettingsSection';
+import { ConfirmationModal } from '../components/ConfirmationModal';
 import { CompanySettings } from '../../types';
 import { saveFeedback, type SaveOutcome, type SettingsCommand } from '../domain/settingsSave';
 import '../styles/settings.css';
@@ -17,6 +18,7 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
   const [savedModules, setSavedModules] = useState(settings.savedModules || []);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const hasChanges = JSON.stringify(localModules) !== JSON.stringify(savedModules);
   const locked = saving || editing;
@@ -39,7 +41,8 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
   };
   return <div className="settings-page module-page">
     <BackLink label="Impostazioni" disabled={saving} onClick={() => {
-      if ((!hasChanges && !editing) || window.confirm('Uscire senza salvare le modifiche ai moduli?')) onBack();
+      if (!hasChanges && !editing) onBack();
+      else setConfirmLeave(true);
     }} />
     <h1>Moduli riutilizzabili</h1>
     <ModulesSettingsSection savedModules={localModules} onChange={modules => { setFeedback(null); setLocalModules(modules); }} onEditingChange={setEditing} disabled={saving}/>
@@ -55,6 +58,9 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
         <Button loading={saving} disabled={!hasChanges || locked} onClick={() => void handleSave()}>{saving ? 'Salvataggio…' : 'Salva modifiche'}</Button>
       </div>
     </div>
+    <ConfirmationModal isOpen={confirmLeave} title="Uscire senza salvare?"
+      message="Le modifiche ai moduli non salvate andranno perse." confirmLabel="Esci senza salvare" isDanger
+      onCancel={() => setConfirmLeave(false)} onConfirm={() => { setConfirmLeave(false); onBack(); }} />
   </div>;
 };
 export default ModulesSettings;
