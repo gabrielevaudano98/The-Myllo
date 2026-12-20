@@ -1,22 +1,44 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import type { jsPDF } from 'jspdf';
 import type { Quote, ClientInfo } from '../../types';
 import { supabase } from '../integrations/neon/client';
 import toast from 'react-hot-toast';
 import { discountError } from '../domain/quote';
 import { quotePricingIssue } from '../domain/roomLines';
+import { EMAIL_BASE64_LIMIT, LIGHT_TIERS, canSend, mb, planEmailAttachment, type LightAttempt } from '../domain/emailAttachment';
 import { interpretSendResponse, unreachableOutcome, type SendOutcome } from '../domain/quoteEmailOutcome';
 
 const RESEND_CONFIRM_MS = 15000;
 
-export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, clientInfo: ClientInfo, quote?: Quote | null) {
+export type LightTier = (typeof LIGHT_TIERS)[number];
+/** Builds a separate, optimized copy of the PDF; the original document is never modified. */
+export type LightCopyBuilder = (tier: LightTier) => Promise<{ doc: jsPDF; imageCount: number }>;
+
+export interface LightCopyOffer {
+  doc: jsPDF;
+  base64: string;
+  originalBase64Length: number;
+  base64Length: number;
+  imageCount: number;
+  previewUrl: string;
+}
+
+export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, clientInfo: ClientInfo, quote?: Quote | null,
+  light?: { originalImageCount: number; build: LightCopyBuilder }) {
+  const [offer, setOffer] = useState<LightCopyOffer | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [lastSendOutcome, setLastSendOutcome] = useState<SendOutcome | null>(null);
   const busy = useRef(false);
   // The outcome of the last attempt for this exact PDF and recipient. After an
   // accepted or unknown outcome, sending again needs a second explicit press.
   const previous = useRef<{ doc: jsPDF; recipient: string; kind: SendOutcome['kind']; armedAt?: number } | null>(null);
-  const handleSendEmail = async () => {
+  const offerUrl = useRef<string | null>(null);
+  offerUrl.current = offer?.previewUrl ?? null;
+  // Leaving the editor with the offer open must not leak the preview blob.
+  useEffect(() => () => { if (offerUrl.current) URL.revokeObjectURL(offerUrl.current); }, []);
+  const closeOffer = () => setOffer(current => { if (current) URL.revokeObjectURL(current.previewUrl); return null; });
+  const handleSendEmail = async (override?: { doc: jsPDF; base64: string }) => {
     if (!pdfDocument || !quote || busy.current) return;
     const invalidDiscount = discountError(quote) ?? quotePricingIssue(quote);
     if (invalidDiscount) {
@@ -38,7 +60,7 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
       return;
     }
     const last = previous.current;
-    if (last && last.doc === pdfDocument && last.recipient === recipient && last.kind !== 'not-sent') {
+    if (!override && last && last.doc === pdfDocument && last.recipient === recipient && last.kind !== 'not-sent') {
       if (!last.armedAt || Date.now() - last.armedAt > RESEND_CONFIRM_MS) {
         last.armedAt = Date.now();
         toast(last.kind === 'accepted'
@@ -57,9 +79,37 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
       const accessToken = data?.session?.access_token;
       if (!accessToken) throw new Error('La sessione è scaduta. Accedi di nuovo.');
 
-      const dataUrl = pdfDocument.output('datauristring') as string;
-      const pdfBase64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
-      if (pdfBase64.length > 3_500_000) throw new Error('PDF troppo grande. Rigeneralo senza immagini.');
+      const toBase64 = (doc: jsPDF) => { const url = doc.output('datauristring') as string; return url.slice(url.indexOf(',') + 1); };
+      const pdfBase64 = override?.base64 ?? toBase64(pdfDocument);
+      if (!override && !canSend(pdfBase64.length)) {
+        // Over the limit: estimate the encoded size of lighter copies; the user confirms before anything is sent.
+        const attempts: LightAttempt[] = [];
+        const copies = new Map<string, { doc: jsPDF; base64: string }>();
+        if (light && light.originalImageCount > 0) {
+          setPreparing(true);
+          try {
+            for (const tier of LIGHT_TIERS) {
+              const copy = await light.build(tier);
+              const base64 = toBase64(copy.doc);
+              copies.set(tier.id, { doc: copy.doc, base64 });
+              attempts.push({ tier, base64Length: base64.length, imageCount: copy.imageCount });
+              if (canSend(base64.length)) break;
+            }
+          } finally { setPreparing(false); }
+        }
+        const plan = planEmailAttachment(pdfBase64.length, (light?.originalImageCount ?? 0) > 0, attempts);
+        if (plan.kind === 'offer-light') {
+          const copy = copies.get(plan.attempt.tier.id)!;
+          const previewUrl = URL.createObjectURL(copy.doc.output('blob'));
+          setOffer({ doc: copy.doc, base64: copy.base64, originalBase64Length: pdfBase64.length, base64Length: plan.attempt.base64Length, imageCount: plan.attempt.imageCount, previewUrl });
+          toast(`Il PDF supera il limite email (${mb(pdfBase64.length)} su ${mb(EMAIL_BASE64_LIMIT)}). Controlla la copia alleggerita prima di inviare.`, { id: 'quote-email' });
+          busy.current = false;
+          setIsSendingEmail(false);
+          return;
+        }
+        if (plan.kind === 'blocked') throw new Error(plan.message);
+      }
+      if (!canSend(pdfBase64.length)) throw new Error(`PDF troppo grande per l’email (${mb(pdfBase64.length)}). Nulla è stato inviato.`);
       let response: Response | null = null;
       try {
         response = await fetch('/api/send-quote', {
@@ -102,5 +152,12 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
     }
   };
 
-  return { handleSendEmail, isSendingEmail, lastSendOutcome };
+  const confirmLightCopy = async () => {
+    if (!offer) return;
+    const chosen = offer;
+    closeOffer();
+    await handleSendEmail({ doc: chosen.doc, base64: chosen.base64 });
+  };
+
+  return { handleSendEmail: () => handleSendEmail(), isSendingEmail: isSendingEmail || preparing, lastSendOutcome, lightCopyOffer: offer, confirmLightCopy, dismissLightCopy: closeOffer };
 }
