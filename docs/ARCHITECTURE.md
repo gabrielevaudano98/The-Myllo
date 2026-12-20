@@ -31,3 +31,10 @@ Accesso e cambio utente con due aziende, ricerca da telefono, creazione dei tre 
 - La sostituzione di clienti e preventivi usa una sola transazione. Le foto di riferimento sono locali e vengono riassociate per ID. Le immagini di rendering e le note vengono lette da quote_data.
 - useQuoteEmail serve tutte le anteprime. Controlla sessione e dimensione prima dell'invio. Il destinatario effettivo viene letto dal server. I dati della scheda devono essere sincronizzati.
 - Per le anteprime usare l'alias di ramo autorizzato in Neon. Le URL temporanee delle singole build non sono autorizzate automaticamente.
+
+## Qualità automatica e confini (#35, #27)
+
+- Gate CI «checks» (`.github/workflows/quality.yml`): `npm run lint` (ESLint flat config), typecheck, scansione segreti (`scripts/secret-scan.mjs`, testata in `tests/secret-scan.test.mjs`), `npm audit --audit-level=high --omit=dev` (informativo finché restano advisory runtime, vedi ADR 0005), test, build con manifest, `check-bundle`, Playwright. Il job `visual` è separato.
+- I confini tra livelli sono errori ESLint (`no-restricted-imports`): il dominio non importa React, UI, hook o servizi; `components/ui` non importa pagine o servizi; i servizi non importano UI. Il debito noto resta in `warn` e non deve crescere.
+- Decisioni: [0001 livelli](adr/0001-layered-architecture.md), [0002 offline/outbox](adr/0002-offline-outbox.md), [0003 design system](adr/0003-design-system.md), [0004 routing](adr/0004-routing.md), [0005 inventario e piano di migrazione](adr/0005-dependency-inventory.md). Rollback: [ROLLBACK.md](ROLLBACK.md).
+- Protezione del ramo `main` (check obbligatori) e DB di test per le anteprime Vercel sono impostazioni esterne al repository: non ancora configurate da qui.

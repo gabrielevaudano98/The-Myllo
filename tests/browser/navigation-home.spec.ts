@@ -50,7 +50,7 @@ test('four fixed destinations, current one marked, bottom bar on phones', async 
 
 test('a row opened from home names home in its back link and Back restores scroll and focus', async ({ page }) => {
   await page.goto(fixture);
-  const row = page.getByRole('link', { name: /^Carla Prova, 1 preventivo/ });
+  const row = page.getByRole('link', { name: /^Carla Prova/ });
   await row.scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => window.scrollY);
   await row.focus();

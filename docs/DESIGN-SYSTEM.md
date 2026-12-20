@@ -222,3 +222,16 @@ Prima di aprire una PR di schermata:
 5. Ogni campo con label visibile, hint/errore collegati (`aria-describedby`), errori specifici.
 6. Stati: caricamento (Skeleton + annuncio), vuoto (EmptyState), errore (InlineStatus + azione), successo, offline/in coda.
 7. `npm test` (guardia token e contrasti), suite browser, revisione visuale prima/dopo con dati sintetici.
+
+---
+
+## 9. Accessibilità
+
+Audit automatico WCAG 2.2 AA (#51): `tests/browser/a11y.spec.ts` esegue axe-core (`@axe-core/playwright`, tag `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`) su ogni fixture di `tests/visual/*.html` (e sulle varianti con query usate dalle altre spec), in tema chiaro e scuro, ai tre viewport del progetto (320, 390, 1280). Zero violazioni attese; in caso di errore il messaggio elenca regola, impatto e selettori.
+
+```
+cp playwright.config.ts pw.local.config.ts   # sostituire la porta 4179 con una libera
+npx playwright test -c pw.local.config.ts tests/browser/a11y.spec.ts
+```
+
+Regole: non disattivare regole axe globalmente; si esclude al massimo un elemento del fixture che non fa parte dell'app, con commento. Il nome accessibile contiene sempre il testo visibile (WCAG 2.5.3): non mettere `aria-label` su link/bottoni con testo, salvo che lo includa. L'audit non sostituisce la prova manuale con tastiera e VoiceOver/NVDA.

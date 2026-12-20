@@ -39,8 +39,9 @@ const quoteTitle = (entry: QuoteEntry) => entry.quote.subject || `Preventivo ${q
 const modified = (event: React.MouseEvent) => event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
 /** Row link: real href (new tab works), in-app navigation on a plain tap. */
-function RowLink({ href, onOpen, label, children }: { href: string; onOpen: () => void; label: string; children: React.ReactNode }) {
-  return <a className="home-row" href={href} aria-label={label}
+/** The accessible name is the visible text (WCAG 2.5.3 Label in Name). */
+function RowLink({ href, onOpen, children }: { href: string; onOpen: () => void; children: React.ReactNode }) {
+  return <a className="home-row" href={href}
     onClick={event => { if (modified(event)) return; event.preventDefault(); onOpen(); }}>{children}</a>;
 }
 
@@ -86,7 +87,7 @@ function ProfileNudge({ onOpen, onHide }: { onOpen: () => void; onHide: () => vo
     <p className="home-muted">Nome, contatti e P.IVA dell’azienda compaiono in testa a ogni preventivo. Facoltativo: puoi farlo quando vuoi.</p>
     <div className="home-nudge__actions">
       <Button variant="secondary" onClick={onOpen}>Completa profilo</Button>
-      <Button variant="ghost" onClick={onHide} aria-label="Nascondi il promemoria del profilo">Non ora</Button>
+      <Button variant="ghost" onClick={onHide} aria-label="Non ora, nascondi il promemoria del profilo">Non ora</Button>
     </div>
   </Card>;
 }
@@ -146,8 +147,7 @@ export const Home: React.FC<HomeProps> = ({
           </div>
           <ul className="home-list">
             {quotes.map(entry => <li key={entry.quote.id}>
-              <RowLink href={formatRoute({ name: 'quote', quoteId: entry.quote.id })} onOpen={() => onOpenQuote(entry.quote.id)}
-                label={`${quoteTitle(entry)}, ${entry.client.name}, ${money(entry.quote.totalCost)}`}>
+              <RowLink href={formatRoute({ name: 'quote', quoteId: entry.quote.id })} onOpen={() => onOpenQuote(entry.quote.id)}>
                 <span className="home-row__text">
                   <span className="home-row__title">{quoteTitle(entry)}</span>
                   <span className="home-row__meta">{entry.client.name} · {quoteLabel(entry.quote)} · {displayDate(entry.quote.date, now)}</span>
@@ -171,8 +171,7 @@ export const Home: React.FC<HomeProps> = ({
           </div>
           <ul className="home-list">
             {people.map(({ info, quotes: own }) => <li key={info.id}>
-              <RowLink href={formatRoute({ name: 'client', clientId: info.id })} onOpen={() => onOpenClient(info.id)}
-                label={`${info.name}, ${own.length} ${own.length === 1 ? 'preventivo' : 'preventivi'}`}>
+              <RowLink href={formatRoute({ name: 'client', clientId: info.id })} onOpen={() => onOpenClient(info.id)}>
                 <span className="home-row__avatar" aria-hidden="true">{info.name.trim().slice(0, 1)}</span>
                 <span className="home-row__text">
                   <span className="home-row__title">{info.name}</span>
