@@ -1,6 +1,6 @@
 import { customerMatches } from './domain/customer';
 import { useSession } from './contexts/SessionContext';
-import { deleteQuoteConfirmation } from './domain/deleteConfirmation';
+import { deleteClientConfirmation, deleteQuoteConfirmation } from './domain/deleteConfirmation';
 import { matchKey, quoteKey, quoteLabel } from './domain/quote';
 import { persistSort, readSort, sortClients, type SortOption } from './domain/clientSort';
 import { inlineClientInfo } from './domain/quoteArchive';
@@ -120,6 +120,8 @@ const Workspace: React.FC = () => {
     onConfirm: () => void;
     isDanger?: boolean;
     confirmLabel?: string;
+    details?: string[];
+    alternative?: { label: string; onSelect: () => void };
   }>({
     isOpen: false,
     title: '',
@@ -201,9 +203,10 @@ const Workspace: React.FC = () => {
     modalTrigger.current = null;
     if (trigger?.isConnected) setTimeout(() => trigger.focus(), 0);
   };
-  const showConfirm = (title: string, message: string, onConfirm: () => void, isDanger = false, confirmLabel = 'Conferma') => {
+  const showConfirm = (title: string, message: string, onConfirm: () => void, isDanger = false, confirmLabel = 'Conferma',
+    extra: { details?: string[]; alternative?: { label: string; onSelect: () => void } } = {}) => {
     modalTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setModalConfig({ isOpen: true, title, message, onConfirm: () => { closeModal(); void Promise.resolve().then(onConfirm).catch(e => toast.error(errorMessage(e))); }, isDanger, confirmLabel });
+    setModalConfig({ isOpen: true, title, message, onConfirm: () => { closeModal(); void Promise.resolve().then(onConfirm).catch(e => toast.error(errorMessage(e))); }, isDanger, confirmLabel, ...extra });
   };
 
   const openClient = (clientId: string) => navigate({ name: 'client', clientId });
@@ -225,13 +228,14 @@ const Workspace: React.FC = () => {
   const requestDeleteClient = (clientId: string) => {
     const clientToDelete = clients.find(c => c.info.id === clientId);
     if (!clientToDelete) return;
-    const count = clientToDelete.quotes.length;
-    showConfirm(`Eliminare “${clientToDelete.info.name}”?`,
-      count ? `Verranno eliminati anche ${count === 1 ? 'il suo preventivo' : `i suoi ${count} preventivi`}. L’operazione non si può annullare.` : 'L’operazione non si può annullare.',
-      async () => {
-        if (routeClientId === clientId) navigate({ name: 'clients' }, { replace: true, force: true });
-        await deleteClient(clientId);
-      }, true, 'Elimina cliente');
+    const c = deleteClientConfirmation(clientToDelete);
+    showConfirm(c.title, c.message, async () => {
+      if (routeClientId === clientId) navigate({ name: 'clients' }, { replace: true, force: true });
+      await deleteClient(clientId);
+    }, true, c.confirmLabel, {
+      details: c.details,
+      alternative: c.alternativeLabel ? { label: c.alternativeLabel, onSelect: () => { cancelModal(); openClient(clientId); } } : undefined,
+    });
   };
 
   const handleCreateQuote = async (type: QuoteType, subject?: string) => {
@@ -440,6 +444,8 @@ const Workspace: React.FC = () => {
         message={modalConfig.message}
         confirmLabel={modalConfig.confirmLabel}
         isDanger={modalConfig.isDanger}
+        details={modalConfig.details}
+        alternative={modalConfig.alternative}
         onConfirm={modalConfig.onConfirm}
         onCancel={cancelModal}
       />

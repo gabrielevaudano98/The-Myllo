@@ -73,6 +73,11 @@
 
 .quote-alerts { display: grid; gap: var(--space-3); min-width: 0; }
 .quote-alerts:empty { display: none; }
+/* #30: two long conflict choices wrap instead of overflowing the status action slot at 320-390px. */
+.quote-alerts .ui-status:has(.quote-conflict-actions) { flex-wrap: wrap; }
+.quote-alerts .ui-status__action:has(.quote-conflict-actions) { flex: 1 1 100%; }
+.quote-conflict-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; max-width: 100%; }
+@media (max-width: 480px) { .quote-conflict-actions > * { flex: 1 1 100%; } }
 
 /* ---------- Layout: main + live summary ---------- */
 .quote-layout { display: grid; gap: var(--space-6); align-items: start; min-width: 0; }
