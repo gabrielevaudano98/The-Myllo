@@ -84,3 +84,13 @@ test('rows need a non-empty string id', () => {
   assert.equal(c.hasRecordId({ id: 'a' }), true);
   for (const bad of [null, {}, { id: '' }, { id: 4 }, 'a']) assert.equal(c.hasRecordId(bad), false);
 });
+
+test('quotes whose client is missing or invalid, and quotes without any id, are returned as orphans', () => {
+  const lost = { id: 'q-lost', client_id: 'gone', quote_data: { id: 'q-lost', schemaVersion: 2, rooms: [] } };
+  const noId = { client_id: 'c1', quote_data: { schemaVersion: 2 } };
+  const mapped = c.mapClientRows([{ id: 'c1' }], [lost, noId]);
+  assert.equal(mapped.clients[0].quotes.length, 0);
+  assert.equal(mapped.orphanQuotes.length, 2);
+  assert.ok(mapped.orphanQuotes.includes(noId));
+  assert.ok(mapped.orphanQuotes.some(q => q && q.id === 'q-lost'));
+});

@@ -83,14 +83,16 @@ export function parseQuoteRow(row: unknown): QuoteRowResult {
   const quoteNumber = q.quote_number == null ? undefined : String(q.quote_number);
   const createdAt = typeof q.created_at === 'string' ? q.created_at : undefined;
   const problem = inspectQuoteRecord(quoteData);
+  const innerId = isPlainObject(quoteData) && isNonEmptyString(quoteData.id) ? quoteData.id : '';
+  // No identity at all: it cannot be shown or updated safely, so it is returned as an orphan (kept, not dropped).
+  if (!innerId && !rowId) return { kind: 'orphan', raw: row };
   if (problem) {
-    const inner = isPlainObject(quoteData) && isNonEmptyString(quoteData.id) ? quoteData.id : '';
-    return { kind: 'unreadable', clientId, quote: { id: inner || rowId, clientId, quoteNumber, createdAt, ...problem, raw: quoteData } };
+    return { kind: 'unreadable', clientId, quote: { id: innerId || rowId, clientId, quoteNumber, createdAt, ...problem, raw: quoteData } };
   }
   const d = quoteData as PlainObject;
   const stored = (key: string) => d[key] as never;
   const quote: Quote = {
-    id: (d.id as string) || rowId,
+    id: innerId || rowId,
     quoteNumber,
     createdAt: (d.createdAt as string) || createdAt || undefined,
     date: (d.date as string) || (createdAt ? new Date(createdAt).toLocaleDateString('it-IT') : ''),
@@ -130,6 +132,10 @@ export function mapClientRows(clientRows: readonly unknown[] | null | undefined,
     if (!parsed.ok) { invalidClients.push(parsed.raw); continue; }
     clients.push({ info: parsed.info, quotes: quotes[parsed.info.id] || [], unreadableQuotes: unreadable[parsed.info.id] || [] });
   }
+  // Quotes whose client is missing or invalid are returned too, never silently dropped.
+  const known = new Set(clients.map(c => c.info.id));
+  for (const [clientId, list] of Object.entries(quotes)) if (!known.has(clientId)) orphanQuotes.push(...list);
+  for (const [clientId, list] of Object.entries(unreadable)) if (!known.has(clientId)) orphanQuotes.push(...list);
   return { clients, invalidClients, orphanQuotes };
 }
 

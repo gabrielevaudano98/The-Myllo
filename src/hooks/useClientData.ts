@@ -24,6 +24,8 @@ function classifyArchiveError(error: unknown): ArchiveError {
   return 'unavailable';
 }
 
+const UNDO_TOO_LATE = 'Eliminazione già confermata: non si può più annullare.';
+
 export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, allowArchiveRefresh = true) => {
   const { isAuthenticated, userId } = useAuth();
 
@@ -425,6 +427,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     if (!client) return;
     const key = `client:${clientId}`;
     const scheduled = deferred.schedule(key, async () => {
+      // Committed (window ended or page hidden): the Annulla toast would now do nothing.
+      toast.dismiss(key);
       try {
         revision.current++;
         await offline.stageDeleteClient(clientId, userId);
@@ -442,6 +446,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     setHiddenKey(key, true);
     showUndoToast(key, deletedClientNotice(client.info.name), () => {
       if (deferred.undo(key)) { revision.current++; setHiddenKey(key, false); }
+      else toast.error(UNDO_TOO_LATE, { id: `${key}-late`, duration: 6000 });
     }, UNDO_WINDOW_MS);
   }, [deferred, isAuthenticated, setHiddenKey, userId]);
 
@@ -517,6 +522,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     if (!quote) return;
     const key = `quote:${quoteId}`;
     const scheduled = deferred.schedule(key, async () => {
+      // Committed (window ended or page hidden): the Annulla toast would now do nothing.
+      toast.dismiss(key);
       try {
         revision.current++;
         await offline.stageDeleteQuote(quoteId, userId);
@@ -534,6 +541,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     setHiddenKey(key, true);
     showUndoToast(key, deletedQuoteNotice(quoteLabel(quote)), () => {
       if (deferred.undo(key)) { revision.current++; setHiddenKey(key, false); }
+      else toast.error(UNDO_TOO_LATE, { id: `${key}-late`, duration: 6000 });
     }, UNDO_WINDOW_MS);
   }, [deferred, isAuthenticated, setHiddenKey, userId]);
 
