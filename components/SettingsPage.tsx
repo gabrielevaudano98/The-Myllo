@@ -1,6 +1,6 @@
 import { useSession } from '../src/contexts/SessionContext';
 import { AccountSecurity } from './AccountSecurity';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, LogOut, Moon, Sun, Monitor, QrCode } from 'lucide-react';
 import { Button, Card, Dialog, InlineStatus, SegmentedControl, TextAreaField, TextField } from './ui';
 import { CompanySettings } from '../types';
@@ -14,6 +14,7 @@ import '../src/styles/settings.css';
 import { StoragePanel } from '../src/components/StoragePanel';
 import { BackLink } from '../src/components/BackLink';
 import { APP_VERSION_LABEL } from '../src/utils/appVersion';
+import { LEAVE_DISCARD_EVENT } from '../src/navigation/useWorkspaceRouter';
 
 const draftStore = createDraftStore();
 
@@ -62,7 +63,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
   const busy = saving || signingOut;
   const online = typeof navigator === 'undefined' || navigator.onLine !== false;
 
-  useEffect(() => { draftStore.set(accountId, dirty); });
+  // The in-memory draft follows the edits (it survives the «Gestisci moduli» round trip) until
+  // the user chooses to leave without saving: from then on nothing writes it back.
+  const discarded = useRef(false);
+  useEffect(() => { if (!discarded.current) draftStore.set(accountId, dirty); });
+  const discardDraft = () => { discarded.current = true; draftStore.discard(accountId); };
+  useEffect(() => {
+    // «Esci senza salvare» in the workspace leave dialog (navigation bar, browser Back).
+    const onDiscard = () => discardDraft();
+    window.addEventListener(LEAVE_DISCARD_EVENT, onDiscard);
+    return () => window.removeEventListener(LEAVE_DISCARD_EVENT, onDiscard);
+  }, [accountId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!hasChanges && !saving) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
@@ -73,7 +84,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
   const guard = (action: () => void, discard = true) => {
     if (busy) return;
     if (!hasChanges) { action(); return; }
-    setPending(() => () => { if (discard) draftStore.discard(accountId); action(); });
+    setPending(() => () => { if (discard) discardDraft(); action(); });
   };
   async function handleSignOut() {
     setSigningOut(true);

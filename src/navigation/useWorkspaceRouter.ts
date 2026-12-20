@@ -5,6 +5,7 @@ import {
   backTarget, defaultSection, findFocusIndex, formatRoute, nextSection, parseHash, readEntryState,
   sameRoute, type EntryState, type FocusMemo, type Route, type Section,
 } from './routes';
+import { afterDialogsUnwound, claimDialogPop } from './dialogHistory';
 
 export type NavigationKind = 'initial' | 'push' | 'replace' | 'pop';
 export interface RouterLocation { route: Route; entry: EntryState; kind: NavigationKind; serial: number }
@@ -26,6 +27,13 @@ export function isLeaveBlocked(): boolean {
   window.dispatchEvent(probe);
   return probe.defaultPrevented;
 }
+
+/**
+ * Dispatched on window when the user confirms «Esci senza salvare» in the router's leave
+ * dialog: screens that keep an in-memory draft across navigations discard it.
+ */
+export const LEAVE_DISCARD_EVENT = 'myllo:leave-discard';
+const announceDiscard = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(LEAVE_DISCARD_EVENT)); };
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const mainElement = () => document.getElementById('workspace-main');
@@ -49,12 +57,22 @@ function focusHeading(): boolean {
   return true;
 }
 
-/** Runs `attempt` on the next frames until it succeeds (lazy screens render a frame or two later). */
-function untilReady(attempt: () => boolean, frames = 30) {
-  let left = frames;
+/**
+ * Runs `attempt` on the next frames until it succeeds or `timeoutMs` pass: a lazy screen
+ * (slow chunk on a phone network) may render its H1 seconds later. Gives up as soon as
+ * the user moves focus themselves, so a late heading never steals it.
+ */
+export function untilReady(attempt: () => boolean, timeoutMs = 10_000) {
+  const started = performance.now();
+  let expected = document.activeElement;
   let handle = 0;
   const step = () => {
-    if (attempt() || --left <= 0) return;
+    const active = document.activeElement;
+    // Focus that left an element on its own (it was removed) falls back to <body>: not the user.
+    if (active !== expected && active && active !== document.body) return;
+    if (attempt()) return;
+    expected = document.activeElement;
+    if (performance.now() - started >= timeoutMs) return;
     handle = requestAnimationFrame(step);
   };
   handle = requestAnimationFrame(step);
@@ -95,7 +113,7 @@ export function useWorkspaceRouter(initialRoute?: Route) {
     current.current = { ...current.current, entry: saved };
   }, []);
 
-  const perform = useCallback((route: Route, options: NavigateOptions) => {
+  const performNow = useCallback((route: Route, options: NavigateOptions) => {
     const { route: here, entry: hereEntry } = current.current;
     if (options.replace) {
       const entry: EntryState = { myllo: 1, idx: hereEntry.idx, section: nextSection(route, hereEntry.section), from: hereEntry.from };
@@ -110,10 +128,15 @@ export function useWorkspaceRouter(initialRoute?: Route) {
     commit(route, entry, 'push');
   }, [commit, rememberHere]);
 
+  const perform = useCallback((route: Route, options: NavigateOptions) => {
+    // A dialog's Back marker on top: remove it first, so the change applies to the screen entry.
+    afterDialogsUnwound(() => performNow(route, options));
+  }, [performNow]);
+
   const guarded = useCallback((action: () => void, force?: boolean) => {
     if (force || !isLeaveBlocked()) { action(); return; }
     setPending({
-      confirm: () => { setPending(null); action(); },
+      confirm: () => { setPending(null); announceDiscard(); action(); },
       cancel: () => setPending(null),
     });
   }, []);
@@ -127,14 +150,16 @@ export function useWorkspaceRouter(initialRoute?: Route) {
     const { route, entry } = current.current;
     const target = backTarget(route, entry);
     const go = () => {
-      if (target?.viaHistory) { bypassPop.current = true; history.back(); return; }
+      if (target?.viaHistory) { afterDialogsUnwound(() => { bypassPop.current = true; history.back(); }); return; }
       perform(target?.route ?? options.fallback ?? { name: 'home' }, { replace: true });
     };
     guarded(go, options.force);
   }, [guarded, perform]);
 
   useEffect(() => {
-    const onPop = () => {
+    const onPop = (event: PopStateEvent) => {
+      // Back that closed a dialog (or our own marker clean-up): the screen stays.
+      if (claimDialogPop(event)) return;
       const route = parseHash(location.hash);
       if (route === null) return; // in-page anchor, not a screen
       const here = current.current;
@@ -153,8 +178,11 @@ export function useWorkspaceRouter(initialRoute?: Route) {
         setPending({
           confirm: () => {
             setPending(null);
-            if (target.entry.idx < here.entry.idx) { bypassPop.current = true; history.back(); }
-            else { history.pushState(target.entry, '', urlFor(formatRoute(target.route))); commit(target.route, target.entry, 'pop'); }
+            announceDiscard();
+            afterDialogsUnwound(() => {
+              if (target.entry.idx < here.entry.idx) { bypassPop.current = true; history.back(); }
+              else { history.pushState(target.entry, '', urlFor(formatRoute(target.route))); commit(target.route, target.entry, 'pop'); }
+            });
           },
           cancel: () => setPending(null),
         });

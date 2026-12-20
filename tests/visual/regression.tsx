@@ -8,6 +8,10 @@ import { RoomForm } from '../../components/RoomForm';
 import { NewQuoteDialog } from '../../src/components/NewQuoteDialog';
 import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
 import { QuoteType, type Client, type ClientInfo, type Quote } from '../../types';
+import AppLayout from '../../src/components/AppLayout';
+import { ConfirmationModal } from '../../components/ConfirmationModal';
+import { useWorkspaceRouter } from '../../src/navigation/useWorkspaceRouter';
+import { sectionRoot } from '../../src/navigation/routes';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 
@@ -49,8 +53,26 @@ const session = { session: null, isLoading: false, userId: 'fixture-user', refre
 const savedRoom = async () => ({ ok: true as const, syncPending: false });
 const savedSettings = async () => ({ kind: 'saved' as const, settings, sync: 'scheduled' as const });
 
+/** ?view=settings-router: Settings inside the workspace router and its leave dialog (functional specs only). */
+function SettingsRouter() {
+  const router = useWorkspaceRouter();
+  const { route, navigate, back } = router;
+  const screen = route.name === 'settings'
+    ? <SettingsScreen theme="light" setTheme={noop} onBack={() => back({ force: true })} settings={settings} onSaveSettings={savedSettings}
+      onOpenModules={() => navigate({ name: 'modules' }, { force: true })} />
+    : route.name === 'modules'
+      ? <div><button type="button" onClick={() => back({ force: true })}>Torna alle impostazioni</button><h1>Moduli riutilizzabili</h1></div>
+      : <h1>Schermata {route.name}</h1>;
+  return <AppLayout section={router.section} onNavigate={section => navigate(sectionRoot[section])}>
+    <main id="workspace-main" tabIndex={-1} className="workspace-main">{screen}</main>
+    <ConfirmationModal isOpen={!!router.pending} title="Uscire senza salvare?" message="Le modifiche non salvate in questa schermata andranno perse."
+      confirmLabel="Esci senza salvare" isDanger onConfirm={() => router.pending?.confirm()} onCancel={() => router.pending?.cancel()} />
+  </AppLayout>;
+}
+
 function Screen() {
   switch (view) {
+    case 'settings-router': return <SettingsRouter />;
     case 'login': return <Login />;
     case 'room': return <main className="workspace-main"><RoomForm onSave={savedRoom} onCancel={noop} quoteId="fx-quote" /></main>;
     case 'quote': return <main className="workspace-main"><QuoteEditor selectedQuote={quote} selectedClientInfo={info} companySettings={settings}

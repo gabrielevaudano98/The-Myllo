@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'react-hot-toast';
 import { QuoteEditor } from '../../src/pages/QuoteEditor';
@@ -10,6 +10,10 @@ import { priced } from '../../src/domain/quote';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 import { LoginQuoteTypeModal } from '../../src/components/QuoteTypeModal';
+import AppLayout from '../../src/components/AppLayout';
+import { ConfirmationModal } from '../../components/ConfirmationModal';
+import { useWorkspaceRouter } from '../../src/navigation/useWorkspaceRouter';
+import { roomRouteFallback, sectionRoot } from '../../src/navigation/routes';
 
 const client: ClientInfo = {
   id: 'fixture-client', name: 'Cliente Sintetico', address: 'Via di prova 1', city: 'Torino', province: 'TO',
@@ -31,6 +35,54 @@ const room: CalculatedRoom = {
 const session = { session: null, isLoading: false, userId: null, refreshSession: async () => false, signOut: async () => {}, sessionError: false };
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+interface RoomControl {
+  editingRoomId: string | null;
+  isRoomFormActive: boolean;
+  onAddRoom: () => void;
+  onEditRoom: (room: CalculatedRoom) => void;
+  onCancelRoom: () => void;
+  /** After a successful room write: closes the form unless `close: false`, as App does. */
+  afterSave: (options?: { close?: boolean }) => void;
+  shell: (editor: React.ReactNode) => React.ReactElement;
+}
+
+/** Default: the room form is local state, no URL. */
+function useLocalRooms(): RoomControl {
+  const [roomForm, setRoomForm] = useState<{ open: boolean; id: string | null }>({ open: false, id: null });
+  const close = () => setRoomForm({ open: false, id: null });
+  return {
+    editingRoomId: roomForm.id, isRoomFormActive: roomForm.open,
+    onAddRoom: () => setRoomForm({ open: true, id: null }), onEditRoom: r => setRoomForm({ open: true, id: r.id }),
+    onCancelRoom: close, afterSave: options => { if (options?.close !== false) close(); },
+    shell: editor => <>{editor}</>,
+  };
+}
+
+/** ?router=1: the workspace router, navigation bar and leave dialog, wired like App (#41/#43). */
+function useRoutedRooms(quote: Quote): RoomControl {
+  const router = useWorkspaceRouter();
+  const { route, navigate, back } = router;
+  const fallback = roomRouteFallback(route, { acceptsRooms: quote.type === QuoteType.INTERNI, rooms: quote.rooms });
+  useEffect(() => { if (fallback) navigate(fallback, { replace: true, force: true }); });
+  const inEditor = (route.name === 'quote' || route.name === 'room') && route.quoteId === quote.id;
+  const roomOpen = route.name === 'room' && !fallback;
+  return {
+    editingRoomId: roomOpen && route.name === 'room' ? route.roomId : null, isRoomFormActive: roomOpen,
+    onAddRoom: () => navigate({ name: 'room', quoteId: quote.id, roomId: null }, { force: true }),
+    onEditRoom: r => navigate({ name: 'room', quoteId: quote.id, roomId: r.id }, { force: true }),
+    onCancelRoom: () => back({ force: true }),
+    afterSave: options => { if (options?.close !== false) back({ force: true }); },
+    shell: editor => <AppLayout section={router.section} onNavigate={section => navigate(sectionRoot[section])}>
+      <main id="workspace-main" tabIndex={-1} className="workspace-main">
+        {inEditor ? editor : <h1>Archivio {route.name}</h1>}
+      </main>
+      <ConfirmationModal isOpen={!!router.pending} title="Uscire senza salvare?" message="Le modifiche non salvate in questa schermata andranno perse."
+        confirmLabel="Esci senza salvare" isDanger onConfirm={() => router.pending?.confirm()} onCancel={() => router.pending?.cancel()} />
+    </AppLayout>,
+  };
+}
+const useRooms: (quote: Quote) => RoomControl = new URLSearchParams(location.search).has('router') ? useRoutedRooms : useLocalRooms;
+
 function Fixture() {
   const params = new URLSearchParams(location.search);
   const discountCase = params.get('discount');
@@ -48,8 +100,38 @@ function Fixture() {
   });
   const [writes, setWrites] = useState(0);
   const [failed, setFailed] = useState(false);
-  const [roomForm, setRoomForm] = useState<{ open: boolean; id: string | null }>({ open: false, id: null });
+  const rooms = useRooms(quote);
   const slow = params.get('slow') ? 250 : 0;
+  const editor = <QuoteEditor selectedQuote={quote} selectedClientInfo={clientInfo} companySettings={settings} onBack={() => {}}
+        onUpdateClient={params.has('noemail') ? async info => { setClientInfo(info); return true; } : undefined}
+        rememberStep={params.has('resume')}
+        editingRoomId={rooms.editingRoomId} isRoomFormActive={rooms.isRoomFormActive}
+        onAddRoom={rooms.onAddRoom} onEditRoom={rooms.onEditRoom}
+        onCancelRoom={rooms.onCancelRoom}
+        // Mirrors App.handleSaveRoom: close the form only after the (simulated) local commit.
+        onSaveRoom={async (updated, options) => {
+          const outcome = await commitLocal(async () => {
+            if (slow) await wait(slow);
+            if (failed) throw new DOMException('Synthetic IndexedDB failure', 'UnknownError');
+            setQuote(updated);
+            setWrites(previous => previous + 1);
+            return true;
+          }, navigator.onLine);
+          if (outcome.ok) rooms.afterSave(options);
+          return outcome;
+        }}
+        onUpdateQuote={async updated => {
+          if (slow) await wait(slow);
+          if (failed) return false;
+          setQuote(updated);
+          setWrites(previous => previous + 1);
+          return true;
+        }}/>;
+  if (params.has('router')) return <div className="workspace studio">
+    {params.get('rooms') && <output className="sr-only" data-testid="stored-rooms">{JSON.stringify({ rooms: quote.rooms.map(r => r.name), totalCost: quote.totalCost, writes })}</output>}
+    {rooms.shell(editor)}
+    <Toaster/>
+  </div>;
   return <div className="workspace studio">
     <main className="workspace-main">
       <button onClick={() => document.documentElement.classList.toggle('dark')}>Cambia tema</button>
@@ -61,31 +143,7 @@ function Fixture() {
       {discountCase && <output className="break-all" data-testid="stored-quote">{JSON.stringify({ discount: quote.discount, totalCost: quote.totalCost, writes })}</output>}
       {/* Resume is opt-in here (?resume=1) so tests that reload the page start from step 1. */}
       {params.has('newquote') && <LoginQuoteTypeModal isOpen onClose={() => {}} onSelect={() => {}} />}
-      <QuoteEditor selectedQuote={quote} selectedClientInfo={clientInfo} companySettings={settings} onBack={() => {}}
-        onUpdateClient={params.has('noemail') ? async info => { setClientInfo(info); return true; } : undefined}
-        rememberStep={params.has('resume')}
-        editingRoomId={roomForm.id} isRoomFormActive={roomForm.open}
-        onAddRoom={() => setRoomForm({ open: true, id: null })} onEditRoom={r => setRoomForm({ open: true, id: r.id })}
-        onCancelRoom={() => setRoomForm({ open: false, id: null })}
-        // Mirrors App.handleSaveRoom: close the form only after the (simulated) local commit.
-        onSaveRoom={async updated => {
-          const outcome = await commitLocal(async () => {
-            if (slow) await wait(slow);
-            if (failed) throw new DOMException('Synthetic IndexedDB failure', 'UnknownError');
-            setQuote(updated);
-            setWrites(previous => previous + 1);
-            return true;
-          }, navigator.onLine);
-          if (outcome.ok) setRoomForm({ open: false, id: null });
-          return outcome;
-        }}
-        onUpdateQuote={async updated => {
-          if (slow) await wait(slow);
-          if (failed) return false;
-          setQuote(updated);
-          setWrites(previous => previous + 1);
-          return true;
-        }}/>
+      {editor}
     </main>
     <Toaster/>
   </div>;

@@ -30,7 +30,7 @@ import { DEFAULT_SETTINGS } from './constants/defaults';
 import toast from 'react-hot-toast';
 import { readThemePreference, persistThemePreference, resolveTheme, applyTheme, type ThemePreference } from './utils/theme';
 import { useWorkspaceRouter } from './navigation/useWorkspaceRouter';
-import { backTarget, destinationLabel, documentTitle, isSectionRoot, sectionRoot, type LabelLookup, type Route, type Section } from './navigation/routes';
+import { backTarget, destinationLabel, documentTitle, formatRoute, isSectionRoot, roomRouteFallback, sectionRoot, type LabelLookup, type Route, type Section } from './navigation/routes';
 import { persistOnboardingHidden, readLastQuote, readOnboardingHidden, rememberLastQuote } from './domain/home';
 
 const QuoteEditor = React.lazy(() => importWithRetry(() => import('./pages/QuoteEditor')).then(m => ({ default: m.QuoteEditor })));
@@ -139,7 +139,16 @@ const Workspace: React.FC = () => {
     : routeQuoteId ? clients.find(c => c.quotes.some(q => q.id === routeQuoteId)) ?? null : null,
   [clients, routeClientId, routeQuoteId]);
   const selectedQuote = routeQuoteId ? selectedClient?.quotes.find(q => q.id === routeQuoteId) ?? null : null;
-  const editingRoomId = route.name === 'room' ? route.roomId : null;
+  // A room URL the quote cannot show goes to the quote itself (replace: Back skips it).
+  const roomFallback = selectedQuote && !isAuthLoading && !isDataLoading
+    ? roomRouteFallback(route, { acceptsRooms: selectedQuote.type === QuoteType.INTERNI, rooms: selectedQuote.rooms ?? [] })
+    : null;
+  const roomFallbackHash = roomFallback ? formatRoute(roomFallback) : null;
+  useEffect(() => {
+    if (roomFallback) navigate(roomFallback, { replace: true, force: true });
+  }, [roomFallbackHash]); // eslint-disable-line react-hooks/exhaustive-deps
+  const roomFormOpen = route.name === 'room' && !roomFallback;
+  const editingRoomId = route.name === 'room' && !roomFallback ? route.roomId : null;
 
   // Full archive (not the search-filtered list) so duplicate hints see every client.
   const clientInfos = useMemo(() => clients.map(c => c.info), [clients]);
@@ -251,11 +260,13 @@ const Workspace: React.FC = () => {
 
   // Receives the editor's full quote with the room merged in; closes the form only after
   // the local (IndexedDB) commit. Offline, the outcome says the sync is still pending.
-  const handleSaveRoom = useCallback(async (quote: Quote): Promise<SaveOutcome> => {
+  // `close: false` keeps the form open (the room is saved before its copy, #43): the form
+  // closes exactly once, after the last write.
+  const handleSaveRoom = useCallback(async (quote: Quote, options?: { close?: boolean }): Promise<SaveOutcome> => {
     if (!selectedClient) return saveFailed('Cliente non disponibile. Riapri il preventivo e riprova.');
     const outcome = await commitLocal(() => updateQuote(selectedClient.info.id, quote), navigator.onLine);
     if (!outcome.ok) return outcome;
-    back({ force: true });
+    if (options?.close !== false) back({ force: true });
     return outcome;
   }, [selectedClient, updateQuote, back]);
 
@@ -364,7 +375,7 @@ const Workspace: React.FC = () => {
           selectedClientInfo={selectedClient.info}
           companySettings={companySettings}
           editingRoomId={editingRoomId}
-          isRoomFormActive={route.name === 'room'}
+          isRoomFormActive={roomFormOpen}
           backLabel={route.name === 'quote' ? backLabel ?? 'Preventivi' : 'Preventivi'}
           onAddRoom={handleAddRoom}
           onEditRoom={handleEditRoom}

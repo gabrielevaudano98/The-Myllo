@@ -67,3 +67,34 @@ test('leaving with unsaved changes asks first and keeps the draft', async ({ pag
   await expect(dialog).toBeHidden();
   await expect(name).toHaveValue('Bozza da proteggere');
 });
+
+test('«Esci senza salvare» from the navigation discards the draft; «Gestisci moduli» keeps it', async ({ page }) => {
+  await page.goto('/tests/visual/regression.html?view=settings-router#/impostazioni');
+  const name = page.getByRole('textbox', { name: /Ragione sociale/ });
+  await expect(name).toHaveValue('Bottega di prova');
+  await name.fill('Bozza da proteggere');
+
+  // Round trip through the modules: the draft is still there.
+  await page.getByRole('button', { name: 'Gestisci moduli' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Moduli riutilizzabili' })).toBeVisible();
+  await page.getByRole('button', { name: 'Torna alle impostazioni' }).click();
+  await expect(name).toHaveValue('Bozza da proteggere');
+
+  const nav = page.getByRole('navigation', { name: 'Navigazione principale' });
+  const confirm = page.getByRole('alertdialog', { name: 'Uscire senza salvare?' });
+  await nav.getByRole('link', { name: 'Home' }).click();
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: 'Esci senza salvare' }).click();
+  await expect(page).toHaveURL(/#\/$/);
+  await nav.getByRole('link', { name: 'Impostazioni' }).click();
+  await expect(name).toHaveValue('Bottega di prova');
+
+  // Same with browser Back.
+  await name.fill('Seconda bozza');
+  await page.goBack();
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: 'Esci senza salvare' }).click();
+  await expect(page).toHaveURL(/#\/$/);
+  await nav.getByRole('link', { name: 'Impostazioni' }).click();
+  await expect(name).toHaveValue('Bottega di prova');
+});

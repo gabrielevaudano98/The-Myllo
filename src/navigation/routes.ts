@@ -125,6 +125,17 @@ export function parentRoute(route: Route): Route | null {
   }
 }
 
+/**
+ * A room URL that the quote cannot show (not an Interni quote, or a room id it does not
+ * have) is replaced by the quote itself: never a blank screen, never a new-room form
+ * opened by a stale link. Only the explicit `nuova` opens an empty room. Null: keep it.
+ */
+export function roomRouteFallback(route: Route, quote: { acceptsRooms: boolean; rooms: readonly { id: string }[] }): Route | null {
+  if (route.name !== 'room') return null;
+  const valid = quote.acceptsRooms && (route.roomId === null || quote.rooms.some(room => room.id === route.roomId));
+  return valid ? null : { name: 'quote', quoteId: route.quoteId };
+}
+
 export interface LabelLookup {
   /** The archive is loaded: an unknown id is a missing resource, not one still loading. */
   ready?: boolean;

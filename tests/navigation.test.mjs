@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseHash, formatRoute, backTarget, destinationLabel, documentTitle, nextSection, defaultSection,
-  readEntryState, findFocusIndex, isSectionRoot,
+  readEntryState, findFocusIndex, isSectionRoot, roomRouteFallback,
 } from '../src/navigation/routes.ts';
 import {
   greeting, homeHeadline, recentQuotes, recentClients, pickResume, onboardingSteps, showOnboarding,
@@ -131,4 +131,14 @@ test('missing resources get a "non trovato" title only once the archive is loade
   assert.equal(documentTitle({ name: 'quote', quoteId: 'x' }, { ...none, ready: true }), 'Preventivo non trovato · Myllo');
   assert.equal(documentTitle({ name: 'client', clientId: 'x' }, { ...none, ready: true }), 'Cliente non trovato · Myllo');
   assert.equal(documentTitle({ name: 'client', clientId: 'x' }, { ready: true, clientName: () => 'Anna Esempio' }), 'Anna Esempio · Myllo');
+});
+
+test('a room URL the quote cannot show falls back to the quote; only «nuova» opens an empty room', () => {
+  const interni = { acceptsRooms: true, rooms: [{ id: 'r1' }] };
+  assert.equal(roomRouteFallback({ name: 'room', quoteId: 'q1', roomId: 'r1' }, interni), null);
+  assert.equal(roomRouteFallback(parseHash('#/preventivi/q1/stanze/nuova'), interni), null);
+  assert.deepEqual(roomRouteFallback(parseHash('#/preventivi/q1/stanze/ignota'), interni), { name: 'quote', quoteId: 'q1' });
+  assert.deepEqual(roomRouteFallback({ name: 'room', quoteId: 'q1', roomId: null }, { acceptsRooms: false, rooms: [] }), { name: 'quote', quoteId: 'q1' });
+  assert.deepEqual(roomRouteFallback({ name: 'room', quoteId: 'q1', roomId: 'r1' }, { acceptsRooms: false, rooms: [{ id: 'r1' }] }), { name: 'quote', quoteId: 'q1' });
+  for (const route of [{ name: 'quote', quoteId: 'q1' }, { name: 'home' }, { name: 'quotes' }]) assert.equal(roomRouteFallback(route, interni), null);
 });

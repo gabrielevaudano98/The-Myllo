@@ -109,6 +109,35 @@ test('leaving a screen with unsaved changes asks first, by nav and by browser Ba
   await expect(page).toHaveURL(/#\/clienti$/);
 });
 
+test('browser Back with a dialog open closes the dialog and keeps the screen', async ({ page }) => {
+  await page.goto(fixture);
+  await nav(page).getByRole('link', { name: 'Clienti' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Clienti' })).toBeVisible();
+  await nav(page).getByRole('link', { name: 'Home' }).click();
+  const home = page.getByRole('heading', { level: 1, name: 'Buongiorno, Bottega Esempio' });
+  await expect(home).toBeVisible();
+
+  const opener = page.getByRole('button', { name: 'Nuovo preventivo', exact: true });
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(home).toBeVisible();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(opener).toBeFocused();
+
+  // Closed with Escape: its history marker is consumed, Back then leaves the screen as usual.
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/#\/$/);
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: 'Clienti' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/clienti$/);
+});
+
 test('first run: checklist with progress, one-step first quote creates client and opens it', async ({ page }) => {
   await page.goto(`${fixture}?state=empty`);
   await expect(page.getByRole('heading', { level: 1, name: 'Buongiorno' })).toBeVisible();

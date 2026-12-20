@@ -19,7 +19,7 @@ import { QuoteDetailsStep } from '../components/QuoteDetailsStep';
 import { QuoteReviewStep } from '../components/QuoteReviewStep';
 import { Button, InlineStatus, TextAreaField, TextField } from '../../components/ui';
 import { blockingIssue, nextStep, parseStoredStep, resumeStep, previousStep, QUOTE_TYPE_COPY, reviewLines, stepCopy, stepProgress, stepStorageKey, type QuoteStep, type StepIssue } from '../domain/quoteSteps';
-import { RoomForm } from '../../components/RoomForm';
+import { RoomForm, type RoomSaveOptions } from '../../components/RoomForm';
 import { ArrowRight, CheckCircle2, Download, Eye, Loader2, Mail, Undo2, Redo2, WifiOff, XCircle } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
@@ -57,7 +57,8 @@ interface QuoteEditorProps {
   onAddRoom: () => void;
   onEditRoom: (room: CalculatedRoom) => void;
   /** Persists the full quote with the saved room and closes the form only after the local commit. */
-  onSaveRoom: (quote: Quote) => SaveOutcome | boolean | Promise<SaveOutcome | boolean>;
+  /** `close: false` (room saved before its copy): keep the room form open for the next write. */
+  onSaveRoom: (quote: Quote, options?: RoomSaveOptions) => SaveOutcome | boolean | Promise<SaveOutcome | boolean>;
   onCancelRoom: () => void;
   onBack: () => void;
   /** Name of the back destination (#41): «Preventivi», the client's name, «Home». */
@@ -269,7 +270,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   }, [writeStatus, editingModule, updateQuoteData]);
   // The room is merged into the editor's current quote (never an older App copy) and goes
   // through the same writer, so it cannot overtake or overwrite other pending edits.
-  const saveRoom = useCallback(async (room: CalculatedRoom): Promise<SaveOutcome> => {
+  const saveRoom = useCallback(async (room: CalculatedRoom, options?: RoomSaveOptions): Promise<SaveOutcome> => {
     await writer.idle();
     // Applied to the editor before writing, so any edit made while this write is queued or in
     // flight builds on a quote that already contains the room: a newer write that supersedes
@@ -279,7 +280,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     setLocalQuote(next);
     let outcome: SaveOutcome | null = null;
     const ok = await writer.write(next, async quote => {
-      outcome = toSaveOutcome(await onSaveRoom(quote), navigator.onLine);
+      outcome = toSaveOutcome(await onSaveRoom(quote, options), navigator.onLine);
       return outcome.ok;
     });
     const own = outcome as SaveOutcome | null;

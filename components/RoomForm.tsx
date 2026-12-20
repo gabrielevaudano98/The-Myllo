@@ -19,10 +19,13 @@ import { useAuth } from '../src/hooks/useAuth';
 import { roomSavedMessage, toSaveOutcome, type SaveOutcome } from '../src/domain/saveOutcome';
 import { createDraftWriter, discardRoomDraft, idbDraftStorage, loadRoomDraft, type RoomDraft } from '../src/services/roomDrafts';
 
+/** `close: false`: another write follows (the copy), so the owner keeps the form open. */
+export interface RoomSaveOptions { close?: boolean }
+
 interface RoomFormProps {
   initialData?: CalculatedRoom;
   /** Resolves only after the local commit; the form closes or reports success only for `ok: true`. */
-  onSave: (room: CalculatedRoom) => Promise<SaveOutcome>;
+  onSave: (room: CalculatedRoom, options?: RoomSaveOptions) => Promise<SaveOutcome>;
   onCancel: () => void;
   /** Quote the room belongs to; enables local drafts together with the signed-in account. */
   quoteId?: string;
@@ -164,6 +167,19 @@ const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: Draf
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshotJson, scopeId]);
 
+  // Unsaved changes: the workspace router (isLeaveBlocked) and the browser ask before leaving.
+  const dirty = baseline.current !== null && snapshotJson !== baseline.current;
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (done.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
   const saving = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -179,15 +195,20 @@ const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: Draf
     setSaveError('');
     try {
       const room = constructRoomData();
-      const outcome = toSaveOutcome(await onSave(room), navigator.onLine);
+      // With a copy to write, the form stays open until the copy: it closes exactly once.
+      const outcome = toSaveOutcome(await onSave(room, { close: !copyAs }), navigator.onLine);
       if (!outcome.ok) { setSaveError(outcome.message); return; }
       done.current = true;
       writer.current?.cancel();
       if (draftScope) void discardRoomDraft(idbDraftStorage, draftScope.userId, draftScope.quoteId, draftScope.roomId).catch(() => {});
       if (!copyAs) { toast.success(roomSavedMessage(outcome)); return; }
-      const copied = toSaveOutcome(await onSave(duplicateRoom(room, copyAs, newId)), navigator.onLine);
+      const copied = toSaveOutcome(await onSave(duplicateRoom(room, copyAs, newId), { close: true }), navigator.onLine);
       if (copied.ok) toast.success(`«${room.name}» salvata e duplicata come «${copyAs}».`);
-      else toast.error(`«${room.name}» è salvata, ma la copia non è riuscita: ${copied.message}`, { duration: 7000 });
+      else {
+        toast.error(`«${room.name}» è salvata, ma la copia non è riuscita: ${copied.message}`, { duration: 7000 });
+        // The room itself is saved: close the form as a plain save would.
+        onCancel();
+      }
     } catch {
       setSaveError('Salvataggio non riuscito. Le modifiche restano aperte. Riprova.');
     } finally {

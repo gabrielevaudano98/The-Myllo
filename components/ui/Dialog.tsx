@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { IconButton } from './IconButton';
+import { openDialogLayer } from '../../src/navigation/dialogHistory';
 import '../../src/styles/ui.css';
 
 const FOCUSABLE = 'a[href],area[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),iframe:not([tabindex="-1"]),[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
@@ -68,6 +69,16 @@ export const Dialog: React.FC<DialogProps> = ({
     };
     // Runs once per opening: parent re-renders must not move focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // Back (hardware, browser, swipe) closes this dialog instead of the screen underneath.
+  useEffect(() => {
+    if (!open) return;
+    return openDialogLayer(() => {
+      if (!dismissibleRef.current) return false;
+      onCloseRef.current();
+      return true;
+    });
   }, [open]);
 
   useEffect(() => {
