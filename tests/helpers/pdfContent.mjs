@@ -101,4 +101,5 @@ export function rasterize(file, dpi = 50) {
     .filter(name => name.includes('-page') && name.endsWith('.png')).sort().map(name => join(file.replace(/[^/]+$/, ''), name));
 }
 
-export const PAGE = { width: 595.3, height: 841.9, footerTop: 841.9 - 29 * 72 / 25.4 };
+// Footer hairline (pdfService footerTop): 25 mm from the bottom with the company footer, 14 mm when it is hidden.
+export const PAGE = { width: 595.3, height: 841.9, footerTop: 841.9 - 25 * 72 / 25.4, footerTopHidden: 841.9 - 14 * 72 / 25.4 };

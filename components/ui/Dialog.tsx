@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { IconButton } from './IconButton';
 import '../../src/styles/ui.css';
 
-const FOCUSABLE = 'a[href],area[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),iframe,[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href],area[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),iframe:not([tabindex="-1"]),[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
 
 export interface DialogProps {
   open: boolean;

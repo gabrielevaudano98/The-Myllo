@@ -66,7 +66,7 @@ test('migrated client and PDF features only use canonical design tokens', () => 
   const issues = [...components.flatMap(file => problems(file, read(file))),
     ...styles.flatMap(file => problems(file, read(file), true))];
   assert.deepEqual(issues, [], issues.join('\n'));
-  for (const file of components) assert.match(read(file), /from ['"]\.\/Button['"]/, `${file}: use canonical Button`);
+  for (const file of components) assert.match(read(file), /import \{[^}]*\bButton\b[^}]*\} from ['"]\.\/(?:Button|ui)['"]/, `${file}: use canonical Button`);
 });
 
 test('migrated component aliases forward to the root implementation', () => {

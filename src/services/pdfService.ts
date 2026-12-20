@@ -2,7 +2,7 @@
 import { discountError, totals, workLine } from '../domain/quote';
 import { quotePricingIssue, roomRows } from '../domain/roomLines';
 import { formatMoney, formatNumber, resolveLocale, unitSymbol } from '../domain/format';
-import { companyFooterLines, companyHeaderLines } from "../domain/companyContact";
+import { companyFooterLines, composeContactLine } from "../domain/companyContact";
 import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
 import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
@@ -75,20 +75,28 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const margin = 15;
+  const margin = 16;
   const contentWidth = pageWidth - margin * 2;
+  // Footer band (hairline + company/QR + page number) and the last baseline content may use.
+  const footerTop = hideFooterBanner ? pageHeight - 14 : pageHeight - 25;
+  const pageBottom = footerTop - 6;
+  const bottomMargin = pageHeight - pageBottom;
+  const continuationTop = 25;
+  const sizes = { title: 28, h1: 11.5, h2: 11, body: 9.5, small: 8.5, label: 8, footer: 7.5 };
 
-  const bottomMargin = hideFooterBanner ? 15 : 34;
-  const pageBottom = pageHeight - bottomMargin;
-  const sizes = { title: 22, h1: 14, h2: 12, body: 9.5, small: 8, footer: 7 };
-
-  const COLORS: Record<"primary" | "accent" | "accentLight" | "textMed" | "divider", [number, number, number]> = {
-    primary: [23, 47, 44],
-    accent: [16, 63, 57], 
-    accentLight: [248, 247, 239],
-    textMed: [72, 92, 85],
-    divider: [213, 222, 214]
+  // Myllo palette adapted for print (#46): near-black petrol ink, petrol only for rules and totals,
+  // a hint of ochre as brand mark, ivory only behind the headline total. Reads well in black and white.
+  const COLORS: Record<'ink' | 'muted' | 'petrol' | 'ochre' | 'rule' | 'hairline' | 'ivory', [number, number, number]> = {
+    ink: [19, 46, 42],
+    muted: [77, 96, 91],
+    petrol: [15, 74, 66],
+    ochre: [153, 90, 28],
+    rule: [150, 164, 158],
+    hairline: [214, 220, 212],
+    ivory: [244, 241, 231],
   };
+  const PT = 25.4 / 72;
+  const lineHeight = (size: number, factor = 1.38) => size * PT * factor;
 
   let qrDataUrl: string | null = null;
   if (!hideFooterBanner && !options?.excludeQr) {
@@ -169,200 +177,316 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     return u;
   };
 
-  const label = (key: string) => translateLabel(lang, key);
+  const label = (key: string, replacements?: Record<string, string>) => translateLabel(lang, key, replacements);
   const numberLocale = resolveLocale(lang);
   // Keep (narrow) no-break spaces out of the PDF text so every embedded font renders them as a plain gap.
   const pdfText = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ');
   const amount = (value: number) => pdfText(formatMoney(value, numberLocale));
   const displayId = quote.quoteNumber || (quote.id || '').substring(0, 6).toUpperCase();
-  let currentY = 35;
-  const newPage = () => { doc.addPage(); currentY = 25; };
+  const companyName = (settings.name || '').trim();
+  const documentTitle = label('PREVENTIVO');
+  const { subtotal, discount, totalCost } = totals(quote);
+
+  try {
+    doc.setProperties({ title: [documentTitle, displayId, client.name].filter(Boolean).join(' · '), subject: quote.subject || documentTitle, author: companyName, creator: 'Myllo' });
+    doc.setLanguage?.(numberLocale as any);
+  } catch { /* metadata is optional */ }
+
+  let currentY = 18;
+  const newPage = () => { doc.addPage(); currentY = continuationTop; };
   const reserve = (height: number) => {
     if (currentY + height > pageBottom) newPage();
   };
-  const type = (size: number, weight: 'normal' | 'bold', color = COLORS.primary) =>
+  const type = (size: number, weight: 'normal' | 'bold', color = COLORS.ink) =>
     doc.setFont(FONT, weight).setFontSize(size).setTextColor(...color);
   const linesFor = (text: string, width: number, size: number, weight: 'normal' | 'bold') => {
     type(size, weight);
-    return doc.splitTextToSize(text, width) as string[];
+    return doc.splitTextToSize(pdfText(text), width) as string[];
   };
-  const flow = (text: string, size = sizes.body, weight: 'normal' | 'bold' = 'normal', color = COLORS.textMed) => {
-    const lines = linesFor(text, contentWidth, size, weight);
-    for (const line of lines) {
-      reserve(size * .45);
-      type(size, weight, color).text(line, margin, currentY);
-      currentY += size * .45;
+  const flow = (text: string, size = sizes.body, weight: 'normal' | 'bold' = 'normal', color = COLORS.ink, x = margin, width = contentWidth) => {
+    const step = lineHeight(size);
+    for (const line of linesFor(text, width, size, weight)) {
+      reserve(step);
+      type(size, weight, color).text(line, x, currentY);
+      currentY += step;
     }
   };
-  const heading = (text: string, keepWith = 10) => {
-    reserve(keepWith + 12);
-    flow(text, sizes.h1, 'bold', COLORS.accent);
-    doc.setDrawColor(...COLORS.divider).setLineWidth(.3).line(margin, currentY, pageWidth - margin, currentY);
-    currentY += 6;
+  /** Text fitted on one line: shrinks the font down to `min` before cutting with an ellipsis. */
+  const fitted = (text: string, size: number, weight: 'normal' | 'bold', width: number, min = 6.5) => {
+    type(size, weight);
+    const clean = pdfText(text);
+    const measured = doc.getTextWidth(clean);
+    if (measured <= width) return clean;
+    const next = Math.max(min, size * width / measured);
+    doc.setFontSize(next);
+    if (doc.getTextWidth(clean) <= width) return clean;
+    let cut = clean;
+    while (cut.length > 1 && doc.getTextWidth(cut + '…') > width) cut = cut.slice(0, -1);
+    return cut.trimEnd() + '…';
   };
+  const rule = (y: number, color = COLORS.hairline, width = .25, x1 = margin, x2 = pageWidth - margin) =>
+    doc.setDrawColor(...color).setLineWidth(width).line(x1, y, x2, y);
+  const heading = (text: string, keepWith = 10) => {
+    reserve(keepWith + 14);
+    currentY += 2;
+    flow(text, sizes.h1, 'bold', COLORS.ink);
+    currentY -= 1.6;
+    rule(currentY);
+    currentY += 5.5;
+  };
+  const smallLabel = (text: string, x: number, y: number, align: 'left' | 'right' = 'left') =>
+    type(sizes.label, 'bold', COLORS.muted).text(pdfText(text), x, y, { align });
 
-  doc.setFillColor(...COLORS.accent).rect(0, 0, pageWidth, 44, 'F');
-  type(26, 'bold', [255, 255, 255]).text(label('PREVENTIVO'), margin, 19, { maxWidth: contentWidth });
-  // The colored masthead has space for document metadata. Long values flow into the body.
-  const metadata = `${label('DOCUMENT_NUMBER')}: ${displayId}   ·   ${label('DATE_LABEL')}: ${quote.date || ''}`;
-  if (linesFor(metadata, contentWidth, sizes.body, 'normal').length <= 2) {
-    flow(metadata, sizes.body, 'normal', [255, 255, 255]);
-    currentY = 56;
-  } else {
-    currentY = 56;
-    flow(metadata);
-    currentY += 6;
+  // ---- Masthead: company on the left, document title and references on the right ----
+  const rightWidth = 64;
+  const rightEdge = pageWidth - margin;
+  const leftWidth = contentWidth - rightWidth - 10;
+  // Georgia is the brand serif on screen; in the PDF the standard Times face stands in for the title
+  // (no font file to embed). Titles outside Latin-1 use Work Sans so every language renders.
+  const serifSafe = /^[\x20-\x7e\xa0-\xff]+$/.test(documentTitle);
+  doc.setFont(serifSafe ? 'times' : FONT, serifSafe ? 'normal' : 'bold').setFontSize(sizes.title).setTextColor(...COLORS.petrol)
+    .text(documentTitle, rightEdge, currentY + 7, { align: 'right' });
+  doc.setFillColor(...COLORS.ochre).rect(rightEdge - 16, currentY + 10.2, 16, .9, 'F');
+  let rightY = currentY + 18.5;
+  const references: [string, string][] = [[label('DOCUMENT_NUMBER'), displayId], [label('DATE_LABEL'), quote.date || '']];
+  for (const [name, value] of references) {
+    if (!value) continue;
+    const valueLines = linesFor(value, rightWidth - 24, sizes.body, 'bold');
+    smallLabel(name, rightEdge - rightWidth, rightY);
+    valueLines.forEach((line, index) => type(sizes.body, 'bold', COLORS.ink).text(line, rightEdge, rightY + index * lineHeight(sizes.body), { align: 'right' }));
+    rightY += valueLines.length * lineHeight(sizes.body) + 1.2;
   }
 
-  const gap = 10;
-  const columnWidth = (contentWidth - gap) / 2;
-  const cityLine = `${client.zip || ''} ${client.city || ''} ${client.province ? `(${client.province})` : ''}`.trim();
-  const details = [
-    [label('SUPPLIER'), (settings.name || '').trim(), ...companyHeaderLines(settings)],
-    [label('CLIENT'), client.name, client.address, cityLine, client.taxId && `C.F./P.IVA: ${client.taxId}`],
-  ].map(([title, name, ...values]) => [
-    ...linesFor(title, columnWidth, sizes.small, 'bold').map(text => ({ text, title: true, name: false })),
-    ...linesFor(name || '', columnWidth, sizes.body, 'bold').map(text => ({ text, title: false, name: true })),
-    ...values.filter(Boolean).flatMap(value => linesFor(value!, columnWidth, sizes.body, 'normal').map(text => ({ text, title: false, name: false }))),
-  ]);
-  const detailRows = Math.max(...details.map(column => column.length));
-  for (let index = 0; index < detailRows; index++) {
-    reserve(5);
-    details.forEach((column, columnIndex) => {
-      const row = column[index];
-      if (!row) return;
-      const color = row.title ? COLORS.accent : row.name ? COLORS.primary : COLORS.textMed;
-      type(row.title ? sizes.small : sizes.body, row.title || row.name ? 'bold' : 'normal', color)
-        .text(row.text, margin + columnIndex * (columnWidth + gap), currentY);
-    });
-    currentY += 5;
+  let leftY = currentY + 4.5;
+  if (companyName) {
+    for (const line of linesFor(companyName, leftWidth, 13, 'bold')) {
+      type(13, 'bold', COLORS.ink).text(line, margin, leftY);
+      leftY += lineHeight(13, 1.25);
+    }
+    leftY += .8;
   }
-  currentY += 9;
+  const fiscal = [
+    settings.vat?.trim() && `${label('VAT')} ${settings.vat.trim()}`,
+    settings.cf?.trim() && settings.cf.trim() !== settings.vat?.trim() && `${label('FISCAL_CODE')} ${settings.cf.trim()}`,
+  ].filter(Boolean).join('  ·  ');
+  const companyLines = [
+    settings.address?.trim(), settings.city?.trim(), fiscal,
+    composeContactLine(settings), companyFooterLines(settings).website,
+  ].filter(Boolean) as string[];
+  for (const value of companyLines) {
+    for (const line of linesFor(value, leftWidth, sizes.small, 'normal')) {
+      type(sizes.small, 'normal', COLORS.muted).text(line, margin, leftY);
+      leftY += lineHeight(sizes.small, 1.32);
+    }
+  }
+  currentY = Math.max(leftY, rightY) + 2;
+  rule(currentY, COLORS.petrol, .4);
+  currentY += 8;
+
+  // ---- Client and headline total ----
+  const boxWidth = 70;
+  const clientWidth = contentWidth - boxWidth - 10;
+  const blockTop = currentY;
+  const cityLine = [client.zip, client.city, client.province && `(${client.province})`].filter(value => value && String(value).trim()).join(' ');
+  smallLabel(label('CLIENT'), margin, currentY);
+  currentY += 5.2;
+  for (const line of linesFor(client.name || '', clientWidth, 11.5, 'bold')) {
+    type(11.5, 'bold', COLORS.ink).text(line, margin, currentY);
+    currentY += lineHeight(11.5, 1.25);
+  }
+  currentY += .6;
+  for (const value of [client.address, cityLine, client.taxId && `${label('TAX_ID')} ${client.taxId}`].filter(Boolean) as string[]) {
+    for (const line of linesFor(value, clientWidth, sizes.body, 'normal')) {
+      type(sizes.body, 'normal', COLORS.muted).text(line, margin, currentY);
+      currentY += lineHeight(sizes.body, 1.3);
+    }
+  }
+  const boxX = pageWidth - margin - boxWidth;
+  const boxTop = blockTop - 5;
+  const boxHeight = discount > 0 ? 29 : 24;
+  doc.setFillColor(...COLORS.ivory).rect(boxX, boxTop, boxWidth, boxHeight, 'F');
+  doc.setFillColor(...COLORS.petrol).rect(boxX, boxTop, .9, boxHeight, 'F');
+  smallLabel(label('NET_TOTAL'), boxX + 6, boxTop + 7);
+  const headline = fitted(amount(totalCost), 18, 'bold', boxWidth - 12);
+  doc.setTextColor(...COLORS.petrol).text(headline, boxX + 6, boxTop + 16.5);
+  if (discount > 0) {
+    const detail = fitted(`${label('SUBTOTAL')} ${amount(subtotal)}  ·  ${label('DISCOUNT')} − ${amount(discount)}`, sizes.label, 'normal', boxWidth - 12, 5.5);
+    doc.setTextColor(...COLORS.muted).text(detail, boxX + 6, boxTop + 23.5);
+  }
+  currentY = Math.max(currentY, boxTop + boxHeight) + 6;
 
   if (quote.subject) {
-    reserve(14);
-    type(sizes.small, 'bold', COLORS.accent).text(label('SUBJECT'), margin, currentY);
-    currentY += 5.5;
-    flow(await safeTranslate(quote.subject), sizes.h2, 'bold', COLORS.primary);
-    currentY += 7;
+    reserve(16);
+    smallLabel(label('SUBJECT'), margin, currentY);
+    currentY += 5.4;
+    flow(await safeTranslate(quote.subject), sizes.h2, 'bold', COLORS.ink);
+    currentY += 3;
   }
 
   if (quote.customModules?.length) {
     heading(label('DESCRIPTION_WORKS'));
     for (const mod of quote.customModules) {
       reserve(13);
-      if (mod.title) flow(await safeTranslate(mod.title), sizes.body + .5, 'bold', COLORS.primary);
+      if (mod.title) { flow(await safeTranslate(mod.title), sizes.body + .5, 'bold', COLORS.ink); currentY += .6; }
       const contentHtml = await safeTranslate(mod.content);
-      currentY = renderHtmlBlock(doc, contentHtml, margin, currentY, contentWidth, FONT, sizes, COLORS.textMed, bottomMargin);
-      currentY += 6;
+      currentY = renderHtmlBlock(doc, contentHtml, margin, currentY, contentWidth, FONT, sizes, COLORS.ink, bottomMargin);
+      currentY += 5;
     }
   }
 
+  // ---- Price table: one section per room (interiors) or one list (other quotes) ----
   heading(label('ECONOMIC_DETAIL'), 24);
+  const right = { halign: 'right' as const };
   const tableHead = [[
-    translateLabel(lang, 'TABLE_DESCR'),
-    ...(showDetailsColumn ? [translateLabel(lang, 'TABLE_DETAIL')] : []),
-    translateLabel(lang, 'TABLE_UNIT_PRICE'),
-    translateLabel(lang, 'TABLE_UOM'),
-    translateLabel(lang, 'TABLE_QTY'),
-    translateLabel(lang, 'TABLE_AMOUNT')
+    { content: label('TABLE_DESCR') },
+    { content: label('TABLE_QTY'), styles: right },
+    { content: label('TABLE_UOM'), styles: { halign: 'center' as const } },
+    { content: label('TABLE_UNIT_PRICE'), styles: right },
+    { content: label('TABLE_AMOUNT'), styles: right },
   ]];
+  const NUMERIC_WIDTHS = [20, 13, 27, 28];
+  const descriptionWidth = contentWidth - NUMERIC_WIDTHS.reduce((sum, width) => sum + width, 0);
+  const cellPadding = { top: 2.3, bottom: 2.3, left: 1.6, right: 1.6 };
+  const DETAIL_SIZE = 8;
+  const detailStep = lineHeight(DETAIL_SIZE, 1.3);
 
   const tableBody: any[] = [];
-  const colSpanCount = showDetailsColumn ? 6 : 5;
-  const formatLine = (line: ReturnType<typeof workLine>) => {
-    const { price, billing, qty, amountCents } = line;
-    const unit = billing === 'per_sqm' ? 'mq' : billing === 'per_hour' ? 'h' : 'un';
-    return [pdfText(formatMoney(price, numberLocale, 12)), localizeUnit(unit), pdfText(formatNumber(qty, numberLocale)), amount(amountCents / 100)];
+  // Secondary line under the description (paint type, item title): drawn by hand in a smaller muted type.
+  const details = new Map<number, string[]>();
+  const formatLine = (line: { price: number; billing: string; qty: number; amountCents: number }) => {
+    const unit = line.billing === 'per_sqm' ? 'mq' : line.billing === 'per_hour' ? 'h' : 'un';
+    return [pdfText(formatNumber(line.qty, numberLocale)), localizeUnit(unit), pdfText(formatMoney(line.price, numberLocale, 12)), amount(line.amountCents / 100)];
   };
-
+  const pushRow = (name: string, detail: string | undefined, line: Parameters<typeof formatLine>[0]) => {
+    if (showDetailsColumn && detail && detail.trim() && detail.trim() !== '-') {
+      details.set(tableBody.length, linesFor(detail.trim(), descriptionWidth - cellPadding.left - cellPadding.right, DETAIL_SIZE, 'normal'));
+    }
+    tableBody.push([pdfText(name), ...formatLine(line)]);
+  };
 
   if (quote.type === QuoteType.INTERNI) {
     for (const room of quote.rooms ?? []) {
       const translatedRoomName = await safeTranslate(room.name);
-      const { rows, legacyCents } = roomRows(room);
-      const styles = { fillColor: COLORS.accentLight, fontStyle: 'bold', textColor: COLORS.primary, cellPadding: 3 };
-      const roomHeader = [{ content: translatedRoomName, colSpan: legacyCents ? colSpanCount - 1 : colSpanCount, styles }];
-      if (legacyCents) roomHeader.push({ content: amount(legacyCents / 100), colSpan: 1, styles: { ...styles, halign: 'right' } as any });
-      tableBody.push(roomHeader);
-
+      const { rows, totalCents } = roomRows(room);
+      const section = { fontStyle: 'bold', fontSize: 10, textColor: COLORS.ink, cellPadding: { ...cellPadding, top: 5.2, bottom: 2.2 }, lineColor: COLORS.rule, lineWidth: { bottom: .3 } };
+      tableBody.push([
+        { content: pdfText(translatedRoomName || ''), colSpan: 4, styles: section },
+        { content: amount(totalCents / 100), styles: { ...section, halign: 'right' } },
+      ]);
       // Rows, quantities and units come from the shared domain so the PDF matches the editor.
       for (const row of rows) {
         let rowLabel = await safeTranslate(row.name);
-        let detail = '-';
+        let detail = '';
         if (row.kind === 'paint') {
-          const surfaceLabel = row.surface === 'walls' ? 'Pareti' : row.surface === 'ceiling' ? 'Soffitto' : '';
-          if (surfaceLabel) rowLabel += ' ' + await safeTranslate(surfaceLabel);
+          if (row.surface) rowLabel += ' · ' + label(row.surface === 'walls' ? 'WALLS' : 'CEILING');
           const paintType = row.surface === 'ceiling' ? room.ceilingPaintType || room.paintType : room.paintType;
-          detail = await safeTranslate(paintType || '') || '-';
+          detail = await safeTranslate(paintType || '');
         }
-        tableBody.push([rowLabel, ...(showDetailsColumn ? [detail] : []), ...formatLine(row)]);
+        pushRow(rowLabel, detail, row);
       }
       // Only the reviewed client note is exported; internal notes never reach the PDF or the translator (#80).
       const clientNote = publicRoomNote(room);
       if (clientNote) {
-        tableBody.push([{ content: await safeTranslate(clientNote), colSpan: colSpanCount, styles: { fontStyle: 'italic', textColor: COLORS.textMed } }]);
+        tableBody.push([{ content: pdfText(await safeTranslate(clientNote)), colSpan: 5, styles: { fontSize: DETAIL_SIZE + .5, textColor: COLORS.muted, cellPadding: { ...cellPadding, top: 1.6 } } }]);
       }
     }
   } else {
     for (const item of (quote.workItems || [])) {
       const translatedWorkName = await safeTranslate(item.name);
       const translatedWorkTitle = await safeTranslate(item.title || '');
-      tableBody.push([translatedWorkName || 'Lavorazione', ...(showDetailsColumn ? [translatedWorkTitle || '-'] : []), ...formatLine(workLine(item))]);
+      pushRow(translatedWorkName || label('WORK_ITEM'), translatedWorkTitle, workLine(item));
     }
   }
-
-  const columnStyles: any = showDetailsColumn 
-    ? { 0: { cellWidth: 55 }, 1: { cellWidth: 40 }, 2: { halign: 'right' }, 3: { halign: 'center' }, 4: { halign: 'right' }, 5: { halign: 'right', fontStyle: 'bold' } }
-    : { 0: { cellWidth: 95 }, 1: { halign: 'right' }, 2: { halign: 'center' }, 3: { halign: 'right' }, 4: { halign: 'right', fontStyle: 'bold' } };
 
   autoTable(doc, {
     startY: currentY,
     head: tableHead,
     body: tableBody,
-    theme: 'striped',
-    styles: { font: FONT, fontSize: 8.5, cellPadding: 2.5, textColor: COLORS.primary },
-    headStyles: { fillColor: COLORS.primary, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 },
-    columnStyles: columnStyles,
-    alternateRowStyles: { fillColor: COLORS.accentLight },
+    theme: 'plain',
+    styles: { font: FONT, fontSize: 9, cellPadding, textColor: COLORS.ink, valign: 'top', overflow: 'linebreak', lineColor: COLORS.hairline, lineWidth: { bottom: .2 } },
+    headStyles: { font: FONT, fontStyle: 'bold', fontSize: sizes.label, textColor: COLORS.muted, fillColor: false as any, lineColor: COLORS.petrol, lineWidth: { bottom: .35 }, cellPadding: { ...cellPadding, top: 1.4, bottom: 2 } },
+    columnStyles: {
+      0: { cellWidth: descriptionWidth },
+      1: { cellWidth: NUMERIC_WIDTHS[0], halign: 'right' },
+      2: { cellWidth: NUMERIC_WIDTHS[1], halign: 'center' },
+      3: { cellWidth: NUMERIC_WIDTHS[2], halign: 'right' },
+      4: { cellWidth: NUMERIC_WIDTHS[3], halign: 'right' },
+    },
     rowPageBreak: 'avoid',
     showHead: 'everyPage',
-    margin: { left: margin, right: margin, top: 25, bottom: bottomMargin }
+    margin: { left: margin, right: margin, top: continuationTop, bottom: bottomMargin },
+    didParseCell: data => {
+      if (data.section !== 'body' || data.column.index !== 0) return;
+      const lines = details.get(data.row.index);
+      if (!lines) return;
+      const padding = data.cell.styles.cellPadding as typeof cellPadding;
+      data.cell.styles.cellPadding = { ...padding, bottom: padding.bottom + lines.length * detailStep + .4 };
+    },
+    didDrawCell: data => {
+      if (data.section !== 'body' || data.column.index !== 0) return;
+      const lines = details.get(data.row.index);
+      if (!lines) return;
+      const textLines = Array.isArray(data.cell.text) ? data.cell.text.length : 1;
+      let y = data.cell.y + cellPadding.top + textLines * lineHeight(9, 1.15) + .4 + detailStep * .8;
+      for (const line of lines) {
+        type(DETAIL_SIZE, 'normal', COLORS.muted).text(line, data.cell.x + cellPadding.left, y);
+        y += detailStep;
+      }
+    },
   });
 
-  currentY = (doc as any).lastAutoTable.finalY + 9;
+  currentY = (doc as any).lastAutoTable.finalY + 6;
 
-  const { subtotal, discount, totalCost } = totals(quote);
-  const rows = [
+  // ---- Totals: right column, aligned with the amount column ----
+  const totalsWidth = 84;
+  const totalsX = pageWidth - margin - totalsWidth;
+  const totalRows: [string, string][] = [
     [label('SUBTOTAL'), amount(subtotal)],
-    ...(discount > 0 ? [[label('DISCOUNT'), `− ${amount(discount)}`]] : []),
+    ...(discount > 0 ? [[label('DISCOUNT'), `− ${amount(discount)}`] as [string, string]] : []),
   ];
-  const boxHeight = rows.length * 7 + 24;
-  reserve(boxHeight);
-  const totalWidth = contentWidth * .42;
-  doc.setFillColor(...COLORS.accentLight).rect(margin, currentY, contentWidth, boxHeight, 'F');
-  doc.setFillColor(...COLORS.accent).rect(pageWidth - margin - totalWidth, currentY, totalWidth, boxHeight, 'F');
-  rows.forEach(([text, value], index) => {
-    const y = currentY + 11 + index * 7;
-    type(sizes.small, 'normal', COLORS.textMed).text(text, margin + 6, y, { maxWidth: contentWidth * .32 });
-    type(sizes.body, 'bold');
-    const width = contentWidth * .22;
-    if (doc.getTextWidth(value) > width) doc.setFontSize(sizes.body * width / doc.getTextWidth(value));
-    doc.text(value, pageWidth - margin - totalWidth - 5, y, { align: 'right' });
-  });
-  const totalX = pageWidth - margin - totalWidth + 6;
-  type(sizes.small, 'bold', [255, 255, 255]).text(label('NET_TOTAL'), totalX, currentY + 10, { maxWidth: totalWidth - 12 });
-  const value = amount(totalCost);
-  type(21, 'bold', [255, 255, 255]);
-  if (doc.getTextWidth(value) > totalWidth - 12) doc.setFontSize(21 * (totalWidth - 12) / doc.getTextWidth(value));
-  doc.text(value, totalX, currentY + boxHeight - 8);
-  currentY += boxHeight + 10;
+  // VAT: the domain holds no rate, so the document states the amounts are net of VAT unless the
+  // professional's own conditions or notes already say how VAT is handled.
+  const vatStated = /\b(iva|vat|tva|mwst|ust)\b/i.test([settings.disclaimer, settings.footnote, quote.notes].filter(Boolean).join(' '));
+  const totalsHeight = totalRows.length * 6 + 16 + (vatStated ? 0 : 5);
+  if (currentY + totalsHeight > pageBottom) {
+    // The totals never sit alone at the top of a page without a title.
+    newPage();
+    heading(label('SUMMARY'), totalsHeight);
+  }
+  for (const [name, value] of totalRows) {
+    type(sizes.body, 'normal', COLORS.muted).text(fitted(name, sizes.body, 'normal', totalsWidth * .5), totalsX, currentY);
+    const shown = fitted(value, sizes.body, 'bold', totalsWidth * .48);
+    doc.setTextColor(...COLORS.ink).text(shown, pageWidth - margin - cellPadding.right, currentY, { align: 'right' });
+    currentY += 6;
+  }
+  currentY -= 2;
+  rule(currentY, COLORS.petrol, .5, totalsX, pageWidth - margin);
+  currentY += 8;
+  type(10.5, 'bold', COLORS.ink).text(fitted(label('NET_TOTAL'), 10.5, 'bold', totalsWidth * .42), totalsX, currentY);
+  const finalValue = fitted(amount(totalCost), 16, 'bold', totalsWidth * .56);
+  doc.setTextColor(...COLORS.petrol).text(finalValue, pageWidth - margin - cellPadding.right, currentY, { align: 'right' });
+  if (!vatStated) {
+    currentY += 5;
+    type(sizes.label, 'normal', COLORS.muted).text(fitted(label('VAT_EXCLUDED'), sizes.label, 'normal', totalsWidth), pageWidth - margin - cellPadding.right, currentY, { align: 'right' });
+  }
+  currentY += 7;
+
+  const plainBlock = async (text: string) => {
+    const translated = await safeTranslate(text);
+    currentY = renderHtmlBlock(doc, translated.replace(/\n/g, '<br/>'), margin, currentY, contentWidth, FONT, sizes, COLORS.ink, bottomMargin);
+    currentY += 5;
+  };
+
+  if (settings.bankInfo?.trim()) {
+    heading(label('PAYMENT'));
+    // Bank details are data, never translated.
+    for (const line of settings.bankInfo.trim().split(/\n+/)) flow(line, sizes.body, 'normal', COLORS.ink);
+    currentY += 5;
+  }
 
   if (quote.notes) {
-    heading(await safeTranslate('NOTE'));
-    const translatedNotes = await safeTranslate(quote.notes);
-    currentY = renderHtmlBlock(doc, translatedNotes.replace(/\n/g, '<br/>'), margin, currentY, contentWidth, FONT, sizes, COLORS.primary, bottomMargin);
-    currentY += 7;
+    heading(label('NOTES'));
+    await plainBlock(quote.notes);
   }
 
   if (settings.disclaimer || settings.footnote) {
@@ -370,8 +494,23 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     const disclaimer = await safeTranslate(settings.disclaimer);
     const footnote = await safeTranslate(settings.footnote);
     const terms = [disclaimer, footnote].filter(Boolean).map(text => `<p>${text.replace(/\n/g, '<br/>')}</p>`).join('');
-    currentY = renderHtmlBlock(doc, terms, margin, currentY, contentWidth, FONT, sizes, COLORS.textMed, bottomMargin);
+    currentY = renderHtmlBlock(doc, terms, margin, currentY, contentWidth, FONT, sizes, COLORS.ink, bottomMargin);
+    currentY += 2;
   }
+
+  // ---- Acceptance: date and client signature, kept together on one page ----
+  currentY += 2.5;
+  reserve(22);
+  smallLabel(label('ACCEPTANCE'), margin, currentY);
+  currentY += 5;
+  flow(label('ACCEPTANCE_TEXT'), sizes.body, 'normal', COLORS.ink);
+  currentY += 9;
+  const dateWidth = 52;
+  rule(currentY, COLORS.rule, .3, margin, margin + dateWidth);
+  rule(currentY, COLORS.rule, .3, margin + dateWidth + 14, pageWidth - margin);
+  type(sizes.label, 'normal', COLORS.muted).text(label('SIGN_DATE'), margin, currentY + 4.5);
+  doc.text(label('SIGNATURE'), margin + dateWidth + 14, currentY + 4.5);
+  currentY += 10;
 
   const skippedImages: SkippedPdfImage[] = [];
   let photoCounter = 0;
@@ -406,31 +545,38 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     }
   }
 
-  if (!hideFooterBanner) {
-    const total = doc.getNumberOfPages();
-    for (let page = 1; page <= total; page++) {
-      doc.setPage(page);
-      const footerY = pageHeight - 29;
-      doc.setFillColor(...COLORS.accentLight).rect(0, footerY, pageWidth, 29, 'F');
-      doc.setDrawColor(...COLORS.divider).setLineWidth(.3).line(margin, footerY, pageWidth - margin, footerY);
-      if (qrDataUrl) doc.addImage(qrDataUrl, 'PNG', margin, footerY + 5, 17, 17);
-      const x = qrDataUrl ? margin + 23 : margin;
-      const width = pageWidth - margin - x;
-      const footerLine = (text: string, y: number, style: 'normal' | 'bold', size = sizes.small) => {
-        type(size, style, COLORS.textMed);
-        const actualWidth = doc.getTextWidth(text);
-        if (actualWidth > width) doc.setFontSize(Math.max(6, size * width / actualWidth));
-        const lines: string[] = doc.splitTextToSize(text, width);
-        const first = lines.length > 1 ? lines[0].slice(0, -2) + '…' : (lines[0] ?? '');
-        doc.text(first, x, y);
-      };
-      const footer = companyFooterLines(settings);
-      if (footer.name) footerLine(footer.name, footerY + 8, 'bold', sizes.body);
-      if (footer.website) footerLine(footer.website, footerY + 14, 'normal');
-      if (footer.contacts) footerLine(footer.contacts, footerY + 20, 'normal');
-      type(sizes.footer, 'normal', COLORS.textMed)
-        .text(translateLabel(lang, 'PAGE_OF', { page: String(page), total: String(total) }), pageWidth - margin, pageHeight - 4, { align: 'right' });
+  // ---- Running header (continuation pages) and footer (every page) ----
+  const total = doc.getNumberOfPages();
+  const reference = [documentTitle, displayId].filter(Boolean).join(' ');
+  const pageLabel = (page: number) => label('PAGE_OF', { page: String(page), total: String(total) });
+  const footer = companyFooterLines(settings);
+  for (let page = 1; page <= total; page++) {
+    doc.setPage(page);
+    if (page > 1) {
+      const refText = [reference, quote.date].filter(Boolean).join('  ·  ');
+      type(sizes.label, 'normal', COLORS.muted);
+      const refWidth = Math.min(doc.getTextWidth(pdfText(refText)), contentWidth * .5);
+      if (companyName) doc.text(fitted(companyName, sizes.label, 'bold', contentWidth - refWidth - 8), margin, 13);
+      doc.text(fitted(refText, sizes.label, 'normal', contentWidth * .5), pageWidth - margin, 13, { align: 'right' });
+      rule(15.5);
     }
+    rule(footerTop);
+    const pageWidthText = (() => { type(sizes.footer, 'normal'); return doc.getTextWidth(pageLabel(page)); })();
+    if (hideFooterBanner) {
+      const left = [companyName, reference].filter(Boolean).join('  ·  ');
+      if (left) type(sizes.footer, 'normal', COLORS.muted).text(fitted(left, sizes.footer, 'normal', contentWidth - pageWidthText - 8), margin, footerTop + 5.5);
+      type(sizes.footer, 'normal', COLORS.muted).text(pageLabel(page), pageWidth - margin, footerTop + 5.5, { align: 'right' });
+      continue;
+    }
+    const qrSize = 15;
+    if (qrDataUrl) doc.addImage(qrDataUrl, 'PNG', margin - 1, footerTop + 3, qrSize, qrSize);
+    const x = qrDataUrl ? margin + qrSize + 3 : margin;
+    const width = pageWidth - margin - x - Math.max(pageWidthText, 30) - 8;
+    if (footer.name) type(sizes.label, 'bold', COLORS.ink).text(fitted(footer.name, sizes.label, 'bold', width), x, footerTop + 7);
+    if (footer.website) type(sizes.footer, 'normal', COLORS.muted).text(fitted(footer.website, sizes.footer, 'normal', width), x, footerTop + 11);
+    if (footer.contacts) type(sizes.footer, 'normal', COLORS.muted).text(fitted(footer.contacts, sizes.footer, 'normal', width), x, footerTop + 15);
+    type(sizes.footer, 'normal', COLORS.muted).text(pageLabel(page), pageWidth - margin, footerTop + 7, { align: 'right' });
+    if (reference) doc.text(fitted(reference, sizes.footer, 'normal', 40), pageWidth - margin, footerTop + 11, { align: 'right' });
   }
 
   throwIfAborted();

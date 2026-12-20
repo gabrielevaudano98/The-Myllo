@@ -1,124 +1,130 @@
-.pdf-dialog { font-family: var(--ui-font, 'Work Sans', sans-serif); color: var(--ink); }
-.pdf-dialog > div { background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 16px; }
-.pdf-dialog h3 { color: var(--ink); font-family: var(--font-display); font-weight: 400; font-size: 1.5rem; }
-.pdf-dialog p, .pdf-dialog [role=status] { color: var(--muted); }
-.pdf-dialog button { min-height: 44px; }
-.pdf-dialog button:focus-visible, .pdf-dialog a:focus-visible, .pdf-dialog input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.pdf-dialog a { color: var(--ink); text-underline-offset: 3px; }
-.pdf-options button[aria-pressed=true] { background: var(--primary-action); border-color: var(--primary-action); color: var(--on-primary); }
-.pdf-options button[aria-pressed=false], .pdf-options label, .pdf-options label > div { color: var(--ink); }
-.pdf-options button[aria-pressed=false], .pdf-options .space-y-3 > div { background: var(--soft); border-color: var(--rule); }
-.pdf-options label span { color: var(--ink); font-size: .8rem; }
-@media (max-width: 600px) { .pdf-dialog > div { max-height: 95dvh; } .pdf-dialog button { font-size: .8rem; } }
+/* PDF dialogs (#46): options, preview and light copy. Built on the Dialog primitive and the
+   design tokens only; no feature colours. */
 
-.pdf-options h3:focus { outline: none; }
-.pdf-checkbox { flex-shrink: 0; accent-color: var(--primary-action); }
-@media (max-width: 600px) { .pdf-options > div { padding: 18px; } .pdf-options label > div > div:first-child { flex-shrink: 0; } }
+.pdf-checkbox {
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
+  margin: 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+.pdf-checkbox:disabled { cursor: not-allowed; }
 
-/* The delivery toolbar uses the same semantic surfaces and controls as the workspace.
-   Let entire actions reflow, independent of the width of the document preview. */
-.pdf-preview {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: max(12px, var(--safe-top)) max(12px, var(--safe-right))
-    max(12px, var(--safe-bottom)) max(12px, var(--safe-left));
-  background: color-mix(in srgb, var(--pine) 76%, transparent);
+/* ---------- Lingua e opzioni PDF ---------- */
+.pdf-options .ui-dialog__body { display: grid; gap: var(--space-6); padding-block: var(--space-5); }
+.pdf-options__section { display: grid; gap: var(--space-3); min-width: 0; }
+.pdf-options__heading { font-size: var(--text-body); font-weight: var(--weight-semibold); line-height: var(--leading-snug); color: var(--color-ink); }
+.pdf-options__hint, .pdf-options__count, .pdf-options__recap { font-size: var(--text-small); line-height: var(--leading-body); color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.pdf-options__count { color: var(--color-ink); font-weight: var(--weight-medium); }
+.pdf-options__recap { padding-block-start: var(--space-4); border-block-start: 1px solid var(--color-line); }
+
+.pdf-options__languages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+@media (min-width: 600px) { .pdf-options__languages { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.pdf-options__language {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  min-block-size: var(--size-control); padding: 0 var(--space-4);
+  border: 1px solid var(--color-line-strong); border-radius: var(--radius-md);
+  background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-size: var(--text-body); font-weight: var(--weight-medium); text-align: start;
+  cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
 }
-.pdf-preview > .pdf-preview-panel {
-  display: flex;
-  flex-direction: column;
-  inline-size: min(100%, 64rem);
-  block-size: min(100%, 90dvh);
-  min-inline-size: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  box-sizing: border-box;
+.pdf-options__language:hover { background: var(--color-sunken); }
+.pdf-options__language[aria-pressed="true"] {
+  background: var(--color-selected); border-color: var(--color-primary); outline: 1px solid var(--color-primary); outline-offset: -2px;
+  font-weight: var(--weight-semibold);
 }
-.pdf-preview-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px;
-  align-items: center;
-  gap: 12px;
-  padding: 16px;
-  border-block-end: 1px solid var(--rule);
+.pdf-options__language:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.pdf-options__language[aria-pressed="true"] > svg { color: var(--color-primary); flex: none; }
+
+.pdf-options__list { display: grid; border-block: 1px solid var(--color-line); }
+.pdf-options__row { display: flex; align-items: flex-start; gap: var(--space-3); padding-block: var(--space-3); min-block-size: var(--size-control); }
+.pdf-options__row + .pdf-options__row { border-block-start: 1px solid var(--color-line); }
+.pdf-options__row--nested { padding-inline-start: calc(22px + var(--space-3)); }
+.pdf-options__row > .pdf-checkbox { margin-block-start: 1px; }
+.pdf-options__row > label { display: grid; gap: 2px; flex: 1; min-width: 0; cursor: pointer; }
+.pdf-options__row-label { font-size: var(--text-body); font-weight: var(--weight-medium); color: var(--color-ink); line-height: var(--leading-snug); }
+.pdf-options__row-hint { font-size: var(--text-small); color: var(--color-ink-muted); line-height: var(--leading-body); overflow-wrap: anywhere; }
+.pdf-options__row-hint strong { color: var(--color-ink); font-weight: var(--weight-semibold); }
+
+.pdf-options__summary { display: grid; gap: var(--space-1); font-size: var(--text-small); color: var(--color-ink-muted); }
+.pdf-options__summary strong { color: var(--color-ink); font-weight: var(--weight-semibold); }
+.pdf-options__problems p { color: var(--color-ink); }
+.pdf-options__check { display: flex; align-items: center; gap: var(--space-3); min-block-size: var(--size-target); cursor: pointer; font-size: var(--text-small); color: var(--color-ink); }
+.pdf-options__group { display: grid; gap: var(--space-1); }
+.pdf-options__group-title { font-weight: var(--weight-semibold); font-size: var(--text-body); }
+.pdf-options__photos { display: grid; border-block-start: 1px solid var(--color-line); }
+.pdf-options__photo { display: flex; align-items: center; gap: var(--space-3); min-block-size: 56px; padding-block: var(--space-1); border-block-end: 1px solid var(--color-line); }
+.pdf-options__thumb { flex: none; inline-size: 44px; block-size: 44px; border-radius: var(--radius-sm); object-fit: cover; background: var(--color-sunken); }
+.pdf-options__thumb--missing { display: grid; place-items: center; color: var(--color-ink-muted); }
+.pdf-options__photo-label { flex: 1; min-width: 0; font-size: var(--text-small); color: var(--color-ink); overflow-wrap: anywhere; }
+.pdf-options__position { font-variant-numeric: tabular-nums; color: var(--color-ink-muted); }
+.pdf-options__photo-status { color: var(--color-warning); font-weight: var(--weight-medium); }
+.pdf-options__photo[data-status="excluded"] .pdf-options__photo-status { color: var(--color-ink-muted); }
+.pdf-options__photo[data-status="excluded"] .pdf-options__thumb { opacity: .45; }
+
+/* ---------- Anteprima preventivo ---------- */
+.ui-dialog.pdf-preview-dialog {
+  inline-size: min(72rem, calc(100vw - 32px));
+  block-size: calc(100dvh - 32px);
 }
-.pdf-preview-header h3 {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
+.pdf-preview-dialog .ui-dialog__body { display: flex; flex-direction: column; padding-block-end: var(--space-5); }
+.pdf-preview { display: flex; flex-direction: column; gap: var(--space-3); flex: 1 1 auto; min-block-size: 0; }
+.pdf-preview__actions {
+  display: grid; gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
 }
-.pdf-preview-close {
-  inline-size: 44px;
-  block-size: 44px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-control);
-  color: var(--ink);
-  background: var(--panel);
+@media (min-width: 900px) {
+  .pdf-preview__actions { display: flex; flex-wrap: wrap; }
+  .pdf-preview__actions > .myllo-button { flex: 0 0 auto; }
 }
-.pdf-preview-close:hover {
-  background: var(--soft);
+.pdf-preview__actions .myllo-button span { word-break: normal; overflow-wrap: normal; hyphens: none; }
+.pdf-preview__notes { display: grid; gap: var(--space-2); }
+.pdf-preview__notes:empty { display: none; }
+.pdf-preview__focus-target:focus { outline: none; }
+.pdf-preview__focus-target:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-md); }
+.pdf-preview__meta { font-size: var(--text-small); color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.pdf-preview__email { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface); }
+.pdf-preview__email-actions { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: var(--space-2); }
+
+.pdf-preview__frame {
+  position: relative;
+  flex: 1 0 18rem;
+  min-block-size: 18rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-sunken);
 }
-.pdf-preview-actions {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
-  gap: 8px;
-  min-inline-size: 0;
+.pdf-preview__frame iframe { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; background: var(--color-sunken); }
+.pdf-preview__placeholder {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: var(--space-6);
+  background: var(--color-sunken); color: var(--color-ink-muted); text-align: center;
 }
-.pdf-preview .pdf-preview-actions .myllo-button {
-  min-block-size: 44px;
-  min-inline-size: 44px;
-  font-size: .9375rem;
-  padding: 10px 12px;
-  text-wrap: balance;
-  word-break: normal;
-  overflow-wrap: normal;
-  hyphens: none;
+/* A sheet-shaped placeholder while the document is prepared or the viewer loads. */
+.pdf-preview__sheet {
+  inline-size: min(100%, 22rem); aspect-ratio: 210 / 297; max-block-size: 100%;
+  display: grid; align-content: start; gap: var(--space-6); padding: var(--space-6);
+  background: var(--color-surface); border-radius: var(--radius-sm); box-shadow: var(--shadow-1);
 }
-.pdf-preview-actions .myllo-button span {
-  word-break: normal;
-  overflow-wrap: normal;
-  hyphens: none;
+.pdf-preview__fallback { font-size: var(--text-small); line-height: var(--leading-body); color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.pdf-preview__fallback a, .pdf-preview__link {
+  color: var(--color-primary); font-weight: var(--weight-semibold); text-decoration: underline; text-underline-offset: 3px;
+  background: none; border: 0; padding: 0; font: inherit; cursor: pointer;
 }
-.pdf-preview-actions .myllo-button svg {
-  flex: 0 0 18px;
-}
-.pdf-preview-status, .pdf-preview-fallback, .pdf-preview-error {
-  padding: 10px 16px;
-  font-size: .875rem;
-  overflow-wrap: anywhere;
-}
-.pdf-preview-status {
-  border-block-end: 1px solid var(--rule);
-}
-.pdf-preview-fallback a {
-  text-decoration: underline;
-}
-.pdf-dialog .pdf-preview-error {
-  color: var(--danger);
-}
-.pdf-preview-frame {
-  flex: 1 0 13rem;
-  min-inline-size: 0;
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-  background: var(--sheet);
-}
-.pdf-preview-frame iframe {
-  inline-size: 100%;
-  block-size: 100%;
-  border: 0;
-}
-@media (max-width: 600px) {
-  .pdf-preview > .pdf-preview-panel {
-    block-size: 100%;
+.pdf-preview__link { min-block-size: var(--size-target); }
+
+@media (max-width: 599px) {
+  /* Full screen on phones: the document gets every pixel; the dialog scrolls at large text sizes. */
+  .ui-dialog.pdf-preview-dialog {
+    inline-size: 100vw; max-inline-size: 100vw; block-size: 100dvh; max-block-size: 100dvh;
+    margin: 0; border: 0; border-radius: 0;
+    padding: var(--safe-top, 0) var(--safe-right, 0) var(--safe-bottom, 0) var(--safe-left, 0);
   }
-  .pdf-preview-download {
-    grid-column: 1 / -1;
-  }
+  .pdf-preview__primary { grid-column: 1 / -1; }
+  .pdf-preview__frame { flex-basis: 60dvh; min-block-size: 60dvh; }
 }
+
+/* ---------- Copia leggera per email ---------- */
+.pdf-light-dialog .ui-dialog__body { display: grid; gap: var(--space-4); }
+.pdf-light-dialog__frame { min-block-size: min(50dvh, 28rem); }

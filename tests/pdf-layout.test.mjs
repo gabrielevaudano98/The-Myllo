@@ -22,7 +22,7 @@ for (const hideFooter of [false, true]) {
     });
     t.after(pdf.dispose);
     assert.ok(pdf.pageCount >= 3);
-    const footerLimit = hideFooter ? PAGE.height - 15 * 72 / 25.4 : PAGE.footerTop;
+    const footerLimit = hideFooter ? PAGE.footerTopHidden : PAGE.footerTop;
     pdf.pages.forEach((text, i) => assert.ok(text.trim().length > 40, `page ${i + 1} is empty`));
     // table header repeated on every page that holds table rows
     pdf.pages.forEach((text, i) => {
@@ -33,9 +33,8 @@ for (const hideFooter of [false, true]) {
     assert.match(normalize(pdf.text), /Riga didascalia 12/);
     for (const page of pdf.words) for (const w of page) {
       assert.ok(w.xMin >= 0 && w.xMax <= PAGE.width + .5, `overflow x: ${w.text}`);
-      const isPageNumber = !hideFooter && w.yMin > PAGE.height - 15;
-      const isBanner = !hideFooter && w.yMin >= PAGE.footerTop;
-      if (!isBanner && !isPageNumber) assert.ok(w.yMax <= footerLimit + 1, `p${w.page} content crosses footer: ${w.text} y=${w.yMax}`);
+      const isFooter = w.yMin >= footerLimit;
+      if (!isFooter) assert.ok(w.yMax <= footerLimit + 1, `p${w.page} content crosses footer: ${w.text} y=${w.yMax}`);
     }
     // no word overlaps another on the same page (same line, intersecting boxes)
     for (const page of pdf.words) {
@@ -48,10 +47,13 @@ for (const hideFooter of [false, true]) {
         assert.ok(!(overlapX > 1 && overlapY > 2), `p${a.page} overlap: "${a.text}" / "${b.text}"`);
       }
     }
-    // footer banner on each page iff enabled
+    // page number and quote reference on every page; company contacts in the footer only when enabled
     pdf.pages.forEach((text, i) => {
-      assert.equal(new RegExp(`Pagina ${i + 1} di ${pdf.pageCount}`).test(text), !hideFooter, `page marker on page ${i + 1}`);
-      assert.equal(text.includes('example.test'), !hideFooter, `footer banner on page ${i + 1}`);
+      assert.match(text, new RegExp(`Pagina ${i + 1} di ${pdf.pageCount}`), `page marker on page ${i + 1}`);
+      assert.match(text, /Preventivo T-83/, `quote reference on page ${i + 1}`);
+      const footerWords = pdf.words[i].filter(w => w.yMin >= footerLimit).map(w => w.text).join(' ');
+      assert.equal(footerWords.includes('example.test'), !hideFooter, `footer contacts on page ${i + 1}`);
+      if (i > 0) assert.match(text, /Bottega Fresco/, `running header on page ${i + 1}`);
     });
     // rows are never split across pages: each name's 100 x's sit on one page
     for (let n = 1; n <= 39; n++) {
@@ -87,7 +89,7 @@ test('PDF content: client, rows, totals, fonts, no internal markers', { skip }, 
   const pdf = await renderPdf({ quote: quote({ workItems: items(3), discount: 10 }), client, settings });
   t.after(pdf.dispose);
   const text = normalize(pdf.text);
-  for (const needle of ['Cliente Sintetico Srl', 'Voce 1 ', 'ULTIMA-VOCE', 'TOTALE IMPONIBILE', '30,00 €', '20,00 €', 'TOTALE NETTO PREVENTIVATO', 'Termine verificabile']) assert.ok(text.includes(needle), needle);
+  for (const needle of ['Cliente Sintetico Srl', 'Voce 1 ', 'ULTIMA-VOCE', 'Totale imponibile', '30,00 €', '20,00 €', 'Totale netto', 'Termine verificabile']) assert.ok(text.includes(needle), needle);
   for (const marker of ['undefined', 'NaN', '[object', 'null', '{{']) assert.ok(!text.includes(marker), `marker ${marker}`);
   assert.ok(pdf.fonts.some(f => /WorkSans/.test(f)), pdf.fonts.join());
 });

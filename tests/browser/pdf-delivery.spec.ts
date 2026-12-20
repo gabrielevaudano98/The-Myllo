@@ -38,7 +38,7 @@ async function assertReachableControls(dialog: Locator) {
     // inspecting page scroll width (overflow-x clipping can mask broken text).
     const result = await button.evaluate(element => {
       const bound = element.getBoundingClientRect();
-      const panel = element.closest('.pdf-preview-panel')!.getBoundingClientRect();
+      const panel = element.closest('.ui-dialog')!.getBoundingClientRect();
       const span = element.querySelector('span');
       const words: { word: string; fragments: number; contained: boolean }[] = [];
       if (span?.firstChild?.nodeType === Node.TEXT_NODE) {
@@ -96,7 +96,7 @@ for (const dark of [false, true]) {
           const close = dialog.getByRole('button', { name: 'Chiudi anteprima' });
           await close.focus();
           await page.keyboard.press('Tab');
-          const download = dialog.getByRole('button', { name: 'Scarica', exact: true });
+          const download = dialog.getByRole('button', { name: 'Scarica PDF', exact: true });
           await expect(download).toBeFocused();
           expect(await download.evaluate(el => getComputedStyle(el).outlineStyle)).toBe('solid');
           await page.keyboard.press('Shift+Tab');
@@ -117,7 +117,7 @@ for (const dark of [false, true]) {
 
 test('delivery actions keep their behavior, missing email prevents sending, and download errors remain visible', async ({ page }) => {
   const dialog = await openPreview(page, 'present', false, 100);
-  await dialog.getByRole('button', { name: 'Scarica', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Scarica PDF', exact: true }).click();
   const output = page.getByTestId('pdf-action-result');
   await expect(output).toHaveText(JSON.stringify({ downloaded: 1, sent: 0, lastFilename: 'esempio.pdf', savedEmails: 0 }));
 
@@ -126,7 +126,7 @@ test('delivery actions keep their behavior, missing email prevents sending, and 
     (window as any).__opened = [];
     window.open = ((url: string) => { (window as any).__opened.push(url); return { opener: null } as any; }) as any;
   });
-  await dialog.getByRole('button', { name: 'Apri per stampare' }).click();
+  await dialog.getByRole('button', { name: 'Stampa' }).click();
   const blobUrl = await dialog.getByRole('link', { name: fallbackName }).getAttribute('href');
   expect(await page.evaluate(() => (window as any).__opened)).toEqual([blobUrl]);
   await expect(dialog).toContainText('Stampa del visualizzatore');
@@ -144,7 +144,7 @@ test('delivery actions keep their behavior, missing email prevents sending, and 
 
   await page.goto(`${fixture}?saveError=1`);
   await page.getByRole('button', { name: triggerName }).click();
-  await page.getByRole('dialog', { name: previewName }).getByRole('button', { name: 'Scarica' }).click();
+  await page.getByRole('dialog', { name: previewName }).getByRole('button', { name: 'Scarica PDF' }).click();
   await expect(page.getByRole('alert')).toHaveText('Impossibile scaricare il PDF. Riprova.');
 });
 
@@ -153,9 +153,9 @@ test('blocked popup shows a message and keeps download available', async ({ page
   await page.evaluate(() => { window.open = (() => null) as any; });
   await dialog.getByRole('link', { name: fallbackName }).click();
   await expect(dialog.getByRole('alert')).toContainText('bloccato');
-  await dialog.getByRole('button', { name: 'Apri per stampare' }).click();
+  await dialog.getByRole('button', { name: 'Stampa' }).click();
   await expect(dialog.getByRole('alert')).toContainText('bloccato');
-  await dialog.getByRole('button', { name: 'Scarica', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Scarica PDF', exact: true }).click();
   await expect(page.getByTestId('pdf-action-result')).toContainText('"downloaded":1');
 });
 
@@ -164,7 +164,7 @@ test('embedded viewer failure keeps Apri PDF and Scarica available', async ({ pa
   await dialog.locator('iframe').evaluate(frame => frame.dispatchEvent(new Event('error')));
   await expect(dialog.getByRole('alert')).toContainText('non riesce a mostrare il PDF');
   await expect(dialog.getByRole('link', { name: fallbackName })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Scarica', exact: true })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: 'Scarica PDF', exact: true })).toBeEnabled();
 });
 
 // #93: add a missing email from the preview without leaving it or sending anything.
@@ -206,7 +206,7 @@ test('missing email can be added in the preview: invalid, cancel, offline and su
   expect(await dialog.locator('iframe').getAttribute('src')).toBe(frameSrc);
   await expect(output).toHaveText(JSON.stringify({ downloaded: 0, sent: 0, lastFilename: '', savedEmails: 1 }));
   await expect(send).toBeEnabled();
-  await expect(dialog.getByRole('button', { name: 'Scarica', exact: true })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: 'Scarica PDF', exact: true })).toBeEnabled();
 });
 
 test('email save failure keeps the form and the preview', async ({ page }) => {

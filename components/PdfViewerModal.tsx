@@ -1,8 +1,7 @@
 import '../src/styles/pdf-dialogs.css';
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Download, Printer, Mail } from 'lucide-react';
-import { Button } from './Button';
-import Portal from './Portal';
+import { AlertCircle, Download, Mail, Printer, Share2 } from 'lucide-react';
+import { Button, Dialog, InlineStatus, Skeleton, TextField } from './ui';
 import { isValidEmail, normalizeEmail } from '../src/domain/deliveryChecks';
 
 interface PdfViewerModalProps {
@@ -20,9 +19,29 @@ interface PdfViewerModalProps {
   qrNote?: string;
   /** Saves only the client's email; returns false (or throws) on failure. Never sends anything. */
   onSaveEmail?: (email: string) => boolean | void | Promise<boolean | void>;
-  /** Another dialog is stacked on top: this one stops handling keys and leaves the accessibility tree. */
+  /** Another dialog is stacked on top. The native modal stack already makes this one inert. */
   suspended?: boolean;
+  /** The document is still being generated: the dialog shows a placeholder and no actions. */
+  loading?: boolean;
+  /** Generation failed: shown with a retry action when `onRetry` is set. */
+  generationError?: string;
+  onRetry?: () => void;
 }
+
+type ShareNavigator = Navigator & { canShare?: (data: { files: File[] }) => boolean };
+
+/** Web Share with files (Android/iOS share sheet: WhatsApp, Mail, Drive…). Feature-detected, never assumed. */
+function canShareFiles(): boolean {
+  try {
+    const nav = navigator as ShareNavigator;
+    if (typeof nav.share !== 'function' || typeof nav.canShare !== 'function' || typeof File === 'undefined') return false;
+    return nav.canShare({ files: [new File([new Blob(['%PDF-'], { type: 'application/pdf' })], 'preventivo.pdf', { type: 'application/pdf' })] });
+  } catch { return false; }
+}
+
+const pageCount = (doc: any): number | null => {
+  try { const pages = doc?.getNumberOfPages?.(); return Number.isFinite(pages) ? pages : null; } catch { return null; }
+};
 
 export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   isOpen,
@@ -37,31 +56,30 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   qrNote,
   onSaveEmail,
   suspended = false,
+  loading = false,
+  generationError,
+  onRetry,
 }) => {
-  const suspendedRef = useRef(suspended);
-  suspendedRef.current = suspended;
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  const closeRef = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState('');
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [frameReady, setFrameReady] = useState(false);
   const [notice, setNotice] = useState('');
   const [addingEmail, setAddingEmail] = useState(false);
   const [emailDraft, setEmailDraft] = useState('');
   const [emailError, setEmailError] = useState('');
   const [emailSaving, setEmailSaving] = useState(false);
   const [emailSaved, setEmailSaved] = useState('');
-  const addingRef = useRef(false);
-  addingRef.current = addingEmail;
-  const cancelEmailRef = useRef<() => void>(() => {});
+  const [shareable] = useState(canShareFiles);
+  const [sharing, setSharing] = useState(false);
   const emailInputRef = useRef<HTMLInputElement>(null);
   const addEmailRef = useRef<HTMLButtonElement>(null);
+  const savedStatusRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let url: string | null = null;
+    setFrameReady(false);
     if (isOpen && pdfDoc) {
-      // Convert jsPDF object to Blob URL for iframe display
+      // The jsPDF document becomes a blob URL for the embedded viewer and the new-tab fallback.
       try {
         url = pdfDoc.output('bloburl');
         setPdfUrl(url);
@@ -74,43 +92,20 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     } else {
       setPdfUrl(null);
     }
-
-    // Cleanup function to revoke the blob URL when the modal closes or component unmounts
-    return () => {
-      if (url) {
-        URL.revokeObjectURL(url);
-      }
-    };
+    return () => { if (url) URL.revokeObjectURL(url); };
   }, [isOpen, pdfDoc]);
 
+  // Some embedded viewers never fire `load` for blob PDFs: never leave the placeholder over a rendered document.
   useEffect(() => {
-    if (!isOpen) return;
-    const previous = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (suspendedRef.current) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        // Escape first cancels the email form and returns to the same preview.
-        if (addingRef.current) { cancelEmailRef.current(); return; }
-        onCloseRef.current(); return;
-      }
-      if (event.key !== 'Tab' || !dialogRef.current) return;
-      const items = Array.from(dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'));
-      if (!items.length) { event.preventDefault(); return; }
-      const index = items.indexOf(document.activeElement as HTMLElement);
-      if (event.shiftKey && index <= 0) { event.preventDefault(); items[items.length - 1].focus(); }
-      else if (!event.shiftKey && (index === items.length - 1 || index < 0)) { event.preventDefault(); items[0].focus(); }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); previous?.focus(); };
-  }, [isOpen]);
+    if (!pdfUrl || frameReady) return;
+    const timer = window.setTimeout(() => setFrameReady(true), 1500);
+    return () => window.clearTimeout(timer);
+  }, [pdfUrl, frameReady]);
 
   useEffect(() => {
     if (!isOpen) { setAddingEmail(false); setEmailDraft(''); setEmailError(''); setEmailSaved(''); }
   }, [isOpen]);
   useEffect(() => { if (addingEmail) emailInputRef.current?.focus(); }, [addingEmail]);
-  const savedStatusRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (emailSaved) savedStatusRef.current?.focus(); }, [emailSaved]);
 
   const cancelEmail = () => {
@@ -118,7 +113,12 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     setAddingEmail(false); setEmailDraft(''); setEmailError('');
     requestAnimationFrame(() => addEmailRef.current?.focus());
   };
-  cancelEmailRef.current = cancelEmail;
+
+  // Escape (and the close button) first leave the email form and return to the same preview.
+  const requestClose = () => {
+    if (addingEmail) { cancelEmail(); return; }
+    onClose();
+  };
 
   const saveEmail = async () => {
     if (!onSaveEmail || emailSaving) return;
@@ -142,92 +142,122 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     }
   };
 
-  if (!isOpen) return null;
-
   const handleDownload = () => {
-    if (pdfDoc) {
-      try { pdfDoc.save(fileName); } catch { setError('Impossibile scaricare il PDF. Riprova.'); }
-    }
+    if (!pdfDoc) return;
+    try { pdfDoc.save(fileName); setError(''); } catch { setError('Impossibile scaricare il PDF. Riprova.'); }
   };
 
   // Opens the PDF in a new tab. A blocked popup (null) is reported, never silent.
   const openPdfTab = () => {
-    if (!pdfUrl) { setError('Il PDF non è disponibile. Usa Scarica oppure torna al preventivo.'); return; }
+    if (!pdfUrl) { setError('Il PDF non è disponibile. Usa Scarica PDF oppure torna al preventivo.'); return; }
     let opened: Window | null = null;
     try { opened = window.open(pdfUrl, '_blank'); } catch { opened = null; }
-    if (!opened) setNotice('Il browser ha bloccato l’apertura del PDF. Usa Scarica per salvarlo sul telefono.');
+    if (!opened) setNotice('Il browser ha bloccato l’apertura del PDF. Usa Scarica PDF per salvarlo sul telefono.');
     else { setNotice(''); try { opened.opener = null; } catch { /* cross-origin */ } }
   };
 
+  const share = async () => {
+    if (!pdfDoc || sharing) return;
+    setSharing(true);
+    try {
+      const blob: Blob = pdfDoc.output('blob');
+      const file = new File([blob], fileName, { type: 'application/pdf' });
+      await (navigator as ShareNavigator).share({ files: [file], title: fileName.replace(/\.pdf$/i, '') } as ShareData);
+      setNotice('');
+    } catch (cause) {
+      // Closing the share sheet is a choice, not an error.
+      if (!(cause instanceof DOMException && cause.name === 'AbortError')) setNotice('Non riesco ad aprire la condivisione. Usa Scarica PDF e allega il file.');
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const ready = Boolean(pdfDoc) && !loading;
+  const pages = ready ? pageCount(pdfDoc) : null;
+  const description = loading ? 'Sto preparando il documento…'
+    : ready ? [fileName, pages ? (pages === 1 ? '1 pagina' : `${pages} pagine`) : null].filter(Boolean).join(' · ')
+    : undefined;
+
   return (
-    <Portal>
-      <div ref={dialogRef} {...(suspended ? { inert: true } as object : {})} aria-hidden={suspended || undefined} role="dialog" aria-modal={suspended ? undefined : true} aria-label="Anteprima preventivo" className="pdf-dialog pdf-preview">
-        <div className="pdf-preview-panel">
-          <header className="pdf-preview-header">
-            <h3>Anteprima</h3>
-            <button type="button" ref={closeRef} onClick={onClose}
-              className="pdf-preview-close" aria-label="Chiudi anteprima">
-              <X size={20} aria-hidden="true" />
-            </button>
-            <div className="pdf-preview-actions" role="group" aria-label="Consegna preventivo">
-              <Button onClick={handleDownload} className="pdf-preview-download">
-                <Download size={18} aria-hidden="true" /><span>Scarica</span>
-              </Button>
-              <Button variant="secondary" onClick={openPdfTab} aria-describedby="pdf-print-hint">
-                <Printer size={18} aria-hidden="true" /><span>Apri per stampare</span>
-              </Button>
-              <Button variant="secondary"
-                onClick={() => void onSendEmail?.()}
-                aria-describedby={onSendEmail ? 'pdf-delivery-recipient' : undefined}
-                disabled={!clientEmail || isSending || !onSendEmail}>
-                <Mail size={18} aria-hidden="true" /><span>{isSending ? 'Invio…' : 'Invia email'}</span>
-              </Button>
-            </div>
-          </header>
-
-          {onSendEmail && <div role="status" id="pdf-delivery-recipient" className="pdf-preview-status">
-            {clientEmail ? (isSending ? 'Invio in corso…' : 'Destinatario · ' + clientEmail + ' (confermato). Nulla viene inviato finché non premi «Invia email».')
-              : 'Per inviare il PDF, aggiungi un indirizzo email nella scheda cliente.'}
-            {!clientEmail && onSaveEmail && !addingEmail && <>{' '}<button type="button" ref={addEmailRef} className="quiet" onClick={() => { setAddingEmail(true); setEmailSaved(''); }}>Aggiungi email</button></>}
-          </div>}
-          {emailSaved && <div role="status" ref={savedStatusRef} tabIndex={-1} className="pdf-preview-status">{emailSaved}</div>}
-          {addingEmail && onSaveEmail && <form className="pdf-preview-status" noValidate onSubmit={event => { event.preventDefault(); void saveEmail(); }}>
-            <label htmlFor="pdf-client-email">Email del cliente</label>{' '}
-            <input id="pdf-client-email" ref={emailInputRef} type="email" inputMode="email" autoComplete="off" value={emailDraft}
-              aria-invalid={Boolean(emailError)} aria-describedby={emailError ? 'pdf-client-email-error' : undefined}
-              disabled={emailSaving} onChange={event => { setEmailDraft(event.target.value); setEmailError(''); }} />{' '}
-            <Button type="submit" disabled={emailSaving}>{emailSaving ? 'Salvataggio…' : 'Salva email'}</Button>{' '}
-            <button type="button" className="quiet" onClick={cancelEmail} disabled={emailSaving}>Annulla</button>
-            <p className="pdf-preview-fallback">Modifica solo il contatto del cliente: non invia il PDF.</p>
-            {emailError && <p id="pdf-client-email-error" role="alert" className="pdf-preview-error">{emailError}</p>}
-          </form>}
-          {onCompleteProfile && profileMissing.length > 0 && <div role="status" className="pdf-preview-status">
-            Profilo aziendale incompleto ({profileMissing.join(', ')}). <button type="button" className="quiet" onClick={onCompleteProfile}>Completa profilo</button>
-          </div>}
-          {error && <p role="alert" className="pdf-preview-error">{error}</p>}
-          {qrNote && <div role="status" data-testid="pdf-qr-note" className="pdf-preview-status">{qrNote}</div>}
-          {notice && <p role="alert" className="pdf-preview-error">{notice}</p>}
-          <p id="pdf-print-hint" className="pdf-preview-fallback">
-            «Apri per stampare» apre il PDF in una nuova scheda: poi usa Stampa del visualizzatore. Non avvia la stampa e non invia nulla.
-          </p>
-          {pdfUrl
-            ? <p className="pdf-preview-fallback">Se l’anteprima non è visibile, <a href={pdfUrl} target="_blank" rel="noopener noreferrer" onClick={event => { event.preventDefault(); openPdfTab(); }}>apri il PDF in una nuova scheda</a> oppure usa Scarica.</p>
-            : <p className="pdf-preview-fallback">Anteprima non disponibile. <button type="button" className="quiet" onClick={onClose}>Torna al preventivo</button>: il preventivo resta modificabile.</p>}
-
-          <div className="pdf-preview-frame">
-            {pdfUrl ? (
-              <iframe
-                src={pdfUrl}
-                title="Anteprima preventivo"
-                tabIndex={-1}
-                ref={frame => { if (frame && !frame.dataset.errorBound) { frame.dataset.errorBound = '1'; frame.addEventListener('error', () => setNotice('Il browser non riesce a mostrare il PDF qui. Usa «apri il PDF in una nuova scheda» o Scarica.')); } }}
-              />
-            ) : (
-              <div>{error ? 'Anteprima non disponibile.' : 'Caricamento PDF...'}</div>
-            )}
-          </div>
+    <Dialog open={isOpen} onClose={requestClose} title="Anteprima preventivo" description={description}
+      size="wide" closeLabel="Chiudi anteprima" className={`pdf-preview-dialog${suspended ? ' is-suspended' : ''}`}>
+      <div className="pdf-preview">
+        <div className="pdf-preview__actions" role="group" aria-label="Consegna preventivo">
+          <Button onClick={handleDownload} disabled={!ready} iconStart={<Download size={18} aria-hidden="true" />} className="pdf-preview__primary">
+            <span>Scarica PDF</span>
+          </Button>
+          {onSendEmail && <Button variant="secondary" onClick={() => void onSendEmail()} loading={isSending}
+            aria-describedby="pdf-delivery-recipient" disabled={!ready || !clientEmail}
+            iconStart={isSending ? undefined : <Mail size={18} aria-hidden="true" />}>
+            <span>{isSending ? 'Invio…' : 'Invia email'}</span>
+          </Button>}
+          {shareable && <Button variant="secondary" onClick={() => void share()} loading={sharing} disabled={!ready}
+            iconStart={sharing ? undefined : <Share2 size={18} aria-hidden="true" />}>
+            <span>Condividi</span>
+          </Button>}
+          <Button variant="outline" onClick={openPdfTab} disabled={!ready} aria-describedby="pdf-print-hint"
+            iconStart={<Printer size={18} aria-hidden="true" />}>
+            <span>Stampa</span>
+          </Button>
         </div>
+        <p id="pdf-print-hint" className="sr-only">«Stampa» apre il PDF in una nuova scheda: poi usa Stampa del visualizzatore. Non avvia la stampa e non invia nulla.</p>
+
+        <div className="pdf-preview__notes">
+          {onSendEmail && ready && <InlineStatus id="pdf-delivery-recipient" tone={clientEmail ? 'info' : 'warning'} className="pdf-preview__recipient"
+            action={!clientEmail && onSaveEmail && !addingEmail
+              ? <Button ref={addEmailRef} variant="outline" onClick={() => { setAddingEmail(true); setEmailSaved(''); }}>Aggiungi email</Button>
+              : undefined}>
+            {clientEmail
+              ? (isSending ? 'Invio in corso…' : <>Destinatario · {clientEmail} (confermato). Nulla viene inviato finché non premi «Invia email».</>)
+              : 'Per inviare il PDF, aggiungi un indirizzo email nella scheda cliente.'}
+          </InlineStatus>}
+          {emailSaved && <div ref={savedStatusRef} tabIndex={-1} className="pdf-preview__focus-target">
+            <InlineStatus tone={navigator.onLine ? 'success' : 'offline'}>{emailSaved}</InlineStatus>
+          </div>}
+          {addingEmail && onSaveEmail && <form className="pdf-preview__email" noValidate onSubmit={event => { event.preventDefault(); void saveEmail(); }}>
+            <TextField ref={emailInputRef} id="pdf-client-email" label="Email del cliente" hint="Modifica solo il contatto del cliente: non invia il PDF"
+              type="email" inputMode="email" autoComplete="off" spellCheck={false} value={emailDraft}
+              aria-invalid={Boolean(emailError) || undefined}
+              aria-describedby={['pdf-client-email-hint', emailError ? 'pdf-client-email-error' : ''].filter(Boolean).join(' ')}
+              disabled={emailSaving} onChange={event => { setEmailDraft(event.target.value); setEmailError(''); }} />
+            {emailError && <p id="pdf-client-email-error" role="alert" className="ui-field__error"><AlertCircle aria-hidden="true" size={16} /><span>{emailError}</span></p>}
+            <div className="pdf-preview__email-actions">
+              <Button variant="ghost" onClick={cancelEmail} disabled={emailSaving}>Annulla</Button>
+              <Button type="submit" loading={emailSaving}>{emailSaving ? 'Salvataggio…' : 'Salva email'}</Button>
+            </div>
+          </form>}
+          {onCompleteProfile && profileMissing.length > 0 && <InlineStatus tone="warning" live="off"
+            action={<Button variant="outline" onClick={onCompleteProfile}>Completa profilo</Button>}>
+            Profilo aziendale incompleto: manca {profileMissing.join(', ')}. Il PDF esce senza questi dati.
+          </InlineStatus>}
+          {qrNote && <p data-testid="pdf-qr-note" className="pdf-preview__meta">{qrNote}</p>}
+          {generationError && <InlineStatus tone="danger" title="Il PDF non è stato creato"
+            action={onRetry ? <Button variant="outline" onClick={onRetry}>Riprova</Button> : undefined}>{generationError}</InlineStatus>}
+          {error && <InlineStatus tone="danger">{error}</InlineStatus>}
+          {notice && <InlineStatus tone="warning" live="assertive">{notice}</InlineStatus>}
+        </div>
+
+        <div className="pdf-preview__frame" data-state={pdfUrl ? (frameReady ? 'ready' : 'loading') : loading ? 'loading' : 'empty'}>
+          {pdfUrl && <iframe
+            src={pdfUrl}
+            title="Anteprima preventivo"
+            tabIndex={-1}
+            onLoad={() => setFrameReady(true)}
+            ref={frame => { if (frame && !frame.dataset.errorBound) { frame.dataset.errorBound = '1'; frame.addEventListener('error', () => setNotice('Il browser non riesce a mostrare il PDF qui. Usa «apri il PDF in una nuova scheda» o Scarica PDF.')); } }}
+          />}
+          {(!pdfUrl || !frameReady) && <div className="pdf-preview__placeholder" aria-hidden={pdfUrl ? true : undefined}>
+            {(loading || pdfUrl) ? <div className="pdf-preview__sheet"><Skeleton lines={3} /><Skeleton lines={5} /><Skeleton lines={2} /></div>
+              : <p>{error || generationError ? 'Anteprima non disponibile.' : 'Nessun documento da mostrare.'}</p>}
+          </div>}
+          {loading && !pdfUrl && <p className="sr-only" role="status">Preparazione del PDF in corso…</p>}
+        </div>
+
+        {pdfUrl
+          ? <p className="pdf-preview__fallback">Anteprima vuota o tagliata sul telefono? <a href={pdfUrl} target="_blank" rel="noopener noreferrer" onClick={event => { event.preventDefault(); openPdfTab(); }}>apri il PDF in una nuova scheda</a> oppure usa Scarica PDF.</p>
+          : !loading && <p className="pdf-preview__fallback">Il preventivo resta modificabile. <button type="button" className="pdf-preview__link" onClick={onClose}>Torna al preventivo</button></p>}
       </div>
-    </Portal>
+    </Dialog>
   );
 };
+
+export default PdfViewerModal;
