@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { neonAuth, supabase } from '../integrations/neon/client';
+import { authClient as neonAuth, onAuthStateChange } from '../services/auth';
 
 type Session = NonNullable<Awaited<ReturnType<typeof neonAuth.getSession>>['data']>;
 interface SessionContextType {
@@ -85,7 +85,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         if (active && generation.current === request) setSessionError(true);
       });
     };
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
+    const { data: { subscription } } = onAuthStateChange(event => {
       if (!active) return;
       if (event === 'SIGNED_OUT') {
         generation.current++;

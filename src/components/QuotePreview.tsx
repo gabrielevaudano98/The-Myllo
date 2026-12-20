@@ -1,6 +1,6 @@
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { useId } from 'react';
-import type { CalculatedRoom, Quote } from '../types';
+import type { CalculatedRoom, Quote } from '../../types';
 import { totals, money } from '../domain/quote';
 import { formatQuantity } from '../domain/format';
 import { roomRows } from '../domain/roomLines';

@@ -1,6 +1,6 @@
 # ADR 0005 — Inventario di dipendenze e codice duplicato, piano di migrazione (#27, #37)
 
-Stato: inventario misurato su `wt-g35` (grep sugli import, `npm audit --omit=dev`). Da rieseguire a ogni tranche.
+Stato: inventario misurato su `wt-g35` (grep sugli import, `npm audit --omit=dev`), aggiornato dopo #37 (§4). Da rieseguire a ogni tranche.
 
 ## 1. Dipendenze di produzione
 `@neon/neon-js` fornisce sia Auth sia il client Data API (`integrations/neon/client.ts`, import da `@neon/neon-js/supabase`: compatibilità API, non il pacchetto Supabase).
@@ -40,5 +40,20 @@ Ogni passo è una PR piccola, con `lint`, `typecheck`, test e build verdi, senza
 
 Regole trasversali: nessuna migrazione dati distruttiva senza backup verificato; ogni migrazione ha fixture e test; il rollback di ogni passo è il revert (vedi `ROLLBACK.md`).
 
+## 4. Stato dopo la tranche #37 (`wt-h37`)
+Eseguiti i passi 1, 2 e 3 (parte `QuoteEditor`) e l'inizio del 5; misure con il grafo degli import (`tests/architecture.test.mjs`).
+
+**Dipendenze** (solo `package.json`; `package-lock.json` da rigenerare con `npm install` prima di `npm ci` in CI): rimossi `@supabase/supabase-js`, `@supabase/auth-ui-react`, `@supabase/auth-ui-shared` (zero import); spostati in `devDependencies` `tailwindcss`, `autoprefixer`, `postcss`, `sharp` (usato solo da `tests/pdf-image-format.test.mjs`), `@capacitor/assets`, `@capacitor/cli` (solo tipo in `capacitor.config.ts`). Restano aperti: lockfile doppio (`pnpm-lock.yaml` + `pnpm-workspace.yaml`, non toccati), `@dyad-sh/react-vite-component-tagger`, `@types/react` 18.
+
+**Componenti** — spostati con `git mv` da `components/` a `src/components/`: AccountSecurity, ClientForm, ConfirmationModal, ExternalEditor, GenericEditor, LightCopyDialog, ModulesSettingsSection, PdfViewerModal, RoomForm, SettingsPage, `room-form/{Dimensions,Extras,Internal}Section`. Per le coppie divergenti si è tenuta la versione **effettivamente importata dall'app** (non quella di `src/`, che era morta): ModulesSettingsSection e `room-form/{Dimensions,Internal}Section` dalla radice, Header e QuoteWizardStep1 da `src/`. `constants.ts` → `src/constants/rooms.ts`.
+
+**Eliminati** (zero importatori o alias di 2 righe): `components/{Header,QuoteTypeModal,QuoteWizardStep1,SwipeToDelete,ModulesManager,Portal,Button}.tsx`; `src/components/{Button,ClientForm,PdfViewerModal,ModulesManager,ModulesSettingsSection,SubjectModal,QuoteTypeModal}.tsx`, `src/components/room-form/{Dimensions,Internal}Section.tsx` (copie morte), `src/components/ui/NumberInput.tsx`, `hooks/useRoomFormLogic.ts`, `src/pages/App.tsx`, `src/types.ts`; dichiarazioni ambient che duplicavano i moduli reali: `src/services/db.d.ts`, `src/i18n/pdf.d.ts`, `src/types/pdf-i18n.d.ts`, `src/utils/platform.d.ts`; CSS `.quote-type*` usato solo dal modal rimosso. `src/components/QuoteTypeModal.tsx` era usato solo dalla fixture `tests/visual/quote.html?newquote=1`: la fixture ora mostra il flusso reale `NewQuoteDialog` e il test Playwright verifica quello. Variabili `VITE_SUPABASE_*` tolte da `src/env.d.ts` (mai lette).
+
+**Adapter**: `src/services/auth.ts` (`authClient`, `getAccessToken`, `onAuthStateChange`) è l'unico accesso della UI a Neon Auth (Login, AccountSecurity, SessionContext, useQuoteEmail); l'export `supabase` del client è ora `dataApi`. ESLint vieta `integrations/*` da pagine, componenti, hook, contesti e primitivi.
+
+**Decisione su `components/ui`**: resta alla radice (barrel invariato) in questa tranche: è l'albero più importato (≈40 file) e il design system #36 è in lavorazione in parallelo; il trasferimento in `src/components/ui` è un codemod meccanico da fare dopo l'integrazione dei rami aperti, insieme allo spostamento di `types.ts` in `src/`.
+
+**Prossimi passi**: toast fuori da `translation.ts`; tipi condivisi da `services/preferences` e `utils/roomMeasures` nel dominio; `any`/`exhaustive-deps` per cartella; Zod (o validatori manuali) ai confini `db.ts`/`offline.ts` con fixture di payload storici (#28, #29); spostare `components/ui` e `types.ts` sotto `src/`.
+
 ## Fonti
-npm, [`npm audit`](https://docs.npmjs.com/cli/commands/npm-audit); GitHub, [Secure use of Actions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions); martinfowler.com, [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+npm, [`npm audit`](https://docs.npmjs.com/cli/commands/npm-audit); GitHub, [Secure use of Actions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions); martinfowler.com, [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html); npm, [`devDependencies`](https://docs.npmjs.com/cli/configuring-npm/package-json#devdependencies); React, [`rules-of-hooks` lint](https://react.dev/reference/eslint-plugin-react-hooks/lints/rules-of-hooks); Bulletproof React, [project structure](https://github.com/alan2207/bulletproof-react/blob/master/docs/project-structure.md) (flusso di import unidirezionale applicato da ESLint).

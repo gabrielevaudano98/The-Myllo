@@ -9,9 +9,8 @@ import ts from 'typescript';
  * acceptance still belongs to the browser matrix and independent reviewer.
  * CSS token definitions live in shared styles, not in these feature files.
  */
-const components = ['components/ClientForm.tsx', 'components/PdfViewerModal.tsx'];
+const components = ['src/components/ClientForm.tsx', 'src/components/PdfViewerModal.tsx'];
 const styles = ['src/styles/customer-form.css', 'src/styles/pdf-dialogs.css'];
-const aliases = ['src/components/ClientForm.tsx', 'src/components/PdfViewerModal.tsx'];
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const line = (source, offset) => source.slice(0, offset).split('\n').length;
 const legacyUtility = /\b(?:bg|text|border|ring|outline|fill|stroke|shadow|from|via|to)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|brand|white|black)(?:-\d{2,3})?(?=\b|\/)/g;
@@ -66,17 +65,7 @@ test('migrated client and PDF features only use canonical design tokens', () => 
   const issues = [...components.flatMap(file => problems(file, read(file))),
     ...styles.flatMap(file => problems(file, read(file), true))];
   assert.deepEqual(issues, [], issues.join('\n'));
-  for (const file of components) assert.match(read(file), /import \{[^}]*\bButton\b[^}]*\} from ['"]\.\/(?:Button|ui)['"]/, `${file}: use canonical Button`);
-});
-
-test('migrated component aliases forward to the root implementation', () => {
-  for (const alias of aliases) {
-    const name = alias.split('/').pop().replace(/\.tsx$/, '');
-    const source = read(alias);
-    assert.ok(source.includes(`../../components/${name}`), `${alias}: missing canonical import`);
-    assert.doesNotMatch(source, /(?:useState\s*\(|function\s+\w+\s*\(|return\s*\(?\s*<)/,
-      `${alias}: duplicate implementation`);
-  }
+  for (const file of components) assert.match(read(file), /import \{[^}]*\bButton\b[^}]*\} from ['"](?:\.\.\/)+components\/ui['"]/, `${file}: use canonical Button`);
 });
 
 test('design guard catches regressions and accepts semantic styles', () => {
@@ -108,7 +97,7 @@ const primitives = ['Button', 'IconButton', 'Field', 'SegmentedControl', 'Card',
 const tokenStyles = ['src/styles/ui.css', 'src/styles/workspace.css', 'src/styles/registry.css', 'src/styles/settings.css', 'src/styles/quote-editor.css', 'src/pages/Login.css'];
 
 test('ui primitives and shared stylesheets use only semantic tokens', () => {
-  const issues = [...[...primitives, 'components/ConfirmationModal.tsx', 'src/components/SubjectModal.tsx'].flatMap(file => problems(file, read(file))),
+  const issues = [...[...primitives, 'src/components/ConfirmationModal.tsx'].flatMap(file => problems(file, read(file))),
     ...tokenStyles.flatMap(file => problems(file, read(file), true))];
   assert.deepEqual(issues, [], issues.join('\n'));
 });

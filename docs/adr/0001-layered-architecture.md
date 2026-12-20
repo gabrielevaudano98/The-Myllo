@@ -24,15 +24,15 @@ domain     (funzioni pure: importi, selettori, validazioni; nessun I/O, nessun R
 | `src/domain` | `types`, altri file di `domain`, `src/utils` puri | React, lucide, toast, `components`, `pages`, `hooks`, `contexts`, `navigation`, `integrations`, `services/*` (eccezione: `services/preferences`, solo tipi/costanti, da eliminare) |
 | `src/services` | `domain`, `integrations`, `types` | `pages`, `components`, `react-dom`, `react-hot-toast` |
 | `components/ui` (primitivi, ADR 0003) | React, lucide, `domain` | `pages`, `services`, `hooks`, `contexts` |
-| `pages` / `components` | tutto sotto di sé | — (ma mai adapter concreti direttamente: vietato UI → `integrations/neon` dopo la migrazione, #27) |
+| `pages` / `components` / `hooks` / `contexts` | tutto sotto di sé | adapter concreti: UI → `integrations/*` è errore ESLint da #37 (usare `services/auth`, `services/db`, `services/offline`) |
 
 Regole di contenuto: nessuna chiamata di rete nel dominio; il dominio riceve i dati e restituisce risultati. Il PDF e la UI leggono la stessa proiezione di una revisione (#71, #46).
 
 ## Debito noto (warning, non errore)
-- `src/pages/QuoteEditor.tsx`: `return null` prima degli hook (`rules-of-hooks`, 59 occorrenze). Fix: wrapper con guardia + componente interno. Declassato a `warn` in un blocco dedicato.
+- ~~`src/pages/QuoteEditor.tsx`: `return null` prima degli hook~~ risolto in #37 (guardia `QuoteEditor` + `QuoteEditorContent`); `rules-of-hooks` è `error` ovunque.
 - `src/services/translation.ts` importa `react-hot-toast`: spostare il toast nel chiamante. `warn`.
 - `src/domain/*` importa `services/preferences` e `src/utils/roomMeasures`: spostare i tipi condivisi nel dominio.
-- ~110 `any` e ~60 `exhaustive-deps` in `warn`. Regola: **non si aggiungono nuovi warning**; si alza una regola a `error` solo dopo averla azzerata.
+- `any` ed `exhaustive-deps` in `warn` (109 warning totali dopo #37, erano 173). Regola: **non si aggiungono nuovi warning**; si alza una regola a `error` solo dopo averla azzerata.
 
 ## Conseguenze
 + I confini sono eseguiti dalla CI, non dalla memoria.

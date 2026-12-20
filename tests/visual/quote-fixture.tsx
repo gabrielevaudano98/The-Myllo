@@ -9,9 +9,9 @@ import { commitLocal } from '../../src/domain/saveOutcome';
 import { priced } from '../../src/domain/quote';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
-import { LoginQuoteTypeModal } from '../../src/components/QuoteTypeModal';
+import { NewQuoteDialog } from '../../src/components/NewQuoteDialog';
 import AppLayout from '../../src/components/AppLayout';
-import { ConfirmationModal } from '../../components/ConfirmationModal';
+import { ConfirmationModal } from '../../src/components/ConfirmationModal';
 import { useWorkspaceRouter } from '../../src/navigation/useWorkspaceRouter';
 import { roomRouteFallback, sectionRoot } from '../../src/navigation/routes';
 
@@ -142,7 +142,7 @@ function Fixture() {
       {rowsCase && <output className="sr-only" data-testid="stored-work">{JSON.stringify(quote.workItems)}</output>}
       {discountCase && <output className="break-all" data-testid="stored-quote">{JSON.stringify({ discount: quote.discount, totalCost: quote.totalCost, writes })}</output>}
       {/* Resume is opt-in here (?resume=1) so tests that reload the page start from step 1. */}
-      {params.has('newquote') && <LoginQuoteTypeModal isOpen onClose={() => {}} onSelect={() => {}} />}
+      {params.has('newquote') && <NewQuoteDialog open onClose={() => {}} fixedClient={{ id: client.id, name: client.name }} onCreate={() => {}} />}
       {editor}
     </main>
     <Toaster/>

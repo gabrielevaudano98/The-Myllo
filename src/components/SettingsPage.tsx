@@ -1,20 +1,20 @@
-import { useSession } from '../src/contexts/SessionContext';
+import { useSession } from '../contexts/SessionContext';
 import { AccountSecurity } from './AccountSecurity';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, LogOut, Moon, Sun, Monitor, QrCode } from 'lucide-react';
-import { Button, Card, Dialog, InlineStatus, SegmentedControl, TextAreaField, TextField } from './ui';
-import { CompanySettings } from '../types';
-import type { SaveOutcome, SettingsCommand } from '../src/domain/settingsSave';
-import { pruneEdits, createDraftStore, type SettingsEdits } from '../src/domain/settingsDraft';
-import { SECTION_KEYS, sectionEdits, sectionErrors, type SettingsSection } from '../src/domain/settingsValidation';
-import { companyFooterLines, companyHeaderLines } from '../src/domain/companyContact';
-import { resolveQrTarget } from '../src/domain/qrTarget';
-import type { ThemePreference } from '../src/utils/theme';
-import '../src/styles/settings.css';
-import { StoragePanel } from '../src/components/StoragePanel';
-import { BackLink } from '../src/components/BackLink';
-import { APP_VERSION_LABEL } from '../src/utils/appVersion';
-import { LEAVE_DISCARD_EVENT } from '../src/navigation/useWorkspaceRouter';
+import { Button, Card, Dialog, InlineStatus, SegmentedControl, TextAreaField, TextField } from '../../components/ui';
+import { CompanySettings } from '../../types';
+import type { SaveOutcome, SettingsCommand } from '../domain/settingsSave';
+import { pruneEdits, createDraftStore, type SettingsEdits } from '../domain/settingsDraft';
+import { SECTION_KEYS, sectionEdits, sectionErrors, type SettingsSection } from '../domain/settingsValidation';
+import { companyFooterLines, companyHeaderLines } from '../domain/companyContact';
+import { resolveQrTarget } from '../domain/qrTarget';
+import type { ThemePreference } from '../utils/theme';
+import '../styles/settings.css';
+import { StoragePanel } from './StoragePanel';
+import { BackLink } from './BackLink';
+import { APP_VERSION_LABEL } from '../utils/appVersion';
+import { LEAVE_DISCARD_EVENT } from '../navigation/useWorkspaceRouter';
 
 const draftStore = createDraftStore();
 

@@ -1,4 +1,4 @@
-import { SurfaceType } from "./types";
+import { SurfaceType } from "../../types";
 
 export const ROOM_PRESETS = [
   "Camera da letto",

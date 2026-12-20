@@ -39,7 +39,7 @@ test('pdfService uses the helper, honours excludeQr, and the modal keeps fallbac
   assert.match(pdf, /resolveQrTarget\(settings\.website\)/);
   assert.match(pdf, /!options\?\.excludeQr/);
   assert.doesNotMatch(pdf, /toDataURL\(site/);
-  const modal = await readFile(new URL('../components/PdfViewerModal.tsx', import.meta.url), 'utf8');
+  const modal = await readFile(new URL('../src/components/PdfViewerModal.tsx', import.meta.url), 'utf8');
   assert.match(modal, /apri il PDF in una nuova scheda/);
   assert.match(modal, /<span>Stampa<\/span>/);
   assert.match(modal, /Stampa del visualizzatore/);

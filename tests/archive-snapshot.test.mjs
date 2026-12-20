@@ -11,7 +11,7 @@ const compiled = await build({
     setup(b) {
       b.onResolve({ filter: /integrations\/neon\/client$/ }, () => ({ path: 'stub', namespace: 'test' }));
       b.onLoad({ filter: /.*/, namespace: 'test' }, () => ({
-        contents: 'export const supabase = { from: (...args) => globalThis.__fakeDataApi(...args) };\nexport const neonAuth = {};',
+        contents: 'export const dataApi = { from: (...args) => globalThis.__fakeDataApi(...args) };\nexport const neonAuth = {};',
         loader: 'js',
       }));
     },

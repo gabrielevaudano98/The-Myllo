@@ -152,7 +152,7 @@ Regole: mobile first (`min-width` media query), container query per liste dense 
 
 ## 6. Inventario componenti (`components/ui/`)
 
-Import: `import { Button, Dialog, … } from '../components/ui'` (barrel `components/ui/index.ts`). `components/Button.tsx` riesporta il primitivo per i vecchi import. Galleria viva con dati sintetici: `tests/visual/ui-primitives.html` (`?theme=dark`), contratti tastiera/ARIA in `tests/browser/ui-primitives.spec.ts`.
+Import: `import { Button, Dialog, … } from '../../components/ui'` (da `src/components` o `src/pages`; barrel `components/ui/index.ts`, unico punto d'ingresso: i vecchi alias `components/Button.tsx`, `src/components/Button.tsx` e `src/components/ui/NumberInput.tsx` sono stati rimossi in #37). Galleria viva con dati sintetici: `tests/visual/ui-primitives.html` (`?theme=dark`), contratti tastiera/ARIA in `tests/browser/ui-primitives.spec.ts`.
 
 | Componente | API (props principali) | Stati e regole |
 |---|---|---|

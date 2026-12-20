@@ -2,7 +2,7 @@ import type { SaveOutcome, SettingsCommand } from '../domain/settingsSave';
 import React from 'react';
 import type { ThemePreference } from "../utils/theme";
 import { CompanySettings } from '../../types';
-import { SettingsPage } from '../../components/SettingsPage';
+import { SettingsPage } from '../components/SettingsPage';
 
 interface SettingsScreenProps {
   theme: ThemePreference;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { CalculatedRoom, SurfaceType, Dimensions, ExtraItem, ReferencePhoto } from '../types';
+import { CalculatedRoom, SurfaceType, Dimensions, ExtraItem, ReferencePhoto } from '../../types';
 import { DEFAULT_HEIGHT, ROOM_PRESETS, PAINT_TYPES } from '../constants';
 
 import { getRoomMeasures } from '../utils/roomMeasures';

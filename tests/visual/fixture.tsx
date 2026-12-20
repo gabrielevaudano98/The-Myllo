@@ -4,7 +4,7 @@ import { customerMatches } from '../../src/domain/customer';
 import { matchKey, quoteKey } from '../../src/domain/quote';
 import { Dashboard } from '../../src/pages/Dashboard';
 import { ClientDetails } from '../../src/pages/ClientDetails';
-import { ClientForm } from '../../components/ClientForm';
+import { ClientForm } from '../../src/components/ClientForm';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 import type { Client } from '../../types';

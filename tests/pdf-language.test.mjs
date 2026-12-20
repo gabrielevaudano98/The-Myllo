@@ -24,7 +24,7 @@ async function loadDb() {
       name: 'stub', setup(b) {
         b.onResolve({ filter: /integrations\/neon\/client$/ }, () => ({ path: 'stub', namespace: 'test' }));
         b.onLoad({ filter: /.*/, namespace: 'test' }, () => ({
-          contents: 'export const supabase = { from: (...a) => globalThis.__fake(...a) };\nexport const neonAuth = {};', loader: 'js',
+          contents: 'export const dataApi = { from: (...a) => globalThis.__fake(...a) };\nexport const neonAuth = {};', loader: 'js',
         }));
       },
     }],

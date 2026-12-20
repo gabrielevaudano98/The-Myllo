@@ -297,18 +297,3 @@
 .quote-photos__picker[data-busy] { cursor: progress; }
 @media (max-width: 599px) { .quote-photos__picker { inline-size: 100%; } }
 
-/* ---------- New quote: type choice (QuoteTypeModal) ---------- */
-.quote-type-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.quote-type {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
-  inline-size: 100%; min-height: 72px; padding: var(--space-3) var(--space-4); text-align: start;
-  border: 1px solid var(--color-line-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink);
-  font: inherit; font-family: var(--ui-font); cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
-}
-.quote-type:hover { background: var(--color-sunken); border-color: var(--color-primary); }
-.quote-type__icon { display: grid; place-items: center; inline-size: 44px; block-size: 44px; border-radius: var(--radius-md); background: var(--color-selected); color: var(--color-primary); }
-.quote-type__text { display: grid; gap: 2px; min-width: 0; }
-.quote-type__label { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
-.quote-type__hint { font-size: var(--text-small); color: var(--color-ink-muted); overflow-wrap: anywhere; }
-.quote-type__chevron { color: var(--color-ink-muted); }

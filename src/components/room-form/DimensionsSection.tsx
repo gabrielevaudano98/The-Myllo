@@ -1,10 +1,11 @@
 import React from 'react';
-import { Calculator, PencilLine, MoveVertical, Box, ArrowUpFromLine, Check } from 'lucide-react';
-import { Dimensions, SurfaceType } from '../../types';
-import { NumberInput } from '../ui/NumberInput';
-
-// Definiamo il tipo localmente per risolvere l'errore di importazione
-export type CalculationMode = 'auto' | 'manual';
+import { DoorOpen, RectangleHorizontal, Trash2 } from 'lucide-react';
+import { Button, IconButton, SegmentedControl } from '../../../components/ui';
+import { NumberField } from '../../../components/ui/NumberInput';
+import { Dimensions, Opening, SurfaceType } from '../../../types';
+import type { CalculationMode } from '../../hooks/useRoomFormLogic';
+import { openingArea, openingFieldKey, type MeasureField } from '../../utils/roomMeasures';
+import { formatMeasure, newOpening, OPENING_DEFAULTS, type measureBreakdown } from '../../domain/roomMeasurements';
 
 interface DimensionsSectionProps {
   calcMode: CalculationMode;
@@ -16,162 +17,133 @@ interface DimensionsSectionProps {
   manualCeiling: number;
   setManualCeiling: (val: number) => void;
   surfaceType: SurfaceType;
+  setSurfaceType: (type: SurfaceType) => void;
+  breakdown: ReturnType<typeof measureBreakdown>;
+  /** Errors to show now (touched fields, or all after a save attempt). */
+  errors: Partial<Record<MeasureField, string>>;
+  onTouch: (field: MeasureField) => void;
 }
 
-export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
-  calcMode, setCalcMode, dims, setDims, manualWalls, setManualWalls, manualCeiling, setManualCeiling, surfaceType
-}) => {
-  
-  const previewArea = calcMode === 'auto' 
-    ? ((surfaceType !== SurfaceType.CEILING ? (dims.length + dims.width) * 2 * dims.height : 0) + (surfaceType !== SurfaceType.WALLS ? dims.length * dims.width : 0))
-    : ((surfaceType !== SurfaceType.CEILING ? manualWalls : 0) + (surfaceType !== SurfaceType.WALLS ? manualCeiling : 0));
+const SURFACES: { value: SurfaceType; label: string }[] = [
+  { value: SurfaceType.ALL, label: 'Pareti e soffitto' },
+  { value: SurfaceType.WALLS, label: 'Pareti' },
+  { value: SurfaceType.CEILING, label: 'Soffitto' },
+];
 
-  const numberInputClasses = "w-full pl-3 pr-8 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 border-l-4 border-l-slate-600 dark:border-l-slate-400 rounded-xl font-bold text-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none transition-all shadow-sm text-center";
-  const manualInputClasses = "w-full pl-10 pr-10 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 border-l-4 border-l-slate-600 dark:border-l-slate-400 rounded-xl font-bold text-xl text-slate-900 dark:text-white focus:ring-2 focus:ring-brand-500 outline-none transition-all shadow-sm";
+const MODES: { value: CalculationMode; label: string }[] = [
+  { value: 'auto', label: 'Misure stanza' },
+  { value: 'manual', label: 'm² già calcolati' },
+];
+
+export const measureFieldId = (field: MeasureField) => `measure-${field.replace(/:/g, '-')}`;
+
+const newId = () => Math.random().toString(36).slice(2, 11);
+
+/** Labels «Porta 1», «Finestra 2»: numbered within each kind, in list order. */
+const openingLabels = (openings: Opening[]) => {
+  const seen: Record<string, number> = {};
+  return openings.map(item => `${OPENING_DEFAULTS[item.kind].label} ${(seen[item.kind] = (seen[item.kind] ?? 0) + 1)}`);
+};
+
+export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
+  calcMode, setCalcMode, dims, setDims, manualWalls, setManualWalls, manualCeiling, setManualCeiling,
+  surfaceType, setSurfaceType, breakdown, errors, onTouch,
+}) => {
+  const hasWalls = surfaceType !== SurfaceType.CEILING;
+  const hasCeiling = surfaceType !== SurfaceType.WALLS;
+  const openings = dims.openings ?? [];
+  const labels = openingLabels(openings);
+  const setOpening = (id: string, patch: Partial<Opening>) =>
+    setDims({ ...dims, openings: openings.map(item => (item.id === id ? { ...item, ...patch } : item)) });
+  const addOpening = (kind: Opening['kind']) => setDims({ ...dims, openings: [...openings, newOpening(kind, newId())] });
+  const removeOpening = (id: string) => setDims({ ...dims, openings: openings.filter(item => item.id !== id) });
+
+  const measure = (field: 'length' | 'width' | 'height', label: string, hint?: string) => (
+    <NumberField id={measureFieldId(field)} label={label} unit="m" unitName="in metri" hint={hint}
+      value={dims[field]} emptyValue={NaN} showZero error={errors[field]} onBlur={() => onTouch(field)}
+      onChange={value => setDims({ ...dims, [field]: value })} />
+  );
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-            <span className="flex items-center justify-center w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300">2</span>
-            <label className="text-sm font-bold text-slate-800 dark:text-white">
-            Misure Stanza
-            </label>
-        </div>
-        
-        {/* Simplified Toggle */}
-        <div className="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5">
-            <button
-                onClick={() => setCalcMode('auto')}
-                aria-label="Calcolo Automatico"
-                className={`px-3 py-1.5 rounded-md transition-all flex items-center justify-center ${calcMode === 'auto' ? 'bg-white dark:bg-slate-600 shadow-sm text-slate-900 dark:text-white' : 'text-slate-400 hover:text-slate-600'}`}
-            >
-                <Calculator size={14}/>
-            </button>
-            <button
-                onClick={() => setCalcMode('manual')}
-                aria-label="Calcolo Manuale"
-                className={`px-3 py-1.5 rounded-md transition-all flex items-center justify-center ${calcMode === 'manual' ? 'bg-white dark:bg-slate-600 shadow-sm text-slate-900 dark:text-white' : 'text-slate-400 hover:text-slate-600'}`}
-            >
-                <PencilLine size={14}/>
-            </button>
-        </div>
-      </div>
+    <section className="room-section" aria-labelledby="room-measures-title">
+      <h2 id="room-measures-title" className="room-section__title">Misure</h2>
+      <SegmentedControl label="Superfici da trattare" options={SURFACES} value={surfaceType} onChange={setSurfaceType} />
+      <SegmentedControl label="Come inserisci le misure" options={MODES} value={calcMode} onChange={setCalcMode} />
 
-      <div className="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
-        
-        {calcMode === 'auto' ? (
-            <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                    {/* Length */}
-                    <div className="space-y-1.5">
-                        <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase flex items-center gap-1.5">
-                            <div className="w-1 h-3 bg-brand-400 rounded-full"></div> Lunghezza
-                        </label>
-                        <div className="relative">
-                            <NumberInput 
-                                className={numberInputClasses}
-                                value={dims.length}
-                                onChange={(val) => setDims({...dims, length: val})}
-                            />
-                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">mt</span>
-                        </div>
-                    </div>
-                    
-                    {/* Width */}
-                    <div className="space-y-1.5">
-                        <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase flex items-center gap-1.5">
-                            <div className="w-3 h-1 bg-brand-400 rounded-full"></div> Larghezza
-                        </label>
-                        <div className="relative">
-                            <NumberInput 
-                                className={numberInputClasses}
-                                value={dims.width}
-                                onChange={(val) => setDims({...dims, width: val})}
-                            />
-                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">mt</span>
-                        </div>
-                    </div>
+      {calcMode === 'auto' ? (
+        <div className="room-measures">
+          {measure('length', 'Lunghezza')}
+          {measure('width', 'Larghezza')}
+          {hasWalls && measure('height', 'Altezza')}
+        </div>
+      ) : (
+        <div className="room-measures room-measures--manual">
+          {hasWalls && <NumberField id={measureFieldId('manualWalls')} label="Superficie pareti" unit="m²" unitName="in metri quadrati"
+            hint="Al netto di porte e finestre" value={manualWalls} emptyValue={NaN} showZero error={errors.manualWalls}
+            onBlur={() => onTouch('manualWalls')} onChange={setManualWalls} />}
+          {hasCeiling && <NumberField id={measureFieldId('manualCeiling')} label="Superficie soffitto" unit="m²" unitName="in metri quadrati"
+            value={manualCeiling} emptyValue={NaN} showZero error={errors.manualCeiling}
+            onBlur={() => onTouch('manualCeiling')} onChange={setManualCeiling} />}
+        </div>
+      )}
+
+      {calcMode === 'auto' && hasWalls && (
+        <div className="room-openings" role="group" aria-labelledby="room-openings-title">
+          <div className="room-openings__head">
+            <h3 id="room-openings-title" className="room-subtitle">Porte e finestre <span className="room-optional">(facoltative)</span></h3>
+            <p className="room-hint">Le aperture vengono tolte dalla superficie delle pareti</p>
+          </div>
+          {openings.length > 0 && <ul className="room-openings__list">
+            {openings.map((item, index) => {
+              const label = labels[index];
+              const area = openingArea(item);
+              const key = (field: 'width' | 'height' | 'count') => openingFieldKey(item.id, field);
+              return <li key={item.id} className="room-opening">
+                <div className="room-opening__head">
+                  <span className="room-opening__name">{label}</span>
+                  <span className="room-opening__area">{area > 0 ? `−${formatMeasure(area, 'm²')}` : 'Da completare'}</span>
+                  <IconButton label={`Rimuovi ${label.toLocaleLowerCase('it-IT')}`} icon={<Trash2 size={18} />} onClick={() => removeOpening(item.id)} />
                 </div>
+                <div className="room-opening__fields">
+                  <NumberField id={measureFieldId(key('width'))} label={<>Larghezza <span className="sr-only">{label}</span></>} unit="m" unitName="in metri"
+                    value={item.width} emptyValue={NaN} showZero error={errors[key('width')]} onBlur={() => onTouch(key('width'))}
+                    onChange={width => setOpening(item.id, { width })} />
+                  <NumberField id={measureFieldId(key('height'))} label={<>Altezza <span className="sr-only">{label}</span></>} unit="m" unitName="in metri"
+                    value={item.height} emptyValue={NaN} showZero error={errors[key('height')]} onBlur={() => onTouch(key('height'))}
+                    onChange={height => setOpening(item.id, { height })} />
+                  <NumberField id={measureFieldId(key('count'))} label={<>Quante <span className="sr-only">{label}</span></>} unit="pz" unitName="pezzi"
+                    value={item.count} emptyValue={NaN} showZero error={errors[key('count')]} onBlur={() => onTouch(key('count'))}
+                    onChange={count => setOpening(item.id, { count })} />
+                </div>
+              </li>;
+            })}
+          </ul>}
+          {errors.openings && <p className="room-error" role="alert">{errors.openings}</p>}
+          <div className="room-openings__add">
+            <Button variant="outline" iconStart={<DoorOpen size={18} />} onClick={() => addOpening('door')}>Aggiungi porta</Button>
+            <Button variant="outline" iconStart={<RectangleHorizontal size={18} />} onClick={() => addOpening('window')}>Aggiungi finestra</Button>
+          </div>
+        </div>
+      )}
 
-                {/* Height */}
-                {surfaceType !== SurfaceType.CEILING && (
-                    <div className="space-y-1.5 animate-fade-in">
-                        <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase flex items-center gap-1.5">
-                            <MoveVertical size={12} className="text-brand-500"/> Altezza Soffitto
-                        </label>
-                        <div className="relative">
-                             <NumberInput 
-                                className={numberInputClasses}
-                                value={dims.height}
-                                onChange={(val) => setDims({...dims, height: val})}
-                            />
-                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">mt</span>
-                        </div>
-                        <p className="text-[10px] text-slate-400 text-center">Standard: 2.70 mt</p>
-                    </div>
-                )}
+      <div className="room-calc" aria-labelledby="room-calc-title">
+        <h3 id="room-calc-title" className="sr-only">Calcolo della superficie</h3>
+        {breakdown.lines.length > 0 && <dl className="room-calc__lines">
+          {breakdown.lines.map(line => (
+            <div key={line.id} className={`room-calc__line ${line.deduction ? 'is-deduction' : ''} ${line.id === 'perimeter' ? 'is-reference' : ''}`}>
+              <dt>{line.label}</dt>
+              <dd className="room-calc__formula">{line.formula ?? ''}</dd>
+              <dd className="room-calc__value">{line.value}</dd>
             </div>
-        ) : (
-            // Manual Mode
-            <div className="space-y-4 animate-fade-in">
-                <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-100 dark:border-amber-500/20 rounded-xl p-3 mb-2">
-                    <p className="text-xs text-amber-700 dark:text-amber-400 font-medium text-center">
-                        Inserisci direttamente i metri quadri totali se li conosci già.
-                    </p>
-                </div>
-                
-                {surfaceType !== SurfaceType.CEILING && (
-                    <div className="space-y-1.5">
-                        <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Mq Pareti</label>
-                        <div className="relative group">
-                            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-                                <Box size={18} />
-                            </div>
-                            <NumberInput 
-                                className={manualInputClasses}
-                                value={manualWalls}
-                                placeholder="0"
-                                onChange={(val) => setManualWalls(val)}
-                            />
-                            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">mq</span>
-                        </div>
-                    </div>
-                )}
-
-                {surfaceType !== SurfaceType.WALLS && (
-                    <div className="space-y-1.5">
-                         <label className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Mq Soffitto</label>
-                         <div className="relative group">
-                            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-                                <ArrowUpFromLine size={18} />
-                            </div>
-                            <NumberInput 
-                                className={manualInputClasses}
-                                value={manualCeiling}
-                                placeholder="0"
-                                onChange={(val) => setManualCeiling(val)}
-                            />
-                            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">mq</span>
-                        </div>
-                    </div>
-                )}
-            </div>
-        )}
-
-        {/* Calculated Result Badge */}
-        <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center">
-             <div className="flex items-center gap-2">
-                <div className="bg-brand-500 rounded-full p-1 text-white">
-                    <Check size={12} strokeWidth={3} />
-                </div>
-                <span className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wide">Totale Superficie</span>
-             </div>
-             <div className="text-xl font-black text-brand-600 dark:text-brand-400">
-               {previewArea.toFixed(1)} <span className="text-sm font-bold text-slate-400">mq</span>
-             </div>
-        </div>
+          ))}
+        </dl>}
+        <p className="room-calc__total" role="status">
+          <span>Superficie da trattare</span>
+          {breakdown.complete
+            ? <strong>{formatMeasure(breakdown.totalArea, 'm²')}</strong>
+            : <span className="room-calc__pending">Completa le misure</span>}
+        </p>
       </div>
-    </div>
+    </section>
   );
 };

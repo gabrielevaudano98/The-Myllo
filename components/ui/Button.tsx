@@ -21,7 +21,7 @@ export const buttonClass = (variant: ButtonVariant = 'primary', size: ButtonSize
   ['myllo-button', `myllo-button--${variant}`, size === 'lg' ? 'myllo-button--lg' : '', fullWidth ? 'myllo-button--block w-full' : '', extra]
     .filter(Boolean).join(' ');
 
-/** Canonical Myllo button (#36). `components/Button.tsx` re-exports it for older imports. */
+/** Canonical Myllo button (#36). Import it from the `components/ui` barrel. */
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({
   children, variant = 'primary', size = 'md', fullWidth = false, loading = false, iconStart, iconEnd,
   className = '', type = 'button', disabled, ...props

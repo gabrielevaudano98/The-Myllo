@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, Mail, AlertCircle, CheckCi
 import './Login.css';
 import { Brand } from '../components/Header';
 import { useSession } from '../contexts/SessionContext';
-import { neonAuth } from '../integrations/neon/client';
+import { authClient as neonAuth } from '../services/auth';
 
 type Mode = 'login' | 'register' | 'verify' | 'forgot' | 'magic' | 'reset';
 const titles: Record<Mode, string> = {

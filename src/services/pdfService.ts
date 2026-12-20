@@ -3,7 +3,7 @@ import { discountError, totals, workLine } from '../domain/quote';
 import { quotePricingIssue, roomRows } from '../domain/roomLines';
 import { formatMoney, formatNumber, resolveLocale, unitSymbol } from '../domain/format';
 import { companyFooterLines, composeContactLine } from "../domain/companyContact";
-import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
+import { Quote, ClientInfo, CompanySettings, QuoteType } from "../../types";
 import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
 import { publicRoomNote } from '../domain/roomNotes';

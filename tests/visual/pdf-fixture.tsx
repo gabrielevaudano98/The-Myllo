@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { PdfViewerModal } from '../../components/PdfViewerModal';
+import { PdfViewerModal } from '../../src/components/PdfViewerModal';
 import { LanguageSelectModal } from '../../src/components/LanguageSelectModal';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';

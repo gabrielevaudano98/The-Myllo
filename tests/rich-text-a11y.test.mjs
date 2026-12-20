@@ -58,7 +58,7 @@ test('toolbar buttons keep their icons-only names', () => {
 });
 
 test('modules call sites pass an explicit label', () => {
-  for (const file of ['src/components/ModulesSettingsSection.tsx', 'components/ModulesSettingsSection.tsx']) {
+  for (const file of ['src/components/ModulesSettingsSection.tsx']) {
     assert.match(read(file), /label="Contenuto del modulo"/, file);
   }
 });

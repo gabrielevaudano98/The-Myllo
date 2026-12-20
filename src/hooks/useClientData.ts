@@ -2,7 +2,7 @@ import { normalizeCustomerName, validCustomerName } from '../domain/customer';
 import { creationStamp } from '../domain/quote';
 import toast from 'react-hot-toast';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
-import { Client, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
+import { Client, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import * as remoteDb from '../services/db';
 import * as offline from '../services/offline';
 import { fetchCompleteArchive } from '../services/archiveSnapshot';

@@ -1,4 +1,4 @@
-import { QuoteType, type CompanySettings } from '../types';
+import { QuoteType, type CompanySettings } from '../../types';
 
 export const DEFAULT_SAVED_MODULES: NonNullable<CompanySettings['savedModules']> = [
   { id: 'myllo-protezioni', title: 'Protezione degli ambienti', appliesTo: [QuoteType.INTERNI],

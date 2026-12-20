@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ShieldCheck, Link2, ChevronDown } from 'lucide-react';
-import { Button, Card, InlineStatus } from './ui';
-import { neonAuth } from '../src/integrations/neon/client';
+import { Button, Card, InlineStatus } from '../../components/ui';
+import { authClient as neonAuth } from '../services/auth';
 
 type Session = {
   id: string;

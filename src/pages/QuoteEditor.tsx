@@ -19,16 +19,16 @@ import { QuoteDetailsStep } from '../components/QuoteDetailsStep';
 import { QuoteReviewStep } from '../components/QuoteReviewStep';
 import { Button, InlineStatus, TextAreaField, TextField } from '../../components/ui';
 import { blockingIssue, nextStep, parseStoredStep, resumeStep, previousStep, QUOTE_TYPE_COPY, reviewLines, stepCopy, stepProgress, stepStorageKey, type QuoteStep, type StepIssue } from '../domain/quoteSteps';
-import { RoomForm, type RoomSaveOptions } from '../../components/RoomForm';
+import { RoomForm, type RoomSaveOptions } from '../components/RoomForm';
 import { ArrowRight, CheckCircle2, Download, Eye, Loader2, Mail, Undo2, Redo2, WifiOff, XCircle } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
-import { LightCopyDialog } from '../../components/LightCopyDialog';
+import { LightCopyDialog } from '../components/LightCopyDialog';
 import { resolveQrTarget } from '../domain/qrTarget';
 import { LanguageSelectModal } from '../components/LanguageSelectModal';
 import { canPrewarmPdf, preparePdfExport, loadPdfService, pdfPrepared } from '../services/pdfLoader';
-import ExternalEditor from '../../components/ExternalEditor';
-import GenericEditor from '../../components/GenericEditor';
+import ExternalEditor from '../components/ExternalEditor';
+import GenericEditor from '../components/GenericEditor';
 import { relinkAreaItems } from '../domain/workItemUnit';
 import { RenderingPhotosSection } from '../components/RenderingPhotosSection';
 import { BackLink } from '../components/BackLink';
@@ -90,11 +90,22 @@ const validateDiscountText = (quote: Quote, text: string) => {
   return discount === null ? invalidDiscountText : discountError({ ...quote, discount });
 };
 
-export const QuoteEditor: React.FC<QuoteEditorProps> = ({
+type QuoteEditorContentProps = QuoteEditorProps & { selectedQuote: Quote; selectedClientInfo: ClientInfo };
+
+/**
+ * Null guard (#37): nothing to edit without a quote and its client. Kept apart from the editor so
+ * every hook below runs unconditionally (Rules of Hooks). No `key`: switching document keeps the
+ * same editor instance, which reconciles the new quote itself (step, history, local copy).
+ */
+export const QuoteEditor: React.FC<QuoteEditorProps> = props => {
+  const { selectedQuote, selectedClientInfo } = props;
+  if (!selectedQuote || !selectedClientInfo) return null;
+  return <QuoteEditorContent {...props} selectedQuote={selectedQuote} selectedClientInfo={selectedClientInfo} />;
+};
+
+const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, backLabel = 'Preventivi', onCompleteProfile, onUpdateQuote, onUpdateClient, isRoomFormActive = false, rememberStep = true
 }) => {
-  if (!selectedQuote || !selectedClientInfo) return null;
-
   // Resume where the document was left, but never past a step that now blocks (e.g. no subject).
   const initialStep = (quote: Quote): QuoteStep => rememberStep
     ? resumeStep(readStoredStep(quote.id), { subject: quote.subject, discountError: validateDiscountText(quote, formatDiscountText(quote.discount)) })

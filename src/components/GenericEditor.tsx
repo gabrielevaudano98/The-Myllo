@@ -1,6 +1,6 @@
 import React from 'react';
-import { WorkItem } from '../types';
-import { QuoteWorkItems } from '../src/components/QuoteWorkItems';
+import { WorkItem } from '../../types';
+import { QuoteWorkItems } from './QuoteWorkItems';
 
 interface Props {
   workItems?: WorkItem[];

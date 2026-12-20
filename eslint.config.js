@@ -8,6 +8,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 const ui = ['**/pages/**', '**/pages', '**/services/**', '**/services', '**/hooks/**', '**/contexts/**'];
+const adapters = ['**/integrations/**', '**/integrations'];
 
 export default tseslint.config(
   { ignores: ['dist/**', 'node_modules/**', 'android/**', 'ios/**', 'public/**', 'playwright-report*/**', 'test-results*/**', 'tests/**', '**/*.d.ts', 'pw.*.config.ts'] },
@@ -48,10 +49,19 @@ export default tseslint.config(
     },
   },
   {
-    files: ['components/ui/**/*.{ts,tsx}', 'src/components/ui/**/*.{ts,tsx}'],
+    // UI never talks to a concrete adapter: go through src/services (db, auth, offline…), #37.
+    files: ['index.tsx', 'src/App.tsx', 'src/pages/**/*.{ts,tsx}', 'src/components/**/*.{ts,tsx}', 'src/hooks/**/*.{ts,tsx}', 'src/contexts/**/*.{ts,tsx}', 'src/navigation/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', {
-        patterns: [{ group: ui, message: 'UI primitives must not import pages, services, hooks or contexts (docs/adr/0003).' }],
+        patterns: [{ group: adapters, message: 'UI must not import integrations/* directly: use an adapter in src/services (docs/adr/0001).' }],
+      }],
+    },
+  },
+  {
+    files: ['components/ui/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ group: [...ui, ...adapters], message: 'UI primitives must not import pages, services, hooks, contexts or adapters (docs/adr/0003).' }],
       }],
     },
   },
@@ -64,12 +74,6 @@ export default tseslint.config(
     },
   },
   // Known legacy debt, tracked in docs/adr/0001 and #37. Remove these blocks as each is fixed.
-  {
-    // QuoteEditor returns early before its hooks (real rules-of-hooks violation).
-    // Fix: split into a null-guard wrapper plus an inner component.
-    files: ['src/pages/QuoteEditor.tsx'],
-    rules: { 'react-hooks/rules-of-hooks': 'warn' },
-  },
   {
     // translation.ts raises toasts directly (legacy debt: move them to the caller). It keeps
     // every other services boundary as an error; only react-hot-toast is allowed here.

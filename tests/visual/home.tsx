@@ -12,7 +12,7 @@ import { ClientDetails } from '../../src/pages/ClientDetails';
 import { NotFound } from '../../src/pages/NotFound';
 import { BackLink } from '../../src/components/BackLink';
 import { NewQuoteDialog, type NewQuoteTarget } from '../../src/components/NewQuoteDialog';
-import { ConfirmationModal } from '../../components/ConfirmationModal';
+import { ConfirmationModal } from '../../src/components/ConfirmationModal';
 import { useWorkspaceRouter } from '../../src/navigation/useWorkspaceRouter';
 import { backTarget, destinationLabel, documentTitle, isSectionRoot, sectionRoot, type Section } from '../../src/navigation/routes';
 import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
