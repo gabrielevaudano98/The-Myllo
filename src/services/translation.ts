@@ -1,5 +1,6 @@
 import { translateHtml } from '../i18n/pdf';
 import toast from 'react-hot-toast';
+import { logger } from './logger';
 
 let fallbackNotified = false;
 
@@ -73,7 +74,7 @@ export const translateHtmlViaGemini = async (html: string, targetLang: string, o
     try {
       return translateHtml(html, targetLang);
     } catch (fallbackError) {
-      console.error('[translate] local fallback failed', fallbackError);
+      logger.error('translate.local_fallback_failed', { error: fallbackError });
       return html;
     }
   }

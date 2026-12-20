@@ -31,8 +31,10 @@ export function interpretSendResponse(httpOk: boolean, httpStatus: number, body:
     const document = data.document && typeof data.document === 'object' ? data.document as Record<string, unknown> : {};
     const documentRef = typeof document.sha256 === 'string' ? document.sha256 : undefined;
     const mismatch = !sameAddress(recipient, expected.recipient) || quoteNumber !== expected.quoteNumber;
+    const duplicate = data.duplicate === true;
     const message = (simulated ? 'Simulazione: ' : '') +
       `Preventivo n. ${quoteNumber} accettato dal servizio email per l’invio a ${recipient}. La consegna non è ancora confermata.` +
+      (duplicate ? ' Era già stato inviato: non è stato spedito un secondo messaggio.' : '') +
       (mismatch ? ' Attenzione: destinatario o numero diversi da quelli mostrati nell’anteprima.' : '');
     return { kind: 'accepted', message, recipient, quoteNumber, simulated, documentRef,
       messageId: typeof data.messageId === 'string' ? data.messageId : undefined };

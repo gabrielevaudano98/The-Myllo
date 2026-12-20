@@ -6,6 +6,7 @@ type VercelResponse = {
 };
 
 import { bearerToken, verifySession } from './_lib/session.ts';
+import { createLogger, newRequestId } from '../src/services/logger.ts';
 
 const MAX_HTML_LENGTH = 40_000;
 
@@ -30,6 +31,7 @@ const takeSlot = (userId: string, now = Date.now()): number => {
 const escapePromptValue = (value: string) => value.slice(0, 20);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const log = createLogger({ context: { route: 'translate', requestId: newRequestId() } });
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Metodo non supportato.' });
     return;
@@ -91,7 +93,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }),
     });
     if (!response.ok) {
-      console.error('[translate] Gemini request failed:', response.status);
+      log.error('provider_failed', { status: response.status });
       res.status(502).json({ error: 'Traduzione AI non disponibile.' });
       return;
     }
@@ -103,7 +105,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     res.status(200).json({ translatedHtml });
   } catch (error) {
-    console.error('[translate] request failed:', error);
+    log.error('request_failed', { error });
     res.status(500).json({ error: 'Errore durante la traduzione.' });
   }
 }

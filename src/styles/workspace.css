@@ -232,3 +232,10 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
   .home-grid { grid-template-columns: minmax(0, 1.65fr) minmax(18rem, 1fr); gap: var(--space-10); }
   .home--first .home-grid { grid-template-columns: minmax(0, 42rem); }
 }
+
+/* WCAG 2.4.11 Focus Not Obscured: keyboard focus scrolls clear of the phone bottom
+   nav (64px + safe area) and of the screen's own sticky bar (~84px). */
+@media (max-width: 599px) {
+  :root:has(.workspace--nav) { scroll-padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 16px); }
+  :root:has(.workspace--nav):has(.quote-stepbar, .customer-form__bar) { scroll-padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px) + 84px + 16px); }
+}

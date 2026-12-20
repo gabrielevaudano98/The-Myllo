@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { getPlatform, isNative } from '../utils';
 import { themeColorFor } from '../utils/themeColor';
 import type { Theme } from '../utils/theme';
+import { logger } from '../services/logger';
 
 const syncThemeColor = () => {
   const theme: Theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
@@ -29,7 +30,7 @@ export const useMobileEnhancements = () => {
       // no-op: let any errors bubble in dev for visibility
       // But avoid crashing in production
       // eslint-disable-next-line no-console
-      console.warn('[mobile] enhancement failed', e);
+      logger.warn('mobile.enhancement_failed', { error: e });
     }
   }, []);
 

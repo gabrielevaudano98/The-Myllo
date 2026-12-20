@@ -34,6 +34,7 @@ import { RenderingPhotosSection } from '../components/RenderingPhotosSection';
 import { BackLink } from '../components/BackLink';
 import '../styles/quote-editor.css';
 import toast from 'react-hot-toast';
+import { logger } from '../services/logger';
 
 // What undo/redo restores: rows, quantities and prices. Sends and other documents are untouched.
 type EditSnapshot = Pick<Quote, 'rooms' | 'workItems' | 'externalArea'>;
@@ -412,7 +413,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         toast('Generazione PDF annullata. Il preventivo non è stato modificato.', { id: loadingToast });
         return;
       }
-      console.error('PDF generation failed', error);
+      logger.error('pdf.generation_failed', { error });
       const message = error instanceof Error && error.name === 'PdfFontError' ? error.message : !navigator.onLine && !pdfPrepared()
         ? 'L’esportazione PDF non è ancora pronta offline. Riconnettiti e riprova.'
         : !pdfPrepared()

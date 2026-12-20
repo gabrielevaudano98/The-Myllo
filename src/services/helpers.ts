@@ -1,9 +1,10 @@
+import { logger } from './logger';
 export const loadImage = (src: string): Promise<HTMLImageElement | null> => {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => {
-      console.warn('[pdf] Failed to load an attachment image');
+      logger.warn('pdf.attachment_image_failed');
       resolve(null);
     };
     img.src = src;

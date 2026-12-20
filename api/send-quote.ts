@@ -10,7 +10,9 @@ type VercelResponse = {
 
 import { createHash } from 'node:crypto';
 import { bearerToken } from './_lib/session.ts';
+import { isValidIdempotencyKey, isDeliverableAddress, providerKey, claim, complete, release } from './_lib/idempotency.ts';
 import { selectTransport, simulateSend, isNonProduction } from './_lib/mailTransport.ts';
+import { createLogger, newRequestId } from '../src/services/logger.ts';
 
 const safeFileName = (value: string) => value.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
 
@@ -26,6 +28,7 @@ const refuse = (res: VercelResponse, status: number, code: string, error: string
   res.status(status).json({ sent: false, code, error, retry });
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const log = createLogger({ context: { route: 'send-quote', requestId: newRequestId() } });
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Metodo non supportato.' });
     return;
@@ -48,11 +51,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  const body = req.body as { clientId?: string; quoteId?: string; pdfBase64?: string; fileName?: string; expectedEmail?: string; expectedQuoteNumber?: string | null } | undefined;
-  const { clientId, quoteId, pdfBase64, fileName, expectedEmail, expectedQuoteNumber } = body || {};
+  const body = req.body as { clientId?: string; quoteId?: string; pdfBase64?: string; fileName?: string; expectedEmail?: string; expectedQuoteNumber?: string | null; idempotencyKey?: string } | undefined;
+  const { clientId, quoteId, pdfBase64, fileName, expectedEmail, expectedQuoteNumber, idempotencyKey } = body || {};
   if (typeof clientId !== 'string' || typeof quoteId !== 'string' ||
       typeof pdfBase64 !== 'string' || typeof fileName !== 'string' || !fileName.trim()) {
     res.status(400).json({ error: 'Mancano i dati del preventivo.' });
+    return;
+  }
+  if (fileName.length > 200) {
+    res.status(400).json({ error: 'Nome file non valido.' });
+    return;
+  }
+  if (!isValidIdempotencyKey(idempotencyKey)) {
+    refuse(res, 400, 'IDEMPOTENCY_KEY_INVALID', 'Richiesta di invio non valida: ricarica la pagina e riprova. Nessun messaggio è stato inviato.', 'safe');
     return;
   }
   if (!/^[\w-]{1,100}$/.test(clientId) || !/^[\w-]{1,100}$/.test(quoteId)) {
@@ -70,6 +81,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     return;
   }
+  if (!isDeliverableAddress(expectedEmail.trim())) {
+    refuse(res, 400, 'RECIPIENT_INVALID', 'L’indirizzo email del cliente non è valido. Correggilo nella scheda cliente: nessun messaggio è stato inviato.', 'after-review');
+    return;
+  }
   if (!pdfBase64.startsWith('JVBERi0') && !pdfBase64.startsWith('JVBERi1')) {
     res.status(400).json({ error: 'Il documento non ha intestazione PDF.' });
     return;
@@ -80,6 +95,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const headers = { Authorization: token, Accept: 'application/json' };
+  let claimedKey: string | null = null;
   try {
     const clientUrl = new URL(`${dataApiUrl.replace(/\/$/, '')}/clients`);
     clientUrl.searchParams.set('id', `eq.${clientId}`);
@@ -129,6 +145,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
     const recipient = client.email.trim();
+    if (!isDeliverableAddress(recipient)) {
+      refuse(res, 409, 'RECIPIENT_INVALID', 'L’indirizzo email del cliente non è valido. Correggilo nella scheda cliente: nessun messaggio è stato inviato.', 'after-review');
+      return;
+    }
     const reference = {
       quoteId: quote.id,
       quoteNumber: String(quote.quote_number),
@@ -138,6 +158,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       },
     };
 
+    // Duplicate requests (double tap, network retry) never reach the provider twice.
+    const dedupeKey = providerKey(idempotencyKey, quote.id, recipient);
+    const fingerprint = `${reference.document.sha256}|${reference.document.bytes}`;
+    const gate = claim(dedupeKey, fingerprint);
+    if (gate.kind === 'duplicate') {
+      res.status(200).json({ ...gate.response, duplicate: true });
+      return;
+    }
+    if (gate.kind === 'in-progress') {
+      refuse(res, 409, 'SEND_IN_PROGRESS', 'Questo invio è già in corso. Attendi qualche istante: non serve premere di nuovo.', 'verify');
+      return;
+    }
+    if (gate.kind === 'conflict') {
+      refuse(res, 409, 'IDEMPOTENCY_KEY_REUSED', 'Il documento è cambiato rispetto a un invio precedente: rigenera il PDF e riprova. Nessun messaggio è stato inviato.', 'after-review');
+      return;
+    }
+    claimedKey = dedupeKey;
     const sender = process.env.RESEND_FROM_EMAIL?.replace(/^The Myllo\s*</i, 'Myllo <') || 'Myllo <preventivi@mail.tyave.com>';
     const number = quote.quote_number ? `#${quote.quote_number}` : '';
     const subject = `Il tuo preventivo ${number}`.trim();
@@ -148,19 +185,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const attachmentName = safeFileName(fileName.replace(/\.pdf$/i, "")) + ".pdf";
     const transport = selectTransport(process.env, recipient);
     if (transport === 'blocked') {
-      console.error('[send-quote] recipient blocked in non-production');
+      log.error('recipient_blocked_non_production');
       refuse(res, 403, 'EMAIL_RECIPIENT_NOT_ALLOWED', 'Destinatario non autorizzato in questo ambiente di test. Nessun messaggio è stato inviato.', 'after-review');
       return;
     }
     if (transport === 'simulator') {
       const outcome = await simulateSend(process.env, { to: [recipient], subject, attachments: [{ filename: attachmentName, content: pdfBase64 }] });
       if (!outcome.ok) {
-        console.error('[send-quote] simulated send failed:', outcome.code);
+        log.error('simulated_send_failed', { code: outcome.code });
         if (outcome.code === 'EMAIL_TIMEOUT') refuse(res, 504, 'EMAIL_TIMEOUT', 'Il servizio email non ha risposto in tempo: l’esito non è noto. Verifica prima di inviare di nuovo.', 'verify');
         else refuse(res, 502, 'EMAIL_REJECTED', 'Il servizio email non ha accettato il messaggio. Nessun messaggio è stato inviato.', 'safe');
         return;
       }
-      res.status(200).json({ sent: true, status: 'accepted', simulated: true, recipient, ...reference });
+      const result = { sent: true, status: 'accepted', simulated: true, recipient, ...reference };
+      complete(dedupeKey, result);
+      res.status(200).json(result);
       return;
     }
     if (!resendApiKey) {
@@ -172,7 +211,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
       resendResponse = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': dedupeKey },
       body: JSON.stringify({
         from: sender,
         to: [recipient],
@@ -184,12 +223,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     } catch (error) {
       // The request may have reached the provider before the connection failed.
-      console.error('[send-quote] Resend unreachable:', error instanceof Error ? error.name : 'unknown');
+      log.error('provider_unreachable', { error: error instanceof Error ? error.name : 'unknown' });
       refuse(res, 504, 'EMAIL_UNCONFIRMED', 'Il servizio email non è raggiungibile e l’esito non è noto. Verifica prima di inviare di nuovo.', 'verify');
       return;
     }
     if (!resendResponse.ok) {
-      console.error('[send-quote] Resend request failed:', resendResponse.status);
+      log.error('provider_rejected', { status: resendResponse.status });
+      if (resendResponse.status === 409) {
+        // Provider-side idempotency: in progress elsewhere, or the key was used with another payload.
+        const detail = await resendResponse.json().catch(() => null) as { name?: unknown } | null;
+        if (detail?.name === 'concurrent_idempotent_requests') refuse(res, 409, 'SEND_IN_PROGRESS', 'Questo invio è già in corso. Attendi qualche istante: non serve premere di nuovo.', 'verify');
+        else refuse(res, 409, 'IDEMPOTENCY_KEY_REUSED', 'Il documento è cambiato rispetto a un invio precedente: rigenera il PDF e riprova. Nessun messaggio è stato inviato.', 'after-review');
+        return;
+      }
       if (resendResponse.status >= 500 || resendResponse.status === 429) {
         refuse(res, 503, 'EMAIL_PROVIDER_UNAVAILABLE', 'Il servizio email non è disponibile. Nessun messaggio è stato accettato: riprova più tardi.', 'safe');
       } else {
@@ -199,9 +245,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const accepted = await resendResponse.json().catch(() => null) as { id?: unknown } | null;
     const messageId = typeof accepted?.id === 'string' && /^[\w-]{1,100}$/.test(accepted.id) ? accepted.id : undefined;
-    res.status(200).json({ sent: true, status: 'accepted', recipient, ...reference, ...(messageId ? { messageId } : {}) });
+    const result = { sent: true, status: 'accepted', recipient, ...reference, ...(messageId ? { messageId } : {}) };
+    complete(dedupeKey, result);
+    res.status(200).json(result);
   } catch (error) {
-    console.error('[send-quote] request failed:', error);
+    log.error('request_failed', { error });
     refuse(res, 500, 'SEND_FAILED', 'Errore durante la preparazione dell’invio. Nessun messaggio è stato inviato.', 'safe');
+  }
+  finally {
+    if (claimedKey) release(claimedKey);
   }
 }

@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { ReferencePhoto } from '../../types';
 import { Button, IconButton, TextAreaField } from '../ui';
 import { compressImage } from '../../src/utils/imageCompressor';
+import { logger } from '../../src/services/logger';
 
 interface InternalSectionProps {
   internalNotes: string;
@@ -46,7 +47,7 @@ export const InternalSection: React.FC<InternalSectionProps> = (props) => {
       if (!hasError) toast.success('Foto aggiunte', { id: loadingToast });
       else toast.dismiss(loadingToast);
     } catch (err) {
-      console.error('Image compression error:', err);
+      logger.error('photo.compression_failed', { error: err });
       toast.error('Non riesco a elaborare la foto. Riprova con un’altra immagine.', { id: loadingToast });
     }
     e.target.value = '';

@@ -8,6 +8,7 @@ import * as offline from '../services/offline';
 import { fetchCompleteArchive } from '../services/archiveSnapshot';
 import { useAuth } from './useAuth';
 import { DEFAULT_SETTINGS, DEFAULT_SAVED_MODULES } from '../constants/defaults';
+import { logger } from '../services/logger';
 
 type ArchiveError = 'unavailable' | 'blocked' | 'version-changed';
 
@@ -99,7 +100,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
           if (!await offline.replaceClientsAndQuotes(archive, userId, isCurrent, token)) return null;
           token++;
         } catch (e) {
-          console.warn('[useClientData] failed to persist remote clients locally', e);
+          logger.warn('clientdata.failed_to_persist_remote_clients_locally', { error: e });
           return null;
         }
         if (!isCurrent() || await offline.getSnapshotToken(userId) !== token || !isCurrent()) return null;
@@ -117,12 +118,12 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
               settingsRevision === offline.getSettingsRevision()) onSettingsLoaded(remoteSettings);
           }
         } catch (e) {
-          console.warn('[useClientData] failed to persist remote settings locally', e);
+          logger.warn('clientdata.failed_to_persist_remote_settings_locally', { error: e });
         }
         if (!isCurrent() || await offline.getSnapshotToken(userId) !== token) return null;
         return isCurrent() ? { clients: remoteClients, isCurrent } : null;
       } catch (e) {
-        console.warn('[useClientData] remote fetch failed', e);
+        logger.warn('clientdata.remote_fetch_failed', { error: e });
         return null;
       }
     };
@@ -186,7 +187,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
           const snapshot = await fetchRemoteAndPersist();
           if (snapshot?.isCurrent()) setClients(snapshot.clients);
         }).catch(error => {
-          console.warn('[useClientData] resume sync failed', error);
+          logger.warn('clientdata.resume_sync_failed', { error: error });
         }).finally(() => {
           resumeQueued = false;
           if (resumeAgain) {

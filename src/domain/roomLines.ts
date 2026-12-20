@@ -47,6 +47,9 @@ export function extraIssue(extra: ExtraItem, asPainting = isPaintingExtra(extra)
   if (usesExtraPrice && extra.price !== undefined && !Number.isFinite(extra.price)) {
     return `Inserisci un prezzo valido per «${name}».`;
   }
+  if (usesExtraPrice && extra.price !== undefined && extra.price < 0) {
+    return `Il prezzo di «${name}» non può essere negativo.`;
+  }
   if (extra.type !== 'per_sqm' && extra.quantity !== undefined && !(Number.isFinite(extra.quantity) && extra.quantity >= 0)) {
     return `Inserisci ${extra.type === 'per_hour' ? 'le ore' : 'la quantità'} per «${name}».`;
   }
@@ -55,6 +58,9 @@ export function extraIssue(extra: ExtraItem, asPainting = isPaintingExtra(extra)
   }
   return null;
 }
+
+/** Cent-safe sum of row amounts. */
+export const rowsCents = (rows: readonly Pick<RoomRow, 'amountCents'>[]) => rows.reduce((sum, row) => sum + row.amountCents, 0);
 
 export function roomRows(room: RoomInput) {
   const extras = room.extras ?? [];
@@ -67,7 +73,9 @@ export function roomRows(room: RoomInput) {
   const paintName = paint?.name?.trim() || PAINTING_NAME;
   const paintIssue = paint
     ? extraIssue(paint, true) ?? (paint.type === 'per_sqm' && fallbackPrice !== undefined && !Number.isFinite(fallbackPrice)
-      ? `Inserisci un prezzo valido per «${paintName}».` : undefined)
+      ? `Inserisci un prezzo valido per «${paintName}».`
+      : paint.type === 'per_sqm' && fallbackPrice !== undefined && fallbackPrice < 0
+        ? `Il prezzo di «${paintName}» non può essere negativo.` : undefined)
     : undefined;
 
   const rows: RoomRow[] = [

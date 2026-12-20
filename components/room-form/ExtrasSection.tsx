@@ -5,7 +5,7 @@ import { Button, Dialog, IconButton, SegmentedControl, Select, TextField } from 
 import { NumberField } from '../ui/NumberInput';
 import { ExtraItem, SurfaceType } from '../../types';
 import { extraKind, isPaintingExtra, money, paintingIndex } from '../../src/domain/quote';
-import { roomRows, type RoomRow } from '../../src/domain/roomLines';
+import { roomRows, rowsCents, type RoomRow } from '../../src/domain/roomLines';
 import { ceilingRate } from '../../src/domain/ceilingPaint';
 import { formatMeasure } from '../../src/domain/roomMeasurements';
 import { UNIT_SHORT, UNIT_WORDS, type Billing } from '../../src/domain/workItemUnit';
@@ -177,7 +177,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
           const open = openId === extra.id;
           const extraRows = rows.filter(row => row.extraId === extra.id);
           const issue = extraRows.find(row => row.issue)?.issue;
-          const amountCents = extraRows.reduce((sum, row) => sum + row.amountCents, 0);
+          const amountCents = rowsCents(extraRows);
           // A per-m² row without a surface yet waits for the measures instead of showing 0 m² × price.
           const waiting = !issue && extra.type === 'per_sqm' && extraRows.every(row => !row.qty);
           const name = extra.name?.trim() || 'Nuova lavorazione';
