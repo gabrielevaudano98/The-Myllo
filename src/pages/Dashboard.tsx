@@ -37,7 +37,8 @@ const ClientMenu: React.FC<{ name: string; onDelete: () => void }> = ({ name, on
   }, [open]);
   const onKey = (ev: React.KeyboardEvent) => {
     if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); }
-    else if (ev.key === 'Tab') setOpen(false);
+    // Move focus to the trigger first, so Tab continues from it instead of from <body>.
+    else if (ev.key === 'Tab') { trigger.current?.focus(); setOpen(false); }
   };
   return <div className="client-menu" onKeyDown={onKey}>
     <button ref={trigger} type="button" className="remove" aria-label={'Altre azioni per ' + name}

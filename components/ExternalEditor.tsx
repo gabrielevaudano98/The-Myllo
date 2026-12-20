@@ -23,7 +23,7 @@ export const ExternalEditor: React.FC<Props> = ({ externalArea = 0, workItems = 
     }]);
   };
 
-  const [pending, setPending] = useState<{ id: string; item: WorkItem; from: number; to: number } | null>(null);
+  const [pending, setPending] = useState<{ id: string; patch: Partial<WorkItem>; from: number; to: number } | null>(null);
 
   const replaceItem = (item: WorkItem) => setWorkItems(workItems.map(w => (w.id === item.id ? item : w)));
 
@@ -31,8 +31,17 @@ export const ExternalEditor: React.FC<Props> = ({ externalArea = 0, workItems = 
     const current = workItems.find(w => w.id === id);
     if (!current) return;
     const decision = decideItemUpdate(current, patch, externalArea ?? 0);
-    if (decision.action === 'confirm') setPending({ id, item: decision.item, from: decision.from, to: decision.to });
+    if (decision.action === 'confirm') setPending({ id, patch, from: decision.from, to: decision.to });
     else replaceItem(decision.item);
+  };
+
+  // Apply the confirmed unit change to the item as it is now, with the current area,
+  // so edits made while the confirmation is open are kept.
+  const confirmPending = () => {
+    if (!pending) return;
+    const current = workItems.find(w => w.id === pending.id);
+    if (current) replaceItem({ ...current, ...pending.patch, qty: externalArea ?? 0 });
+    setPending(null);
   };
 
   const invalidItems = workItems.map((w, i) => ({ w, i, error: qtyError(w) })).filter(x => x.error);
@@ -53,10 +62,10 @@ export const ExternalEditor: React.FC<Props> = ({ externalArea = 0, workItems = 
       {invalidItems.map(({ w, i, error }) => <p key={w.id} role="alert" className="quote-muted">Voce {i + 1}: {error}</p>)}
       {pending && <div role="alertdialog" aria-labelledby="unit-confirm-title" aria-describedby="unit-confirm-msg" className="book quote-panel">
         <h2 id="unit-confirm-title">Cambiare unità?</h2>
-        <p id="unit-confirm-msg">Passando al metro quadrato la quantità cambierà da {pending.from} a {pending.to} (superficie esterna). Vuoi sostituirla?</p>
+        <p id="unit-confirm-msg">Passando al metro quadrato la quantità cambierà da {pending.from} a {externalArea ?? 0} (superficie esterna). Vuoi sostituirla?</p>
         <div className="quote-work-actions">
           <button type="button" className="quote-work-done" autoFocus onClick={() => setPending(null)}>Annulla</button>
-          <button type="button" className="quote-work-delete" onClick={() => { replaceItem(pending.item); setPending(null); }}>Sostituisci quantità</button>
+          <button type="button" className="quote-work-delete" onClick={confirmPending}>Sostituisci quantità</button>
         </div>
       </div>}
       <QuoteWorkItems workItems={workItems} onAdd={addItem} onChange={updateItem} onRemove={removeItem} />

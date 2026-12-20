@@ -1083,7 +1083,12 @@ export interface ReplayOptions {
 export function processQueue(userId?: string, options: ReplayOptions = {}): Promise<ReplayOutcome> {
   const generation = scopeGeneration;
   if (!userId || !currentScope(userId, generation)) return Promise.resolve('unauthorized');
-  if (inFlight?.generation === generation) return inFlight.promise;
+  if (inFlight?.generation === generation) {
+    // A manual retry must not be absorbed by an automatic run that respects backoff:
+    // wait for it, then run again ignoring the waiting time.
+    if (!options.manual) return inFlight.promise;
+    return inFlight.promise.then(() => processQueue(userId, options));
+  }
   const promise = Promise.resolve().then(() => replayWithLock(userId, generation, options.manual === true)).then(({ outcome, retryAt }) => {
     if (currentScope(userId, generation)) {
       if (outcome === 'pending' || outcome === 'busy') scheduleSync(userId);
