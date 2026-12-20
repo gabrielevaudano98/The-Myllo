@@ -3,11 +3,12 @@ import { ArrowLeft, Check } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { ModulesSettingsSection } from '../../components/ModulesSettingsSection';
 import { CompanySettings } from '../../types';
+import type { SaveOutcome, SettingsCommand } from '../domain/settingsSave';
 import '../styles/settings.css';
 
 interface Props {
   settings: CompanySettings;
-  onSaveSettings: (s: CompanySettings) => Promise<boolean>;
+  onSaveSettings: (c: SettingsCommand) => Promise<SaveOutcome>;
   onBack: () => void;
 }
 
@@ -28,7 +29,8 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
     if (locked || !hasChanges) return;
     setSaving(true);
     try {
-      if (await onSaveSettings({ ...settings, savedModules: localModules })) setSavedModules(localModules);
+      const outcome = await onSaveSettings({ type: 'replace-modules', modules: localModules });
+      if (outcome.kind === 'saved') setSavedModules(localModules);
     } finally { setSaving(false); }
   };
   return <div className="settings-page module-page">

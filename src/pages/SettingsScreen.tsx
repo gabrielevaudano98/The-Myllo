@@ -1,3 +1,4 @@
+import type { SaveOutcome, SettingsCommand } from '../domain/settingsSave';
 import React from 'react';
 import { CompanySettings } from '../../types';
 import { SettingsPage } from '../../components/SettingsPage';
@@ -7,7 +8,7 @@ interface SettingsScreenProps {
   setTheme: (t: 'light' | 'dark') => void;
   onBack: () => void;
   settings: CompanySettings;
-  onSaveSettings: (s: CompanySettings) => Promise<boolean>;
+  onSaveSettings: (c: SettingsCommand) => Promise<SaveOutcome>;
   onOpenModules: () => void;
 }
 

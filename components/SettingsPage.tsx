@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Moon, Sun, LogOut, Check } from 'lucide-react';
 import { Button } from './Button';
 import { CompanySettings } from '../types';
+import type { SaveOutcome, SettingsCommand } from '../src/domain/settingsSave';
 import { pruneEdits, createDraftStore, type SettingsEdits } from '../src/domain/settingsDraft';
 import '../src/styles/settings.css';
 
@@ -14,7 +15,7 @@ interface SettingsPageProps {
   setTheme: (t: 'light' | 'dark') => void;
   onBack: () => void;
   settings: CompanySettings;
-  onSaveSettings: (s: CompanySettings) => Promise<boolean>;
+  onSaveSettings: (c: SettingsCommand) => Promise<SaveOutcome>;
   onOpenModules: () => void;
 }
 
@@ -85,11 +86,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
     setSaving(true);
     setSaveError('');
     try {
-      if (await onSaveSettings({ ...settings, ...dirty })) {
+      const outcome = await onSaveSettings({ type: 'edit-fields', edits: dirty });
+      if (outcome.kind === 'saved') {
         draftStore.discard(accountId);
         setEdits({});
-        setSaveMessage('Modifiche salvate sul dispositivo.');
-      } else setSaveError('Salvataggio non riuscito. Le modifiche non sono state perse: riprova.');
+        setSaveMessage(outcome.sync === 'offline'
+          ? 'Modifiche salvate sul dispositivo. Sincronizzazione in attesa di connessione.'
+          : 'Modifiche salvate sul dispositivo. Sincronizzazione in corso.');
+      } else setSaveError(outcome.reason === 'busy' ? outcome.message : `${outcome.message} Le modifiche non sono state perse.`);
     } catch {
       setSaveError('Salvataggio non riuscito. Riprova.');
     } finally { setSaving(false); }
