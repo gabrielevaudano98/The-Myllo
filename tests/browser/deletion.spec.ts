@@ -85,3 +85,23 @@ test('a swipe over a customer row never deletes or even asks', async ({ page }) 
   await expect(outbox(page)).toHaveText('');
   await expect(page.getByRole('button', { name: 'Altre azioni per Rossi Costruzioni' })).toBeVisible();
 });
+
+test('keyboard: focus moves to Annulla after deleting and returns to the page when the toast ends (#51)', async ({ page }) => {
+  await page.goto(fixture(1500));
+  await askDelete(page, 'Rossi Costruzioni');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Elimina cliente' }).click();
+  const undo = page.getByRole('status').getByRole('button', { name: 'Annulla' });
+  await expect(undo).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Altre azioni per Rossi Costruzioni' })).toBeVisible();
+  await expect(page.locator('#workspace-main')).toBeFocused();
+});
+
+test('keyboard: when the window ends unattended focus falls back to the page, not to <body>', async ({ page }) => {
+  await page.goto(fixture(600));
+  await askDelete(page, 'Verdi');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Elimina cliente' }).click();
+  await expect(page.getByRole('status').getByRole('button', { name: 'Annulla' })).toBeFocused();
+  await expect(outbox(page)).toHaveText('deleteClient:b');
+  await expect(page.locator('#workspace-main')).toBeFocused();
+});
