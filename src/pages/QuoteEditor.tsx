@@ -88,6 +88,8 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const writeFailed = useRef(false);
   const [writeStatus, setWriteStatus] = useState<'ready' | 'saving' | 'failed'>('ready');
   const generatingPdf = useRef(false);
+  const pdfAbort = useRef<AbortController | null>(null);
+  const translationCache = useRef(new Map<string, string>());
   const [pdfGenerating, setPdfGenerating] = useState(false);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
@@ -202,12 +204,23 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     generatingPdf.current = true;
     setPdfGenerating(true);
     setIsLangModalOpen(false);
-    const loadingToast = toast.loading(pdfPrepared() ? 'Generazione PDF…' : 'Preparazione del PDF…');
+    const controller = new AbortController();
+    pdfAbort.current = controller;
+    const showProgress = (label: string) => toast.custom(
+      <div role="status" className="flex items-center gap-3 rounded-lg bg-white px-4 py-3 shadow-lg">
+        <span>{label}</span>
+        <button type="button" className="quiet" onClick={() => controller.abort()}>Annulla</button>
+      </div>, { id: loadingToast, duration: Infinity });
+    const loadingToast = 'pdf-generation';
+    showProgress(pdfPrepared() ? 'Generazione PDF…' : 'Preparazione del PDF…');
     
     try {
       await preparePdfExport();
-      const { generatePDF, getSkippedPdfImages } = await loadPdfService();
-      const doc = await generatePDF(quoteSnapshot, clientSnapshot, companySettings, options);
+      const { generatePDF, getSkippedPdfImages, getUntranslatedBlocks } = await loadPdfService();
+      const doc = await generatePDF(quoteSnapshot, clientSnapshot, companySettings, {
+        ...options, signal: controller.signal, translationCache: translationCache.current,
+        onProgress: ({ completed, total }) => showProgress(`Traduzione ${completed}/${total}…`),
+      });
       if (version !== writeVersion.current || validateDiscountText(latestQuote.current, discountTextRef.current)) {
         toast.error('Gli importi sono cambiati. Controlla il preventivo e rigenera il PDF.', { id: loadingToast });
         return;
@@ -220,12 +233,25 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         setPdfName(`Preventivo_${localQuote.quoteNumber || localQuote.id.slice(0, 6)}.pdf`);
         setIsPdfModalOpen(true);
         const skipped = getSkippedPdfImages(doc);
-        if (skipped.length) {
+        const untranslated = getUntranslatedBlocks(doc);
+        if (untranslated.length) {
+          toast(<div role="alert" className="grid gap-2">
+            <span>{untranslated.length === 1 ? '1 blocco non è stato tradotto' : `${untranslated.length} blocchi non sono stati tradotti`} e potrebbe essere rimasto in italiano: «{untranslated.slice(0, 3).map(b => b.text.replace(/<[^>]+>/g, '').slice(0, 40)).join('», «')}».</span>
+            <span className="flex gap-2">
+              <button type="button" className="quiet" onClick={() => { toast.dismiss(); void handleGeneratePdf(selectedLang, options); }}>Riprova solo i blocchi mancanti</button>
+              <button type="button" className="quiet" onClick={() => { toast.dismiss(); void handleGeneratePdf('it', options); }}>Esporta in italiano</button>
+            </span>
+          </div>, { id: loadingToast, icon: '⚠️', duration: 15000 });
+        } else if (skipped.length) {
           const names = skipped.map(item => item.caption || `foto ${item.index + 1}`).join(', ');
           toast(`PDF pronto, ma ${skipped.length === 1 ? '1 foto non è stata inserita' : `${skipped.length} foto non sono state inserite`}: ${names}.`, { id: loadingToast, icon: '⚠️', duration: 9000 });
         } else toast.success("PDF pronto!", { id: loadingToast });
       } else toast.error('PDF non creato. Riprova.', { id: loadingToast });
     } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        toast('Generazione PDF annullata. Il preventivo non è stato modificato.', { id: loadingToast });
+        return;
+      }
       console.error('PDF generation failed', error);
       const message = error instanceof Error && error.name === 'PdfFontError' ? error.message : !navigator.onLine && !pdfPrepared()
         ? 'L’esportazione PDF non è ancora pronta offline. Riconnettiti e riprova.'
@@ -235,6 +261,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       toast.error(message, { id: loadingToast, duration: 7000 });
     } finally {
       generatingPdf.current = false;
+      pdfAbort.current = null;
       setPdfGenerating(false);
     }
   };
