@@ -1,3 +1,4 @@
+import { resolvePdfLanguage } from '../domain/pdfLanguage';
 import { useQuoteEmail } from '../hooks/useQuoteEmail';
 import { totals, priced, money, requiresPricingReview, quoteLabel, discountError } from '../domain/quote';
 import { quotePricingIssue } from '../domain/roomLines';
@@ -458,7 +459,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       )}
       <ModuleLeaveDialog isOpen={pendingLeave !== null && editingModule} canSave={moduleStatus.canSave}
         onSave={() => resolveLeave('save')} onDiscard={() => resolveLeave('discard')} onContinue={closeLeaveDialog} />
-      <LanguageSelectModal quote={localQuote} website={companySettings.website} isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={localQuote.pdfLanguage || selectedClientInfo.pdfLanguage} />
+      <LanguageSelectModal quote={localQuote} website={companySettings.website} isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={resolvePdfLanguage(localQuote.pdfLanguage, selectedClientInfo.pdfLanguage)} />
       <PdfViewerModal qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? clientEmail} onSaveEmail={onUpdateClient ? saveClientEmail : undefined}
         onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}
         isSending={isSendingEmail} isOpen={isPdfModalOpen && canFinalize} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />

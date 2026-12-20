@@ -70,3 +70,9 @@ test('a partial structure is never accepted as complete', () => {
   assert.equal(archive.isCompleteArchive({ complete: true, clients: [{ info: { id: 'a' } }], counts: { clients: 2, quotes: 0 } }), false);
   assert.equal(archive.isCompleteArchive({ complete: true, clients: [{ info: { id: 'a' } }, { info: { id: 'a' } }], counts: { clients: 2, quotes: 0 } }), false);
 });
+
+test('the client language survives the archive read mapping (#33)', async () => {
+  globalThis.__fakeDataApi = fakeDataApi({ clients: [{ id: 'en', name: 'A', created_at: '2025-01-01T00:00:00Z', pdf_language: 'en' }, { id: 'none', name: 'B', created_at: '2025-01-01T00:00:00Z' }], quotes: [] }, []);
+  const result = await archive.fetchCompleteArchive('synthetic-owner');
+  assert.deepEqual(result.clients.map(c => c.info.pdfLanguage), ['en', 'it']);
+});

@@ -1,3 +1,4 @@
+import { resolvePdfLanguage } from '../domain/pdfLanguage';
 import '../styles/pdf-dialogs.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from './Button';
@@ -59,7 +60,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
 
   useEffect(() => {
     if (isOpen) {
-      setSelected(LANGUAGES.some(language => language.value === initialLanguage) ? initialLanguage : 'it');
+      setSelected(resolvePdfLanguage(initialLanguage));
       setShowImages(initialShowImages);
       setOrder([]); setExcluded(new Set()); setAcknowledged(false); setAnnounce('');
     }
