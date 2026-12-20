@@ -4,6 +4,7 @@ import type { Client, Quote } from '../../types';
 // Queue entries are objects: { id(auto), v: number, type: string, payload: any, keys: string[], ts: number }
 
 import * as remoteDb from './db';
+import { classifyBlobs, cleanupPlan, isQuotaError, QUOTA_MESSAGE, type CleanupCategory, type StorageClassification } from '../domain/storageUsage';
 import { isCompleteArchive, type CompleteArchive } from './archiveContract';
 
 const DB_NAME_PREFIX = 'the_myllo_offline_';
@@ -314,6 +315,60 @@ export async function sweepBlobs(userId?: string | null) {
 }
 
 
+/** Error shown when the device has no room left for a save; the original is kept as `cause`. */
+export class StorageFullError extends Error {
+  readonly code = 'OFFLINE_QUOTA_EXCEEDED';
+  constructor(cause?: unknown) { super(QUOTA_MESSAGE); this.name = 'StorageFullError'; (this as any).cause = cause; }
+}
+const saveError = (error: unknown) => isQuotaError(error) ? new StorageFullError(error) : error;
+
+export interface StorageReport { classification: StorageClassification; estimate: { usage?: number; quota?: number } | null }
+
+/** Reads the three stores through plain requests so a write transaction stays active in the callback. */
+function readStorageInput(tx: IDBTransaction, done: (input: StorageInputData) => void) {
+  const blobs = tx.objectStore('blobs').getAll();
+  const quotes = tx.objectStore('quotes').getAll();
+  const queue = tx.objectStore('queue').getAll();
+  // Requests complete in issue order: the last one sees all three results.
+  queue.onsuccess = () => done({
+    blobs: blobs.result.map((b: any) => ({ hash: String(b.hash), size: typeof b.size === 'number' ? b.size : String(b.dataUrl ?? '').length })),
+    quotes: quotes.result.filter((row: any) => row?.id && row.quote_data).map((row: any) => ({ id: String(row.id), quote_data: row.quote_data })),
+    queue: queue.result.map((entry: QueueEntry) => ({ payload: entry?.payload })),
+    queueUnreadable: queue.result.some((entry: QueueEntry) => !interpretable(entry)),
+  });
+}
+type StorageInputData = Parameters<typeof classifyBlobs>[0];
+
+/** Local space report: browser estimate when available, plus what is rebuildable vs only on this device. */
+export async function getStorageReport(userId?: string | null): Promise<StorageReport> {
+  const idb = await openDb(userId);
+  const input = await new Promise<StorageInputData>((resolve, reject) => {
+    const tx = idb.transaction(['blobs', 'quotes', 'queue'], 'readonly');
+    tx.onabort = () => reject(tx.error);
+    readStorageInput(tx, resolve);
+  });
+  let estimate: StorageReport['estimate'] = null;
+  try { estimate = (await navigator.storage?.estimate?.()) ?? null; } catch { estimate = null; }
+  return { classification: classifyBlobs(input), estimate };
+}
+
+/** Delete the chosen recoverable categories. Classification is recomputed inside the write transaction, so unsynced data is never touched. */
+export async function cleanupStorage(categories: CleanupCategory[], userId?: string | null): Promise<{ count: number; bytes: number }> {
+  const idb = await openDb(userId);
+  return new Promise((resolve, reject) => {
+    const tx = idb.transaction(['blobs', 'quotes', 'queue'], 'readwrite');
+    let result = { count: 0, bytes: 0 };
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = () => reject(tx.error);
+    readStorageInput(tx, input => {
+      const plan = cleanupPlan(classifyBlobs(input), categories);
+      const store = tx.objectStore('blobs');
+      for (const hash of plan.hashes) store.delete(hash);
+      result = { count: plan.count, bytes: plan.bytes };
+    });
+  });
+}
+
 // A durable per-account revision lives alongside (not inside) company settings.
 // A new remote snapshot may start only with an empty committed queue and must
 // present that same revision when it commits. The token is advanced even if
@@ -432,13 +487,13 @@ export async function stageClient(client: import('../../types').ClientInfo, oper
     const tx = idb.transaction(['clients', 'queue', 'settings'], 'readwrite');
     advanceToken(tx);
     tx.oncomplete = () => { notifyQueue(); resolve(); };
-    tx.onabort = () => reject(tx.error);
+    tx.onabort = () => reject(saveError(tx.error));
     try {
       tx.objectStore('clients').put(client);
       tx.objectStore('queue').add(queueEntry(operation, { client }));
     } catch (error) {
       tx.abort();
-      reject(error);
+      reject(saveError(error));
     }
   });
 }
@@ -498,7 +553,7 @@ async function stageDeleteClientRecords(clientId: string, userId: string) {
       tx.objectStore('queue').add(queueEntry('deleteClient', { clientId }));
     } catch (error) {
       tx.abort();
-      reject(error);
+      reject(saveError(error));
     }
   });
 }
@@ -517,8 +572,8 @@ export const saveQuote = async (clientId: string, quote: any, userId?: string | 
       sweepInTx(tx, referencedHashes(previous.result?.quote_data));
     };
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
+    tx.onerror = () => reject(saveError(tx.error));
+    tx.onabort = () => reject(saveError(tx.error));
   });
 };
 
@@ -529,14 +584,14 @@ export async function stageNewQuote(clientId: string, quote: Quote, userId: stri
     const tx = db.transaction(['quotes', 'queue', 'settings', 'blobs'], 'readwrite');
     advanceToken(tx);
     tx.oncomplete = () => { notifyQueue(); resolve(); };
-    tx.onabort = () => reject(tx.error);
+    tx.onabort = () => reject(saveError(tx.error));
     try {
       putBlobs(tx, blobs);
       tx.objectStore('quotes').put({ id: quote.id, client_id: clientId, quote_data: stored });
       tx.objectStore('queue').add(queueEntry('createQuote', { clientId, quote: stored }));
     } catch (error) {
       tx.abort();
-      reject(error);
+      reject(saveError(error));
     }
   });
 }
@@ -566,7 +621,7 @@ async function stageDeleteQuoteRecord(quoteId: string, userId: string) {
       tx.objectStore('queue').add(queueEntry('deleteQuote', { quoteId }));
     } catch (error) {
       tx.abort();
-      reject(error);
+      reject(saveError(error));
     }
   });
 }
@@ -611,7 +666,7 @@ export async function stageSettings(settings: import('../../types').CompanySetti
       tx.objectStore('queue').add(queueEntry('upsertCompanySettings', { settings }));
     } catch (error) {
       tx.abort();
-      reject(error);
+      reject(saveError(error));
     }
   });
 }
@@ -819,7 +874,7 @@ async function acknowledgeCreatedQuote(key: IDBValidKey, quoteId: string, quoteN
     const tx = db.transaction(['quotes', 'queue', 'settings'], 'readwrite');
     advanceToken(tx);
     tx.oncomplete = () => { notifyQueue(); resolve(); };
-    tx.onabort = () => reject(tx.error);
+    tx.onabort = () => reject(saveError(tx.error));
     if (number) {
       const store = tx.objectStore('quotes');
       const request = store.get(quoteId);
@@ -866,7 +921,7 @@ export async function stageQuote(clientId: string, quote: Quote, userId?: string
     const tx = db.transaction(['quotes','queue', 'settings', 'blobs'], 'readwrite');
     advanceToken(tx);
     tx.oncomplete = () => { notifyQueue(); resolve(); };
-    tx.onabort = () => reject(tx.error);
+    tx.onabort = () => reject(saveError(tx.error));
     try {
       const quotes = tx.objectStore('quotes');
       putBlobs(tx, blobs);
@@ -900,7 +955,7 @@ export async function stageQuote(clientId: string, quote: Quote, userId?: string
       };
     } catch (error) {
       tx.abort();
-      reject(error);
+      reject(saveError(error));
     }
   });
 }

@@ -7,6 +7,7 @@ import { CompanySettings } from '../types';
 import type { SaveOutcome, SettingsCommand } from '../src/domain/settingsSave';
 import { pruneEdits, createDraftStore, type SettingsEdits } from '../src/domain/settingsDraft';
 import '../src/styles/settings.css';
+import { StoragePanel } from '../src/components/StoragePanel';
 
 const draftStore = createDraftStore();
 
@@ -124,6 +125,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
             <Button variant="outline" disabled={busy} onClick={() => openModules()}>Gestisci moduli <ArrowRight size={17} aria-hidden/></Button>
           </section>
           <AccountSecurity />
+          {session?.user.id && <StoragePanel userId={session.user.id} />}
         </div>
         <form className="settings-stack" onSubmit={handleSave}>
           <fieldset disabled={busy} className="settings-section">

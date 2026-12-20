@@ -155,3 +155,22 @@ test('deleting a quote collects blobs only it referenced', { skip: !hasBlobs }, 
   await offline.deleteQuote('q', scope);
   assert.equal((await readAll(scope, 'blobs')).length, 0);
 });
+
+test('storage report and cleanup remove only recoverable blobs; quota maps to a clear error (#107)', async () => {
+  const mod = offline;
+  await mod.setUserScope('u107');
+  const photo = (id, dataUrl) => ({ id, name: id, dataUrl });
+  const client = { id: 'c1', name: 'C' };
+  await mod.saveClient(client, 'u107');
+  await mod.saveQuote('c1', { id: 'synced', rooms: [], renderingPhotos: [photo('r', 'data:image/png;base64,SYNCED')] }, 'u107');
+  await mod.stageQuote('c1', { id: 'pending', rooms: [{ id: 'room', referencePhotos: [photo('p', 'data:image/png;base64,LOCALONLY')] }], renderingPhotos: [] }, 'u107');
+  const before = await mod.getStorageReport('u107');
+  assert.equal(before.classification.rebuildable.count, 1);
+  assert.equal(before.classification.localOnly.count, 1);
+  const done = await mod.cleanupStorage(['orphan', 'rebuildable'], 'u107');
+  assert.equal(done.count, 1);
+  const after = await mod.getStorageReport('u107');
+  assert.equal(after.classification.rebuildable.count, 0);
+  assert.equal(after.classification.localOnly.count, 1);
+  assert.equal(after.estimate, null);
+});

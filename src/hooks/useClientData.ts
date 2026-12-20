@@ -359,8 +359,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     }
     try {
       await offline.stageQuote(clientId, updatedQuote, userId);
-    } catch {
-      toast.error('Salvataggio sul dispositivo non riuscito. Verifica lo spazio libero prima di uscire.', {id: 'save-failed'});
+    } catch (error) {
+      toast.error(error instanceof offline.StorageFullError ? error.message : 'Salvataggio sul dispositivo non riuscito. Verifica lo spazio libero prima di uscire.', {id: 'save-failed', duration: 10000});
       return false;
     }
     setClients(prev => prev.map(c => c.info.id === clientId
