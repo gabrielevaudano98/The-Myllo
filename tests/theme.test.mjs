@@ -26,6 +26,6 @@ test('theme is validated and controls matching browser chrome', () => {
   applyTheme('dark');
   applyTheme('light');
   assert.deepEqual(events, [
-    ['dark', true], ['content', '#101e20'], ['dark', false], ['content', '#103f39'],
+    ['dark', true], ['content', '#0e1c1d'], ['dark', false], ['content', '#0f4a42'],
   ]);
 });

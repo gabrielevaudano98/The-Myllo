@@ -21,7 +21,7 @@ export const useMobileEnhancements = () => {
       // Example: You could initialize Capacitor native plugins here via dynamic imports.
       // We avoid importing Capacitor plugins eagerly so the web build stays clean.
       // If running on native and you want to call StatusBar plugin, do a dynamic import:
-      // if (native) { import('@capacitor/status-bar').then(mod => mod.setBackgroundColor({ color: '#103f39' })); }
+      // if (native) { import('@capacitor/status-bar').then(mod => mod.setBackgroundColor({ color: '#0f4a42' })); }
 
       // Provide a CSS hook for platform-specific styles
       document.documentElement.setAttribute('data-platform', getPlatform());

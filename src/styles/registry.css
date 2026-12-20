@@ -1,11 +1,11 @@
 .registry { color: var(--ink); }
-.registry h1 { font-family: Georgia, serif; font-weight: 400; letter-spacing: -.035em; line-height: 1.1; }
-.registry-eyebrow { color: var(--muted); font-size: .7rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; margin-bottom: .45rem; }
+.registry h1 { font-family: var(--font-display); font-weight: 400; letter-spacing: -.035em; line-height: 1.1; }
+.registry-eyebrow { color: var(--muted); font-size: var(--text-caption); font-weight: 500; margin-bottom: .35rem; }
 .registry-intro { color: var(--muted); font-size: .9rem; margin-top: .5rem; }
 .registry .controls { gap: .75rem; margin-top: 24px; }
 .registry button, .registry select { min-height: 44px; }
 .registry .controls label { min-width: 0; }
-.registry .entry { transition: background .15s, border-color .15s; }
+.registry .entry { transition: background-color var(--duration-fast) var(--ease-out); }
 .registry .entry:hover { background: var(--soft); }
 .registry .entry button { min-height: 64px; }
 .registry .entry .remove { min-width: 44px; min-height: 44px; }
@@ -18,6 +18,6 @@
 .registry .entry button > span { min-width: 0; overflow-wrap: anywhere; }
 .registry .entry strong, .registry .entry small { overflow-wrap: anywhere; word-break: break-word; }
 .client-menu { position: relative; flex: none; }
-.client-menu-list { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 11rem; max-width: calc(100vw - 24px); padding: 4px; background: var(--paper, #fff); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); }
-.registry .client-menu-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 12px; text-align: left; color: #b44338; background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
+.client-menu-list { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 11rem; max-width: calc(100vw - 24px); padding: 4px; background: var(--color-surface); border: 1px solid var(--color-line-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); z-index: var(--z-menu); }
+.registry .client-menu-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 12px; text-align: left; color: var(--color-danger); background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
 .registry .client-menu-list button:hover, .registry .client-menu-list button:focus-visible { background: var(--soft); }
