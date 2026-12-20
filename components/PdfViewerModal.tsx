@@ -104,8 +104,11 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     if (!isOpen) { setAddingEmail(false); setEmailDraft(''); setEmailError(''); setEmailSaved(''); }
   }, [isOpen]);
   useEffect(() => { if (addingEmail) emailInputRef.current?.focus(); }, [addingEmail]);
+  const savedStatusRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (emailSaved) savedStatusRef.current?.focus(); }, [emailSaved]);
 
   const cancelEmail = () => {
+    if (emailSaving) return;
     setAddingEmail(false); setEmailDraft(''); setEmailError('');
     requestAnimationFrame(() => addEmailRef.current?.focus());
   };
@@ -181,7 +184,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
               : 'Per inviare il PDF, aggiungi un indirizzo email nella scheda cliente.'}
             {!clientEmail && onSaveEmail && !addingEmail && <>{' '}<button type="button" ref={addEmailRef} className="quiet" onClick={() => { setAddingEmail(true); setEmailSaved(''); }}>Aggiungi email</button></>}
           </div>}
-          {emailSaved && <div role="status" className="pdf-preview-status">{emailSaved}</div>}
+          {emailSaved && <div role="status" ref={savedStatusRef} tabIndex={-1} className="pdf-preview-status">{emailSaved}</div>}
           {addingEmail && onSaveEmail && <form className="pdf-preview-status" noValidate onSubmit={event => { event.preventDefault(); void saveEmail(); }}>
             <label htmlFor="pdf-client-email">Email del cliente</label>{' '}
             <input id="pdf-client-email" ref={emailInputRef} type="email" inputMode="email" autoComplete="off" value={emailDraft}

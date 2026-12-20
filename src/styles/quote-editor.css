@@ -111,7 +111,7 @@
 .quote-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem .7rem; padding: .75rem; border-radius: .5rem; background: var(--soft); }
 .quote-total strong { font-size: clamp(1.15rem, 3vw, 1.5rem); font-variant-numeric: tabular-nums; }
 .quote-summary .action { justify-content: space-between; }
-.quote-room { display: flex; align-items: center; gap: .2rem; border-top: 1px solid var(--rule); }
+.quote-room { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; border-top: 1px solid var(--rule); }
 .quote-room-open { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: .5rem; text-align: start; padding-block: .5rem; border-radius: .35rem; }
 .quote-room-open:hover { background: var(--soft); }
 .quote-room-open span { overflow-wrap: anywhere; }

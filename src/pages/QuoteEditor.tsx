@@ -252,7 +252,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     if (!isValidEmail(emailDraft)) { setEmailDraftError('Indirizzo email non valido. Controlla di avere scritto nome@dominio.it.'); return; }
     setEmailBusy(true);
     try {
-      if (await saveClientEmail(emailDraft)) { setEmailDraft(''); setEmailDraftError(''); toast.success('Email del cliente salvata.'); }
+      if (await saveClientEmail(emailDraft)) { setEmailDraft(''); setEmailDraftError(''); toast.success('Email del cliente salvata.'); requestAnimationFrame(() => document.getElementById('delivery-summary-title')?.focus()); }
       else setEmailDraftError('Non è stato possibile salvare l’email. Riprova.');
     } catch { setEmailDraftError('Non è stato possibile salvare l’email. Riprova.'); }
     finally { setEmailBusy(false); }
@@ -305,7 +305,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     leaveModuleEditor(() => {
       setStep(2);
       if (issue.target === 'discount') requestAnimationFrame(() => requestAnimationFrame(() =>
-        document.querySelector<HTMLInputElement>('input[inputmode="decimal"]')?.focus()));
+        document.getElementById('quote-discount')?.focus()));
       else if (issue.target === 'room') {
         const room = localQuote.rooms.find(item => item.id === issue.roomId);
         if (room && !roomFormActive) runWhenSaved(() => onEditRoom(room));
@@ -423,7 +423,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
           <div><h2><label htmlFor="quote-notes">Note finali</label></h2><p className="quote-muted" id="quote-notes-help">Le note compaiono alla fine del PDF.</p></div>
           <textarea id="quote-notes" aria-describedby="quote-notes-help" value={localQuote.notes || ''} onChange={event => updateQuoteData({ notes: event.target.value })} rows={7} />
           <section aria-labelledby="delivery-summary-title" className="quote-stack" data-testid="delivery-summary">
-            <h2 id="delivery-summary-title">Riepilogo prima della consegna</h2>
+            <h2 id="delivery-summary-title" tabIndex={-1}>Riepilogo prima della consegna</h2>
             {checks.errors.length === 0 && checks.warnings.length === 0 && <p className="quote-muted">Nessun problema: il documento è pronto.</p>}
             {checks.errors.length > 0 && <div role="group" aria-label="Da correggere">
               <h3>Da correggere</h3>

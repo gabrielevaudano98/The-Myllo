@@ -65,8 +65,10 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
           <button type="button" onClick={discard} className="px-3 py-1 text-xs font-semibold underline">Scarta</button>
         </div>
       )}
+      <div {...(draft ? { inert: true } as object : {})} aria-disabled={draft ? true : undefined} style={draft ? { opacity: 0.6, pointerEvents: 'none' } : undefined}>
       <RoomFormBody key={`${scopeKey}#${bodyKey}`} initialData={resumed ?? initialData} onSave={onSave} onCancel={onCancel}
         draftScope={scope && !pending ? scope : null} />
+      </div>
     </>
   );
 };
