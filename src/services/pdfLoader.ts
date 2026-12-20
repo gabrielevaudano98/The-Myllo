@@ -3,9 +3,9 @@ let service: Promise<PdfService> | undefined;
 let prepared = false;
 
 /** Only load the heavy PDF and QR dependencies when the quote editor needs them. */
-export function loadPdfService(): Promise<PdfService> {
+export function loadPdfService(importer: () => Promise<PdfService> = () => import('./pdfService')): Promise<PdfService> {
   if (!service) {
-    service = import('./pdfService').catch(error => {
+    service = importer().catch(error => {
       service = undefined;
       prepared = false;
       throw error;
