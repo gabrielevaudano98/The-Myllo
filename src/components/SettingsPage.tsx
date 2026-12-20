@@ -14,6 +14,7 @@ import '../styles/settings.css';
 import { StoragePanel } from './StoragePanel';
 import { BackLink } from './BackLink';
 import { APP_VERSION_LABEL } from '../utils/appVersion';
+import { saveStatusView, type SaveState } from '../services/errors';
 import { LEAVE_DISCARD_EVENT } from '../navigation/useWorkspaceRouter';
 
 const draftStore = createDraftStore();
@@ -29,8 +30,7 @@ interface SettingsPageProps {
   onOpenModules: () => void;
 }
 
-type Phase = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; sync: 'scheduled' | 'offline'; at: string } | { kind: 'failed'; message: string };
-const clock = () => new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' }).format(new Date());
+type Phase = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; sync: 'scheduled' | 'offline'; at: Date } | { kind: 'failed'; message: string };
 
 const companyFields = [
   { key: 'name', label: 'Ragione sociale', autoComplete: 'organization', wide: true },
@@ -61,7 +61,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
   const hasChanges = Object.keys(dirty).length > 0;
   const saving = phase.company.kind === 'saving' || phase.pdf.kind === 'saving';
   const busy = saving || signingOut;
-  const online = typeof navigator === 'undefined' || navigator.onLine !== false;
 
   // The in-memory draft follows the edits (it survives the «Gestisci moduli» round trip) until
   // the user chooses to leave without saving: from then on nothing writes it back.
@@ -117,7 +116,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
       const outcome = await onSaveSettings({ type: 'edit-fields', edits: own });
       if (outcome.kind === 'saved') {
         setEdits(previous => { const rest = { ...previous }; for (const key of Object.keys(own) as (keyof SettingsEdits)[]) delete rest[key]; return rest; });
-        next = { kind: 'saved', sync: outcome.sync === 'offline' || !online ? 'offline' : 'scheduled', at: clock() };
+        next = { kind: 'saved', sync: outcome.sync, at: new Date() };
       } else next = { kind: 'failed', message: outcome.reason === 'busy' ? outcome.message : `${outcome.message} Le modifiche non sono andate perse.` };
     } catch { next = { kind: 'failed', message: 'Salvataggio non riuscito. Le modifiche non sono andate perse.' }; }
     setPhase(previous => ({ ...previous, [section]: next }));
@@ -128,16 +127,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
     setPhase(previous => ({ ...previous, [section]: { kind: 'idle' } }));
   }
 
-  function status(section: SettingsSection, label: string) {
+  function status(section: SettingsSection) {
     const current = phase[section];
-    const isDirty = sectionDirty(section);
-    if (current.kind === 'saving') return <InlineStatus tone="info" quiet>Salvataggio…</InlineStatus>;
-    if (current.kind === 'failed') return <InlineStatus tone="danger" title="Non salvato" action={<Button variant="outline" onClick={() => void save(section)}>Riprova</Button>}>{current.message}</InlineStatus>;
-    if (isDirty) return <InlineStatus tone="warning" quiet>Modifiche non salvate</InlineStatus>;
-    if (current.kind === 'saved') return current.sync === 'offline'
-      ? <InlineStatus tone="offline" title={`Salvato su questo telefono · ${current.at}`}>In coda: verrà inviato quando sei online.</InlineStatus>
-      : <InlineStatus tone="success" quiet>Salvato · {current.at}. Sincronizzazione in corso.</InlineStatus>;
-    return <InlineStatus tone="info" live="off" quiet>{label}</InlineStatus>;
+    const state: SaveState = current.kind === 'saving' ? { state: 'saving' }
+      : current.kind === 'failed' ? { state: 'failed' }
+      : sectionDirty(section) ? { state: 'dirty' }
+      : current.kind === 'saved' ? { state: 'saved', at: current.at, offline: current.sync === 'offline' }
+      : { state: 'idle' };
+    const view = saveStatusView(state);
+    if (current.kind === 'failed') return <InlineStatus tone={view.tone} title={view.text} action={<Button type="button" variant="outline" disabled={busy} onClick={() => void save(section)}>Riprova</Button>}>{current.message}</InlineStatus>;
+    return <InlineStatus tone={view.tone} quiet live="polite">{view.text}</InlineStatus>;
   }
 
   const header = companyHeaderLines(values);
@@ -148,7 +147,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
     <form className="settings-form" noValidate onSubmit={event => void save(section, event)} aria-label={label}>
       {children}
       <div className="settings-save">
-        <div className="settings-save__status">{status(section, 'Nessuna modifica da salvare')}</div>
+        <div className="settings-save__status">{status(section)}</div>
         <div className="settings-save__actions">
           {sectionDirty(section) && <Button type="button" variant="ghost" onClick={() => discard(section)} disabled={busy}>Scarta modifiche</Button>}
           <Button type="submit" loading={phase[section].kind === 'saving'} disabled={!sectionDirty(section) || busy}>{save_label}</Button>

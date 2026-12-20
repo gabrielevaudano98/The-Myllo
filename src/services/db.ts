@@ -1,5 +1,24 @@
 import { neonAuth, dataApi } from '../integrations/neon/client';
 import { Client, ClientInfo, Quote, QuoteType, UnreadableQuote } from '../../types';
+import { classifyRemoteError } from '../domain/syncRetry';
+
+// Neon/PostgREST returns status alongside error, not inside it. In particular,
+// a 429/503 without a PostgreSQL error code must still be a transient failure.
+// Transport failures use status 0; leave those as transport errors. The pinned
+// SDK drops response headers, so no Retry-After value can be invented here.
+function dataApiError(result: { error: unknown; status?: number }) {
+  const { error, status } = result;
+  if (typeof status !== 'number' || status < 100 || status > 599) return error;
+  return { ...(error && typeof error === 'object' ? error : { message: String(error) }), status };
+}
+
+// A reconciliation read after duplicate-insert can itself fail transiently.
+// Return that failure rather than parking an uncertain commit as a conflict.
+function throwIfRemoteUncertain(result: { error: unknown; status?: number }) {
+  if (!result.error) return;
+  const failure = dataApiError(result);
+  if (classifyRemoteError(failure).kind !== 'permanent') throw failure;
+}
 
 // A local/cached login is not proof of an authorized remote session after a
 // suspended tab wakes. Both cache bypasses are needed: the Neon SDK's adapter
@@ -80,21 +99,23 @@ export const inspectQuoteRecord = (quoteData: unknown): Pick<UnreadableQuote, 'r
 };
 
 export const getClientsWithQuotes = async (userId: string): Promise<Client[]> => {
-  const { data: clientsData, error: clientsError } = await dataApi
+  const clientsResult = await dataApi
     .from('clients')
     .select('id, name, address, city, zip, province, tax_id, email, phone, created_at, pdf_language')
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
 
-  if (clientsError) throw clientsError;
+  if (clientsResult.error) throw dataApiError(clientsResult);
+  const clientsData = clientsResult.data;
 
-  const { data: quotesData, error: quotesError } = await dataApi
+  const quotesResult = await dataApi
     .from('quotes')
     .select('id, client_id, quote_data, quote_number, created_at')
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
 
-  if (quotesError) throw quotesError;
+  if (quotesResult.error) throw dataApiError(quotesResult);
+  const quotesData = quotesResult.data;
 
   const quotesByClient: Record<string, Quote[]> = {};
   const unreadableByClient: Record<string, UnreadableQuote[]> = {};
@@ -173,15 +194,16 @@ export const createClient = async (client: ClientInfo, userId: string) => {
     created_at: client.createdAt
   };
 
-  const { data, error } = await dataApi.from('clients').insert(payload).select().single();
+  const result = await dataApi.from('clients').insert(payload).select().single();
   // A retry after a lost response must acknowledge an already-created record.
   // Never overwrite another request or another account on a uniqueness error.
-  if (error?.code === '23505') {
+  if (result.error?.code === '23505') {
     const existing = await dataApi.from('clients').select('id').match({ id: client.id, user_id: userId }).single();
     if (!existing.error && existing.data?.id === client.id) return existing.data;
+    throwIfRemoteUncertain(existing);
   }
-  if (error) throw error;
-  return data;
+  if (result.error) throw dataApiError(result);
+  return result.data;
 };
 
 export const updateClient = async (client: ClientInfo, userId: string) => {
@@ -197,37 +219,39 @@ export const updateClient = async (client: ClientInfo, userId: string) => {
     pdf_language: client.pdfLanguage || 'it',
   };
 
-  const { data, error } = await dataApi
+  const result = await dataApi
     .from('clients')
     .update(payload)
     .match({ id: client.id, user_id: userId })
     .select()
     .single();
 
-  if (error) throw error;
-  return data;
+  if (result.error) throw dataApiError(result);
+  return result.data;
 };
 
 export const deleteClient = async (clientId: string, userId: string) => {
-  // delete related quotes first (best-effort)
-  await dataApi.from('quotes').delete().match({ client_id: clientId, user_id: userId });
+  // Related-quote deletion remains best effort for a definite rejection (the
+  // database may cascade). But an uncertain/auth/throttled request must not be
+  // followed by another write before its retry; the operation remains queued.
+  const related = await dataApi.from('quotes').delete().match({ client_id: clientId, user_id: userId });
+  throwIfRemoteUncertain(related);
 
-  const { data, error } = await dataApi.from('clients').delete().match({ id: clientId, user_id: userId }).select();
-  if (error) throw error;
-  return data && data.length > 0 ? data[0] : null;
+  const result = await dataApi.from('clients').delete().match({ id: clientId, user_id: userId }).select();
+  if (result.error) throw dataApiError(result);
+  return result.data && result.data.length > 0 ? result.data[0] : null;
 };
 
 export const createQuote = async (clientId: string, quote: Quote, userId: string) => {
-  const { data: clientRow, error: clientError } = await dataApi
+  const clientResult = await dataApi
     .from('clients')
     .select('id')
     .eq('id', clientId)
     .eq('user_id', userId)
     .single();
 
-  if (clientError || !clientRow) {
-    throw new Error('Invalid client: client not found or not owned by the current user.');
-  }
+  if (clientResult.error) throw dataApiError(clientResult);
+  if (!clientResult.data) throw { status: 404, message: 'Client not found or not owned by the current user.' };
 
   const sanitizedQuote = sanitizeQuoteForDb(quote);
 
@@ -239,14 +263,15 @@ export const createQuote = async (clientId: string, quote: Quote, userId: string
     // quote_number gestito dal trigger DB
   };
   
-  const { data, error } = await dataApi.from('quotes').insert(payload).select('id, quote_number').single();
-  if (error?.code === '23505') {
+  const result = await dataApi.from('quotes').insert(payload).select('id, quote_number').single();
+  if (result.error?.code === '23505') {
     const existing = await dataApi.from('quotes').select('id, quote_number')
       .match({ id: quote.id, user_id: userId, client_id: clientId }).single();
     if (!existing.error && existing.data?.id === quote.id) return existing.data;
+    throwIfRemoteUncertain(existing);
   }
-  if (error) throw error;
-  return data;
+  if (result.error) throw dataApiError(result);
+  return result.data;
 };
 
 export const updateQuote = async (quote: Quote, userId: string) => {
@@ -255,26 +280,26 @@ export const updateQuote = async (quote: Quote, userId: string) => {
   const payload = {
     quote_data: sanitizedQuote
   };
-  const { data, error } = await dataApi.from('quotes').update(payload).match({ id: quote.id, user_id: userId }).select().single();
-  if (error) throw error;
-  return data;
+  const result = await dataApi.from('quotes').update(payload).match({ id: quote.id, user_id: userId }).select().single();
+  if (result.error) throw dataApiError(result);
+  return result.data;
 };
 
 export const deleteQuote = async (quoteId: string, userId: string) => {
-  const { data, error } = await dataApi.from('quotes').delete().match({ id: quoteId, user_id: userId }).select();
-  if (error) throw error;
-  return data && data.length > 0 ? data[0] : null;
+  const result = await dataApi.from('quotes').delete().match({ id: quoteId, user_id: userId }).select();
+  if (result.error) throw dataApiError(result);
+  return result.data && result.data.length > 0 ? result.data[0] : null;
 };
 
 export const getCompanySettings = async (userId: string) => {
-  const { data, error } = await dataApi
+  const result = await dataApi
     .from('company_settings')
     .select('settings')
     .eq('user_id', userId)
     .single();
 
-  if (error && error.code !== 'PGRST116') throw error;
-  return data?.settings || null;
+  if (result.error && result.error.code !== 'PGRST116') throw dataApiError(result);
+  return result.data?.settings || null;
 };
 
 export const upsertCompanySettings = async (userId: string, settings: any) => {
@@ -283,12 +308,12 @@ export const upsertCompanySettings = async (userId: string, settings: any) => {
     settings: settings
   };
 
-  const { data, error } = await dataApi
+  const result = await dataApi
     .from('company_settings')
     .upsert(payload, { onConflict: 'user_id' })
     .select()
     .single();
 
-  if (error) throw error;
-  return data;
+  if (result.error) throw dataApiError(result);
+  return result.data;
 };

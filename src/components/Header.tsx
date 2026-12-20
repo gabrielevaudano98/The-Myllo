@@ -1,4 +1,4 @@
-import { getReplayStatus, queueStatus, processQueue, retryQueueEntry, type BlockedOperation } from '../services/offline';
+import { getReplayStatus, queueStatus, processQueue, retryQueueEntry } from '../services/offline';
 import { useAuth } from '../hooks/useAuth';
 import React from 'react';
 import { AlertCircle, CheckCircle2, Clock3, CloudOff, RefreshCw } from 'lucide-react';
@@ -10,7 +10,7 @@ export function Brand() {
 }
 export type WorkspaceSection = Section;
 
-type QueueRead = { kind: 'checking' } | { kind: 'unknown' } | { kind: 'known'; count: number; quarantined: number; held: number; blocked: number; waiting: number; blockedOperations: BlockedOperation[]; hasUnsupportedOperation: boolean };
+type QueueRead = { kind: 'checking' } | { kind: 'unknown' } | ({ kind: 'known' } & Awaited<ReturnType<typeof queueStatus>>);
 type ReplayStatus = ReturnType<typeof getReplayStatus>;
 type SyncView = {
   userId: string | null;
@@ -64,10 +64,16 @@ function syncPresentation(view: SyncView) {
   // Rejected operations (#29) are never retried automatically: offer a selective retry.
   if (read.blocked) return {
     state: 'blocked', Icon: AlertCircle,
-    ...(read.count > read.blocked ? { action: 'Sincronizza le altre' } : {}),
+    ...(read.manualSendable ? { action: 'Sincronizza le altre' } : {}),
     text: read.blocked === 1
       ? 'Una modifica è stata rifiutata dal server ed è conservata sul dispositivo. Le modifiche che ne dipendono restano in attesa.'
       : `${read.blocked} modifiche sono state rifiutate dal server e sono conservate sul dispositivo. Le modifiche che ne dipendono restano in attesa.`,
+  };
+  if (read.serverWaiting && read.serverRetryAt !== undefined && read.serverRetryAt > Date.now() &&
+    (replay.state !== 'error' || replay.reason === 'remote')) return {
+    state: 'pending', Icon: Clock3,
+    text: `Il server chiede di attendere. Nuovo tentativo non prima del ${timeFormatter.format(read.serverRetryAt)}. Le modifiche restano sul dispositivo.`,
+    ...(read.manualSendable ? { action: 'Sincronizza le altre' } : {}),
   };
   if (replay.state === 'error') return { state: 'sync-error', text: syncErrorLabel(replay.reason), Icon: AlertCircle, action: 'Riprova sincronizzazione' };
   if (replay.state === 'syncing') return { state: 'syncing', text: 'Sincronizzazione in corso…', Icon: RefreshCw };
@@ -88,6 +94,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
     let disposed = false;
     let revision = 0;
     let retrying = false;
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
     setSnapshot(initialView(userId));
 
     const update = (patch: Partial<SyncView>) => {
@@ -102,6 +109,18 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
         const status = await queueStatus(userId);
         if (!disposed && current === revision) {
           update({ online: navigator.onLine, read: { kind: 'known', ...status }, replay: getReplayStatus(userId), lastReadAt: Date.now() });
+          clearTimeout(deadlineTimer);
+          // Another tab may have recorded the deadline and then closed. The
+          // remaining tab should resume automatically, subject to the same
+          // exclusive lock and fresh session check as every replay. A capped
+          // long timer only re-reads/reschedules; it never sends prematurely.
+          const deadline = status.serverRetryAt;
+          if (deadline !== undefined) deadlineTimer = setTimeout(() => {
+            void (async () => {
+              const readable = await refresh();
+              if (readable && !disposed && navigator.onLine && Date.now() >= deadline) await processQueue(userId);
+            })().catch(() => undefined);
+          }, Math.min(Math.max(1, deadline - Date.now()), 2 ** 31 - 1));
           // Independent work is still replayable next to quarantined entries.
           return true;
         }
@@ -119,7 +138,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
       update({ retrying: true });
       void (async () => {
         const readable = await refresh();
-        // An explicit request also retries work waiting for its backoff.
+        // An explicit request bypasses local jitter but not a server deadline.
         if (readable && !disposed && navigator.onLine) await processQueue(userId, { manual: true });
       })().catch(() => undefined).finally(() => {
         retrying = false;
@@ -147,6 +166,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
     refreshEvent();
     return () => {
       disposed = true;
+      clearTimeout(deadlineTimer);
       retryAction.current = () => {};
       retryEntryAction.current = () => {};
       events.forEach(name => window.removeEventListener(name, refreshEvent));

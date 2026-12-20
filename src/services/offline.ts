@@ -6,7 +6,7 @@ import type { Client, Quote } from '../../types';
 import * as remoteDb from './db';
 import { classifyBlobs, cleanupPlan, isQuotaError, QUOTA_MESSAGE, type CleanupCategory, type StorageClassification } from '../domain/storageUsage';
 import { isCompleteArchive, type CompleteArchive } from './archiveContract';
-import { backoffDelay, classifyRemoteError, type BlockReason } from '../domain/syncRetry';
+import { backoffDelay, classifyRemoteError, validRetryDeadline, type BlockReason, type RemoteFailure } from '../domain/syncRetry';
 export { classifyRemoteError, backoffDelay } from '../domain/syncRetry';
 
 const DB_NAME_PREFIX = 'the_myllo_offline_';
@@ -103,7 +103,7 @@ export const QUEUE_FORMAT_VERSION = 1;
 // server rejected, retried only on explicit request.
 type QueueEntry = {
   v?: number; type: string; payload: any; keys?: string[]; ts: number;
-  attempts?: number; nextAttemptAt?: number; lastError?: string;
+  attempts?: number; nextAttemptAt?: number; retryAfterAt?: number; lastError?: string;
   blocked?: { reason: BlockReason; at: number; code?: string };
 };
 
@@ -851,6 +851,8 @@ function planReplay<T extends { key?: IDBValidKey; value: any }>(entries: T[], o
   let quarantined = 0;
   let held = 0;
   let waiting = 0;
+  let serverWaiting = 0;
+  let serverRetryAt: number | undefined;
   let retryAt: number | undefined;
   for (const entry of entries) {
     const keys = entryKeys(entry.value);
@@ -860,34 +862,43 @@ function planReplay<T extends { key?: IDBValidKey; value: any }>(entries: T[], o
       continue;
     }
     const value = entry.value as QueueEntry;
+    const serverDeadline = validRetryDeadline(value.retryAfterAt) ? value.retryAfterAt : 0;
+    const localDeadline = validRetryDeadline(value.nextAttemptAt) ? value.nextAttemptAt : 0;
     if (blockAll || keys!.some(key => blockedKeys.has(key))) held++;
     else if (value.blocked) rejected.push(entry);
     else if ((entry.key !== undefined && options.failed?.has(entry.key)) ||
-      (!options.ignoreBackoff && typeof value.nextAttemptAt === 'number' && value.nextAttemptAt > now)) {
+      serverDeadline > now ||
+      (!options.ignoreBackoff && localDeadline > now)) {
       waiting++;
-      if (typeof value.nextAttemptAt === 'number') retryAt = Math.min(retryAt ?? Infinity, value.nextAttemptAt);
+      if (serverDeadline > now) {
+        serverWaiting++;
+        serverRetryAt = Math.min(serverRetryAt ?? Infinity, serverDeadline);
+      }
+      const due = Math.max(localDeadline, serverDeadline);
+      if (due > now) retryAt = Math.min(retryAt ?? Infinity, due);
     } else {
       sendable.push(entry);
       continue;
     }
     keys!.forEach(key => blockedKeys.add(key));
   }
-  return { sendable, rejected, quarantined, held, waiting, retryAt };
+  return { sendable, rejected, quarantined, held, waiting, retryAt, serverWaiting, serverRetryAt };
 }
 
 export interface BlockedOperation { key: IDBValidKey; type: string; reason: BlockReason; at: number; label?: string }
 export async function queueStatus(userId?: string | null) {
   const entries = await peekQueue(userId, false);
-  const { quarantined, held, waiting, rejected } = planReplay(entries);
+  const { quarantined, held, waiting, rejected, serverWaiting, serverRetryAt } = planReplay(entries);
+  const manualSendable = planReplay(entries, { ignoreBackoff: true }).sendable.length;
   const blockedOperations: BlockedOperation[] = rejected.map(({ key, value }) => {
     const label = value.payload?.client?.name ?? value.payload?.quote?.subject;
     return { key: key!, type: value.type, reason: value.blocked.reason, at: value.blocked.at, ...(typeof label === 'string' && label ? { label } : {}) };
   });
-  return { count: entries.length, quarantined, held, blocked: rejected.length, waiting, blockedOperations, hasUnsupportedOperation: quarantined > 0 };
+  return { count: entries.length, quarantined, held, blocked: rejected.length, waiting, blockedOperations, hasUnsupportedOperation: quarantined > 0, manualSendable, serverWaiting, serverRetryAt };
 }
 
 /** Persist the outcome of a failed attempt, only if the very same entry is still queued. */
-async function recordFailure(key: IDBValidKey, failure: { kind: 'transient'; code?: string } | { kind: 'permanent'; reason: BlockReason; code?: string }, userId: string) {
+async function recordFailure(key: IDBValidKey, original: QueueEntry, failure: Exclude<RemoteFailure, { kind: 'auth' }>, userId: string) {
   const db = await openDb(userId);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction('queue', 'readwrite');
@@ -897,15 +908,35 @@ async function recordFailure(key: IDBValidKey, failure: { kind: 'transient'; cod
     const read = store.get(key);
     read.onsuccess = () => {
       const current = read.result as QueueEntry | undefined;
-      // Coalesced or acknowledged meanwhile (another tab): never resurrect it.
-      if (!interpretable(current)) return;
       const now = Date.now();
+      // Coalesced or acknowledged meanwhile (another tab): never resurrect it.
+      // A server-directed deadline nevertheless applies to a newer staged edit
+      // of the same quote, including an edit made while this upload was active.
+      if (!interpretable(current)) {
+        if (failure.kind === 'transient' && failure.retryAfterAt && failure.retryAfterAt > now && original.type === 'updateQuote') {
+          const deadline = failure.retryAfterAt;
+          const request = store.openCursor(IDBKeyRange.lowerBound(key, true));
+          request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) return;
+            const newer = cursor.value as QueueEntry;
+            if (interpretable(newer) && newer.type === 'updateQuote' && newer.payload.quote.id === original.payload.quote.id) {
+              cursor.update({ ...newer, retryAfterAt: Math.max(validRetryDeadline(newer.retryAfterAt) ? newer.retryAfterAt : 0, deadline), nextAttemptAt: Math.max(validRetryDeadline(newer.nextAttemptAt) ? newer.nextAttemptAt : 0, deadline) });
+              return;
+            }
+            cursor.continue();
+          };
+        }
+        return;
+      }
       const attempts = (Number.isSafeInteger(current.attempts) ? current.attempts! : 0) + 1;
-      const { nextAttemptAt: _next, blocked: _blocked, lastError: _last, ...rest } = current;
+      const { nextAttemptAt: _next, retryAfterAt: _retryAfter, blocked: _blocked, lastError: _last, ...rest } = current;
       const code = failure.code ? { lastError: failure.code } : {};
       store.put(failure.kind === 'permanent'
         ? { ...rest, attempts, ...code, blocked: { reason: failure.reason, at: now, ...(failure.code ? { code: failure.code } : {}) } }
-        : { ...rest, attempts, ...code, nextAttemptAt: now + backoffDelay(attempts) }, key);
+        : { ...rest, attempts, ...code,
+          nextAttemptAt: Math.max(now + backoffDelay(attempts), failure.retryAfterAt ?? 0),
+          ...(failure.retryAfterAt !== undefined ? { retryAfterAt: failure.retryAfterAt } : {}) }, key);
     };
   });
 }
@@ -914,7 +945,8 @@ async function recordFailure(key: IDBValidKey, failure: { kind: 'transient'; cod
  * Selective retry (#29): clear the blocked/backoff state of one queued
  * operation so the next replay sends it again. Returns false if the entry no
  * longer exists or cannot be interpreted by this build. Order per key is kept:
- * the entry stays in its original position in the queue.
+ * the entry stays in its original position in the queue. A server-directed
+ * wait cannot be bypassed by selecting a retry.
  */
 export async function retryQueueEntry(key: IDBValidKey, userId: string): Promise<boolean> {
   const db = await openDb(userId);
@@ -927,8 +959,8 @@ export async function retryQueueEntry(key: IDBValidKey, userId: string): Promise
     const read = store.get(key);
     read.onsuccess = () => {
       const current = read.result as QueueEntry | undefined;
-      if (!interpretable(current)) return;
-      const { nextAttemptAt: _next, blocked: _blocked, attempts: _attempts, ...rest } = current;
+      if (!interpretable(current) || (validRetryDeadline(current.retryAfterAt) && current.retryAfterAt > Date.now())) return;
+      const { nextAttemptAt: _next, retryAfterAt: _retryAfter, blocked: _blocked, attempts: _attempts, ...rest } = current;
       store.put(rest, key);
       changed = true;
     };
@@ -1027,10 +1059,16 @@ export async function stageQuote(clientId: string, quote: Quote, userId?: string
         // Acknowledge by unique key so an older upload cannot clear this version.
         // Never coalesce into an entry this build cannot interpret (e.g. a
         // newer format with the same type name).
+        const nextEntry = queueEntry('updateQuote', {quote: staged}, [`client:${clientId}`]);
         if (interpretable(previous?.value) && previous!.value.type === 'updateQuote' && previous!.value.payload.quote.id === quote.id) {
+          const deadline = previous!.value.retryAfterAt;
+          if (validRetryDeadline(deadline) && deadline > Date.now()) {
+            nextEntry.retryAfterAt = deadline;
+            nextEntry.nextAttemptAt = deadline;
+          }
           previous!.delete();
         }
-        queue.add(queueEntry('updateQuote', {quote: staged}, [`client:${clientId}`]));
+        queue.add(nextEntry);
         // Blobs of photos this edit removed: delete only if nothing else references them.
         sweepInTx(tx, released);
       };
@@ -1073,7 +1111,7 @@ function setReplayStatus(generation: number, state: ReplayStatus['state'], reaso
 }
 
 export interface ReplayOptions {
-  /** An explicit user request: entries waiting for their backoff are tried now. */
+  /** An explicit user request bypasses local jitter, but never a server-directed Retry-After. */
   manual?: boolean;
 }
 
@@ -1208,12 +1246,17 @@ async function replay(userId: string, generation: number, manual = false): Promi
         quoteNumber = (await operationHandlers[type](payload, userId))?.quoteNumber;
       } catch (error) {
         stopped = interruption(userId, generation);
-        if (stopped) return stopped;
+        if (stopped?.outcome === 'unauthorized') return stopped;
         const failure = classifyRemoteError(error);
+        // A server-directed delay already received remains binding if the
+        // connection drops just afterwards. Only the current account may write
+        // it, and recordFailure never restores an acknowledged/old payload.
+        if (stopped && !(failure.kind === 'transient' && failure.retryAfterAt !== undefined)) return stopped;
         // An expired session stops the whole replay; nothing is marked.
         if (failure.kind === 'auth') return { outcome: 'unauthorized', reason: 'unauthorized' };
-        try { await recordFailure(key, failure, userId); }
+        try { await recordFailure(key, value as QueueEntry, failure, userId); }
         catch { return interruption(userId, generation) ?? { outcome: 'error', reason: 'remote' }; }
+        if (stopped) return stopped;
         failed.add(key);
         keys.forEach(k => failedKeys.add(k));
         continue;

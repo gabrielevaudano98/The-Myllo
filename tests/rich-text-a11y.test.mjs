@@ -20,9 +20,10 @@ test('editor exposes accessible name and hint from props with a default label', 
   assert.match(editor, /label\?: string/);
   assert.match(editor, /hint\?: string/);
   assert.match(editor, /label = DEFAULT_LABEL/);
-  assert.match(editor, /aria-label=\{label\}/);
+  assert.match(editor, /aria-labelledby=\{labelId\}/);
+  assert.match(editor, /<p className="ui-field__label" id=\{labelId\}>\{label\}<\/p>/);
   assert.match(editor, /aria-describedby=\{hint \? hintId : undefined\}/);
-  assert.match(editor, /<p id=\{hintId\} className="sr-only">\{hint\}<\/p>/);
+  assert.match(editor, /<p id=\{hintId\} className="ui-field__hint">\{hint\}<\/p>/);
   assert.doesNotMatch(editor, /aria-label="Descrizione del lavoro"/);
 });
 
@@ -53,12 +54,26 @@ test('selection is saved on blur/mousedown and restored before toolbar commands'
 
 test('toolbar buttons keep their icons-only names', () => {
   for (const name of ['Grassetto', 'Corsivo', 'Titolo', 'Elenco puntato']) {
-    assert.match(editor, new RegExp(`aria-label="${name}"`));
+    assert.match(editor, new RegExp(`label="${name}"`));
   }
 });
 
 test('modules call sites pass an explicit label', () => {
   for (const file of ['src/components/ModulesSettingsSection.tsx']) {
     assert.match(read(file), /label="Contenuto del modulo"/, file);
+  }
+});
+
+test('rich text uses the shared icon primitive and semantic CSS', () => {
+  assert.match(editor, /import \{ IconButton \} from '\.\.\/\.\.\/components\/ui'/);
+  assert.equal((editor.match(/<IconButton\b/g) || []).length, 4);
+  assert.doesNotMatch(editor, /\b(?:bg-white|(?:text|bg|border)-slate-\d+|ring-brand-\d+|transition-all|prose-sm|outline-none)\b/);
+  const css = read('src/styles/rich-text.css');
+  assert.match(css, /font-size: var\(--text-body\)/);
+  assert.match(css, /:focus-visible\s*\{\s*outline: 3px solid var\(--color-focus\)/);
+  assert.match(css, /\[aria-pressed="true"\]/);
+  for (const file of ['src/components/ModulesSettingsSection.tsx', 'src/components/QuoteWizardStep1.tsx', 'src/pages/ModulesSettings.tsx']) {
+    assert.match(read(file), /<ConfirmationModal\b/, file);
+    assert.doesNotMatch(read(file), /window\.confirm\(/, file);
   }
 });

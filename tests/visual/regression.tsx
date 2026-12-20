@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { useRef, useState } from 'react';
 import { SessionContext } from '../../src/contexts/SessionContext';
 import { Login } from '../../src/pages/Login';
 import { Dashboard } from '../../src/pages/Dashboard';
@@ -7,6 +8,7 @@ import { SettingsScreen } from '../../src/pages/SettingsScreen';
 import { RoomForm } from '../../src/components/RoomForm';
 import { NewQuoteDialog } from '../../src/components/NewQuoteDialog';
 import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
+import { executeSettingsCommand } from '../../src/domain/settingsSave';
 import { QuoteType, type Client, type ClientInfo, type Quote } from '../../types';
 import AppLayout from '../../src/components/AppLayout';
 import { ConfirmationModal } from '../../src/components/ConfirmationModal';
@@ -53,6 +55,29 @@ const session = { session: null, isLoading: false, userId: 'fixture-user', refre
 const savedRoom = async () => ({ ok: true as const, syncPending: false });
 const savedSettings = async () => ({ kind: 'saved' as const, settings, sync: 'scheduled' as const });
 
+/** Local-only fixture: exercise the actual settings command with delayed/failed synthetic commits. */
+function SettingsFixture() {
+  const [stored, setStored] = useState(settings);
+  const attempts = useRef(0);
+  return <main className="workspace-main"><SettingsScreen theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'}
+    setTheme={noop} onBack={noop} settings={stored} onSaveSettings={async command => {
+      const firstAttempt = ++attempts.current === 1;
+      const outcome = await executeSettingsCommand({
+        userId: 'fixture-user',
+        online: params.get('save') !== 'offline',
+        stage: async () => {
+          if (params.get('save') === 'quota') {
+            await new Promise(resolve => setTimeout(resolve, 900));
+            if (firstAttempt) throw new DOMException('Synthetic quota failure', 'QuotaExceededError');
+          }
+        },
+        scheduleSync: noop,
+      }, stored, command);
+      if (outcome.kind === 'saved') setStored(outcome.settings as typeof settings);
+      return outcome;
+    }} onOpenModules={noop} /></main>;
+}
+
 /** ?view=settings-router: Settings inside the workspace router and its leave dialog (functional specs only). */
 function SettingsRouter() {
   const router = useWorkspaceRouter();
@@ -81,8 +106,7 @@ function Screen() {
       clients={[client, ...others]} searchTerm="" setSearchTerm={noop} onCreateQuote={createQuote}
       sortOption="newest" setSortOption={noop} onCreateClient={noop} onOpenClient={noop} onDeleteClient={noop} /></main>
       <NewQuoteDialog open clients={[client, ...others]} onClose={noop} onCreate={createQuote} /></>;
-    case 'settings': return <main className="workspace-main"><SettingsScreen theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'}
-      setTheme={noop} onBack={noop} settings={settings} onSaveSettings={savedSettings} onOpenModules={noop} /></main>;
+    case 'settings': return <SettingsFixture />;
     case 'quotes': return <main className="workspace-main"><Dashboard documents setDocuments={noop} onOpenQuote={noop} filteredClients={[client, ...others]}
       clients={[client, ...others]} preferenceScope="fixture-user" onCreateQuote={createQuote} onDeleteQuote={noop} searchTerm="" setSearchTerm={noop}
       sortOption="newest" setSortOption={noop} onCreateClient={noop} onOpenClient={noop} onDeleteClient={noop} /></main>;

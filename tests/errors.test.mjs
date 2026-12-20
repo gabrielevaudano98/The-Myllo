@@ -55,7 +55,11 @@ test('messages are Italian, free of codes and stack, and the same for the same k
 test('save states use the design-system wording', () => {
   assert.equal(saveStatusView({ state: 'saving' }).text, 'Salvataggio…');
   assert.equal(saveStatusView({ state: 'failed' }).text, 'Non salvato');
-  assert.equal(saveStatusView({ state: 'saved', at: new Date(2026, 0, 1, 9, 5), offline: true }).text, 'Salvato offline');
-  assert.equal(saveStatusView({ state: 'saved', at: new Date(2026, 0, 1, 9, 5) }).text, 'Salvato · 09:05');
+  assert.deepEqual(saveStatusView({ state: 'idle' }), { tone: 'info', text: 'Nessuna modifica da salvare', short: 'Nessuna modifica' });
+  assert.deepEqual(saveStatusView({ state: 'dirty' }), { tone: 'warning', text: 'Modifiche non salvate', short: 'Non salvato' });
+  assert.deepEqual(saveStatusView({ state: 'saved', at: new Date(2026, 0, 1, 9, 5), offline: true }),
+    { tone: 'offline', text: 'Salvato offline · 09:05', short: 'Salvato offline', time: '09:05' });
+  assert.deepEqual(saveStatusView({ state: 'saved', at: new Date(2026, 0, 1, 9, 5) }),
+    { tone: 'success', text: 'Salvato sul dispositivo · 09:05', short: 'Salvato qui', time: '09:05' });
   assert.equal(formatClock(new Date(2026, 0, 1, 23, 59)), '23:59');
 });

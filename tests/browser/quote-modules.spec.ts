@@ -105,3 +105,30 @@ test('clauses: move up/down keeps focus, announces position and disables boundar
   await phase(page, /Condizioni/).click();
   await expect.poll(order).toEqual([first[1], first[0]]);
 });
+
+test('removing an edited template copy asks explicitly, cancelling keeps its content and focus', async ({ page }) => {
+  await page.goto('/tests/visual/quote.html?modules=1');
+  await phase(page, /Condizioni/).click();
+  const template = page.getByRole('button', { name: /^Ripristino e rasatura (Seleziona|Selezionato)/ });
+  await template.click();
+  await page.getByRole('button', { name: 'Modifica Ripristino e rasatura' }).click();
+  await page.getByRole('textbox', { name: 'Titolo modulo' }).fill('Rasatura personalizzata');
+  await page.getByRole('button', { name: 'Conferma modulo' }).click();
+  await expect.poll(async () => (await storedModules(page))[0]?.edited).toBe(true);
+  const previous = await storedModules(page);
+
+  await template.click();
+  const confirm = page.getByRole('alertdialog', { name: 'Rimuovere “Rasatura personalizzata”?' });
+  await expect(confirm.getByRole('button', { name: 'Annulla' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(confirm).toHaveCount(0);
+  await expect(template).toBeFocused();
+  expect(await storedModules(page)).toEqual(previous);
+
+  await template.click();
+  await confirm.getByRole('button', { name: 'Rimuovi modulo' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(template).toBeFocused();
+  await expect(template).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(async () => await storedModules(page)).toEqual([]);
+});

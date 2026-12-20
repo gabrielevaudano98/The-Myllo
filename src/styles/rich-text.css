@@ -1,0 +1,56 @@
+/* One token-based form control, shared by quote clauses and reusable templates. */
+.rich-text__surface {
+  min-inline-size: 0;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+}
+.rich-text__surface:focus-within { border-color: var(--color-primary); }
+
+.rich-text__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  background: var(--color-sunken);
+  border-block-end: 1px solid var(--color-line);
+  border-start-start-radius: var(--radius-md);
+  border-start-end-radius: var(--radius-md);
+}
+.rich-text__toolbar .rich-text__format[aria-pressed="true"] {
+  color: var(--color-ink);
+  background: var(--color-selected);
+  border-color: var(--color-line-strong);
+}
+.rich-text__editor {
+  min-inline-size: 0;
+  padding: var(--space-4);
+  border-end-start-radius: var(--radius-md);
+  border-end-end-radius: var(--radius-md);
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+.rich-text__editor:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+.rich-text__editor :is(h1, h2, h3) {
+  font-family: var(--font-ui);
+  font-size: var(--text-lead);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  margin-block: var(--space-3) var(--space-2);
+}
+.rich-text__editor :is(ul, ol) {
+  padding-inline-start: var(--space-6);
+  margin-block: var(--space-2);
+  list-style-position: outside;
+}
+.rich-text__editor ul { list-style-type: disc; }
+.rich-text__editor ol { list-style-type: decimal; }
+.rich-text__editor p + p { margin-block-start: var(--space-2); }

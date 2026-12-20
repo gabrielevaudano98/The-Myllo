@@ -98,3 +98,34 @@ test('«Esci senza salvare» from the navigation discards the draft; «Gestisci 
   await nav.getByRole('link', { name: 'Impostazioni' }).click();
   await expect(name).toHaveValue('Bottega di prova');
 });
+
+
+test('slow local write and full storage never report a false save; retry retains the form', async ({ page }) => {
+  await page.goto('/tests/visual/regression.html?view=settings&save=quota');
+  const company = page.getByRole('form', { name: 'Dati aziendali' });
+  const name = company.getByRole('textbox', { name: /Ragione sociale/ });
+  await company.getByRole('textbox', { name: /Codice fiscale/ }).fill('');
+  await name.fill('Bottega da conservare');
+  await expect(company.getByRole('status')).toHaveText('Modifiche non salvate');
+  await company.getByRole('button', { name: 'Salva dati aziendali' }).click();
+  await expect(company.getByRole('status')).toHaveText('Salvataggio…');
+  await expect(company.getByRole('alert')).toContainText('Spazio del dispositivo esaurito');
+  await expect(company.getByRole('alert')).toContainText('Non salvato');
+  await expect(name).toHaveValue('Bottega da conservare');
+  await expect(company.getByText(/Salvato sul dispositivo/)).toHaveCount(0);
+  await company.getByRole('button', { name: 'Riprova' }).click();
+  await expect(company.getByRole('status')).toHaveText('Salvataggio…');
+  await expect(company.getByRole('status')).toContainText(/Salvato sul dispositivo · \d{2}:\d{2}/);
+  await expect(name).toHaveValue('Bottega da conservare');
+  await expect(company.getByRole('button', { name: 'Salva dati aziendali' })).toBeDisabled();
+});
+
+test('offline settings commit reports a local copy, not a cloud confirmation', async ({ page }) => {
+  await page.goto('/tests/visual/regression.html?view=settings&save=offline');
+  const company = page.getByRole('form', { name: 'Dati aziendali' });
+  await company.getByRole('textbox', { name: /Codice fiscale/ }).fill('');
+  await company.getByRole('textbox', { name: /Ragione sociale/ }).fill('Bottega offline');
+  await company.getByRole('button', { name: 'Salva dati aziendali' }).click();
+  await expect(company.getByRole('status')).toContainText(/Salvato offline · \d{2}:\d{2}/);
+  await expect(company.getByRole('button', { name: 'Salva dati aziendali' })).toBeDisabled();
+});

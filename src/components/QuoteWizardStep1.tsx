@@ -5,6 +5,7 @@ import { QuoteModuleInstance, CustomModule, Quote } from '../../types';
 import { canMoveInstance, duplicateInstance, moveInstance, planTemplateToggle, removeInstance as withoutInstance, templateInstances, toggleTemplate as toggledTemplate, type MoveDirection } from '../domain/modules';
 import { canConfirmDraft, initialModuleEditor, isDraftDirty, moduleEditorReducer, type ModuleEditorAction, type ModuleEditorState } from '../domain/moduleEditor';
 import { RichTextEditor } from './RichTextEditor';
+import { ConfirmationModal } from './ConfirmationModal';
 
 export interface ModuleEditingStatus { editing: boolean; dirty: boolean; canSave: boolean }
 export interface QuoteWizardStep1Handle {
@@ -27,6 +28,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
   const [editor, setEditor] = useState<ModuleEditorState>(() => initialModuleEditor(quote.customModules || []));
   const editorRef = useRef(editor);
   const [notice, setNotice] = useState('');
+  const [pendingRemove, setPendingRemove] = useState<QuoteModuleInstance | null>(null);
   const newButtonRef = useRef<HTMLButtonElement>(null);
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
   const moveButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -65,6 +67,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
   useEffect(() => {
     dispatch({ type: 'reset', items: quote.customModules || [] });
     setNotice('');
+    setPendingRemove(null);
   }, [quote.id]);
 
   // Return the focus to the module just confirmed or cancelled.
@@ -82,8 +85,10 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
       setNotice(`“${tmpl.title || 'Senza titolo'}” è presente ${plan.count} volte: rimuovi dall’elenco la copia da eliminare.`);
       return;
     }
-    if (plan.kind === 'remove' && plan.instance.edited &&
-        !window.confirm(`Il modulo “${plan.instance.title || 'Senza titolo'}” è stato modificato in questo preventivo. Rimuoverlo?`)) return;
+    if (plan.kind === 'remove' && plan.instance.edited) {
+      setPendingRemove(plan.instance);
+      return;
+    }
     setNotice('');
     dispatch({ type: 'setItems', items: toggledTemplate(items, tmpl, createModuleId()) });
   };
@@ -210,6 +215,16 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
           </ul>
         )}
       </Card>
+      <ConfirmationModal isOpen={pendingRemove !== null} title={`Rimuovere “${pendingRemove?.title || 'Senza titolo'}”?`}
+        message="Le modifiche a questo modulo verranno rimosse dal preventivo. Il modello salvato resta invariato."
+        confirmLabel="Rimuovi modulo" isDanger onCancel={() => setPendingRemove(null)}
+        onConfirm={() => {
+          // Confirm exactly the displayed instance, never toggle a template
+          // after the dialog's async pause (a double click must not re-add it).
+          if (pendingRemove && editorRef.current.items.some(item => item.id === pendingRemove.id))
+            removeInstance(pendingRemove.id);
+          setPendingRemove(null);
+        }} />
     </div>
   );
 });

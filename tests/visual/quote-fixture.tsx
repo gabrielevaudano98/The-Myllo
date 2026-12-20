@@ -101,7 +101,7 @@ function Fixture() {
   const [writes, setWrites] = useState(0);
   const [failed, setFailed] = useState(false);
   const rooms = useRooms(quote);
-  const slow = params.get('slow') ? 250 : 0;
+  const slow = params.get('slow') === 'long' ? 1000 : params.get('slow') ? 250 : 0;
   const editor = <QuoteEditor selectedQuote={quote} selectedClientInfo={clientInfo} companySettings={settings} onBack={() => {}}
         onUpdateClient={params.has('noemail') ? async info => { setClientInfo(info); return true; } : undefined}
         rememberStep={params.has('resume')}
