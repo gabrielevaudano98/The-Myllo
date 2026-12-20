@@ -1,6 +1,6 @@
 import '../styles/registry.css';
 import React, { useState } from 'react';
-import { ChevronLeft, FilePlus2, FileText, Mail, Pencil, Phone, Plus } from 'lucide-react';
+import { FilePlus2, FileText, Mail, Pencil, Phone, Plus } from 'lucide-react';
 import { Button, EmptyState, buttonClass } from '../../components/ui';
 import type { Client, QuoteType } from '../../types';
 import { customerDescriptor } from '../domain/customer';
@@ -9,6 +9,7 @@ import { plural } from '../domain/quoteArchive';
 import { QuoteCollection } from '../components/ArchiveRow';
 import { NewQuoteDialog } from '../components/NewQuoteDialog';
 import { UnreadableQuoteRow } from '../components/UnreadableQuoteRow';
+import { BackLink } from '../components/BackLink';
 
 interface ClientDetailsProps {
   client?: Client | null;
@@ -40,7 +41,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
 
   return (
     <div className="archive client-sheet">
-      <button type="button" className="archive__back" onClick={onBack}><ChevronLeft aria-hidden="true" size={20} />{backLabel}</button>
+      <BackLink className="client-sheet__back" label={backLabel} onClick={onBack} />
 
       <header className="client-sheet__head">
         <h1 className="archive__title client-sheet__name">{info.name}</h1>

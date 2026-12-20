@@ -2,8 +2,6 @@
 .settings-page { max-width: var(--width-workspace); margin: 0 auto; display: grid; gap: var(--space-6); padding-block-end: var(--space-12); }
 .settings-head { display: grid; gap: var(--space-2); justify-items: start; }
 .settings-page h1 { font: 400 var(--text-headline)/1.15 var(--font-display); letter-spacing: -.02em; margin: 0; }
-.settings-back { display: inline-flex; gap: var(--space-2); align-items: center; min-height: var(--size-target); color: var(--color-ink-muted); font-weight: var(--weight-medium); font-size: var(--text-small); }
-.settings-back:hover { color: var(--color-ink); }
 .settings-layout { display: grid; gap: var(--space-6); align-items: start; }
 .settings-index { display: none; }
 .settings-content { display: grid; gap: var(--space-6); min-width: 0; max-width: 46rem; width: 100%; }

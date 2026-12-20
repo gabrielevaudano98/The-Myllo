@@ -1,7 +1,7 @@
 import { useSession } from '../src/contexts/SessionContext';
 import { AccountSecurity } from './AccountSecurity';
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, LogOut, Moon, Sun, Monitor, QrCode } from 'lucide-react';
+import { ArrowRight, LogOut, Moon, Sun, Monitor, QrCode } from 'lucide-react';
 import { Button, Card, Dialog, InlineStatus, SegmentedControl, TextAreaField, TextField } from './ui';
 import { CompanySettings } from '../types';
 import type { SaveOutcome, SettingsCommand } from '../src/domain/settingsSave';
@@ -12,6 +12,7 @@ import { resolveQrTarget } from '../src/domain/qrTarget';
 import type { ThemePreference } from '../src/utils/theme';
 import '../src/styles/settings.css';
 import { StoragePanel } from '../src/components/StoragePanel';
+import { BackLink } from '../src/components/BackLink';
 import { APP_VERSION_LABEL } from '../src/utils/appVersion';
 
 const draftStore = createDraftStore();
@@ -148,7 +149,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
   return (
     <div className="settings-page">
       <div className="settings-head">
-        {backLabel !== null && <button type="button" className="settings-back" onClick={() => guard(onBack)} disabled={busy}><ArrowLeft size={18} aria-hidden/> {backLabel}</button>}
+        {backLabel !== null && <BackLink label={backLabel} onClick={() => guard(onBack)} disabled={busy} />}
         <h1>Impostazioni</h1>
       </div>
       <div className="settings-layout">

@@ -20,7 +20,7 @@ import { QuoteReviewStep } from '../components/QuoteReviewStep';
 import { Button, InlineStatus, TextAreaField, TextField } from '../../components/ui';
 import { blockingIssue, nextStep, parseStoredStep, resumeStep, previousStep, QUOTE_TYPE_COPY, reviewLines, stepCopy, stepProgress, stepStorageKey, type QuoteStep, type StepIssue } from '../domain/quoteSteps';
 import { RoomForm } from '../../components/RoomForm';
-import { ArrowRight, CheckCircle2, ChevronLeft, Download, Eye, Loader2, Mail, Undo2, Redo2, WifiOff, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Download, Eye, Loader2, Mail, Undo2, Redo2, WifiOff, XCircle } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
 import { LightCopyDialog } from '../../components/LightCopyDialog';
@@ -31,6 +31,7 @@ import ExternalEditor from '../../components/ExternalEditor';
 import GenericEditor from '../../components/GenericEditor';
 import { relinkAreaItems } from '../domain/workItemUnit';
 import { RenderingPhotosSection } from '../components/RenderingPhotosSection';
+import { BackLink } from '../components/BackLink';
 import '../styles/quote-editor.css';
 import toast from 'react-hot-toast';
 
@@ -468,7 +469,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
 
   if (needsPricingReview) return <section className="quote-editor quote-review" aria-labelledby="quote-review-title">
     <div className="quote-editor-header__bar">
-      <Button variant="ghost" iconStart={<ChevronLeft size={18} aria-hidden />} onClick={onBack} disabled={reviewSaving}>{backLabel}</Button>
+      <BackLink label={backLabel} onClick={onBack} disabled={reviewSaving} />
     </div>
     <h1 id="quote-review-title" className="quote-editor-title">Controlla gli importi</h1>
     <p className="quote-review__lead">Gli importi salvati richiedono una verifica. Correggi lo sconto se necessario e conferma i nuovi importi prima di modificare o inviare il documento.</p>
@@ -619,9 +620,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         <>
           <header className="quote-editor-header">
             <div className="quote-editor-header__bar">
-              <Button variant="ghost" className="quote-editor-back" iconStart={<ChevronLeft size={18} aria-hidden />} onClick={leaveEditor} disabled={writeStatus !== 'ready'}>
-                <span className="quote-editor-back__name">{backLabel}</span>
-              </Button>
+              <BackLink className="quote-editor-back" label={backLabel} onClick={leaveEditor} disabled={writeStatus !== 'ready'} />
               {step !== 4 && <Button variant="outline" iconStart={<Download size={18} aria-hidden />} disabled={!canFinalize || pdfGenerating} onClick={openPdf}>
                 {pdfGenerating ? 'Generazione…' : 'PDF'}
               </Button>}

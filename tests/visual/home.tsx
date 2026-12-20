@@ -10,6 +10,7 @@ import { Home } from '../../src/pages/Home';
 import { Dashboard } from '../../src/pages/Dashboard';
 import { ClientDetails } from '../../src/pages/ClientDetails';
 import { NotFound } from '../../src/pages/NotFound';
+import { BackLink } from '../../src/components/BackLink';
 import { NewQuoteDialog, type NewQuoteTarget } from '../../src/components/NewQuoteDialog';
 import { ConfirmationModal } from '../../components/ConfirmationModal';
 import { useWorkspaceRouter } from '../../src/navigation/useWorkspaceRouter';
@@ -44,7 +45,7 @@ const settings: CompanySettings = { ...DEFAULT_SETTINGS, name: state === 'return
 const session = { session: null, isLoading: false, userId: 'fixture-home', refreshSession: async () => true, signOut: async () => {}, sessionError: false };
 
 function Placeholder({ title, back }: { title: string; back?: { label: string; go: () => void } }) {
-  return <div className="registry">{back && <button className="quiet" onClick={back.go}>‹ {back.label}</button>}<h1 className="font-serif text-3xl">{title}</h1></div>;
+  return <div className="registry">{back && <BackLink label={back.label} onClick={back.go} />}<h1 className="font-serif text-3xl">{title}</h1></div>;
 }
 
 function Fixture() {

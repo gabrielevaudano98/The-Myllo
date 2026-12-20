@@ -144,12 +144,7 @@ td.arch-table__num { color: var(--color-ink); font-weight: var(--weight-semibold
 .arch-table__menu .ui-menu { position: relative; z-index: 1; }
 
 /* ---------- Client sheet ---------- */
-.archive__back {
-  display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--size-target); margin-block-end: var(--space-4);
-  margin-inline-start: -8px; padding: 0 12px 0 4px; border: 0; border-radius: var(--radius-md); background: transparent;
-  color: var(--color-ink-muted); font: inherit; font-weight: var(--weight-medium); cursor: pointer;
-}
-.archive__back:hover { color: var(--color-ink); background: var(--color-sunken); }
+.client-sheet__back { margin-block-end: var(--space-4); }
 .client-sheet { max-inline-size: 56rem; }
 .client-sheet__head { display: grid; gap: var(--space-2); }
 .client-sheet__summary { font-size: var(--text-body); color: var(--color-ink-muted); overflow-wrap: anywhere; }

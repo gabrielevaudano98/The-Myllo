@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { BackLink } from '../components/BackLink';
 import { Button, InlineStatus } from '../../components/ui';
 import { ModulesSettingsSection } from '../../components/ModulesSettingsSection';
 import { CompanySettings } from '../../types';
@@ -38,9 +38,9 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
     } finally { setSaving(false); }
   };
   return <div className="settings-page module-page">
-    <button className="settings-back" type="button" disabled={saving} onClick={() => {
+    <BackLink label="Impostazioni" disabled={saving} onClick={() => {
       if ((!hasChanges && !editing) || window.confirm('Uscire senza salvare le modifiche ai moduli?')) onBack();
-    }}><ArrowLeft size={18} aria-hidden/> Impostazioni</button>
+    }} />
     <h1>Moduli riutilizzabili</h1>
     <ModulesSettingsSection savedModules={localModules} onChange={modules => { setFeedback(null); setLocalModules(modules); }} onEditingChange={setEditing} disabled={saving}/>
     <div className="settings-save">
