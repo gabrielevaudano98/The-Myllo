@@ -596,6 +596,15 @@ export class QuoteConflictError extends Error {
   }
 }
 
+/** Raised by stageNewQuote when the customer no longer exists on this device (#50). */
+export class ClientMissingError extends Error {
+  readonly code = 'OFFLINE_CLIENT_MISSING';
+  constructor(readonly clientId: string) {
+    super('Il cliente è stato eliminato in un’altra scheda.');
+    this.name = 'ClientMissingError';
+  }
+}
+
 /** Revision of the copy stored on this device, or null when the quote is not stored. */
 export async function getStoredQuoteRevision(quoteId: string, userId: string): Promise<string | null> {
   const db = await openDb(userId);
@@ -630,14 +639,21 @@ export async function stageNewQuote(clientId: string, quote: Quote, userId: stri
   const { stored, blobs } = await externalizeQuote(quote);
   const db = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(['quotes', 'queue', 'settings', 'blobs'], 'readwrite');
+    const tx = db.transaction(['clients', 'quotes', 'queue', 'settings', 'blobs'], 'readwrite');
+    let orphan = false;
     advanceToken(tx);
     tx.oncomplete = () => { notifyQueue(true, true); resolve(); };
-    tx.onabort = () => reject(saveError(tx.error));
+    tx.onabort = () => reject(orphan ? new ClientMissingError(clientId) : saveError(tx.error));
     try {
       putBlobs(tx, blobs);
-      tx.objectStore('quotes').put({ id: quote.id, client_id: clientId, quote_data: stored });
-      tx.objectStore('queue').add(queueEntry('createQuote', { clientId, quote: stored }));
+      // #50: a customer deleted in another tab must not gain a child. The
+      // check and the write share this transaction, so no orphan can slip in.
+      const owner = tx.objectStore('clients').get(clientId);
+      owner.onsuccess = () => {
+        if (!owner.result) { orphan = true; tx.abort(); return; }
+        tx.objectStore('quotes').put({ id: quote.id, client_id: clientId, quote_data: stored });
+        tx.objectStore('queue').add(queueEntry('createQuote', { clientId, quote: stored }));
+      };
     } catch (error) {
       tx.abort();
       reject(saveError(error));

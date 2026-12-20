@@ -1,7 +1,7 @@
 import { normalizeCustomerName, validCustomerName } from '../domain/customer';
 import { creationStamp } from '../domain/quote';
 import toast from 'react-hot-toast';
-import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { Client, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import * as remoteDb from '../services/db';
 import * as offline from '../services/offline';
@@ -10,6 +10,10 @@ import { useAuth } from './useAuth';
 import { DEFAULT_SETTINGS, DEFAULT_SAVED_MODULES } from '../constants/defaults';
 import { logger } from '../services/logger';
 import { quoteRevision } from '../domain/quoteRevision';
+import { createDeferredDeletions, UNDO_WINDOW_MS } from '../domain/deferredDeletion';
+import { deletedClientNotice, deletedQuoteNotice } from '../domain/deleteConfirmation';
+import { quoteLabel } from '../domain/quote';
+import { showUndoToast } from '../components/UndoToast';
 import { clearQuoteConflict, getQuoteConflict, reportQuoteConflict } from './useQuoteConflict';
 
 type ArchiveError = 'unavailable' | 'blocked' | 'version-changed';
@@ -48,6 +52,37 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
   const [isDataLoading, setIsDataLoading] = useState(true);
   const clientsRef = useRef(clients);
   clientsRef.current = clients;
+  // #50: confirmed deletions wait out an undo window before they reach the
+  // durable outbox. Until then the record stays in IndexedDB and is merely
+  // hidden here (`client:<id>` / `quote:<id>`), so every reload path (archive
+  // refresh, another tab) keeps honouring the pending deletion and Undo needs
+  // no write at all.
+  const deferred = useRef(createDeferredDeletions()).current;
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const setHiddenKey = useCallback((key: string, on: boolean) => setHidden(prev => {
+    if (prev.has(key) === on) return prev;
+    const next = new Set(prev);
+    if (on) next.add(key); else next.delete(key);
+    return next;
+  }), []);
+  const visibleClients = useMemo(() => hidden.size === 0 ? clients : clients
+    .filter(c => !hidden.has(`client:${c.info.id}`))
+    .map(c => c.quotes.some(q => hidden.has(`quote:${q.id}`)) ? { ...c, quotes: c.quotes.filter(q => !hidden.has(`quote:${q.id}`)) } : c),
+  [clients, hidden]);
+  // A page which is hidden or closing must not leave the user's confirmed
+  // intent ambiguous: commit now. If the commit does not finish before the
+  // page dies, the record is still stored and simply reappears (never lost).
+  useEffect(() => {
+    const flush = () => { void deferred.flush(); };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+      flush();
+    };
+  }, [deferred, userId]);
   // A send refused because the server copy differs (#73) asks for a fresh
   // archive. It is applied only once no editor/form holds the screen.
   const staleArchive = useRef(false);
@@ -383,14 +418,32 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     if (navigator.onLine) offline.scheduleSync(userId);
   }, [isAuthenticated, userId]);
 
-  // Delete client
+  // Delete client (and, with it, its quotes): hidden at once, staged when the undo window ends.
   const handleDeleteClient = useCallback(async (clientId: string) => {
     if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
+    const client = clientsRef.current.find(c => c.info.id === clientId);
+    if (!client) return;
+    const key = `client:${clientId}`;
+    const scheduled = deferred.schedule(key, async () => {
+      try {
+        revision.current++;
+        await offline.stageDeleteClient(clientId, userId);
+        setClients(prev => prev.filter(c => c.info.id !== clientId));
+        if (navigator.onLine) offline.scheduleSync(userId);
+      } catch (error) {
+        logger.warn('clientdata.delete_client_failed', { error });
+        toast.error('Eliminazione non riuscita: il cliente è stato ripristinato.', { id: `${key}-failed`, duration: 8000 });
+      } finally {
+        setHiddenKey(key, false);
+      }
+    });
+    if (!scheduled) return;
     revision.current++;
-    await offline.stageDeleteClient(clientId, userId);
-    setClients(prev => prev.filter(c => c.info.id !== clientId));
-    if (navigator.onLine) offline.scheduleSync(userId);
-  }, [isAuthenticated, userId]);
+    setHiddenKey(key, true);
+    showUndoToast(key, deletedClientNotice(client.info.name), () => {
+      if (deferred.undo(key)) { revision.current++; setHiddenKey(key, false); }
+    }, UNDO_WINDOW_MS);
+  }, [deferred, isAuthenticated, setHiddenKey, userId]);
 
   // Create quote
   const handleCreateQuote = useCallback(async (clientId: string, type: QuoteType = QuoteType.INTERNI, subject?: string, language?: string) => {
@@ -457,17 +510,35 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     return true;
   }, [isAuthenticated, userId]);
 
-  // Delete quote
+  // Delete quote: hidden at once, staged when the undo window ends.
   const handleDeleteQuote = useCallback(async (clientId: string, quoteId: string) => {
     if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
+    const quote = clientsRef.current.find(c => c.info.id === clientId)?.quotes.find(q => q.id === quoteId);
+    if (!quote) return;
+    const key = `quote:${quoteId}`;
+    const scheduled = deferred.schedule(key, async () => {
+      try {
+        revision.current++;
+        await offline.stageDeleteQuote(quoteId, userId);
+        setClients(prev => prev.map(c => c.info.id === clientId ? { ...c, quotes: c.quotes.filter(q => q.id !== quoteId) } : c));
+        if (navigator.onLine) offline.scheduleSync(userId);
+      } catch (error) {
+        logger.warn('clientdata.delete_quote_failed', { error });
+        toast.error('Eliminazione non riuscita: il preventivo è stato ripristinato.', { id: `${key}-failed`, duration: 8000 });
+      } finally {
+        setHiddenKey(key, false);
+      }
+    });
+    if (!scheduled) return;
     revision.current++;
-    await offline.stageDeleteQuote(quoteId, userId);
-    setClients(prev => prev.map(c => c.info.id === clientId ? { ...c, quotes: c.quotes.filter(q => q.id !== quoteId) } : c));
-    if (navigator.onLine) offline.scheduleSync(userId);
-  }, [isAuthenticated, userId]);
+    setHiddenKey(key, true);
+    showUndoToast(key, deletedQuoteNotice(quoteLabel(quote)), () => {
+      if (deferred.undo(key)) { revision.current++; setHiddenKey(key, false); }
+    }, UNDO_WINDOW_MS);
+  }, [deferred, isAuthenticated, setHiddenKey, userId]);
 
   return {
-    clients,
+    clients: visibleClients,
     isDataLoading, dataError, retryData, storageUpdateRequired,
     handleCreateClient,
     handleUpdateClient,
