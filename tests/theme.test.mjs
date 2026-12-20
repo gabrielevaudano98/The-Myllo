@@ -29,3 +29,17 @@ test('theme is validated and controls matching browser chrome', () => {
     ['dark', true], ['content', '#0e1c1d'], ['dark', false], ['content', '#0f4a42'],
   ]);
 });
+
+test('system preference resolves from the OS and is stored as chosen', async () => {
+  const { resolveTheme, readThemePreference } = await import('../src/utils/theme.ts');
+  let stored = 'system';
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => stored, setItem: (_, v) => { stored = v; } } });
+  assert.equal(readThemePreference(), 'system');
+  globalThis.matchMedia = () => ({ matches: true });
+  assert.equal(resolveTheme('system'), 'dark');
+  globalThis.matchMedia = () => ({ matches: false });
+  assert.equal(resolveTheme('system'), 'light');
+  assert.equal(resolveTheme('dark'), 'dark');
+  delete globalThis.matchMedia;
+  assert.equal(resolveTheme('system'), 'light');
+});
