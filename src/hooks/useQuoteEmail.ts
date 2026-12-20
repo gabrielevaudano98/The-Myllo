@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import type { jsPDF } from 'jspdf';
 import type { Quote, ClientInfo } from '../../types';
 import { supabase } from '../integrations/neon/client';
@@ -33,6 +33,10 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
   // The outcome of the last attempt for this exact PDF and recipient. After an
   // accepted or unknown outcome, sending again needs a second explicit press.
   const previous = useRef<{ doc: jsPDF; recipient: string; kind: SendOutcome['kind']; armedAt?: number } | null>(null);
+  const offerUrl = useRef<string | null>(null);
+  offerUrl.current = offer?.previewUrl ?? null;
+  // Leaving the editor with the offer open must not leak the preview blob.
+  useEffect(() => () => { if (offerUrl.current) URL.revokeObjectURL(offerUrl.current); }, []);
   const closeOffer = () => setOffer(current => { if (current) URL.revokeObjectURL(current.previewUrl); return null; });
   const handleSendEmail = async (override?: { doc: jsPDF; base64: string }) => {
     if (!pdfDocument || !quote || busy.current) return;

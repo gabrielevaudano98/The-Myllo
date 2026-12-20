@@ -20,6 +20,8 @@ interface PdfViewerModalProps {
   qrNote?: string;
   /** Saves only the client's email; returns false (or throws) on failure. Never sends anything. */
   onSaveEmail?: (email: string) => boolean | void | Promise<boolean | void>;
+  /** Another dialog is stacked on top: this one stops handling keys and leaves the accessibility tree. */
+  suspended?: boolean;
 }
 
 export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
@@ -34,7 +36,10 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   onCompleteProfile,
   qrNote,
   onSaveEmail,
+  suspended = false,
 }) => {
+  const suspendedRef = useRef(suspended);
+  suspendedRef.current = suspended;
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -83,6 +88,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     const previous = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
+      if (suspendedRef.current) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         // Escape first cancels the email form and returns to the same preview.
@@ -155,7 +161,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
 
   return (
     <Portal>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Anteprima preventivo" className="pdf-dialog pdf-preview">
+      <div ref={dialogRef} {...(suspended ? { inert: true } as object : {})} aria-hidden={suspended || undefined} role="dialog" aria-modal={suspended ? undefined : true} aria-label="Anteprima preventivo" className="pdf-dialog pdf-preview">
         <div className="pdf-preview-panel">
           <header className="pdf-preview-header">
             <h3>Anteprima</h3>

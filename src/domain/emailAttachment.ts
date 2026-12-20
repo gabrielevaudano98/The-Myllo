@@ -24,7 +24,8 @@ export type EmailAttachmentPlan =
 
 export const fitsEmailLimit = (base64Length: number, limit = EMAIL_BASE64_LIMIT) => base64Length <= limit;
 
-export const mb = (base64Length: number) => `${(base64Length / 1_000_000).toFixed(1).replace('.', ',')} MB`;
+/** Decoded file size shown to people: base64 carries 3 bytes in every 4 characters. */
+export const mb = (base64Length: number) => `${(Math.floor(base64Length * 3 / 4) / 1_000_000).toFixed(1).replace('.', ',')} MB`;
 
 /**
  * Decide what to do. `hasImages` tells whether the original PDF embeds photos;

@@ -7,7 +7,7 @@ const attempt = (i, base64Length, imageCount = 4) => ({ tier: LIGHT_TIERS[i], ba
 test('encodedSize matches real base64', () => {
   for (const n of [0, 1, 2, 3, 4, 1000, 1001]) assert.equal(encodedSize(n), Buffer.alloc(n).toString('base64').length);
 });
-test('document just below the limit is sent as is', () => {
+test('document exactly at the limit is sent as is', () => {
   const plan = planEmailAttachment(L, true, []);
   assert.equal(plan.kind, 'send-original');
   assert.equal(canSend(L), true);
