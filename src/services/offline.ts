@@ -834,6 +834,30 @@ async function acknowledgeCreatedQuote(key: IDBValidKey, quoteId: string, quoteN
   }
 }
 
+/**
+ * Server-assigned numbers already stored on this device for the given quotes.
+ * Another tab may have acknowledged the creation (it only broadcasts a queue
+ * invalidation), so screens reconcile their in-memory copy from here (#74).
+ */
+export async function getQuoteNumbers(userId: string, quoteIds: string[]): Promise<Map<string, string>> {
+  const numbers = new Map<string, string>();
+  if (!quoteIds.length) return numbers;
+  const db = await openDb(userId);
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('quotes', 'readonly');
+    const store = tx.objectStore('quotes');
+    for (const id of new Set(quoteIds)) {
+      const request = store.get(id);
+      request.onsuccess = () => {
+        const number = request.result?.quote_data?.quoteNumber;
+        if (number != null && number !== '') numbers.set(id, String(number));
+      };
+    }
+    tx.oncomplete = () => resolve(numbers);
+    tx.onabort = () => reject(tx.error ?? new Error('OFFLINE_QUOTE_NUMBERS_UNREADABLE'));
+  });
+}
+
 // Local snapshot and its pending upload must commit together.
 export async function stageQuote(clientId: string, quote: Quote, userId?: string | null) {
   const { stored, blobs } = await externalizeQuote(quote);
@@ -848,9 +872,15 @@ export async function stageQuote(clientId: string, quote: Quote, userId?: string
       putBlobs(tx, blobs);
       const current = quotes.get(quote.id);
       let released = new Set<string>();
+      // Requests of one transaction complete in order: the upload below
+      // carries the same (server-numbered) copy as the local snapshot.
+      let staged = stored;
       current.onsuccess = () => {
         const number = current.result?.quote_data?.quoteNumber;
-        const next = number && !quote.quoteNumber ? { ...stored, quoteNumber: number } : stored;
+        // The stored number comes only from a server acknowledgement or the
+        // archive: it wins over any copy the editor may hold (#74).
+        const next = number ? { ...stored, quoteNumber: number } : stored;
+        staged = next;
         quotes.put({ id: quote.id, client_id: clientId, quote_data: next });
         released = referencedHashes(current.result?.quote_data);
       };
@@ -864,7 +894,7 @@ export async function stageQuote(clientId: string, quote: Quote, userId?: string
         if (interpretable(previous?.value) && previous!.value.type === 'updateQuote' && previous!.value.payload.quote.id === quote.id) {
           previous!.delete();
         }
-        queue.add(queueEntry('updateQuote', {quote: stored}, [`client:${clientId}`]));
+        queue.add(queueEntry('updateQuote', {quote: staged}, [`client:${clientId}`]));
         // Blobs of photos this edit removed: delete only if nothing else references them.
         sweepInTx(tx, released);
       };
