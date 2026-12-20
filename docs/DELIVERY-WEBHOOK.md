@@ -27,7 +27,7 @@ GRANT myllo_webhook TO myllo_webhook_login;
 
 Questo ruolo può solo leggere `provider_message_id` e `status` e aggiornare `status`, `last_event_at`, `updated_at`. Non vede nulla altro.
 
-La connection string per Vercel è quella del database con questo utente, es. `postgresql://myllo_webhook_login:<password>@<host-neon>/<db>?sslmode=require`. Usare l'host diretto o pooled mostrato in Neon Console.
+La connection string per Vercel è quella del database con questo utente, es. `postgresql://myllo_webhook_login:***@<host-neon>/<db>?sslmode=require`. Usare l'host diretto o pooled mostrato in Neon Console.
 
 ## 3. Variabili d'ambiente Vercel (solo Production)
 
