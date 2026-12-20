@@ -1,0 +1,63 @@
+import { createRoot } from 'react-dom/client';
+import { SessionContext } from '../../src/contexts/SessionContext';
+import { Login } from '../../src/pages/Login';
+import { Dashboard } from '../../src/pages/Dashboard';
+import { QuoteEditor } from '../../src/pages/QuoteEditor';
+import { SettingsScreen } from '../../src/pages/SettingsScreen';
+import { RoomForm } from '../../components/RoomForm';
+import { SubjectModal } from '../../src/components/SubjectModal';
+import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
+import { QuoteType, type Client, type ClientInfo, type Quote } from '../../types';
+import '../../src/index.css';
+import '../../src/styles/workspace.css';
+
+// Deterministic, synthetic-only screens for the pixel regression suite (npm run test:visual).
+// ?view=login|archive|room|quote|dialog|settings, &theme=dark, &long (stress text), &error.
+const params = new URLSearchParams(location.search);
+const view = params.get('view') || 'archive';
+const long = params.has('long');
+document.documentElement.classList.toggle('dark', params.get('theme') === 'dark');
+
+const longName = 'Maria Giulia Rossi-Bianchi Esempio Sintetico di Castelnuovo Don Bosco Demo';
+const longSubject = 'Restauro completo di pareti, soffitti e serramenti dell’appartamento di prova al terzo piano con scala condominiale';
+const info: ClientInfo = {
+  id: 'fx-client', name: long ? longName : 'Maria Rossi', city: 'Torino', phone: '+39 000 1234567',
+  email: 'maria@example.invalid', address: 'Via di prova 1', zip: '10100', province: 'TO', taxId: '', createdAt: '2025-01-01',
+  pdfLanguage: 'it',
+};
+const client = { info, quotes: [
+  { id: 'q1', subject: long ? longSubject : 'Lavori di tinteggiatura', quoteNumber: '2025/01-42', date: '2025-01-01', totalCost: 1250 },
+  { id: 'q2', subject: 'Rasatura soggiorno', quoteNumber: '2025/01-43', date: '2025-01-05', totalCost: 480 },
+] } as unknown as Client;
+const settings = { ...DEFAULT_SETTINGS, name: 'Bottega di prova', email: 'fixture@example.invalid', address: 'Via di prova 2', city: 'Torino 10100',
+  vat: '00000000000', cf: 'DEMO0000000', phone: '+39 000 0000000' };
+const quote: Quote = {
+  id: 'fx-quote', quoteNumber: '42', type: QuoteType.GENERICA, date: '18/12/2026', subject: long ? longSubject : 'Restauro pareti e porte',
+  rooms: [], totalCost: 125, discount: 0, customModules: [], pdfLanguage: 'it',
+  workItems: [
+    { id: 'w1', name: long ? 'Rasatura e carteggiatura accurata di tutte le pareti con stucco fine e doppia mano di fondo' : 'Rasatura parete', title: 'Soggiorno', qty: 5, price: 25, billing: 'per_sqm' },
+  ],
+};
+const noop = () => {};
+// Fake session: no auth client, network or IndexedDB in the visual fixture.
+const session = { session: null, isLoading: false, userId: 'fixture-user', refreshSession: async () => false, signOut: async () => {}, sessionError: false };
+const savedRoom = async () => ({ ok: true as const, syncPending: false });
+const savedSettings = async () => ({ kind: 'saved' as const, settings, sync: 'scheduled' as const });
+
+function Screen() {
+  switch (view) {
+    case 'login': return <Login />;
+    case 'room': return <main className="workspace-main"><RoomForm onSave={savedRoom} onCancel={noop} quoteId="fx-quote" /></main>;
+    case 'quote': return <main className="workspace-main"><QuoteEditor selectedQuote={quote} selectedClientInfo={info} companySettings={settings}
+      onBack={noop} onAddRoom={noop} onEditRoom={noop} onSaveRoom={() => true} onCancelRoom={noop} onUpdateQuote={async () => true} /></main>;
+    case 'dialog': return <><main className="workspace-main"><Dashboard documents={false} setDocuments={noop} onOpenQuote={noop} filteredClients={[client]} searchTerm="" setSearchTerm={noop}
+      sortOption="newest" setSortOption={noop} onCreateClient={noop} onOpenClient={noop} onDeleteClient={noop} /></main>
+      <SubjectModal isOpen initial={long ? longSubject.slice(0, 55) : 'Tinteggiatura appartamento'} onCancel={noop} onConfirm={noop}
+        error={params.has('error') ? 'Impossibile creare il preventivo. Riprova tra poco.' : undefined} /></>;
+    case 'settings': return <main className="workspace-main"><SettingsScreen theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'}
+      setTheme={noop} onBack={noop} settings={settings} onSaveSettings={savedSettings} onOpenModules={noop} /></main>;
+    default: return <main className="workspace-main"><Dashboard documents={false} setDocuments={noop} onOpenQuote={noop} filteredClients={[client]} searchTerm="" setSearchTerm={noop}
+      sortOption="newest" setSortOption={noop} onCreateClient={noop} onOpenClient={noop} onDeleteClient={noop} /></main>;
+  }
+}
+createRoot(document.getElementById('root')!).render(<SessionContext.Provider value={session as any}><div className="studio workspace"><Screen /></div></SessionContext.Provider>);
