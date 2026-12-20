@@ -1,4 +1,5 @@
 import { Client } from '../../types';
+import { hasRecordId } from './contracts/records';
 
 // Completeness contract for the remote archive (#110).
 //
@@ -39,7 +40,7 @@ export async function readCompleteList<T extends { id: string }>(readPage: Archi
     else if (expected !== total) throw new IncompleteArchiveError('count-changed');
     if (data.length > pageSize) throw new IncompleteArchiveError('page-size');
     for (const row of data) {
-      if (!row || typeof row.id !== 'string' || !row.id) throw new IncompleteArchiveError('row');
+      if (!hasRecordId(row)) throw new IncompleteArchiveError('row');
       if (rows.has(row.id)) throw new IncompleteArchiveError('moved');
       rows.set(row.id, row);
     }
