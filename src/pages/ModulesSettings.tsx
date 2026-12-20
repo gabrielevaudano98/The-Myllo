@@ -3,7 +3,7 @@ import { ArrowLeft, Check } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { ModulesSettingsSection } from '../../components/ModulesSettingsSection';
 import { CompanySettings } from '../../types';
-import type { SaveOutcome, SettingsCommand } from '../domain/settingsSave';
+import { saveFeedback, type SaveOutcome, type SettingsCommand } from '../domain/settingsSave';
 import '../styles/settings.css';
 
 interface Props {
@@ -17,6 +17,7 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
   const [savedModules, setSavedModules] = useState(settings.savedModules || []);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const hasChanges = JSON.stringify(localModules) !== JSON.stringify(savedModules);
   const locked = saving || editing;
   useEffect(() => {
@@ -28,9 +29,12 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
   const handleSave = async () => {
     if (locked || !hasChanges) return;
     setSaving(true);
+    setFeedback(null);
     try {
       const outcome = await onSaveSettings({ type: 'replace-modules', modules: localModules });
       if (outcome.kind === 'saved') setSavedModules(localModules);
+      const next = saveFeedback(outcome);
+      setFeedback(next.tone === 'error' ? { ...next, message: `${next.message} Le modifiche sono ancora qui: puoi riprovare.` } : next);
     } finally { setSaving(false); }
   };
   return <div className="settings-page module-page">
@@ -38,9 +42,10 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
       if ((!hasChanges && !editing) || window.confirm('Uscire senza salvare le modifiche ai moduli?')) onBack();
     }}><ArrowLeft size={18} aria-hidden/> Impostazioni</button>
     <h1>Moduli riutilizzabili</h1>
-    <ModulesSettingsSection savedModules={localModules} onChange={setLocalModules} onEditingChange={setEditing} disabled={saving}/>
+    <ModulesSettingsSection savedModules={localModules} onChange={modules => { setFeedback(null); setLocalModules(modules); }} onEditingChange={setEditing} disabled={saving}/>
     <div className="settings-save">
-      <div role="status">{editing ? 'Conferma o annulla il modulo prima di salvare.' : hasChanges ? 'Modifiche da salvare' : ''}</div>
+      {feedback?.tone === 'error' && <div role="alert">{feedback.message}</div>}
+      <div role="status">{editing ? 'Conferma o annulla il modulo prima di salvare.' : hasChanges ? 'Modifiche da salvare' : feedback?.tone === 'success' ? feedback.message : ''}</div>
       <div className="module-actions">
         <Button variant="outline" disabled={!hasChanges || locked} onClick={() => setLocalModules(savedModules)}>Annulla modifiche</Button>
         <Button disabled={!hasChanges || locked} onClick={() => void handleSave()}><Check size={18} aria-hidden/>{saving ? 'Salvataggio…' : 'Salva modifiche'}</Button>
