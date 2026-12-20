@@ -182,7 +182,7 @@
         "src/components/RichTextEditor.tsx",
         "src/styles/rich-text.css",
         "src/components/ModulesSettingsSection.tsx",
-        "src/components/ModulesSettings.tsx",
+        "src/pages/ModulesSettings.tsx",
         "src/components/QuoteWizardStep1.tsx",
         "tests/rich-text-a11y.test.mjs",
         "tests/browser/quote-modules.spec.ts",
@@ -192,7 +192,7 @@
       "baseSha": "9def36d172b44a4bbcbc589ea6b504abd48387d3",
       "branch": "codex/003-36-richtext-fir",
       "state": "working",
-      "updatedAt": "2026-12-20T20:40:43.896Z",
+      "updatedAt": "2026-12-20T20:41:18.560Z",
       "reviewAfter": "2026-12-21T00:40:43.896Z",
       "pr": null,
       "checkpoint": "Independent reconciliation confirms Claude #156/#159 overhaul. Only residual RichTextEditor palette, target-size and focus, native module confirmations, browser regression, UX evidence. No QuoteEditor conflicts (#47) and no auth."
