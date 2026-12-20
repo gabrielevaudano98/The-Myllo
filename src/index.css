@@ -99,7 +99,8 @@ body,.studio,.welcome {background:var(--sheet);color:var(--ink);font-variant-num
 .mast>div,.book {max-width:980px;margin:auto}
 .mast>div {padding:14px 20px}
 .brand,.line,.action,.quiet,.entry,.entry button,.steps,.controls label {display:flex;align-items:center;gap:12px}
-.brand {font: bold 24px Georgia,serif;letter-spacing:-1px;white-space:nowrap}
+.brand {font-size:24px;line-height:1;white-space:nowrap;gap:10px}
+.brand-wordmark {display:block;height:1.4em;width:auto;aspect-ratio:96/46;flex:none}
 .line {justify-content:space-between}
 .action,.quiet,.steps button,.entry button {min-height:46px;font-size:15px;font-weight:600}
 .action,.quiet {gap:7px;justify-content:center;white-space:nowrap;border-radius:8px}
