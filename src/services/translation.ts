@@ -3,18 +3,53 @@ import toast from 'react-hot-toast';
 
 let fallbackNotified = false;
 
-export const translateHtmlViaGemini = async (html: string, targetLang: string): Promise<string> => {
+export const TRANSLATION_TIMEOUT_MS = 20000;
+
+export interface TranslateRequestOptions { signal?: AbortSignal; timeoutMs?: number }
+
+export class TranslationAbortError extends Error {
+  constructor() { super('Traduzione annullata'); this.name = 'AbortError'; }
+}
+
+/** Strict remote translation: throws on network error, timeout, bad response or cancellation. */
+export const translateHtmlRemote = async (html: string, targetLang: string, options: TranslateRequestOptions = {}): Promise<string> => {
+  const { signal, timeoutMs = TRANSLATION_TIMEOUT_MS } = options;
+  if (signal?.aborted) throw new TranslationAbortError();
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
     const response = await fetch('/api/translate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ html, targetLang }),
+      signal: controller.signal,
     });
     if (!response.ok) throw new Error(`Translation endpoint returned ${response.status}`);
     const data = await response.json();
+    // A response that arrives after cancellation is discarded.
+    if (signal?.aborted) throw new TranslationAbortError();
     if (typeof data.translatedHtml !== 'string') throw new Error('Invalid translation response');
     return data.translatedHtml;
   } catch (error) {
+    if (signal?.aborted) throw new TranslationAbortError();
+    if (timedOut) throw new Error(`Translation timed out after ${timeoutMs} ms`);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+};
+
+export const isAbortError = (error: unknown) => error instanceof Error && error.name === 'AbortError';
+
+export const translateHtmlViaGemini = async (html: string, targetLang: string, options: TranslateRequestOptions = {}): Promise<string> => {
+  try {
+    return await translateHtmlRemote(html, targetLang, options);
+  } catch (error) {
+    if (isAbortError(error)) throw error;
     if (!fallbackNotified) {
       fallbackNotified = true;
       toast.error('Traduzione AI non disponibile: verrà usata la traduzione locale. Controlla il PDF.', { duration: 8000 });
