@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { SessionProvider } from '../../src/contexts/SessionContext';
+import { SessionContext } from '../../src/contexts/SessionContext';
 import { Login } from '../../src/pages/Login';
 import { Dashboard } from '../../src/pages/Dashboard';
 import { QuoteEditor } from '../../src/pages/QuoteEditor';
@@ -39,6 +39,8 @@ const quote: Quote = {
   ],
 };
 const noop = () => {};
+// Fake session: no auth client, network or IndexedDB in the visual fixture.
+const session = { session: null, isLoading: false, userId: 'fixture-user', refreshSession: async () => false, signOut: async () => {}, sessionError: false };
 const savedRoom = async () => ({ ok: true as const, syncPending: false });
 const savedSettings = async () => ({ kind: 'saved' as const, settings, sync: 'scheduled' as const });
 
@@ -50,7 +52,7 @@ function Screen() {
       onBack={noop} onAddRoom={noop} onEditRoom={noop} onSaveRoom={() => true} onCancelRoom={noop} onUpdateQuote={async () => true} /></main>;
     case 'dialog': return <><main className="workspace-main"><Dashboard documents={false} setDocuments={noop} onOpenQuote={noop} filteredClients={[client]} searchTerm="" setSearchTerm={noop}
       sortOption="newest" setSortOption={noop} onCreateClient={noop} onOpenClient={noop} onDeleteClient={noop} /></main>
-      <SubjectModal isOpen initial={long ? longSubject : 'Tinteggiatura appartamento'} onCancel={noop} onConfirm={noop}
+      <SubjectModal isOpen initial={long ? longSubject.slice(0, 55) : 'Tinteggiatura appartamento'} onCancel={noop} onConfirm={noop}
         error={params.has('error') ? 'Impossibile creare il preventivo. Riprova tra poco.' : undefined} /></>;
     case 'settings': return <main className="workspace-main"><SettingsScreen theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'}
       setTheme={noop} onBack={noop} settings={settings} onSaveSettings={savedSettings} onOpenModules={noop} /></main>;
@@ -58,4 +60,4 @@ function Screen() {
       sortOption="newest" setSortOption={noop} onCreateClient={noop} onOpenClient={noop} onDeleteClient={noop} /></main>;
   }
 }
-createRoot(document.getElementById('root')!).render(<SessionProvider><div className="studio workspace"><Screen /></div></SessionProvider>);
+createRoot(document.getElementById('root')!).render(<SessionContext.Provider value={session as any}><div className="studio workspace"><Screen /></div></SessionContext.Provider>);
