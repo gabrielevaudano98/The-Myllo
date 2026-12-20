@@ -4,6 +4,7 @@ import handler from '../api/send-quote.ts';
 import { recordedMessages, isAllowlisted } from '../api/_lib/mailTransport.ts';
 
 const pdf = Buffer.from('%PDF-1.4\nSYNTHETIC-MARKER\n%%EOF').toString('base64');
+let seq = 0;
 const body = { clientId: 'c1', quoteId: 'q1', fileName: 'p.pdf', pdfBase64: pdf };
 const KEYS = ['VERCEL_ENV', 'EMAIL_TEST_ALLOWLIST', 'EMAIL_TRANSPORT', 'EMAIL_SIMULATOR_OUTCOME', 'RESEND_API_KEY', 'VITE_NEON_DATA_API_URL'];
 
@@ -24,7 +25,7 @@ async function run(env, email = 'qa@staging.example.invalid') {
   };
   let status, response;
   const res = { status(c) { status = c; return this; }, json(v) { response = v; } };
-  try { await handler({ method: 'POST', headers: { authorization: 'Bearer x' }, body: { ...body, expectedEmail: email, expectedQuoteNumber: '7' } }, res); }
+  try { await handler({ method: 'POST', headers: { authorization: 'Bearer x' }, body: { ...body, expectedEmail: email, expectedQuoteNumber: '7', idempotencyKey: `send-staging-${++seq}-0123456789` } }, res); }
   finally {
     globalThis.fetch = prevFetch; console.error = prevErr; console.log = prevLog;
     for (const k of KEYS) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];

@@ -205,6 +205,8 @@ Da costruire nelle epiche (specifica qui, implementazione con i primitivi):
 
 **#46 PDF e anteprima.** Il documento PDF usa la stessa gerarchia: Georgia per intestazione/titolo, Work Sans (o Helvetica jsPDF come fallback dichiarato) per tabelle, cifre tabulari, petrolio solo per filetti e totale, nessun colore di sfondo pieno nelle tabelle. Anteprima in Dialog `size="wide"` (o pagina piena su mobile) con toolbar: primaria «Scarica PDF», secondarie «Invia», «Condividi»; stati di generazione con InlineStatus e Skeleton, errori con «Riprova».
 
+**#47 Salvataggi ed errori.** Un solo punto per classificare e raccontare gli errori: `src/services/errors.ts` (`classifyError`, `errorMessage`) mappa offline, timeout, 401, 403, 404, 409, 429, 4xx di validazione, 5xx, spazio esaurito e nuova versione a messaggi italiani «cosa è successo + cosa fare», mai codici (il codice resta in `UserError.code` per la diagnosi). `saveStatusView` fissa le quattro diciture di salvataggio: «Salvato · hh:mm», «Salvataggio…», «Salvato offline», «Non salvato». Ogni funzione è dentro `FeatureErrorBoundary` (`src/components/ErrorBoundary.tsx`, per route in `App.tsx`): il guscio e la navigazione restano, il messaggio è un InlineStatus danger con «Riprova» (rimonta la funzione) e «Torna alla Home»; gli errori di chunk dopo un deploy passano dal `ChunkErrorBoundary` interno. Test: `tests/errors.test.mjs`, `tests/browser/error-boundary.spec.ts`.
+
 **Login/registrazione/recovery (#36 esteso).** Già sui token: mantenere pannello petrolio solo ≥ 820px, form a colonna unica, una primaria, messaggi con `auth-message` (equivalente a InlineStatus).
 
 ---

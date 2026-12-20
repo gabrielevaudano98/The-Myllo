@@ -6,6 +6,7 @@ import { Button, buttonClass, Card, TextAreaField } from '../../components/ui';
 import toast from 'react-hot-toast';
 import { compressImage } from '../utils/imageCompressor';
 import { checkPhotoFile, uploadSummary, type FileOutcome, type PhotoCommand } from '../domain/photoCommands';
+import { logger } from '../services/logger';
 
 interface RenderingPhotosSectionProps {
   photos: RenderingPhoto[];
@@ -51,7 +52,7 @@ export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ 
           command.current({ type: 'add', photos: [{ id: crypto.randomUUID(), dataUrl, description: '' }] }, removed.current);
           outcomes.push({ name: file.name, result: 'added' });
         } catch (err) {
-          console.error('Image processing failed', err);
+          logger.error('photo.processing_failed', { error: err });
           outcomes.push({ name: file.name, result: alive() ? 'failed' : 'discarded' });
         }
       }

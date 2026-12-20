@@ -1,4 +1,5 @@
 import React from 'react';
+import { logger } from '../../services/logger';
 import { ReferencePhoto } from '../../types';
 import { FileText, Trash2, Camera, NotebookPen } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -54,7 +55,7 @@ export const InternalSection: React.FC<InternalSectionProps> = ({
           toast.dismiss(loading);
         }
       } catch (err) {
-        console.error('Image processing failed', err);
+        logger.error('photo.processing_failed', { error: err });
         toast.error('Errore compressione', { id: loading });
       }
       e.target.value = ''; 

@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { discountError } from '../domain/quote';
 import { quotePricingIssue } from '../domain/roomLines';
 import { EMAIL_BASE64_LIMIT, LIGHT_TIERS, canSend, mb, planEmailAttachment, type LightAttempt } from '../domain/emailAttachment';
+import { sendIdempotencyKey } from '../domain/sendIdempotency';
 import { interpretSendResponse, unreachableOutcome, type SendOutcome } from '../domain/quoteEmailOutcome';
 
 const RESEND_CONFIRM_MS = 15000;
@@ -30,6 +31,9 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [lastSendOutcome, setLastSendOutcome] = useState<SendOutcome | null>(null);
   const busy = useRef(false);
+  const pendingBump = useRef(false);
+  // Bumped only by an explicit second press after an accepted send; retries keep the same key.
+  const attempt = useRef({ scope: '', n: 0 });
   // The outcome of the last attempt for this exact PDF and recipient. After an
   // accepted or unknown outcome, sending again needs a second explicit press.
   const previous = useRef<{ doc: jsPDF; recipient: string; kind: SendOutcome['kind']; armedAt?: number } | null>(null);
@@ -63,6 +67,7 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
     if (!override && last && last.doc === pdfDocument && last.recipient === recipient && last.kind !== 'not-sent') {
       if (!last.armedAt || Date.now() - last.armedAt > RESEND_CONFIRM_MS) {
         last.armedAt = Date.now();
+        if (last.kind === 'accepted') pendingBump.current = true;
         toast(last.kind === 'accepted'
           ? `Questo PDF è già stato accettato per l’invio a ${recipient}. Premi di nuovo «Invia email» per inviarlo un’altra volta.`
           : `L’esito dell’invio precedente a ${recipient} non è noto. Verifica prima; premi di nuovo «Invia email» solo per inviarlo comunque.`,
@@ -110,6 +115,9 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
         if (plan.kind === 'blocked') throw new Error(plan.message);
       }
       if (!canSend(pdfBase64.length)) throw new Error(`PDF troppo grande per l’email (${mb(pdfBase64.length)}). Nulla è stato inviato.`);
+      const scope = `${quote.id}|${recipient.toLowerCase()}|${pdfBase64.length}`;
+      if (pendingBump.current) { attempt.current = { scope, n: attempt.current.n + 1 }; pendingBump.current = false; }
+      const idempotencyKey = await sendIdempotencyKey(quote.id, pdfBase64, recipient, attempt.current.n);
       let response: Response | null = null;
       try {
         response = await fetch('/api/send-quote', {
@@ -125,6 +133,7 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
             fileName: pdfFileName,
             expectedEmail: recipient,
             expectedQuoteNumber: expected.quoteNumber,
+            idempotencyKey,
           }),
         });
       } catch { /* The request may have reached the server: outcome unknown. */ }

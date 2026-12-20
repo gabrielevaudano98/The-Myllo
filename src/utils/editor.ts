@@ -1,3 +1,4 @@
+import { logger } from '../services/logger';
 /**
  * Editor utilities for contenteditable editors.
  * - insertUnorderedList(editorEl): inserts a visible <ul><li>...</li></ul> at current selection inside editorEl.
@@ -55,7 +56,7 @@ export const insertUnorderedList = (editorEl: HTMLElement | null) => {
   } catch (e) {
     // ignore and fallback to manual insertion
     // eslint-disable-next-line no-console
-    console.warn('[editor] execCommand insertUnorderedList failed, using fallback', e);
+    logger.warn('editor.exec_command_failed', { error: e });
   }
 
   // Manual fallback

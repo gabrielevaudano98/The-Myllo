@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler from '../api/send-quote.ts';
+import { resetIdempotencyStore } from '../api/_lib/idempotency.ts';
+import { sendIdempotencyKey } from '../src/domain/sendIdempotency.ts';
+
+test.beforeEach(() => resetIdempotencyStore());
 
 const body = {
   clientId: 'fixture-client', quoteId: 'fixture-quote', fileName: 'preventivo.pdf',
   pdfBase64: Buffer.from('%PDF-1.4\n%%EOF').toString('base64'),
   expectedEmail: 'fixture@example.com', expectedQuoteNumber: '42',
+  idempotencyKey: 'send-0123456789abcdef0123',
 };
 async function simulate(overrides = {}, { email = 'fixture@example.com', number = 42, accept = true, providerStatus, unreachable = false, providerBody = '{"id":"msg_synthetic-1"}' } = {}) {
   const calls = [];
@@ -114,4 +119,75 @@ test('Resend unreachable mid-request is an unknown outcome, not a failure to ret
 test('provider rejection is not sent and safe to retry', async () => {
   const result = await simulate({}, { accept: false });
   assert.deepEqual([result.response.sent, result.response.code, result.response.retry], [false, 'EMAIL_REJECTED', 'safe']);
+});
+
+test('the provider receives a scoped Idempotency-Key header', async () => {
+  const result = await simulate();
+  const key = result.sends[0].opts.headers['Idempotency-Key'];
+  assert.match(key, /^myllo-quote\/[0-9a-f]{64}$/);
+  assert.ok(key.length <= 256);
+});
+test('a missing or malformed idempotency key never sends', async () => {
+  for (const idempotencyKey of [undefined, '', 'short', 'x'.repeat(200), 'bad key with spaces!!']) {
+    const result = await simulate({ idempotencyKey });
+    assert.equal(result.status, 400);
+    assert.deepEqual([result.response.sent, result.response.code, result.response.retry], [false, 'IDEMPOTENCY_KEY_INVALID', 'safe']);
+    assert.equal(result.sends.length, 0);
+  }
+});
+test('invalid recipients are refused server-side before any send', async () => {
+  for (const email of ['a@b', 'two@example.com,other@example.com', 'x y@example.com', 'a@example.com\r\nBcc: z@example.com']) {
+    const result = await simulate({ expectedEmail: email }, { email });
+    assert.equal(result.response.code, 'RECIPIENT_INVALID');
+    assert.equal(result.sends.length, 0);
+  }
+});
+test('duplicate request with the same key returns the original result and does not call the provider again', async () => {
+  const first = await simulate();
+  assert.equal(first.sends.length, 1);
+  const second = await simulate();
+  assert.equal(second.status, 200);
+  assert.equal(second.sends.length, 0);
+  assert.equal(second.response.duplicate, true);
+  assert.equal(second.response.messageId, first.response.messageId);
+});
+test('same key with a different document is refused, a new key sends again', async () => {
+  await simulate();
+  const other = await simulate({ pdfBase64: Buffer.from('%PDF-1.4\nother\n%%EOF').toString('base64') });
+  assert.equal(other.response.code, 'IDEMPOTENCY_KEY_REUSED');
+  assert.equal(other.sends.length, 0);
+  const fresh = await simulate({ idempotencyKey: 'send-fedcba9876543210fedc' });
+  assert.equal(fresh.sends.length, 1);
+});
+test('a failed attempt is retried with the same key', async () => {
+  const failed = await simulate({}, { providerStatus: 503 });
+  assert.equal(failed.response.retry, 'safe');
+  const retry = await simulate();
+  assert.equal(retry.sends.length, 1);
+  assert.equal(retry.response.sent, true);
+});
+test('concurrent duplicate is held while the first is in flight', async () => {
+  const { claim, complete, release } = await import('../api/_lib/idempotency.ts');
+  assert.equal(claim('k1', 'f').kind, 'new');
+  assert.equal(claim('k1', 'f').kind, 'in-progress');
+  assert.equal(claim('k1', 'other').kind, 'conflict');
+  release('k1');
+  assert.equal(claim('k1', 'f').kind, 'new');
+  complete('k1', { sent: true });
+  assert.equal(claim('k1', 'f').kind, 'duplicate');
+  assert.equal(claim('k1', 'f', Date.now() + 25 * 3600_000).kind, 'new');
+});
+test('provider idempotency conflicts are mapped, never reported as sent', async () => {
+  const inProgress = await simulate({}, { providerStatus: 409, providerBody: '{"name":"concurrent_idempotent_requests"}' });
+  assert.deepEqual([inProgress.response.code, inProgress.response.retry], ['SEND_IN_PROGRESS', 'verify']);
+  const reused = await simulate({}, { providerStatus: 409, providerBody: '{"name":"invalid_idempotent_request"}' });
+  assert.equal(reused.response.code, 'IDEMPOTENCY_KEY_REUSED');
+});
+test('client key is stable for the same attempt and changes with content, recipient and deliberate resend', async () => {
+  const k = await sendIdempotencyKey('q1', 'AAAA', 'A@x.it');
+  assert.equal(k, await sendIdempotencyKey('q1', 'AAAA', ' a@x.it '));
+  assert.notEqual(k, await sendIdempotencyKey('q1', 'AAAB', 'a@x.it'));
+  assert.notEqual(k, await sendIdempotencyKey('q1', 'AAAA', 'b@x.it'));
+  assert.notEqual(k, await sendIdempotencyKey('q1', 'AAAA', 'a@x.it', 1));
+  assert.match(k, /^send-[0-9a-f]{48}$/);
 });

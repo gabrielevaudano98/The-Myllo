@@ -2,11 +2,27 @@ import { QuoteType, SurfaceType, type CalculatedRoom, type ExtraItem, type Quote
 import { formatMoney } from './format.ts';
 import { getExtraAppliedArea } from '../utils/roomMeasures.ts';
 
-const cents = (amount: number) => {
+/**
+ * Money policy (#28), the single source for every screen, list, PDF and email:
+ * - Amounts are integer euro cents. A line amount is `price × quantity` rounded ONCE, half away
+ *   from zero, to the cent (`cents`); subtotals, discount and total only add/subtract integers.
+ * - Quantities (m², hours, pieces) are never rounded here: 1,25 h × 40 €/h = 50,00 €.
+ *   A missing quantity defaults to 1, an explicit 0 stays 0; non-finite values count as 0.
+ * - Non-finite or oversized inputs yield 0 cents instead of NaN; negative discounts are rejected
+ *   by `discountError`; screens show euros only through `money`/`fromCents`.
+ * - Stored historical totals are never rewritten on read.
+ */
+export const cents = (amount: number) => {
   const scaled = Math.abs(amount) * 100;
   if (!Number.isFinite(scaled) || scaled > Number.MAX_SAFE_INTEGER) return 0;
   return Math.sign(amount) * Math.round(scaled + scaled * Number.EPSILON);
 };
+
+/** Euros of an integer cent amount. */
+export const fromCents = (amountCents: number) => amountCents / 100;
+
+/** Cent-safe sum of euro amounts (non-finite values count as 0). */
+export const sumMoney = (amounts: readonly number[]) => fromCents(amounts.reduce((sum, amount) => sum + cents(amount), 0));
 
 export const quoteDiscount = (discount: number | undefined) =>
   Number.isFinite(discount) ? Math.max(0, discount ?? 0) : 0;

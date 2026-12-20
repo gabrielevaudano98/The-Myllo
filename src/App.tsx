@@ -24,7 +24,8 @@ import { ClientForm } from '../components/ClientForm';
 import { useMobileEnhancements } from './hooks/useMobileEnhancements';
 import * as offline from './services/offline';
 import { createSaveGuard, executeSettingsCommand, saveFeedback, type SettingsCommand, type SaveOutcome as SettingsSaveOutcome } from './domain/settingsSave';
-import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
+import { FeatureErrorBoundary } from './components/ErrorBoundary';
+import { errorMessage } from './services/errors';
 import { importWithRetry } from './services/chunkRecovery';
 import { DEFAULT_SETTINGS } from './constants/defaults';
 import toast from 'react-hot-toast';
@@ -46,7 +47,7 @@ export const App: React.FC = () => {
   return <>
     {sessionError && <div className="session-banner">
       <InlineStatus tone="warning" live="assertive"
-        action={<Button variant="outline" onClick={() => void refreshSession().catch(() => toast.error('Connessione non disponibile. Riprova.'))}>Riprova</Button>}>
+        action={<Button variant="outline" onClick={() => void refreshSession().catch(e => toast.error(errorMessage(e)))}>Riprova</Button>}>
         Non riesco a verificare la sessione. Controlla la connessione.
       </InlineStatus>
     </div>}
@@ -69,6 +70,12 @@ function ArchiveLoading() {
     <Skeleton lines={3} />
   </div>;
 }
+
+const FEATURE_LABELS: Partial<Record<Route['name'], string>> = {
+  home: 'Home', clients: 'Clienti', quotes: 'Preventivi', quote: 'Preventivo', room: 'Preventivo',
+  client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Moduli',
+};
+const featureLabel = (name: Route['name']) => FEATURE_LABELS[name] ?? 'Questa schermata';
 
 const linkGoogle = () => new URLSearchParams(location.search).get('auth') === 'link-google';
 const ARCHIVE_ROUTES = new Set<Route['name']>(['home', 'clients', 'quotes']);
@@ -196,7 +203,7 @@ const Workspace: React.FC = () => {
   };
   const showConfirm = (title: string, message: string, onConfirm: () => void, isDanger = false, confirmLabel = 'Conferma') => {
     modalTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setModalConfig({ isOpen: true, title, message, onConfirm: () => { closeModal(); void Promise.resolve().then(onConfirm).catch(() => toast.error('Operazione non riuscita. Riprova.')); }, isDanger, confirmLabel });
+    setModalConfig({ isOpen: true, title, message, onConfirm: () => { closeModal(); void Promise.resolve().then(onConfirm).catch(e => toast.error(errorMessage(e))); }, isDanger, confirmLabel });
   };
 
   const openClient = (clientId: string) => navigate({ name: 'client', clientId });
@@ -410,7 +417,8 @@ const Workspace: React.FC = () => {
   return (
     <AppLayout section={router.section} onNavigate={goSection}>
       <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main" data-route={route.name}>
-        <ChunkErrorBoundary key={route.name === 'room' ? 'quote' : route.name}>
+        <FeatureErrorBoundary key={route.name === 'room' ? 'quote' : route.name} feature={featureLabel(route.name)}
+          onHome={() => navigate({ name: 'home' }, { replace: true, force: true })}>
         <React.Suspense fallback={<Waiting label="Caricamento…" />}>
         {storageUpdateRequired && <InlineStatus tone="warning" live="assertive" className="mb-4"
           action={<Button variant="outline" onClick={() => {
@@ -420,7 +428,7 @@ const Workspace: React.FC = () => {
         </InlineStatus>}
         {screen}
         </React.Suspense>
-        </ChunkErrorBoundary>
+        </FeatureErrorBoundary>
       </main>
 
       <NewQuoteDialog open={newQuote.open} clients={clients} clientId={newQuote.clientId}
