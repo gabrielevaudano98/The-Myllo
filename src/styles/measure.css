@@ -183,11 +183,11 @@
 .room-draft { max-inline-size: 72rem; margin: 0 auto var(--space-4); }
 .room-draft__actions { display: flex; gap: var(--space-2); }
 
-/* Sticky total and primary action, above the safe area */
+/* Sticky total and primary action, above the phone bottom nav (#41) or the safe area */
 .room-form__bar {
-  position: sticky; inset-block-end: 0; z-index: var(--z-sticky); display: grid; gap: var(--space-3);
+  position: sticky; inset-block-end: var(--app-bottom-nav-height, 0px); z-index: var(--z-sticky); display: grid; gap: var(--space-3);
   margin-block-start: var(--space-4); margin-inline: calc(-1 * var(--space-4));
-  padding: var(--space-3) var(--space-4) calc(var(--space-3) + var(--safe-bottom, 0px));
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + max(0px, var(--safe-bottom, 0px) - var(--app-bottom-nav-height, 0px)));
   background: var(--color-surface); border-block-start: 1px solid var(--color-line); box-shadow: var(--shadow-1);
 }
 .room-form__bar-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
@@ -237,7 +237,20 @@
 .quote-work-name strong { font-weight: var(--weight-semibold); }
 .quote-work-name strong.is-placeholder { color: var(--color-ink-muted); font-weight: var(--weight-medium); }
 .quote-work-name small { font-size: var(--text-small); color: var(--color-ink-muted); }
-.quote-work-meta { font-size: var(--text-small); color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.quote-work-sub { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); min-width: 0; }
+.quote-work-sub > small + .quote-work-meta::before { content: "·"; margin-inline-end: var(--space-2); color: var(--color-ink-muted); }
+.quote-work-meta { font-size: var(--text-small); color: var(--color-ink-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Phones: name and amount on the first line, context · formula across the full row below. */
+.quote-work-toggle { row-gap: 2px; }
+.quote-work-toggle > .quote-work-name { display: contents; }
+.quote-work-name > strong {
+  grid-column: 1; grid-row: 1; min-width: 0; overflow-wrap: anywhere;
+  /* Long descriptions stay readable in full in the open row; the summary keeps two lines. */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.quote-work-name > .quote-work-sub { grid-column: 1 / 3; grid-row: 2; }
+.quote-work-toggle > .quote-work-total { grid-column: 2; grid-row: 1; }
+.quote-work-toggle > .quote-work-chevron { grid-column: 3; grid-row: 1 / span 2; }
 .quote-work-meta.is-error { color: var(--color-danger); font-weight: var(--weight-medium); }
 .quote-work-meta.is-warning { color: var(--color-warning); font-weight: var(--weight-medium); }
 .quote-work-total, .quote-work-price, .quote-work-quantity { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -261,6 +274,9 @@
   .quote-work-columns { display: grid; padding-inline: var(--space-2); font-size: var(--text-caption); color: var(--color-ink-muted); }
   .quote-work-columns :is(:nth-child(2), :nth-child(3), :nth-child(4)) { text-align: end; }
   .quote-work-comparison { display: block; font-size: var(--text-small); }
+  .quote-work-toggle > .quote-work-name { display: grid; }
+  .quote-work-name > strong, .quote-work-name > .quote-work-sub,
+  .quote-work-toggle > .quote-work-total, .quote-work-toggle > .quote-work-chevron { grid-column: auto; grid-row: auto; }
   .quote-work-meta { display: none; }
   .quote-work-meta.is-error, .quote-work-meta.is-warning { display: block; }
   .quote-work-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }

@@ -176,9 +176,12 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
               onClick={() => open ? collapse(item.id) : setExpandedId(item.id)}>
               <span className="quote-work-name">
                 <strong className={item.name?.trim() ? '' : 'is-placeholder'}>{name}</strong>
-                {context && <small>{context}</small>}
-                <span className={`quote-work-meta ${error ? 'is-error' : missingPrice ? 'is-warning' : ''}`}>
-                  {error ? 'Quantità negativa' : missingPrice ? 'Prezzo da inserire' : rowFormula(item.qty, item.billing, item.price)}
+                {/* Context and formula share one line on phones: three rows stay compact (#43). */}
+                <span className="quote-work-sub">
+                  {context && <small>{context}</small>}
+                  <span className={`quote-work-meta ${error ? 'is-error' : missingPrice ? 'is-warning' : ''}`}>
+                    {error ? 'Quantità negativa' : missingPrice ? 'Prezzo da inserire' : rowFormula(item.qty, item.billing, item.price)}
+                  </span>
                 </span>
               </span>
               <span className="quote-work-comparison quote-work-quantity">{formatQty(item.qty ?? 1)} {unit}</span>
