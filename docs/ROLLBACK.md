@@ -25,3 +25,12 @@ Se un controllo CI blocca un rilascio urgente, non aggirarlo con `--no-verify` o
 
 ## Fonti
 Vercel, [Instant Rollback](https://vercel.com/docs/instant-rollback); MDN, [IndexedDB: IDBFactory.open e VersionError](https://developer.mozilla.org/en-US/docs/Web/API/IDBFactory/open); Neon, [Backup & restore](https://neon.com/docs/introduction/branch-restore).
+
+## 0.0.3 (#48)
+Stato al momento della preparazione del rilascio (verificare di nuovo sul commit candidato):
+- **IndexedDB**: `DB_VERSION` = 2 e `QUEUE_FORMAT_VERSION` = 1, invariati rispetto a 0.0.2. Tornare al deployment 0.0.2 con Instant Rollback è quindi compatibile con i browser che hanno già aperto 0.0.3. Se un PR della 0.0.3 alza una delle due versioni, questa riga va aggiornata e il rilascio fatto in due passi come indicato sopra.
+- **Coda offline**: le operazioni sconosciute vengono conservate (#101); dopo un rollback restano in coda e ripartono al ritorno della versione nuova.
+- **Neon**: nessuna migrazione distruttiva nella 0.0.3. Le migrazioni versionate di #32 devono restare additive; prima di applicarle in produzione creare un branch Neon di backup e annotarne il nome nella PR.
+- **Email**: l'invio è idempotente (#34) e in staging è isolato (#130); un rollback non duplica e-mail già accettate.
+- **Verifica dopo rollback**: login (smoke auth 0.0.2), apertura di un preventivo esistente, totale uguale a quello in archivio, PDF generato, coda offline vuota o in attesa senza errori.
+- **Criterio per decidere il rollback**: perdita o alterazione di dati, totale diverso tra editor e PDF, login impossibile, invio duplicato. Per difetti non bloccanti preferire una correzione in avanti.
