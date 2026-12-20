@@ -1,25 +1,239 @@
-.quote-editor { padding-block-end: 1.5rem; }
-.quote-stack { display: grid; align-content: start; gap: 1rem; min-width: 0; }
-.quote-editor-header, .quote-panel-header, .quote-amount, .quote-pdf-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: .75rem;
+/*
+ * Quote editor shell (#44): header, stepper, step heading, live summary column and step bar.
+ * Token-only colours. The work-items section below (.quote-panel base, .quote-work-*) belongs to #43.
+ */
+.quote-editor { --quote-bar-space: 0px; display: grid; gap: var(--space-5); min-width: 0; padding-block-end: calc(var(--space-6) + var(--quote-bar-space)); }
+.quote-stack { display: grid; align-content: start; gap: var(--space-4); min-width: 0; }
+.quote-muted { color: var(--color-ink-muted); font-size: var(--text-small); line-height: var(--leading-body); }
+
+/* ---------- Header ---------- */
+.quote-editor-header { display: grid; gap: var(--space-2); min-width: 0; }
+.quote-editor-header__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; margin-inline-start: calc(-1 * var(--space-3)); }
+.quote-editor-back { min-width: 0; max-width: 70%; justify-content: flex-start; }
+.quote-editor-back__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quote-editor-title { font: 400 var(--text-headline)/var(--leading-tight) var(--font-display); letter-spacing: -.02em; color: var(--color-ink); overflow-wrap: anywhere; }
+.quote-editor-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-size: var(--text-small); line-height: var(--leading-body); color: var(--color-ink-muted); min-width: 0; }
+.quote-editor-meta > span:first-child { color: var(--color-ink); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.quote-side__status .ui-status { align-items: center; gap: var(--space-2); }
+.quote-side__status .ui-status > svg { margin: 0; flex-basis: 16px; width: 16px; }
+.quote-side__status .ui-status--success > svg { color: var(--color-success); }
+.quote-side__status .ui-status--warning > svg { color: var(--color-warning); }
+.quote-side__status .ui-status--info > svg { color: var(--color-ink-muted); }
+/* Compact autosave state in the phone step bar. */
+.quote-save { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; font-size: var(--text-caption); line-height: 1.35; color: var(--color-ink-muted); white-space: nowrap; }
+.quote-save svg { flex: none; }
+.quote-save > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 359px) { .quote-save__time { display: none; } }
+.quote-save[data-tone="success"] svg { color: var(--color-success); }
+.quote-save[data-tone="offline"] svg { color: var(--color-warning); }
+.quote-save[data-tone="danger"] { color: var(--color-danger); font-weight: var(--weight-semibold); }
+
+/* ---------- Stepper ---------- */
+.quote-stepper ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.quote-stepper li { position: relative; min-width: 0; }
+/* Connector between marks: filled up to the current step. */
+.quote-stepper li + li::before {
+  content: ""; position: absolute; z-index: 0; top: 21px; inset-inline: calc(-50% + 18px) calc(50% + 18px);
+  block-size: 2px; background: var(--color-line); border-radius: 2px;
 }
-.quote-editor-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .65rem; }
-.quote-editor-header h1 { font-family: var(--font-display); font-weight: 400; font-size: clamp(1.15rem, 3vw, 1.8rem); line-height: 1.2; overflow-wrap: anywhere; }
-.quote-editor-header p { overflow-wrap: anywhere; }
-.quote-muted, .quote-work-amount small, .quote-room small { color: var(--muted); font-size: .875rem; }
-.quote-steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-bottom: 1px solid var(--rule); }
-.quote-steps button { display: flex; justify-content: center; align-items: center; gap: .4rem; min-height: 48px; color: var(--muted); border-bottom: 3px solid transparent; font-size: .875rem; }
-.quote-steps button span { display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--soft); }
-.quote-steps button[aria-current] { border-color: var(--color-primary); color: var(--ink); font-weight: 700; }
-.dark .quote-steps button[aria-current] { border-color: var(--color-primary); }
-.quote-columns { display: grid; align-items: start; gap: 1rem; }
+.quote-stepper li:is([data-state="current"], [data-state="done"], [data-state="visited"]) + li:is([data-state="current"], [data-state="done"], [data-state="visited"])::before { background: var(--color-primary); }
+.quote-stepper button {
+  position: relative; z-index: 1; display: grid; justify-items: center; align-content: start; gap: var(--space-1);
+  inline-size: 100%; min-height: 64px; padding: var(--space-1) var(--space-1) var(--space-2);
+  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-ink-muted);
+  font: inherit; font-family: var(--ui-font); font-size: var(--text-small); font-weight: var(--weight-medium); cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
+}
+.quote-stepper button:hover { color: var(--color-ink); background: var(--color-sunken); }
+.quote-stepper__mark {
+  display: grid; place-items: center; inline-size: 30px; block-size: 30px; margin-block-start: 5px; border-radius: 50%;
+  border: 2px solid var(--color-line-strong); background: var(--color-canvas); color: var(--color-ink-muted);
+  font-size: var(--text-small); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums;
+}
+.quote-stepper__label { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quote-stepper [data-state="done"] .quote-stepper__mark { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); }
+.quote-stepper [data-state="visited"] .quote-stepper__mark { border-color: var(--color-primary); color: var(--color-primary); }
+.quote-stepper [data-state="current"] button { color: var(--color-ink); font-weight: var(--weight-semibold); }
+.quote-stepper [data-state="current"] .quote-stepper__mark { border-color: var(--color-accent); background: var(--color-accent-fill); color: var(--color-on-accent); }
+.quote-stepper [data-state="current"] .quote-stepper__label { text-decoration: underline; text-decoration-color: var(--color-accent); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+@media (max-width: 359px) {
+  /* 320px: four labels without truncation. */
+  .quote-stepper { margin-inline: calc(-1 * var(--space-2)); }
+  .quote-stepper button { padding-inline: 0; font-size: var(--text-caption); }
+}
+@media (min-width: 600px) {
+  /* Horizontal: mark and label side by side, connectors as flexible lines between items. */
+  .quote-stepper ol { display: flex; align-items: center; gap: var(--space-2); }
+  .quote-stepper li { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 0; }
+  .quote-stepper li:first-child { flex: 0 0 auto; }
+  .quote-stepper li + li::before { position: static; flex: 1 1 auto; min-inline-size: var(--space-4); inset: auto; }
+  .quote-stepper button { grid-auto-flow: column; justify-content: center; align-items: center; gap: var(--space-2); inline-size: auto; min-height: 52px; padding-inline: var(--space-2) var(--space-3); font-size: var(--text-body); }
+  .quote-stepper__mark { margin: 0; }
+  .quote-stepper [data-state="current"] .quote-stepper__label { text-underline-offset: 8px; }
+}
+
+.quote-alerts { display: grid; gap: var(--space-3); min-width: 0; }
+.quote-alerts:empty { display: none; }
+
+/* ---------- Layout: main + live summary ---------- */
+.quote-layout { display: grid; gap: var(--space-6); align-items: start; min-width: 0; }
+.quote-main { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
+.quote-step-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3) var(--space-4); min-width: 0; }
+.quote-step-head h2 { font: 400 var(--text-title)/var(--leading-snug) var(--font-display); color: var(--color-ink); }
+.quote-step-head h2:focus { outline: none; }
+.quote-step-head h2:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 4px; border-radius: var(--radius-sm); }
+.quote-step-head p { margin-block-start: var(--space-1); max-inline-size: 60ch; font-size: var(--text-body); line-height: var(--leading-body); color: var(--color-ink-muted); }
+.quote-history { display: flex; gap: var(--space-1); margin-inline-end: calc(-1 * var(--space-2)); }
+
+.quote-side { display: grid; gap: var(--space-4); min-width: 0; }
+.quote-side__amounts { display: grid; gap: var(--space-4); padding: var(--space-5); border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); min-width: 0; }
+.quote-side[data-phone-amounts="hidden"] .quote-side__amounts { display: none; }
+.quote-side__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.quote-side__head h2 { font-size: var(--text-lead); font-weight: var(--weight-semibold); line-height: var(--leading-snug); }
+.quote-side__meta { font-size: var(--text-small); color: var(--color-ink-muted); }
+.quote-side__rows { display: grid; gap: var(--space-2); margin: 0; }
+.quote-side__rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.quote-side__rows dt { color: var(--color-ink-muted); font-size: var(--text-body); }
+.quote-side__rows dt small, .quote-total span small { display: block; font-size: var(--text-small); color: var(--color-ink-muted); font-weight: var(--weight-regular); }
+.quote-side__rows dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: var(--weight-medium); white-space: nowrap; }
+.quote-discount-field .ui-input { max-inline-size: 100%; }
+.quote-total {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3);
+  padding: var(--space-4); border-radius: var(--radius-md); background: var(--color-sunken);
+}
+.quote-total > span { font-weight: var(--weight-semibold); }
+.quote-total strong { font-size: var(--text-amount); font-weight: var(--weight-bold); line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-ink); }
+.quote-side__status { display: none; }
+
+/* Step bar: fixed at the bottom on phones, with the live total. */
+.quote-stepbar {
+  position: fixed; z-index: var(--z-sticky); inset-inline: 0; bottom: var(--app-bottom-nav-height, 0px);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+  padding: var(--space-3) max(var(--space-4), var(--safe-right, 0px)) max(var(--space-3), calc(var(--safe-bottom, 0px) - var(--app-bottom-nav-height, 0px))) max(var(--space-4), var(--safe-left, 0px));
+  background: var(--color-surface); border-top: 1px solid var(--color-line); box-shadow: var(--shadow-1);
+}
+.quote-editor:has(.quote-stepbar) { --quote-bar-space: 84px; }
+.quote-stepbar__total { display: grid; min-width: 0; line-height: 1.2; }
+.quote-stepbar__total > span:first-child { font-size: var(--text-caption); color: var(--color-ink-muted); }
+.quote-stepbar__status { display: flex; min-width: 0; overflow: hidden; margin-block-start: 2px; }
+.quote-stepbar__total strong { font-size: var(--text-lead); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-ink); }
+.quote-stepbar__actions { display: flex; justify-content: flex-end; gap: var(--space-2); min-width: 0; }
+.quote-stepbar__next { flex: none; white-space: nowrap; }
+.quote-stepbar__back { flex: none; inline-size: var(--size-control-lg); padding: 0; }
+.quote-stepbar__back-text { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.quote-stepbar__note { grid-column: 1 / -1; }
+/* Narrow phones: «Prosegui» alone next to the back button; the full label stays the accessible name. */
+@media (max-width: 599px) {
+  .quote-stepbar__rest { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
 @media (min-width: 980px) {
-  .quote-columns { grid-template-columns: minmax(0, 1fr) minmax(245px, 30%); }
+  .quote-editor { --quote-bar-space: 0px; gap: var(--space-6); }
+  .quote-editor:has(.quote-stepbar) { --quote-bar-space: 0px; }
+  .quote-layout { grid-template-columns: minmax(0, 1fr) minmax(300px, 30%); gap: var(--space-8); }
+  .quote-side { position: sticky; top: var(--space-6); }
+  .quote-side[data-phone-amounts="hidden"] .quote-side__amounts { display: grid; }
+  .quote-side__status { display: block; }
+  .quote-stepbar { position: static; grid-template-columns: 1fr; padding: 0; background: transparent; border: 0; box-shadow: none; }
+  .quote-stepbar__total { display: none; }
+  /* Desktop column: the next step on its own full-width row, back as a quieter row under it. */
+  .quote-stepbar__actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .quote-stepbar__next { grid-row: 1; inline-size: 100%; }
+  .quote-stepbar__back { grid-row: 2; inline-size: 100%; padding: 12px 16px; }
+  .quote-stepbar__back-text { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
+  .quote-stepbar__status { display: none; }
 }
+
+/* ---------- Step 1: details ---------- */
+.quote-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-3) var(--space-4); margin: 0; padding-block-start: var(--space-4); border-top: 1px solid var(--color-line); }
+.quote-facts dt { font-size: var(--text-small); color: var(--color-ink-muted); }
+.quote-facts dd { margin: var(--space-1) 0 0; font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.quote-client-name { font-size: var(--text-lead); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.quote-client-lines { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; color: var(--color-ink-muted); }
+.quote-client-lines li { display: flex; gap: var(--space-2); align-items: flex-start; overflow-wrap: anywhere; min-width: 0; }
+.quote-client-lines svg { flex: none; margin-top: 3px; color: var(--color-ink-muted); }
+
+/* ---------- Step 3: modules and notes ---------- */
+.quote-modules__notice { margin-block-end: var(--space-4); }
+.quote-modules__empty { padding: var(--space-2) 0 var(--space-1); }
+.quote-modules__empty .ui-empty__title { font-size: var(--text-lead); }
+.quote-module-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.quote-module { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding-block: var(--space-4); border-top: 1px solid var(--color-line); min-width: 0; }
+.quote-module:first-child { border-top: 0; padding-block-start: 0; }
+.quote-module[data-editing] { grid-template-columns: minmax(0, 1fr); }
+.quote-module__index { display: grid; place-items: center; inline-size: 28px; block-size: 28px; border-radius: var(--radius-sm); background: var(--color-sunken); color: var(--color-ink-muted); font-size: var(--text-small); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+.quote-module__text { min-width: 0; display: grid; gap: 2px; align-content: start; padding-block-start: 2px; }
+.quote-module__title { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.quote-module__flag { font-size: var(--text-small); color: var(--color-accent); }
+.quote-module__preview { font-size: var(--text-small); color: var(--color-ink-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.quote-module__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); margin-inline-end: calc(-1 * var(--space-2)); }
+@media (min-width: 720px) {
+  .quote-module { grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; }
+  .quote-module__actions { grid-column: auto; flex-wrap: nowrap; }
+}
+.quote-module-editor { display: grid; gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--color-primary); border-radius: var(--radius-md); background: var(--color-canvas); min-width: 0; }
+.quote-module-editor__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.quote-module-editor__title { font-weight: var(--weight-semibold); }
+.quote-module-editor__head .myllo-button--icon { margin: -8px -8px -8px 0; }
+.quote-module-editor__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.quote-module-list .quote-module-editor, .ui-card > .quote-module-editor { margin-block-end: var(--space-2); }
+.quote-template-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+@media (min-width: 600px) { .quote-template-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.quote-template {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+  inline-size: 100%; min-height: 56px; padding: var(--space-3) var(--space-4); text-align: start;
+  border: 1px solid var(--color-line-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-family: var(--ui-font); cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+.quote-template:hover:not(:disabled) { background: var(--color-sunken); }
+.quote-template[aria-pressed="true"] { background: var(--color-selected); border-color: var(--color-primary); }
+.quote-template:disabled { opacity: .5; cursor: not-allowed; }
+.quote-template__check { display: grid; place-items: center; inline-size: 22px; block-size: 22px; border-radius: var(--radius-sm); border: 2px solid var(--color-line-strong); background: var(--color-surface); }
+.quote-template[aria-pressed="true"] .quote-template__check { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); }
+.quote-template__title { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.quote-template__state { font-size: var(--text-small); color: var(--color-ink-muted); white-space: nowrap; }
+.quote-notes-title { margin-block-end: var(--space-4); }
+
+/* ---------- Step 4: review ---------- */
+.quote-review-card .ui-card__header { padding: var(--space-5) var(--space-5) 0; margin: 0; }
+.quote-review-list { margin: 0; }
+.quote-review-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--color-line); min-width: 0; }
+.quote-review-list > .quote-review-row:first-child { border-top: 0; }
+.quote-review-row dt { grid-column: 1; font-size: var(--text-small); color: var(--color-ink-muted); align-self: center; }
+.quote-review-row dd { margin: 0; min-width: 0; grid-column: 1 / -1; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.quote-review-row dd.quote-review-row__action { grid-column: 2; grid-row: 1; justify-self: end; margin: -10px -12px -10px 0; }
+@media (min-width: 720px) {
+  .quote-review-row { grid-template-columns: 9rem minmax(0, 1fr) auto; align-items: start; }
+  .quote-review-row dt { align-self: start; padding-block-start: 2px; }
+  .quote-review-row dd { grid-column: 2; grid-row: 1; }
+  .quote-review-row dd.quote-review-row__action { grid-column: 3; }
+}
+.quote-review-muted { color: var(--color-ink-muted); }
+.quote-review-lines, .quote-review-modules { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.quote-review-modules { list-style: decimal; padding-inline-start: 1.25rem; }
+.quote-review-lines li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); min-width: 0; }
+.quote-review-lines__name { min-width: 0; overflow-wrap: anywhere; }
+.quote-review-lines__name small { display: block; font-size: var(--text-small); color: var(--color-ink-muted); }
+.quote-review-lines__amount { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: var(--weight-medium); }
+.quote-review-clamp { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: pre-line; }
+.quote-issues { display: grid; gap: var(--space-3); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.quote-issues li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+.quote-issues li > span { flex: 1 1 14rem; min-width: 0; }
+.quote-delivery__line { display: flex; align-items: flex-start; gap: var(--space-2); overflow-wrap: anywhere; min-width: 0; }
+.quote-delivery__line svg { flex: none; margin-top: 3px; color: var(--color-ink-muted); }
+.quote-delivery__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+@media (max-width: 599px) { .quote-delivery__actions > * { flex: 1 1 100%; } }
+.quote-delivery__line strong { font-weight: var(--weight-semibold); }
+.quote-email-form { display: grid; gap: var(--space-3); align-items: end; }
+@media (min-width: 600px) { .quote-email-form { grid-template-columns: minmax(0, 1fr) auto; } .quote-email-form .ui-field { min-width: 0; } }
+
+/* ---------- Historical amounts review ---------- */
+.quote-review { display: grid; gap: var(--space-4); max-inline-size: var(--width-content); margin-inline: auto; padding-block-end: var(--space-6); }
+.quote-review__lead { font-size: var(--text-body); line-height: var(--leading-body); color: var(--color-ink-muted); max-inline-size: 60ch; }
+.quote-review__card { display: grid; gap: var(--space-4); }
+
+/* ---------- #43 work items, shared panel base ---------- */
 .quote-panel {
   width: 100%;
   min-width: 0;
@@ -48,19 +262,54 @@
 .quote-panel textarea { resize: vertical; }
 .quote-panel label { font-size: .875rem; color: var(--muted); }
 /* Work items and the exterior area (#43): see src/styles/measure.css. */
-.quote-icon { display: grid; place-items: center; min-width: 44px; color: var(--muted); border-radius: .5rem; }
-.quote-icon:hover { background: var(--soft); color: var(--ink); }
-.quote-summary { display: grid; gap: .75rem; }
+
+/* ---------- Interior rooms list (step 2) ---------- */
+.quote-icon { display: grid; place-items: center; min-width: var(--size-target); min-height: var(--size-target); color: var(--color-ink-muted); border-radius: var(--radius-md); }
+.quote-icon:hover { background: var(--color-sunken); color: var(--color-ink); }
+.quote-room { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); border-top: 1px solid var(--color-line); }
+.quote-room-open { flex: 1; min-width: 0; min-height: 64px; display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); text-align: start; padding: var(--space-3) var(--space-2); border-radius: var(--radius-md); }
+.quote-room-open:hover { background: var(--color-sunken); }
+.quote-room-open > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.quote-room-open strong { font-size: var(--text-body); font-weight: var(--weight-semibold); }
+.quote-room small { color: var(--color-ink-muted); font-size: var(--text-small); }
+.quote-room-open b { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: var(--weight-semibold); }
+.quote-room-notes small { color: var(--color-ink-muted); font-size: var(--text-small); }
+
+/* Legacy pieces still used by QuotePreview outside the shell. */
+.quote-columns { display: grid; align-items: start; gap: var(--space-4); }
+@media (min-width: 980px) { .quote-columns { grid-template-columns: minmax(0, 1fr) minmax(245px, 30%); } }
+.quote-summary { display: grid; gap: var(--space-3); }
+.quote-amount { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
 .quote-amount input { max-width: 7rem; text-align: end; }
-.quote-amount input[aria-invalid="true"] { border-color: var(--danger); }
-.quote-discount-error { margin-block-start: .35rem; font-size: .875rem; color: var(--danger); overflow-wrap: anywhere; }
-.quote-review { max-width: 36rem; margin-inline: auto; }
-.quote-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .35rem .7rem; padding: .75rem; border-radius: .5rem; background: var(--soft); }
-.quote-total strong { font-size: clamp(1.15rem, 3vw, 1.5rem); font-variant-numeric: tabular-nums; }
-.quote-summary .action { justify-content: space-between; }
-.quote-room { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; border-top: 1px solid var(--rule); }
-.quote-room-open { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: .5rem; text-align: start; padding-block: .5rem; border-radius: .35rem; }
-.quote-room-open:hover { background: var(--soft); }
-.quote-room-open span { overflow-wrap: anywhere; }
-.quote-room-open b { white-space: nowrap; }
-.quote-save-error { padding: .5rem .85rem; background: var(--soft); }
+.quote-discount-error { margin-block-start: var(--space-1); font-size: var(--text-small); color: var(--color-danger); overflow-wrap: anywhere; }
+.quote-panel-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
+
+/* ---------- Photos and attachments (step 2, every quote type) ---------- */
+.quote-photos__list { display: grid; gap: var(--space-4); margin: 0 0 var(--space-4); padding: 0; list-style: none; }
+@media (min-width: 720px) { .quote-photos__list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.quote-photo { display: grid; gap: var(--space-3); min-width: 0; padding-block-end: var(--space-4); border-bottom: 1px solid var(--color-line); }
+.quote-photo__frame { aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--radius-md); background: var(--color-sunken); }
+.quote-photo__frame img { inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+.quote-photo__body { display: grid; gap: var(--space-2); min-width: 0; }
+.quote-photo__remove { justify-self: start; color: var(--color-danger); margin-inline-start: calc(-1 * var(--space-3)); }
+.quote-photos__add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.quote-photos__picker { cursor: pointer; }
+.quote-photos__picker:focus-within { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.quote-photos__picker[data-busy] { cursor: progress; }
+@media (max-width: 599px) { .quote-photos__picker { inline-size: 100%; } }
+
+/* ---------- New quote: type choice (QuoteTypeModal) ---------- */
+.quote-type-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.quote-type {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+  inline-size: 100%; min-height: 72px; padding: var(--space-3) var(--space-4); text-align: start;
+  border: 1px solid var(--color-line-strong); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-ink);
+  font: inherit; font-family: var(--ui-font); cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+.quote-type:hover { background: var(--color-sunken); border-color: var(--color-primary); }
+.quote-type__icon { display: grid; place-items: center; inline-size: 44px; block-size: 44px; border-radius: var(--radius-md); background: var(--color-selected); color: var(--color-primary); }
+.quote-type__text { display: grid; gap: 2px; min-width: 0; }
+.quote-type__label { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.quote-type__hint { font-size: var(--text-small); color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.quote-type__chevron { color: var(--color-ink-muted); }

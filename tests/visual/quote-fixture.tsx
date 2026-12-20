@@ -9,6 +9,7 @@ import { commitLocal } from '../../src/domain/saveOutcome';
 import { priced } from '../../src/domain/quote';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
+import { LoginQuoteTypeModal } from '../../src/components/QuoteTypeModal';
 
 const client: ClientInfo = {
   id: 'fixture-client', name: 'Cliente Sintetico', address: 'Via di prova 1', city: 'Torino', province: 'TO',
@@ -34,7 +35,10 @@ function Fixture() {
   const params = new URLSearchParams(location.search);
   const discountCase = params.get('discount');
   const rowsCase = params.get('rows');
+  // #44 cases: ?subject=empty (step 1 validation), ?noemail=1 (email form in the summary), ?newquote=1 (type dialog).
+  const [clientInfo, setClientInfo] = useState<ClientInfo>(() => params.has('noemail') ? { ...client, email: '' } : client);
   const [quote, setQuote] = useState(() => {
+    if (params.get('subject') === 'empty') return { ...initial, subject: '' };
     if (params.get('rooms')) return priced({ ...initial, type: QuoteType.INTERNI, workItems: [], rooms: [room] });
     if (rowsCase) return { ...initial, type: params.get('type') === 'external' ? QuoteType.ESTERNI : QuoteType.GENERICA, externalArea: 10, totalCost: 0, workItems: [] };
     if (!discountCase) return initial;
@@ -55,7 +59,11 @@ function Fixture() {
       {(params.get('slow') || params.get('notes')) && <output className="sr-only" data-testid="stored-all">{JSON.stringify({ work: quote.workItems?.map(i => i.name), discount: quote.discount, notes: quote.notes || '', writes })}</output>}
       {rowsCase && <output className="sr-only" data-testid="stored-work">{JSON.stringify(quote.workItems)}</output>}
       {discountCase && <output className="break-all" data-testid="stored-quote">{JSON.stringify({ discount: quote.discount, totalCost: quote.totalCost, writes })}</output>}
-      <QuoteEditor selectedQuote={quote} selectedClientInfo={client} companySettings={settings} onBack={() => {}}
+      {/* Resume is opt-in here (?resume=1) so tests that reload the page start from step 1. */}
+      {params.has('newquote') && <LoginQuoteTypeModal isOpen onClose={() => {}} onSelect={() => {}} />}
+      <QuoteEditor selectedQuote={quote} selectedClientInfo={clientInfo} companySettings={settings} onBack={() => {}}
+        onUpdateClient={params.has('noemail') ? async info => { setClientInfo(info); return true; } : undefined}
+        rememberStep={params.has('resume')}
         editingRoomId={roomForm.id} isRoomFormActive={roomForm.open}
         onAddRoom={() => setRoomForm({ open: true, id: null })} onEditRoom={r => setRoomForm({ open: true, id: r.id })}
         onCancelRoom={() => setRoomForm({ open: false, id: null })}

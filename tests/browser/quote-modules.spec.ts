@@ -17,6 +17,9 @@ const leaveDialog = (page: Page) => page.getByRole('alertdialog', { name: 'Modif
 test('modules: destination, cancel, leave guard and single confirm', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?modules=1');
   await expect(page.getByRole('heading', { name: 'Preventivo 42' })).toBeVisible();
+  // #44: modules live in step 3 (Condizioni), after the work.
+  await phase(page, /Condizioni/).click();
+  await expect(page.getByRole('heading', { name: 'Moduli e note' })).toBeVisible();
   // GENERICA quote: system templates limited to other types are not offered, whatever their ID.
   await expect(page.getByRole('button', { name: /Ripristino e rasatura/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Finitura decorativa/ })).toBeVisible();
@@ -44,7 +47,7 @@ test('modules: destination, cancel, leave guard and single confirm', async ({ pa
   expect(await storedModules(page)).toEqual([]);
 
   // Double confirm inserts exactly one instance and focus returns to it.
-  await phase(page, /Descrizione/).click();
+  await phase(page, /Condizioni/).click();
   await page.getByRole('button', { name: 'Nuovo modulo' }).click();
   await page.getByRole('textbox', { name: 'Titolo', exact: true }).fill('Garanzia');
   // Two activations before React re-renders, as a fast double tap would produce.
@@ -63,7 +66,7 @@ test('modules: destination, cancel, leave guard and single confirm', async ({ pa
   expect(modules[0].title).toBe('Garanzia biennale');
 
   // Two identical-looking selections stay independent: templates are matched by origin ID.
-  await phase(page, /Descrizione/).click();
+  await phase(page, /Condizioni/).click();
   const template = (name: string) => page.getByRole('button', { name: new RegExp(`^${name} (Seleziona|Selezionato)`) });
   await template('Ripristino e rasatura').click();
   await template('Finitura decorativa').click();
@@ -78,7 +81,7 @@ test('modules: destination, cancel, leave guard and single confirm', async ({ pa
 test('clauses: move up/down keeps focus, announces position and disables boundaries (#100)', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?modules=1');
   await expect(page.getByRole('heading', { name: 'Preventivo 42' })).toBeVisible();
-  await phase(page, /Descrizione/).click();
+  await phase(page, /Condizioni/).click();
   const template = (name: string) => page.getByRole('button', { name: new RegExp(`^${name} (Seleziona|Selezionato)`) });
   await template('Ripristino e rasatura').click();
   await template('Finitura decorativa').click();
@@ -99,6 +102,6 @@ test('clauses: move up/down keeps focus, announces position and disables boundar
 
   // Reopening the step keeps the instance order (persisted in the quote, not the templates).
   await phase(page, /Lavori/).click();
-  await phase(page, /Descrizione/).click();
+  await phase(page, /Condizioni/).click();
   await expect.poll(order).toEqual([first[1], first[0]]);
 });

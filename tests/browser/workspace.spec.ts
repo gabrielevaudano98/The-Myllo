@@ -68,9 +68,7 @@ test('quote draft, editable rows, save failure retry, real synthetic PDF', async
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/tests/visual/quote.html');
   await expect(page.getByRole('heading', { name: 'Preventivo 42' })).toBeVisible();
-  await page.getByRole('button', { name: 'Nuovo modulo' }).click();
-  await expect(page.getByRole('button', { name: 'Prosegui ai lavori' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+  // Module drafts and the leave guard are covered in quote-modules.spec (modules are in step 3 since #44).
   await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   await expect(page.getByRole('heading', { name: 'Lavorazioni' })).toBeVisible();
   await page.getByRole('button', { name: /Modifica voce 1:/ }).click();

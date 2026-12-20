@@ -27,6 +27,8 @@ interface QuotePreviewProps extends QuoteSummaryProps {
   onEditRoom: (room: CalculatedRoom) => void;
   onRemoveRoom: (id: string) => void;
   onPhotoCommand: (command: PhotoCommand, removed: ReadonlySet<string>) => void;
+  /** Inside the editor shell (#44): amounts and step actions live in the shared summary column. */
+  embedded?: boolean;
 }
 
 export function QuoteDiscountField({ discountText, discountError, onDiscountChange, disabled }: DiscountFieldProps) {
@@ -60,9 +62,8 @@ export function QuoteSummary({ quote, onNext, discountText, discountError, onDis
   );
 }
 
-export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onPhotoCommand, onChange, onNext, roomActionsDisabled, discountText, discountError, onDiscountChange }: QuotePreviewProps) {
-  return (
-    <div className="quote-columns">
+export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onPhotoCommand, onChange, onNext, roomActionsDisabled, discountText, discountError, onDiscountChange, embedded }: QuotePreviewProps) {
+  const rooms = (
       <div className="quote-stack">
         <section className="book quote-panel">
           <div className="quote-panel-header">
@@ -91,6 +92,11 @@ export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onPho
         </section>
         <RenderingPhotosSection photos={quote.renderingPhotos || []} documentId={quote.id} onCommand={onPhotoCommand} />
       </div>
+  );
+  if (embedded) return rooms;
+  return (
+    <div className="quote-columns">
+      {rooms}
       <QuoteSummary quote={quote} onChange={onChange} onNext={onNext} discountText={discountText} discountError={discountError} onDiscountChange={onDiscountChange} />
     </div>
   );
