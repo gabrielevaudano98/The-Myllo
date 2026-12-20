@@ -180,3 +180,56 @@ test('#101 a newer-format outbox entry is kept and asks for an app update instea
   expect(queue).toHaveLength(3);
   expect(queue.at(-1)).toEqual(['renameClient', 2]);
 });
+
+test('#29 a durable server wait is actionable without offering an early retry', async ({ context, page }) => {
+  await installSyntheticSession(context);
+  const deadline = Date.now() + 60 * 60_000;
+  let writes = 0;
+  await context.route('https://data.example.invalid/**', async route => {
+    const request = route.request();
+    const headers = {
+      'Access-Control-Allow-Origin': 'http://127.0.0.1:4179',
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Headers': request.headers()['access-control-request-headers'] ?? 'authorization,content-type,prefer,x-client-info,x-neon-client-info,accept,accept-profile,content-profile',
+      'Access-Control-Allow-Methods': 'PATCH, OPTIONS',
+    };
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (request.method() === 'PATCH' && new URL(request.url()).pathname.endsWith('/clients')) {
+      writes++;
+      return route.fulfill({ status: 200, headers, json: { id: 'fixture-customer' } });
+    }
+    return route.abort();
+  });
+  const seed = await context.newPage();
+  await seed.goto(fixtureUrl);
+  await seed.waitForFunction(() => !!window.offlineRecovery);
+  await seed.evaluate(async ({ scope, deadline }) => {
+    const { offline, customer } = window.offlineRecovery;
+    await window.offlineRecovery.seed(scope);
+    for (const entry of await offline.peekQueue(scope)) await offline.clearQueueItem(entry.key, scope);
+    const held = { v: 1, type: 'updateClient', keys: [`client:${customer.id}`], payload: { client: customer }, retryAfterAt: deadline, nextAttemptAt: deadline };
+    await offline.enqueueOperation(held, scope);
+  }, { scope, deadline });
+  await seed.close();
+  await page.clock.install();
+  await installQueueReadProbe(page);
+  await page.addInitScript(() => { window.syncStatusProbe.failRead = false; });
+  await page.goto('/');
+  await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
+  await page.evaluate(() => { window.syncStatusProbe.online = true; });
+  await dispatchQueueChange(page);
+  const strip = page.locator('.workspace-sync');
+  await expect(strip).toHaveAttribute('data-sync-state', 'pending');
+  await expect(strip.getByRole('status')).toContainText('Il server chiede di attendere. Nuovo tentativo non prima del');
+  await expect(strip.getByRole('status')).toContainText('Le modifiche restano sul dispositivo.');
+  await expect(strip.getByRole('button')).toHaveCount(0);
+  expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('queue-server-wait.png') });
+  // The only tab that wrote the wait was closed. This remaining tab must wake
+  // itself at the stored deadline, without a click or an online event.
+  await page.clock.pauseAt(new Date(deadline - 1000));
+  expect(writes).toBe(0);
+  await page.clock.runFor(1000);
+  await expect.poll(() => writes).toBe(1);
+  await expect(strip.getByRole('status')).toHaveText('Coda locale vuota.');
+});

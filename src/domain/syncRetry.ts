@@ -12,13 +12,43 @@
 export type BlockReason = 'validation' | 'forbidden' | 'not-found' | 'conflict' | 'rejected';
 export type RemoteFailure =
   | { kind: 'auth'; code?: string }
-  | { kind: 'transient'; code?: string }
+  | { kind: 'transient'; code?: string; retryAfterAt?: number }
   | { kind: 'permanent'; reason: BlockReason; code?: string };
 
 const pick = (error: any, field: 'status' | 'code'): unknown =>
   error?.[field] ?? error?.error?.[field] ?? error?.cause?.[field] ?? (field === 'status' ? error?.statusCode ?? error?.response?.status : undefined);
 
-export function classifyRemoteError(error: unknown): RemoteFailure {
+/** Persisted deadlines may come from older builds or restored data. */
+export const validRetryDeadline = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 8.64e15;
+
+/** Retry-After is either delay-seconds or an HTTP-date. Never store raw response metadata. */
+export function parseRetryAfter(value: unknown, now: number): number | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim();
+  // Avoid ambiguous date strings (e.g. "1.5", which Date.parse may accept).
+  const httpDate = /^(?:[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT|[A-Za-z]+, \d{2}-[A-Za-z]{3}-\d{2} \d{2}:\d{2}:\d{2} GMT|[A-Za-z]{3} [A-Za-z]{3} [ \d]\d \d{2}:\d{2}:\d{2} \d{4})$/;
+  const at = /^\d+$/.test(text) ? now + Number(text) * 1000 : httpDate.test(text) ? Date.parse(text) : NaN;
+  return validRetryDeadline(at) && at > now ? at : undefined;
+}
+
+type RetryMetadata = { retryAfter?: unknown; headers?: { get?: (key: string) => unknown };
+  response?: { headers?: { get?: (key: string) => unknown } }; error?: { retryAfter?: unknown }; cause?: { retryAfter?: unknown } };
+
+function retryAfterValue(input: unknown): unknown {
+  const error = input as RetryMetadata | null | undefined;
+  // Some adapters expose a readable Fetch Headers; others preserve only an
+  // explicit retryAfter value. Do not inspect payload details or messages.
+  for (const headers of [error?.response?.headers, error?.headers]) {
+    if (typeof headers?.get === 'function') {
+      const value = headers.get('Retry-After');
+      if (value != null) return value;
+    }
+  }
+  return error?.retryAfter ?? error?.error?.retryAfter ?? error?.cause?.retryAfter;
+}
+
+export function classifyRemoteError(error: unknown, now: number = Date.now()): RemoteFailure {
   const rawStatus = pick(error, 'status');
   const status = typeof rawStatus === 'number' ? rawStatus : typeof rawStatus === 'string' && /^\d{3}$/.test(rawStatus) ? Number(rawStatus) : undefined;
   const rawCode = pick(error, 'code');
@@ -31,7 +61,10 @@ export function classifyRemoteError(error: unknown): RemoteFailure {
   if (status === 401 || (code && /^(PGRST30[0-3]|28000|28P01)$/.test(code)) || /jwt expired|token (has )?expired|session expired/i.test(message)) {
     return { kind: 'auth', ...withCode };
   }
-  if (status === 408 || status === 425 || status === 429 || (status != null && status >= 500)) return { kind: 'transient', ...withCode };
+  if (status === 408 || status === 425 || status === 429 || (status != null && status >= 500)) {
+    const retryAfterAt = parseRetryAfter(retryAfterValue(error), now);
+    return { kind: 'transient', ...withCode, ...(retryAfterAt === undefined ? {} : { retryAfterAt }) };
+  }
   // Postgres connection, transaction rollback, resources, operator intervention
   // and system errors; PostgREST could not reach the database.
   if (code && (/^(08|40|53|57|58)[0-9A-Z]{3}$/.test(code) || /^PGRST00\d$/.test(code))) return { kind: 'transient', ...withCode };

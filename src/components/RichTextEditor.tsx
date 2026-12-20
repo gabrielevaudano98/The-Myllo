@@ -2,6 +2,8 @@ import React, { useRef, useEffect, useId, useState } from 'react';
 import { Bold, Italic, List, Heading3 } from 'lucide-react';
 import { insertUnorderedList } from '../utils/editor';
 import { nextToolbarIndex } from '../utils/richTextToolbar';
+import { IconButton } from '../../components/ui';
+import '../styles/rich-text.css';
 
 const DEFAULT_LABEL = 'Descrizione del lavoro';
 // Toolbar buttons in order: bold, italic, heading, list.
@@ -43,6 +45,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   const editorRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const savedRangeRef = useRef<Range | null>(null);
+  const labelId = useId();
   const hintId = useId();
   const [focusIndex, setFocusIndex] = useState(0);
   const [pressed, setPressed] = useState({ bold: false, italic: false });
@@ -227,76 +230,74 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     tabIndex: focusIndex === index ? 0 : -1,
     onFocus: () => setFocusIndex(index),
     onMouseDown: saveSelection,
-    className: "p-2 hover:bg-white dark:hover:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300 transition-colors",
+    className: "rich-text__format",
   });
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden focus-within:ring-2 focus-within:ring-brand-500/20 transition-all">
-      {hint && <p id={hintId} className="sr-only">{hint}</p>}
-      {/* Toolbar */}
-      <div
-        role="toolbar"
-        aria-label={`Formattazione: ${label}`}
-        onKeyDown={onToolbarKeyDown}
-        className="flex items-center gap-1 p-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50"
-      >
-        <button 
-          {...toolbarButtonProps(0)}
-          onClick={() => execCommand('bold')}
-          aria-label="Grassetto"
-          aria-pressed={pressed.bold}
-          title="Grassetto"
+    <div className="ui-field rich-text">
+      {/* A contenteditable div cannot be labelled with htmlFor: keep a visible
+          label and reference its id instead. */}
+      <p className="ui-field__label" id={labelId}>{label}</p>
+      {hint && <p id={hintId} className="ui-field__hint">{hint}</p>}
+      <div className="rich-text__surface">
+        <div
+          role="toolbar"
+          aria-label={`Formattazione: ${label}`}
+          onKeyDown={onToolbarKeyDown}
+          className="rich-text__toolbar"
         >
-          <Bold size={16} />
-        </button>
-        <button 
-          {...toolbarButtonProps(1)}
-          onClick={() => execCommand('italic')}
-          aria-label="Corsivo"
-          aria-pressed={pressed.italic}
-          title="Corsivo"
-        >
-          <Italic size={16} />
-        </button>
-        <button 
-          {...toolbarButtonProps(2)}
-          onClick={() => execCommand('formatBlock', 'h3')}
-          aria-label="Titolo"
-          title="Titolo"
-        >
-          <Heading3 size={16} />
-        </button>
-        <div className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1" aria-hidden="true" />
-        <button 
-          {...toolbarButtonProps(3)}
-          onClick={handleList}
-          aria-label="Elenco puntato"
-          title="Elenco puntato"
-        >
-          <List size={16} />
-        </button>
-      </div>
+          <IconButton
+            {...toolbarButtonProps(0)}
+            onClick={() => execCommand('bold')}
+            label="Grassetto"
+            aria-pressed={pressed.bold}
+            title="Grassetto"
+            icon={<Bold size={18} />}
+          />
+          <IconButton
+            {...toolbarButtonProps(1)}
+            onClick={() => execCommand('italic')}
+            label="Corsivo"
+            aria-pressed={pressed.italic}
+            title="Corsivo"
+            icon={<Italic size={18} />}
+          />
+          <IconButton
+            {...toolbarButtonProps(2)}
+            onClick={() => execCommand('formatBlock', 'h3')}
+            label="Titolo"
+            title="Titolo"
+            icon={<Heading3 size={18} />}
+          />
+          <IconButton
+            {...toolbarButtonProps(3)}
+            onClick={handleList}
+            label="Elenco puntato"
+            title="Elenco puntato"
+            icon={<List size={18} />}
+          />
+        </div>
 
-      {/* Editor Area */}
-      <div 
-        ref={editorRef}
-        role="textbox"
-        aria-label={label}
-        aria-describedby={hint ? hintId : undefined}
-        aria-multiline="true"
-        onBlur={saveSelection}
-        onMouseUp={updateFormatState}
-        onKeyUp={updateFormatState}
-        onPaste={event => {
-          event.preventDefault();
-          document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
-        }}
-        onDrop={event => event.preventDefault()}
-        contentEditable
-        onInput={handleInput}
-        className="p-4 outline-none prose prose-sm max-w-full dark:prose-invert text-slate-800 dark:text-slate-200"
-        style={{ minHeight }}
-      />
+        <div
+          ref={editorRef}
+          role="textbox"
+          aria-labelledby={labelId}
+          aria-describedby={hint ? hintId : undefined}
+          aria-multiline="true"
+          onBlur={saveSelection}
+          onMouseUp={updateFormatState}
+          onKeyUp={updateFormatState}
+          onPaste={event => {
+            event.preventDefault();
+            document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
+          }}
+          onDrop={event => event.preventDefault()}
+          contentEditable
+          onInput={handleInput}
+          className="rich-text__editor"
+          style={{ minHeight }}
+        />
+      </div>
     </div>
   );
 };

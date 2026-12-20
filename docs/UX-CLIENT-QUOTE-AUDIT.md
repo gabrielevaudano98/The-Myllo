@@ -54,3 +54,28 @@ A 390 CSS px; form su app locale con sessione e archivio sintetici, PDF sulla fi
 | Anteprima e consegna PDF | [Screenshot](ux-evidence/pdf-before.jpg) | [Screenshot](ux-evidence/pdf-after.jpg) |
 
 Riproducibilità: `tests/browser/customer-form.spec.ts`, `tests/browser/pdf-delivery.spec.ts` (matrice 320/390/768/1440, light/dark, 100/200% font, email presente/assente), `tests/design-system.test.mjs`. Review indipendente e suite completa: 48 test Node, 72 browser. Il suggerimento duplicati è disponibile e testato nella fixture ma deve ancora essere collegato all'archivio effettivo in App.tsx; ripristino del focus dopo salvataggio/annullamento e test dispositivo rimangono in #40. Il componente non dimostra idempotenza end-to-end #92.
+
+## Verifica dei residui dopo #156/#159 (baseline `9def36d`)
+
+La costruzione del cliente, il dialog unico di creazione del preventivo, il percorso a quattro passi,
+le righe lavoro compatte, i token della nuova UI e il Dialog condiviso risultano già migrati.
+`QuoteTypeModal` e `SubjectModal` non esistono più. Non replicare gli interventi chiusi.
+
+Residuo mirato: l'editor rich text dei moduli del preventivo e della libreria conservava utility
+cromatiche legacy, icone di 16 px con bersaglio di circa 32 px e label disponibile solo
+al lettore di schermo. Ora usa `IconButton` da 44 px, token di superficie e contrasto,
+label visibile collegata con `aria-labelledby`, testo editabile da 16 px, stato premuto
+Grassetto/Corsivo, focus visibile e toolbar a capo senza modificare il formato dei dati.
+Le conferme native per la rimozione della copia modificata, l'eliminazione di un modello e
+l'uscita dalla libreria passano al Dialog condiviso, con Annulla in focus, conservazione
+della bozza e ripristino del focus sull'azione o sulla riga superstite.
+Regressioni mirate: `tests/rich-text-a11y.test.mjs`, `tests/browser/rich-text.spec.ts`,
+`tests/browser/quote-modules.spec.ts`. I test sono sintetici e non contattano provider reali.
+
+Restano da verificare separatamente tutte le schermate nei viewport 360/390/768/1440
+in entrambi i temi e gli stati richiesti da #36, nonché l'autenticazione in coordinamento con
+la 0.0.2. Le baseline pixel `tests/visual-regression` coprono oggi 390 e 1280 e
+normalizzano Georgia per la riproducibilità: non costituiscono prova del font serif
+effettivo. Il nuovo riferimento normativo per token e primitive è
+[DESIGN-SYSTEM.md](DESIGN-SYSTEM.md), non gli alias storici della prima diagnosi.
+Questo lotto non attesta la chiusura dell'epica #36.

@@ -98,7 +98,7 @@ test('live total and save state stay visible while scrolling; desktop uses the s
     const side = page.locator('.quote-side');
     await expect(side.locator('.quote-total strong')).toHaveText('125,00 €');
     await expect(side.locator('.quote-total strong')).toBeInViewport();
-    await expect(side.locator('.quote-side__status')).toContainText(/salvat/i);
+    await expect(side.locator('.quote-side__status')).toContainText('Nessuna modifica da salvare');
   }
   // Editing an amount updates the total immediately (shared domain totals).
   await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
@@ -148,4 +148,44 @@ test('new quote dialog offers the three types with the editor wording', async ({
   await types.getByRole('radio', { name: 'Esterni' }).click();
   await expect(dialog).toContainText('Indica i metri quadrati e le lavorazioni');
   await expect(dialog.getByRole('button', { name: 'Annulla' })).toBeVisible();
+});
+
+
+const saveIndicator = (page: Page) => page.viewportSize()!.width < 980
+  ? page.locator('.quote-save[role="status"]')
+  : page.locator('.quote-side__status [role="status"]');
+
+test('autosave acknowledges only a local commit; failed slow write is retryable without lost input', async ({ page }) => {
+  await page.goto('/tests/visual/quote.html?slow=long');
+  const status = saveIndicator(page);
+  await expect(status).toContainText('Nessuna modifica da salvare');
+  const subject = page.getByRole('textbox', { name: /Oggetto del preventivo/ });
+  const fail = page.getByRole('button', { name: 'Simula errore salvataggio' });
+  await fail.click();
+  await subject.fill('Tinteggiatura sintetica da conservare');
+  await expect(status).toContainText('Salvataggio…');
+  await expect(status).toContainText('Non salvato');
+  await expect(page.getByRole('alert').filter({ hasText: 'Salvataggio non riuscito' })).toBeVisible();
+  await expect(subject).toHaveValue('Tinteggiatura sintetica da conservare');
+  await expect(status).not.toContainText('Salvato sul dispositivo');
+  await fail.click();
+  await page.getByRole('button', { name: 'Riprova', exact: true }).click();
+  await expect(status).toContainText('Salvataggio…');
+  await expect(status).toContainText(/Salvato sul dispositivo · \d{2}:\d{2}/);
+  await expect(subject).toHaveValue('Tinteggiatura sintetica da conservare');
+  await expect(page.getByRole('alert').filter({ hasText: 'Salvataggio non riuscito' })).toHaveCount(0);
+  await expect(page.getByTestId('stored-all')).toContainText('"writes":1');
+});
+
+test('offline editor commit and an incomplete discount remain distinguishable', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
+  await page.goto('/tests/visual/quote.html');
+  const status = saveIndicator(page);
+  await page.getByRole('textbox', { name: /Oggetto del preventivo/ }).fill('Preventivo offline');
+  await expect(status).toContainText(/Salvato offline · \d{2}:\d{2}/);
+  await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
+  await page.getByRole('textbox', { name: /Sconto/ }).fill('-');
+  await expect(status).toContainText('Modifiche non salvate');
+  await expect(status).not.toContainText('Salvato offline');
+  await noHorizontalOverflow(page);
 });

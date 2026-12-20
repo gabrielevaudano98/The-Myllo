@@ -20,7 +20,7 @@ import { QuoteReviewStep } from '../components/QuoteReviewStep';
 import { Button, InlineStatus, TextAreaField, TextField } from '../../components/ui';
 import { blockingIssue, nextStep, parseStoredStep, resumeStep, previousStep, QUOTE_TYPE_COPY, reviewLines, stepCopy, stepProgress, stepStorageKey, type QuoteStep, type StepIssue } from '../domain/quoteSteps';
 import { RoomForm, type RoomSaveOptions } from '../components/RoomForm';
-import { ArrowRight, CheckCircle2, Download, Eye, Loader2, Mail, Undo2, Redo2, WifiOff, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Download, Eye, Info, Loader2, Mail, Undo2, Redo2, WifiOff, XCircle } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
 import { LightCopyDialog } from '../components/LightCopyDialog';
@@ -35,6 +35,7 @@ import { BackLink } from '../components/BackLink';
 import '../styles/quote-editor.css';
 import toast from 'react-hot-toast';
 import { logger } from '../services/logger';
+import { saveStatusView, type SaveState } from '../services/errors';
 
 // What undo/redo restores: rows, quantities and prices. Sends and other documents are untouched.
 type EditSnapshot = Pick<Quote, 'rooms' | 'workItems' | 'externalArea'>;
@@ -46,7 +47,6 @@ const readStoredStep = (id: string): QuoteStep => {
 const writeStoredStep = (id: string, step: QuoteStep) => {
   try { globalThis.localStorage?.setItem(stepStorageKey(id), String(step)); } catch { /* private mode: no resume */ }
 };
-const timeFormat = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit' });
 const sameContent = (a: EditSnapshot, b: EditSnapshot) =>
   JSON.stringify([a.rooms, a.workItems, a.externalArea]) === JSON.stringify([b.rooms, b.workItems, b.externalArea]);
 
@@ -65,7 +65,7 @@ interface QuoteEditorProps {
   /** Name of the back destination (#41): «Preventivi», the client's name, «Home». */
   backLabel?: string;
   onCompleteProfile?: () => void;
-  onUpdateQuote?: (updated: Quote) => void | boolean | Promise<void | boolean>;
+  onUpdateQuote?: (updated: Quote) => boolean | Promise<boolean>;
   /** Persists a client edit (only the email is changed here). Must not navigate away. */
   onUpdateClient?: (info: ClientInfo) => void | boolean | Promise<void | boolean>;
   isRoomFormActive?: boolean;
@@ -151,7 +151,14 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const persistQuote = useRef(onUpdateQuote);
   persistQuote.current = onUpdateQuote;
   const writerRef = useRef<LatestWriter<Quote> | null>(null);
-  if (!writerRef.current) writerRef.current = createLatestWriter<Quote>(quote => persistQuote.current?.(quote), setWriteStatus);
+  if (!writerRef.current) writerRef.current = createLatestWriter<Quote>(async quote => (await persistQuote.current?.(quote)) === true, status => {
+    // Stamp the actual local acknowledgement, not a render/effect (which may miss batched transitions).
+    if (status === 'ready') {
+      setSavedAt(new Date());
+      setSavedOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
+    }
+    setWriteStatus(status);
+  });
   const writer = writerRef.current;
   const generatingPdf = useRef(false);
   const pdfAbort = useRef<AbortController | null>(null);
@@ -217,15 +224,6 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     setLocalQuote(next);
   }, [selectedQuote]);
 
-  // «Salvato · 10:42»: time of the last local commit acknowledged by the writer.
-  const previousWrite = useRef(writeStatus);
-  useEffect(() => {
-    if (previousWrite.current === 'saving' && writeStatus === 'ready') {
-      setSavedAt(new Date());
-      setSavedOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
-    }
-    previousWrite.current = writeStatus;
-  }, [writeStatus]);
   const [pdfVersion, setPdfVersion] = useState<number | null>(null);
 
   // After a step change: focus the requested field, or the step heading (screen readers hear where they are).
@@ -465,12 +463,14 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     try {
       const updated = priced(latestQuote.current);
       const saved = await onUpdateQuote?.(updated);
-      if (saved === false) {
+      if (saved !== true) {
         toast.error('Non è stato possibile aggiornare gli importi. Riprova.');
         return;
       }
       latestQuote.current = updated;
       setLocalQuote(updated);
+      setSavedAt(new Date());
+      setSavedOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
       setNeedsPricingReview(false);
     } catch {
       toast.error('Non è stato possibile aggiornare gli importi. Riprova.');
@@ -590,17 +590,22 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const primary = following
     ? { label: stepCopy(following, localQuote.type).enter, short: 'Prosegui', onClick: () => goTo(following), icon: <ArrowRight size={18} aria-hidden /> }
     : { label: 'Crea PDF', onClick: openPdf, loading: pdfGenerating, disabled: !isReady, icon: <Download size={18} aria-hidden /> };
-  // Autosave state: one wording for the desktop column and the phone step bar.
-  const savedTime = savedAt ? timeFormat.format(savedAt) : '';
-  const save = writeStatus === 'failed' ? { tone: 'danger' as const, text: 'Non salvato', short: 'Non salvato', time: '' }
-    : writeStatus === 'saving' ? { tone: 'info' as const, text: 'Salvataggio…', short: 'Salvataggio…', time: '' }
-    : savedAt && savedOffline ? { tone: 'offline' as const, text: `Salvato sul dispositivo · ${savedTime}`, short: 'Salvato offline', time: savedTime }
-    : savedAt ? { tone: 'success' as const, text: `Salvato · ${savedTime}`, short: 'Salvato', time: savedTime }
-    : { tone: 'success' as const, text: 'Bozza salvata automaticamente', short: 'Salvato', time: '' };
-  const SaveIcon = save.tone === 'danger' ? XCircle : save.tone === 'info' ? Loader2 : save.tone === 'offline' ? WifiOff : CheckCircle2;
-  const saveStatus = <InlineStatus quiet live="off" tone={save.tone}>{save.text}</InlineStatus>;
-  const barStatus = <span className="quote-save" data-tone={save.tone}>
-    <SaveIcon size={14} aria-hidden className={save.tone === 'info' ? 'ui-spinner' : undefined} /><span>{save.short}{save.time && <span className="quote-save__time"> · {save.time}</span>}</span>
+  // Local save state: the workspace header owns remote replay/confirmation.
+  // An unconfirmed module or an incomplete discount is a draft even after a previous local save.
+  const saveState: SaveState = writeStatus === 'failed' ? { state: 'failed' }
+    : writeStatus === 'saving' ? { state: 'saving' }
+    : moduleStatus.dirty || parseDiscountText(discountText) === null ? { state: 'dirty' }
+    : savedAt ? { state: 'saved', at: savedAt, offline: savedOffline }
+    : { state: 'idle' };
+  const save = saveStatusView(saveState);
+  const SaveIcon = save.tone === 'danger' ? XCircle : save.tone === 'offline' ? WifiOff
+    : save.tone === 'warning' ? AlertTriangle : save.tone === 'success' ? CheckCircle2
+    : saveState.state === 'saving' ? Loader2 : Info;
+  const saveStatus = <InlineStatus quiet live="polite" tone={save.tone}>{save.text}</InlineStatus>;
+  const barStatus = <span className="quote-save" data-tone={save.tone} role="status" aria-atomic="true">
+    <SaveIcon size={14} aria-hidden className={saveState.state === 'saving' ? 'ui-spinner' : undefined} />
+    <span aria-hidden="true">{save.short}{save.time && <span className="quote-save__time"> · {save.time}</span>}</span>
+    <span className="sr-only">{save.text}</span>
   </span>;
 
   // Delivery from the summary: the preview is where the PDF is downloaded, shared or emailed.
