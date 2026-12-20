@@ -3,7 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { Toaster } from 'react-hot-toast';
 import { QuoteEditor } from '../../src/pages/QuoteEditor';
 import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
-import { QuoteType, type Quote, type ClientInfo } from '../../types';
+import { QuoteType, SurfaceType, type Quote, type ClientInfo, type CalculatedRoom } from '../../types';
+import { SessionContext } from '../../src/contexts/SessionContext';
+import { commitLocal } from '../../src/domain/saveOutcome';
+import { priced } from '../../src/domain/quote';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 
@@ -18,11 +21,21 @@ const initial: Quote = {
   customModules: [], workItems: [{ id: 'w1', name: 'Rasatura parete', title: 'Soggiorno', qty: 5, price: 25, billing: 'per_sqm' }],
   pdfLanguage: 'it',
 };
+const room: CalculatedRoom = {
+  id: 'room-1', name: 'Soggiorno', surfaceType: SurfaceType.ALL, priceMode: 'unified', paintType: 'Idropittura',
+  paintCostPerSqm: 8, dimensions: { length: 0, width: 0, height: 0 }, areaWalls: 28, areaCeiling: 12, totalArea: 40,
+  extras: [{ id: 'p', name: 'Tinteggiatura', type: 'per_sqm', price: 8 }], roomTotalCost: 320,
+} as CalculatedRoom;
+// No account in the fixture: room drafts stay disabled and nothing reaches IndexedDB.
+const session = { session: null, isLoading: false, userId: null, refreshSession: async () => false, signOut: async () => {}, sessionError: false };
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
 function Fixture() {
   const params = new URLSearchParams(location.search);
   const discountCase = params.get('discount');
   const rowsCase = params.get('rows');
   const [quote, setQuote] = useState(() => {
+    if (params.get('rooms')) return priced({ ...initial, type: QuoteType.INTERNI, workItems: [], rooms: [room] });
     if (rowsCase) return { ...initial, type: params.get('type') === 'external' ? QuoteType.ESTERNI : QuoteType.GENERICA, externalArea: 10, totalCost: 0, workItems: [] };
     if (!discountCase) return initial;
     const discount = discountCase === 'legacy' ? -10 : discountCase === 'legacy-excess' ? 110 : 0;
@@ -31,16 +44,35 @@ function Fixture() {
   });
   const [writes, setWrites] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [roomForm, setRoomForm] = useState<{ open: boolean; id: string | null }>({ open: false, id: null });
+  const slow = params.get('slow') ? 250 : 0;
   return <div className="workspace studio">
     <main className="workspace-main">
       <button onClick={() => document.documentElement.classList.toggle('dark')}>Cambia tema</button>
       <button onClick={() => setFailed(previous => !previous)} aria-pressed={failed}>Simula errore salvataggio</button>
       {params.get('modules') && <output className="sr-only" data-testid="stored-modules">{JSON.stringify(quote.customModules || [])}</output>}
+      {params.get('rooms') && <output className="sr-only" data-testid="stored-rooms">{JSON.stringify({ rooms: quote.rooms.map(r => r.name), totalCost: quote.totalCost, writes })}</output>}
+      {(params.get('slow') || params.get('notes')) && <output className="sr-only" data-testid="stored-all">{JSON.stringify({ work: quote.workItems?.map(i => i.name), discount: quote.discount, notes: quote.notes || '', writes })}</output>}
       {rowsCase && <output className="sr-only" data-testid="stored-work">{JSON.stringify(quote.workItems)}</output>}
       {discountCase && <output className="break-all" data-testid="stored-quote">{JSON.stringify({ discount: quote.discount, totalCost: quote.totalCost, writes })}</output>}
       <QuoteEditor selectedQuote={quote} selectedClientInfo={client} companySettings={settings} onBack={() => {}}
-        onAddRoom={() => {}} onEditRoom={() => {}} onSaveRoom={() => {}} onCancelRoom={() => {}}
+        editingRoomId={roomForm.id} isRoomFormActive={roomForm.open}
+        onAddRoom={() => setRoomForm({ open: true, id: null })} onEditRoom={r => setRoomForm({ open: true, id: r.id })}
+        onCancelRoom={() => setRoomForm({ open: false, id: null })}
+        // Mirrors App.handleSaveRoom: close the form only after the (simulated) local commit.
+        onSaveRoom={async updated => {
+          const outcome = await commitLocal(async () => {
+            if (slow) await wait(slow);
+            if (failed) throw new DOMException('Synthetic IndexedDB failure', 'UnknownError');
+            setQuote(updated);
+            setWrites(previous => previous + 1);
+            return true;
+          }, navigator.onLine);
+          if (outcome.ok) setRoomForm({ open: false, id: null });
+          return outcome;
+        }}
         onUpdateQuote={async updated => {
+          if (slow) await wait(slow);
           if (failed) return false;
           setQuote(updated);
           setWrites(previous => previous + 1);
@@ -50,4 +82,4 @@ function Fixture() {
     <Toaster/>
   </div>;
 }
-createRoot(document.getElementById('root')!).render(<Fixture/>);
+createRoot(document.getElementById('root')!).render(<SessionContext.Provider value={session as any}><Fixture/></SessionContext.Provider>);

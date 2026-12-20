@@ -3,6 +3,9 @@ import { useQuoteEmail } from '../hooks/useQuoteEmail';
 import { totals, priced, money, requiresPricingReview, quoteLabel, discountError } from '../domain/quote';
 import { emptyHistory, recordEdit, undo as undoStep, redo as redoStep, changeKey, canUndo, canRedo, type HistoryState } from '../domain/editHistory';
 import { quotePricingIssue } from '../domain/roomLines';
+import { createLatestWriter, reconcileIncoming, upsertRoom, type LatestWriter } from '../domain/quoteEditorState';
+import { applyPhotoCommand, type PhotoCommand } from '../domain/photoCommands';
+import { saveFailed, toSaveOutcome, type SaveOutcome } from '../domain/saveOutcome';
 import { deliveryChecks, isValidEmail, normalizeEmail, type DeliveryIssue } from '../domain/deliveryChecks';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
@@ -36,7 +39,8 @@ interface QuoteEditorProps {
   editingRoomId?: string | null;
   onAddRoom: () => void;
   onEditRoom: (room: CalculatedRoom) => void;
-  onSaveRoom: (room: CalculatedRoom) => void | boolean | Promise<void | boolean>;
+  /** Persists the full quote with the saved room and closes the form only after the local commit. */
+  onSaveRoom: (quote: Quote) => SaveOutcome | boolean | Promise<SaveOutcome | boolean>;
   onCancelRoom: () => void;
   onBack: () => void;
   onCompleteProfile?: () => void;
@@ -73,7 +77,6 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const latestQuote = useRef(selectedQuote);
   const [discountText, setDiscountText] = useState(() => formatDiscountText(selectedQuote.discount));
   const discountTextRef = useRef(discountText);
-  const pendingRooms = useRef<Quote['rooms'] | null>(null);
   const [moduleStatus, setModuleStatus] = useState<ModuleEditingStatus>({ editing: false, dirty: false, canSave: false });
   const editingModule = moduleStatus.editing;
   const step1Ref = useRef<QuoteWizardStep1Handle>(null);
@@ -90,10 +93,13 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   );
   const [reviewSaving, setReviewSaving] = useState(false);
   const reviewing = useRef(false);
-  const pendingWrite = useRef(Promise.resolve());
-  const writeVersion = useRef(0);
-  const writeFailed = useRef(false);
   const [writeStatus, setWriteStatus] = useState<'ready' | 'saving' | 'failed'>('ready');
+  // Single serialised writer: every write carries the editor's latest full quote.
+  const persistQuote = useRef(onUpdateQuote);
+  persistQuote.current = onUpdateQuote;
+  const writerRef = useRef<LatestWriter<Quote> | null>(null);
+  if (!writerRef.current) writerRef.current = createLatestWriter<Quote>(quote => persistQuote.current?.(quote), setWriteStatus);
+  const writer = writerRef.current;
   const generatingPdf = useRef(false);
   const pdfAbort = useRef<AbortController | null>(null);
   const translationCache = useRef(new Map<string, string>());
@@ -123,19 +129,18 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   });
   const resetHistory = () => { history.current = emptyHistory(); syncHistoryFlags(); };
 
-  // The room form saves separately. Ignore older snapshots while a local removal is pending.
+  // Incoming stored copies (own acknowledgements, sync) never roll back unsaved local edits.
   useEffect(() => {
     if (historyQuoteId.current !== selectedQuote.id) {
       historyQuoteId.current = selectedQuote.id;
       resetHistory();
-    } else if (writeStatus === 'ready' && !sameContent(snapshotOf(selectedQuote), snapshotOf(latestQuote.current))) {
+    } else if (!writer.unsaved && !sameContent(snapshotOf(selectedQuote), snapshotOf(latestQuote.current))) {
       // Conflict or remote replacement: older snapshots no longer describe this document.
       resetHistory();
     }
-    if (pendingRooms.current === selectedQuote.rooms) pendingRooms.current = null;
-    const rooms = pendingRooms.current ?? selectedQuote.rooms;
-    const source = writeStatus === 'ready' && !editingModule && !reviewSaving && !needsPricingReview ? selectedQuote : latestQuote.current;
-    const next = priced({ ...source, rooms, quoteNumber: selectedQuote.quoteNumber });
+    // Local edits not yet stored (queued, in flight or failed) win over any incoming copy.
+    const keepLocal = writer.unsaved || editingModule || reviewSaving || needsPricingReview;
+    const next = reconcileIncoming(latestQuote.current, selectedQuote, keepLocal);
     // Keep what the user typed through our own save acknowledgements and unrelated room updates.
     // Only replace the display for a genuinely different incoming discount, not an incomplete edit.
     if (!Object.is(next.discount, latestQuote.current.discount) && parseDiscountText(discountTextRef.current) !== null) {
@@ -159,7 +164,6 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const { totalCost } = totals(localQuote);
   const discountValidationError = validateDiscountText(localQuote, discountText);
   const updateQuoteData = useCallback((patch: Partial<Quote>, fromHistory = false) => {
-    if (patch.rooms) pendingRooms.current = patch.rooms;
     if (!fromHistory && ('rooms' in patch || 'workItems' in patch || 'externalArea' in patch)) {
       const before = snapshotOf(latestQuote.current);
       const changed = ('rooms' in patch && patch.rooms !== before.rooms) || ('workItems' in patch && patch.workItems !== before.workItems)
@@ -173,21 +177,8 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     const next = priced({ ...latestQuote.current, ...patch });
     latestQuote.current = next;
     setLocalQuote(next);
-    const version = ++writeVersion.current;
-    setWriteStatus('saving');
-    pendingWrite.current = pendingWrite.current.then(async () => {
-      if (version !== writeVersion.current) return;
-      try {
-        const saved = await onUpdateQuote?.(next);
-        if (version === writeVersion.current) {
-          writeFailed.current = saved === false;
-          setWriteStatus(saved === false ? 'failed' : 'ready');
-        }
-      } catch {
-        if (version === writeVersion.current) { writeFailed.current = true; setWriteStatus('failed'); }
-      }
-    });
-  }, [onUpdateQuote]);
+    void writer.write(next);
+  }, [writer]);
 
   const applyHistory = useCallback((direction: 'undo' | 'redo') => {
     if (writeStatus !== 'ready' || editingModule || reviewing.current) return;
@@ -198,6 +189,28 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     syncHistoryFlags();
     updateQuoteData(step.snapshot, true);
   }, [writeStatus, editingModule, updateQuoteData]);
+  // The room is merged into the editor's current quote (never an older App copy) and goes
+  // through the same writer, so it cannot overtake or overwrite other pending edits.
+  const saveRoom = useCallback(async (room: CalculatedRoom): Promise<SaveOutcome> => {
+    await writer.idle();
+    const next = upsertRoom(latestQuote.current, room);
+    let outcome: SaveOutcome = saveFailed();
+    const ok = await writer.write(next, async quote => {
+      outcome = toSaveOutcome(await onSaveRoom(quote), navigator.onLine);
+      return outcome.ok;
+    });
+    if (!ok) return outcome.ok ? saveFailed() : outcome;
+    latestQuote.current = next;
+    setLocalQuote(next);
+    return outcome;
+  }, [writer, onSaveRoom]);
+
+  const applyPhotos = useCallback((command: PhotoCommand, removed: ReadonlySet<string>) => {
+    const current = latestQuote.current.renderingPhotos ?? [];
+    const renderingPhotos = applyPhotoCommand(current, command, removed);
+    if (renderingPhotos !== current) updateQuoteData({ renderingPhotos });
+  }, [updateQuoteData]);
+
   const applyHistoryRef = useRef(applyHistory);
   applyHistoryRef.current = applyHistory;
   useEffect(() => {
@@ -260,7 +273,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     }
     const quoteSnapshot = { ...latestQuote.current, totalCost: totals(latestQuote.current).totalCost, pdfLanguage: selectedLang };
     const clientSnapshot = { ...selectedClientInfo };
-    const version = writeVersion.current;
+    const version = writer.version;
     generatingPdf.current = true;
     setPdfGenerating(true);
     setIsLangModalOpen(false);
@@ -281,7 +294,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
         ...options, signal: controller.signal, translationCache: translationCache.current,
         onProgress: ({ completed, total }) => showProgress(`Traduzione ${completed}/${total}…`),
       });
-      if (version !== writeVersion.current || validateDiscountText(latestQuote.current, discountTextRef.current)) {
+      if (version !== writer.version || validateDiscountText(latestQuote.current, discountTextRef.current)) {
         toast.error('Gli importi sono cambiati. Controlla il preventivo e rigenera il PDF.', { id: loadingToast });
         return;
       }
@@ -430,7 +443,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     if (choice === 'discard') { step1Ref.current?.discard(); action(); return; }
     if (!step1Ref.current?.save()) return;
     // Proceed only once the confirmed module is stored; a failed save keeps the user here with Riprova.
-    void pendingWrite.current.then(() => { if (!writeFailed.current) action(); });
+    void writer.idle().then(() => { if (!writer.failed) action(); });
   };
   const closeLeaveDialog = () => setPendingLeave(null);
   const removeRoom = (id: string) => runWhenSaved(() => {
@@ -483,12 +496,12 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       ) : step === 2 ? (
         localQuote.type === QuoteType.INTERNI ? (
           roomFormActive ? (
-            <RoomForm initialData={editingRoomId ? localQuote.rooms.find(room => room.id === editingRoomId) : undefined} onSave={onSaveRoom} onCancel={onCancelRoom} quoteId={localQuote.id} />
+            <RoomForm initialData={editingRoomId ? localQuote.rooms.find(room => room.id === editingRoomId) : undefined} onSave={saveRoom} onCancel={onCancelRoom} quoteId={localQuote.id} />
           ) : (
             <QuotePreview quote={localQuote} onChange={updateQuoteData} onNext={next} roomActionsDisabled={!isReady}
               discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText}
               onAddRoom={() => runWhenSaved(onAddRoom)} onEditRoom={room => runWhenSaved(() => onEditRoom(room))}
-              onRemoveRoom={removeRoom} />
+              onRemoveRoom={removeRoom} onPhotoCommand={applyPhotos} />
           )
         ) : (
           <div className="quote-columns">
@@ -504,7 +517,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
               ) : (
                 <GenericEditor workItems={localQuote.workItems} setWorkItems={workItems => updateQuoteData({ workItems })} />
               )}
-              <RenderingPhotosSection photos={localQuote.renderingPhotos || []} onChange={renderingPhotos => updateQuoteData({ renderingPhotos })} />
+              <RenderingPhotosSection photos={localQuote.renderingPhotos || []} documentId={localQuote.id} onCommand={applyPhotos} />
             </div>
             <QuoteSummary quote={localQuote} onChange={updateQuoteData} onNext={next}
               discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText} />

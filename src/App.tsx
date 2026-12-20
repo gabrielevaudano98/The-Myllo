@@ -1,7 +1,8 @@
 import { customerMatches } from './domain/customer';
 import { useSession } from './contexts/SessionContext';
 import { deleteQuoteConfirmation } from './domain/deleteConfirmation';
-import { matchKey, quoteKey, priced } from './domain/quote';
+import { matchKey, quoteKey } from './domain/quote';
+import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
 import AppLayout from './components/AppLayout';
@@ -193,17 +194,16 @@ const Workspace: React.FC = () => {
     return updateQuote(selectedClient.info.id, updated);
   }, [selectedClient, updateQuote]);
 
-  const handleSaveRoom = useCallback(async (room: CalculatedRoom) => {
-    if (!selectedQuote || !selectedClient) return false;
-    const existingIndex = selectedQuote.rooms.findIndex(r => r.id === room.id);
-    const newRooms = existingIndex >= 0 ? selectedQuote.rooms.map(r => r.id === room.id ? room : r) : [...selectedQuote.rooms, room];
-    const updatedQuote = priced({ ...selectedQuote, rooms: newRooms });
-    const saved = await updateQuote(selectedClient.info.id, updatedQuote);
-    if (!saved) return false;
+  // Receives the editor's full quote with the room merged in; closes the form only after
+  // the local (IndexedDB) commit. Offline, the outcome says the sync is still pending.
+  const handleSaveRoom = useCallback(async (quote: Quote): Promise<SaveOutcome> => {
+    if (!selectedClient) return saveFailed('Cliente non disponibile. Riapri il preventivo e riprova.');
+    const outcome = await commitLocal(() => updateQuote(selectedClient.info.id, quote), navigator.onLine);
+    if (!outcome.ok) return outcome;
     setEditingRoomId(null);
     setScreen(Screen.QUOTE_EDITOR);
-    return true;
-  }, [selectedQuote, selectedClient, updateQuote]);
+    return outcome;
+  }, [selectedClient, updateQuote]);
 
   const handleEditRoom = (room: CalculatedRoom) => { setEditingRoomId(room.id); setScreen(Screen.ADD_ROOM_MODAL); };
   const handleCancelRoom = () => { setEditingRoomId(null); setScreen(Screen.QUOTE_EDITOR); };

@@ -6,6 +6,7 @@ import { formatQuantity } from '../domain/format';
 import { roomRows } from '../domain/roomLines';
 import { CLIENT_NOTE_LABEL, INTERNAL_NOTE_LABEL, PENDING_NOTE_LABEL, hasPendingClientNote, publicRoomNote } from '../domain/roomNotes';
 import { RenderingPhotosSection } from './RenderingPhotosSection';
+import type { PhotoCommand } from '../domain/photoCommands';
 
 interface DiscountFieldProps {
   discountText: string;
@@ -25,6 +26,7 @@ interface QuotePreviewProps extends QuoteSummaryProps {
   onAddRoom: () => void;
   onEditRoom: (room: CalculatedRoom) => void;
   onRemoveRoom: (id: string) => void;
+  onPhotoCommand: (command: PhotoCommand, removed: ReadonlySet<string>) => void;
 }
 
 export function QuoteDiscountField({ discountText, discountError, onDiscountChange, disabled }: DiscountFieldProps) {
@@ -58,7 +60,7 @@ export function QuoteSummary({ quote, onNext, discountText, discountError, onDis
   );
 }
 
-export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onChange, onNext, roomActionsDisabled, discountText, discountError, onDiscountChange }: QuotePreviewProps) {
+export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onPhotoCommand, onChange, onNext, roomActionsDisabled, discountText, discountError, onDiscountChange }: QuotePreviewProps) {
   return (
     <div className="quote-columns">
       <div className="quote-stack">
@@ -87,7 +89,7 @@ export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onCha
             );
           })}
         </section>
-        <RenderingPhotosSection photos={quote.renderingPhotos || []} onChange={renderingPhotos => onChange({ renderingPhotos })} />
+        <RenderingPhotosSection photos={quote.renderingPhotos || []} documentId={quote.id} onCommand={onPhotoCommand} />
       </div>
       <QuoteSummary quote={quote} onChange={onChange} onNext={onNext} discountText={discountText} discountError={discountError} onDiscountChange={onDiscountChange} />
     </div>
