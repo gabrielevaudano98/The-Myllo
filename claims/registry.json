@@ -122,7 +122,8 @@
       "role": "Sol",
       "issues": [
         29,
-        47
+        47,
+        36
       ],
       "paths": [
         "src/services/errors.ts",
@@ -141,15 +142,24 @@
         "tests/offline.test.mjs",
         "tests/browser/sync-status.spec.ts",
         "docs/adr/0002-offline-outbox.md",
-        "tests/db-retry.test.mjs"
+        "tests/db-retry.test.mjs",
+        "src/components/RichTextEditor.tsx",
+        "src/styles/rich-text.css",
+        "src/components/ModulesSettingsSection.tsx",
+        "src/pages/ModulesSettings.tsx",
+        "src/components/QuoteWizardStep1.tsx",
+        "tests/rich-text-a11y.test.mjs",
+        "tests/browser/quote-modules.spec.ts",
+        "tests/browser/rich-text.spec.ts",
+        "docs/UX-CLIENT-QUOTE-AUDIT.md"
       ],
       "baseSha": "9def36d172b44a4bbcbc589ea6b504abd48387d3",
       "branch": "codex/003-29-47-residual-cedar",
       "state": "working",
-      "updatedAt": "2026-12-20T20:38:17.711Z",
+      "updatedAt": "2026-12-20T20:46:12.830Z",
       "reviewAfter": "2026-12-21T00:38:17.711Z",
       "pr": null,
-      "checkpoint": "Reconciled Claude main after #155/#157; remaining Retry-After, truthful common editor/settings save view, synthetic regression. No adapter-client/auth changes, no provider or prod data. Parallel disjoint owners, independent review."
+      "checkpoint": "Three related remaining app UX/state/replay fixes combined after separate worktree authors and independent initial reviews. #36 transferred from terra-20261220-ux-fir; 18/18 focused browser and 15/15 Node, no open PR on fir. Final independent retry review and combined gates pending. Actual Retry-After SDK/CORS and real staging remain gaps."
     },
     {
       "id": "astra-20261220-architecture-spruce",
@@ -171,31 +181,6 @@
       "reviewAfter": "2026-12-21T00:39:30.487Z",
       "pr": null,
       "checkpoint": "Claude #158/#159 completed ADR 0001–0005 and structural work. Only missing architecture diagrams, ADR state/errors/security/data compatibility, evidence honest current-v-target; no schema or code edits."
-    },
-    {
-      "id": "terra-20261220-ux-fir",
-      "role": "Terra",
-      "issues": [
-        36
-      ],
-      "paths": [
-        "src/components/RichTextEditor.tsx",
-        "src/styles/rich-text.css",
-        "src/components/ModulesSettingsSection.tsx",
-        "src/pages/ModulesSettings.tsx",
-        "src/components/QuoteWizardStep1.tsx",
-        "tests/rich-text-a11y.test.mjs",
-        "tests/browser/quote-modules.spec.ts",
-        "tests/browser/rich-text.spec.ts",
-        "docs/UX-CLIENT-QUOTE-AUDIT.md"
-      ],
-      "baseSha": "9def36d172b44a4bbcbc589ea6b504abd48387d3",
-      "branch": "codex/003-36-richtext-fir",
-      "state": "working",
-      "updatedAt": "2026-12-20T20:41:18.560Z",
-      "reviewAfter": "2026-12-21T00:40:43.896Z",
-      "pr": null,
-      "checkpoint": "Independent reconciliation confirms Claude #156/#159 overhaul. Only residual RichTextEditor palette, target-size and focus, native module confirmations, browser regression, UX evidence. No QuoteEditor conflicts (#47) and no auth."
     }
   ]
 }
