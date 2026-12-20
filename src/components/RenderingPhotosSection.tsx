@@ -23,6 +23,8 @@ export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ 
   useEffect(() => {
     const current = ++generation.current;
     removed.current = new Set();
+    // Uploads of the previous document no longer count: their completions are discarded.
+    setUploads(0);
     return () => { if (generation.current === current) generation.current++; };
   }, [documentId]);
 

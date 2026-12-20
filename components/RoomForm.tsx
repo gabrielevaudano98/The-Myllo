@@ -360,11 +360,11 @@ const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: Draf
               </div>
             </div>
 
-            <div className="mt-4 flex items-center justify-between">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               {saveError
-                ? <div role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300">Stanza non salvata. {saveError}</div>
+                ? <div role="alert" className="min-w-0 flex-1 basis-48 text-sm font-semibold text-red-700 dark:text-red-300">Stanza non salvata. {saveError}</div>
                 : <div className="text-sm text-slate-400">Controlla prima di salvare</div>}
-              <div className="flex gap-2">
+              <div className="flex shrink-0 gap-2 ml-auto">
                 <Button variant="secondary" onClick={() => setStep(2)} disabled={isSaving} aria-label="Indietro">
                   <ArrowLeft />
                 </Button>
