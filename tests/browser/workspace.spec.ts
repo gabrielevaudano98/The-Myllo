@@ -25,7 +25,7 @@ test('registry search, empty state, customer and form in light and dark', async 
   await page.goto('/tests/visual/');
   await expect(page.getByRole('heading', { name: 'Clienti' })).toBeVisible();
   await page.getByRole('searchbox').fill('Nessuna corrispondenza');
-  await expect(page.getByText('Nessuna corrispondenza.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Nessun cliente corrisponde/ })).toBeVisible();
   await page.getByRole('button', { name: 'Cancella ricerca' }).click();
   await page.getByText('Maria Rossi', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Maria Rossi' })).toBeVisible();
@@ -130,7 +130,7 @@ test('short names and formatted telephone search across archives', async ({ page
   await search.fill('2025/01-42');
   await expect(page.getByText('Lavori', { exact: true })).toBeVisible();
   await search.fill('20250142');
-  await expect(page.getByText('Nessuna corrispondenza.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Nessun preventivo corrisponde/ })).toBeVisible();
   await page.getByRole('button', { name: 'Modulo', exact: true }).click();
   for (const [value, expected] of [['Li', 'Li'], ['D’Angelo', 'D’Angelo'], ['  Li  ', 'Li']]) {
     const name = page.locator('#client-name');

@@ -3,6 +3,8 @@ import { useSession } from './contexts/SessionContext';
 import { deleteQuoteConfirmation } from './domain/deleteConfirmation';
 import { matchKey, quoteKey } from './domain/quote';
 import { persistSort, readSort, sortClients, type SortOption } from './domain/clientSort';
+import { inlineClientInfo } from './domain/quoteArchive';
+import type { NewQuoteTarget } from './components/NewQuoteDialog';
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
@@ -91,6 +93,8 @@ const Workspace: React.FC = () => {
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
   const [settingsReturn, setSettingsReturn] = useState<Screen | null>(null);
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
+  // Where the editor's back button returns: the archive it was opened from, or the client sheet.
+  const [editorReturn, setEditorReturn] = useState<Screen.DASHBOARD | Screen.CLIENT_DETAILS>(Screen.CLIENT_DETAILS);
 
   const [documents, setDocuments] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -183,31 +187,46 @@ const Workspace: React.FC = () => {
   const requestDeleteClient = (clientId: string) => {
     const clientToDelete = clients.find(c => c.info.id === clientId);
     if (!clientToDelete) return;
-    showConfirm('Elimina Cliente', `Eliminare "${clientToDelete.info.name}" e tutti i suoi preventivi (${clientToDelete.quotes.length})?`, async () => {
+    const count = clientToDelete.quotes.length;
+    showConfirm(`Eliminare “${clientToDelete.info.name}”?`, count
+      ? `Verranno eliminati anche ${count === 1 ? 'il suo preventivo' : `i suoi ${count} preventivi`}. Non si può annullare.`
+      : 'Il cliente verrà rimosso dall’archivio. Non si può annullare.', async () => {
       await deleteClient(clientId);
       if (selectedClientId === clientId) {
         setSelectedClientId(null);
         setScreen(Screen.DASHBOARD);
       }
-    }, true, 'Elimina');
+    }, true, 'Elimina cliente');
   };
 
   const handleCreateQuote = async (type: QuoteType, subject?: string) => {
     if (!selectedClientId) return;
     const newQuote = await createQuote(selectedClientId, type, subject);
     setSelectedQuoteId(newQuote.id);
+    setEditorReturn(Screen.CLIENT_DETAILS);
     setScreen(Screen.QUOTE_EDITOR);
   };
 
-  const requestDeleteQuote = (quoteId: string) => {
-    if (!selectedClient) return;
-    const quoteToDelete = selectedClient.quotes.find(q => q.id === quoteId);
-    if (!quoteToDelete) return;
-    const c = deleteQuoteConfirmation(quoteToDelete, selectedClient.info.name);
+  // Direct creation from the archives (#39): existing client, or a new one with just the name.
+  const handleCreateQuoteFor = async (target: NewQuoteTarget, type: QuoteType, subject?: string) => {
+    const clientId = target.kind === 'existing' ? target.clientId : (await createClient(inlineClientInfo(target.id, target.name))).id;
+    const newQuote = await createQuote(clientId, type, subject);
+    setSelectedClientId(clientId);
+    setSelectedQuoteId(newQuote.id);
+    setEditorReturn(Screen.DASHBOARD);
+    setScreen(Screen.QUOTE_EDITOR);
+  };
+
+  const requestDeleteQuoteOf = (clientId: string, quoteId: string) => {
+    const owner = clients.find(c => c.info.id === clientId);
+    const quoteToDelete = owner?.quotes.find(q => q.id === quoteId);
+    if (!owner || !quoteToDelete) return;
+    const c = deleteQuoteConfirmation(quoteToDelete, owner.info.name);
     showConfirm(c.title, c.message, async () => {
-      await deleteQuote(selectedClient.info.id, quoteId);
+      await deleteQuote(owner.info.id, quoteId);
     }, true, c.confirmLabel);
   };
+  const requestDeleteQuote = (quoteId: string) => { if (selectedClient) requestDeleteQuoteOf(selectedClient.info.id, quoteId); };
 
   const handleUpdateQuote = useCallback(async (updated: Quote) => {
     if (!selectedClient) return false;
@@ -228,9 +247,10 @@ const Workspace: React.FC = () => {
   const handleEditRoom = (room: CalculatedRoom) => { setEditingRoomId(room.id); setScreen(Screen.ADD_ROOM_MODAL); };
   const handleCancelRoom = () => { setEditingRoomId(null); setScreen(Screen.QUOTE_EDITOR); };
 
-  const handleOpenQuote = (quoteId: string, clientId: string) => {
+  const handleOpenQuote = (quoteId: string, clientId: string, from: Screen.DASHBOARD | Screen.CLIENT_DETAILS = Screen.DASHBOARD) => {
     setSelectedClientId(clientId);
     setSelectedQuoteId(quoteId);
+    setEditorReturn(from);
     setScreen(Screen.QUOTE_EDITOR);
   };
 
@@ -293,6 +313,10 @@ const Workspace: React.FC = () => {
           <Dashboard documents={documents} setDocuments={setDocuments}
             onOpenQuote={handleOpenQuote}
             filteredClients={filteredClients}
+            clients={clients}
+            preferenceScope={userId}
+            onCreateQuote={handleCreateQuoteFor}
+            onDeleteQuote={requestDeleteQuoteOf}
             searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
             sortOption={sortOption}
@@ -318,9 +342,10 @@ const Workspace: React.FC = () => {
           <ClientDetails
             client={selectedClient}
             onBack={() => setScreen(Screen.DASHBOARD)}
+            backLabel={documents ? 'Preventivi' : 'Clienti'}
             onEditClient={() => openClientForm(Screen.EDIT_CLIENT, 'edit-client-action')}
             onCreateQuote={(type, subject) => handleCreateQuote(type, subject)}
-            onOpenQuote={(quoteId) => handleOpenQuote(quoteId, selectedClient.info.id)}
+            onOpenQuote={(quoteId) => handleOpenQuote(quoteId, selectedClient.info.id, Screen.CLIENT_DETAILS)}
             onDeleteQuote={requestDeleteQuote}
           />
         )}
@@ -336,7 +361,7 @@ const Workspace: React.FC = () => {
             onEditRoom={handleEditRoom}
             onSaveRoom={handleSaveRoom}
             onCancelRoom={handleCancelRoom}
-            onBack={() => setScreen(Screen.CLIENT_DETAILS)}
+            onBack={() => setScreen(editorReturn)}
             onUpdateQuote={handleUpdateQuote}
             onUpdateClient={updateClient}
             onCompleteProfile={() => { setSettingsReturn(Screen.QUOTE_EDITOR); setScreen(Screen.SETTINGS); }}
