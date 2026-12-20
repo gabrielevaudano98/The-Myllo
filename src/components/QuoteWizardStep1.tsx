@@ -26,7 +26,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
   const [editor, setEditor] = useState<ModuleEditorState>(() => initialModuleEditor(quote.customModules || []));
   const editorRef = useRef(editor);
   const [localSubject, setLocalSubject] = useState(quote.subject || '');
-  const [localLanguage, setLocalLanguage] = useState<string>(quote.pdfLanguage || 'it');
+  const [localLanguage, setLocalLanguage] = useState<string | undefined>(quote.pdfLanguage || undefined);
   const [notice, setNotice] = useState('');
   const newButtonRef = useRef<HTMLButtonElement>(null);
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -36,8 +36,8 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
   const draft = editor.draft;
   const editingInstanceId = draft?.instanceId ?? null;
 
-  const emitChange = (items: QuoteModuleInstance[], subject: string, lang: string) => {
-    onChange({ customModules: items, subject, pdfLanguage: lang });
+  const emitChange = (items: QuoteModuleInstance[], subject: string, lang?: string) => {
+    onChange({ customModules: items, subject, ...(lang ? { pdfLanguage: lang } : {}) });
   };
 
   // Synchronous reducer through a ref: a double confirm sees the closed draft and does nothing.
@@ -68,7 +68,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
     dispatch({ type: 'reset', items: quote.customModules || [] });
     setNotice('');
     setLocalSubject(quote.subject || '');
-    setLocalLanguage(quote.pdfLanguage || 'it');
+    setLocalLanguage(quote.pdfLanguage || undefined);
   }, [quote.id]);
 
   // Return the focus to the module just confirmed or cancelled.

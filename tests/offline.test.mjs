@@ -631,3 +631,12 @@ test('#110 an interrupted paged read deletes nothing; a complete resume honours 
   assert.ok(!local.some(client => client.info.id === 'c042'));
   await offline.setUserScope(undefined);
 });
+
+test('an offline-created English customer keeps its PDF language after reading back (#33)', async () => {
+  await offline.setUserScope('lang-case');
+  await offline.stageClient({ id: 'en', name: 'Synthetic', pdfLanguage: 'en' }, 'createClient', 'lang-case');
+  const [record] = await offline.getAllClientsWithQuotes('lang-case');
+  assert.equal(record.info.pdfLanguage, 'en');
+  const [entry] = await offline.peekQueue('lang-case');
+  assert.equal(entry.value.payload.client.pdfLanguage, 'en');
+});
