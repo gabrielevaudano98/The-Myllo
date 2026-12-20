@@ -42,7 +42,7 @@ export default tseslint.config(
         patterns: [
           { group: ['react', 'react-dom', 'react-dom/*', 'react/*', 'lucide-react', 'react-hot-toast'], message: 'src/domain is pure: no React or UI libraries.' },
           { group: ['**/components/**', '**/components', '**/pages/**', '**/hooks/**', '**/contexts/**', '**/navigation/**', '**/integrations/**'], message: 'src/domain must not depend on UI, hooks or adapters.' },
-          { group: ['**/services/*', '!**/services/preferences*'], message: 'src/domain must not import services (side effects). Pass data in.' },
+          { group: ['**/services', '**/services/**', '!**/services/preferences*'], message: 'src/domain must not import services (side effects). Pass data in.' },
         ],
       }],
     },
@@ -71,8 +71,13 @@ export default tseslint.config(
     rules: { 'react-hooks/rules-of-hooks': 'warn' },
   },
   {
-    // translation.ts raises toasts directly; move to the caller.
+    // translation.ts raises toasts directly (legacy debt: move them to the caller). It keeps
+    // every other services boundary as an error; only react-hot-toast is allowed here.
     files: ['src/services/translation.ts'],
-    rules: { 'no-restricted-imports': ['warn', { patterns: [{ group: ['react-hot-toast'], message: 'Services must not import UI (legacy debt).' }] }] },
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ group: ['**/pages/**', '**/components/**', '**/components', 'react-dom'], message: 'Services must not import UI.' }],
+      }],
+    },
   },
 );

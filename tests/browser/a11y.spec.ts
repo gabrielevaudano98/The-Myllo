@@ -5,7 +5,8 @@ import AxeBuilder from '@axe-core/playwright';
 // Run: npx playwright test tests/browser/a11y.spec.ts   (see docs/DESIGN-SYSTEM.md, "Accessibilità").
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
-const pages: Array<[string, string]> = [
+// Optional third item: the accessible name of a button to press first, to audit an open dialog.
+const pages: Array<[string, string, string?]> = [
   ['home', '/tests/visual/home.html'],
   ['home-empty', '/tests/visual/home.html?state=empty'],
   ['quote', '/tests/visual/quote.html'],
@@ -32,14 +33,20 @@ const pages: Array<[string, string]> = [
   ['chunk-recovery', '/tests/visual/chunk-recovery.html'],
   // offline-recovery.html mounts the real app and needs the routed synthetic session of its own spec: not audited here.
   ['pdf', '/tests/visual/pdf.html'],
+  ['pdf-options', '/tests/visual/pdf.html', 'Apri opzioni PDF'],
+  ['pdf-preview', '/tests/visual/pdf.html', 'Apri anteprima PDF'],
 ];
 
-for (const [name, url] of pages) {
+for (const [name, url, open] of pages) {
   for (const theme of ['light', 'dark'] as const) {
     test(`axe: ${name} (${theme})`, async ({ page }) => {
       await page.goto(url);
       await page.locator('#root > *').first().waitFor();
       if (theme === 'dark') await page.evaluate(() => document.documentElement.classList.add('dark'));
+      if (open) {
+        await page.getByRole('button', { name: open }).click();
+        await page.getByRole('dialog').first().waitFor();
+      }
       await page.waitForTimeout(400); // let transitions settle so contrast is measured on final colours
       const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
       const report = violations.map(v =>
