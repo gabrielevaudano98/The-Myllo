@@ -19,12 +19,7 @@ jobs:
       - run: npm run typecheck
       - name: Secret scan (tracked files)
         run: node scripts/secret-scan.mjs
-      - name: Dependency audit (production, high+)
-        # Report-only today: npm audit currently reports high/critical advisories in
-        # production dependencies (jspdf, @capacitor/*, sharp, postcss...), see
-        # docs/adr/0005-dependency-inventory.md. Remove continue-on-error once the
-        # upgrades in #37 land so new advisories fail the build.
-        continue-on-error: true
+      - name: Dependency audit (production, high+, blocking)
         run: npm audit --audit-level=high --omit=dev
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: npm test

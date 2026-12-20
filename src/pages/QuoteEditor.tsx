@@ -11,6 +11,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import QuoteWizardStep1, { type ModuleEditingStatus, type QuoteWizardStep1Handle } from '../components/QuoteWizardStep1';
 import { ModuleLeaveDialog } from '../components/ModuleLeaveDialog';
+import { ConfirmationModal } from '../components/ConfirmationModal';
 import { templatesForQuote } from '../domain/modules';
 import { QuotePreview } from '../components/QuotePreview';
 import { QuoteStepper } from '../components/QuoteStepper';
@@ -35,6 +36,7 @@ import { BackLink } from '../components/BackLink';
 import '../styles/quote-editor.css';
 import toast from 'react-hot-toast';
 import { logger } from '../services/logger';
+import { acceptQuoteOverwrite, useQuoteConflict } from '../hooks/useQuoteConflict';
 import { saveStatusView, type SaveState } from '../services/errors';
 
 // What undo/redo restores: rows, quantities and prices. Sends and other documents are untouched.
@@ -135,6 +137,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const step1Ref = useRef<QuoteWizardStep1Handle>(null);
   // Navigation requested while a module has unconfirmed changes: wait for Salva / Scarta / Continua.
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
+  // In-app confirmation (shared Dialog) instead of window.confirm: themed, focus-trapped, testable (#51).
+  const [ask, setAsk] = useState<{ title: string; message: string; confirmLabel: string; danger: boolean; run: () => void } | null>(null);
   const updateModuleStatus = useCallback((status: ModuleEditingStatus) => {
     setModuleStatus(previous => previous.editing === status.editing && previous.dirty === status.dirty && previous.canSave === status.canSave ? previous : status);
   }, []);
@@ -147,6 +151,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const [reviewSaving, setReviewSaving] = useState(false);
   const reviewing = useRef(false);
   const [writeStatus, setWriteStatus] = useState<'ready' | 'saving' | 'failed'>('ready');
+  // #30: the stored copy changed elsewhere after this editor loaded it.
+  const conflict = useQuoteConflict(selectedQuote.id);
   // Single serialised writer: every write carries the editor's latest full quote.
   const persistQuote = useRef(onUpdateQuote);
   persistQuote.current = onUpdateQuote;
@@ -570,15 +576,17 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const closeLeaveDialog = () => setPendingLeave(null);
   const removeRoom = (id: string) => runWhenSaved(() => {
     const room = latestQuote.current.rooms.find(item => item.id === id);
-    if (!room || !window.confirm(`Eliminare “${room.name}” dal preventivo?`)) return;
-    updateQuoteData({ rooms: latestQuote.current.rooms.filter(item => item.id !== id) });
+    if (!room) return;
+    setAsk({ title: `Eliminare “${room.name}”?`, message: 'La stanza verrà rimossa dal preventivo.', confirmLabel: 'Elimina stanza', danger: true,
+      run: () => updateQuoteData({ rooms: latestQuote.current.rooms.filter(item => item.id !== id) }) });
   });
   const changeSubject = (subject: string) => {
     if (stepError?.field === 'quote-subject' && subject.trim()) setStepError(null);
     updateQuoteData({ subject });
   };
   const leaveEditor = () => leaveModuleEditor(() => {
-    if (parseDiscountText(discountTextRef.current) !== null || window.confirm('Lo sconto non valido non è stato salvato. Uscire comunque?')) onBack();
+    if (parseDiscountText(discountTextRef.current) !== null) { onBack(); return; }
+    setAsk({ title: 'Uscire senza salvare lo sconto?', message: 'Lo sconto non valido non è stato salvato.', confirmLabel: 'Esci comunque', danger: false, run: onBack });
   });
 
   const totalText = discountValidationError ? 'Da verificare' : money(totalCost);
@@ -652,7 +660,16 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
           </header>
           <QuoteStepper current={step} type={localQuote.type} progress={progress} onSelect={target => { if (target !== step) goTo(target); }} />
           <div className="quote-alerts">
-            {writeStatus === 'failed' && <InlineStatus tone="danger" title="Salvataggio non riuscito."
+            {conflict && <InlineStatus tone="danger" title={conflict.deleted ? 'Preventivo eliminato in un’altra scheda.' : 'Preventivo modificato altrove.'}
+              action={<div className="quote-conflict-actions">
+                {!conflict.deleted && <Button variant="outline" onClick={() => { acceptQuoteOverwrite(localQuote.id); updateQuoteData({}); }}>Sovrascrivi con la mia versione</Button>}
+                <Button variant="outline" onClick={() => window.location.reload()}>{conflict.deleted ? 'Ricarica' : 'Usa l’altra versione'}</Button>
+              </div>}>
+              {conflict.deleted
+                ? 'Le modifiche di questa pagina non possono essere salvate. Ricarica per tornare all’archivio aggiornato.'
+                : 'Dopo l’apertura, questo preventivo è stato salvato in un’altra scheda o aggiornato dal server. Le tue ultime modifiche restano solo in questa pagina: sovrascrivi l’altra versione, oppure usa l’altra versione e perdi queste modifiche.'}
+            </InlineStatus>}
+            {writeStatus === 'failed' && !conflict && <InlineStatus tone="danger" title="Salvataggio non riuscito."
               action={<Button variant="outline" onClick={() => updateQuoteData({})}>Riprova</Button>}>
               Le modifiche restano in questa pagina: riprova prima di uscire.
             </InlineStatus>}
@@ -731,6 +748,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       )}
       <ModuleLeaveDialog isOpen={pendingLeave !== null && editingModule} canSave={moduleStatus.canSave}
         onSave={() => resolveLeave('save')} onDiscard={() => resolveLeave('discard')} onContinue={closeLeaveDialog} />
+      <ConfirmationModal isOpen={ask !== null} title={ask?.title ?? ''} message={ask?.message ?? ''} confirmLabel={ask?.confirmLabel} isDanger={ask?.danger}
+        onCancel={() => setAsk(null)} onConfirm={() => { const run = ask?.run; setAsk(null); run?.(); }} />
       <LanguageSelectModal quote={localQuote} website={companySettings.website} isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={resolvePdfLanguage(localQuote.pdfLanguage, selectedClientInfo.pdfLanguage)} />
       <PdfViewerModal qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? clientEmail} onSaveEmail={onUpdateClient ? saveClientEmail : undefined}
         onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}

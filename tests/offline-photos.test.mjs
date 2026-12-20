@@ -19,6 +19,8 @@ const fakeLocks = {
 };
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: true, locks: fakeLocks }, configurable: true });
 globalThis.__mylloTestSession = async () => true;
+// #30 revision probe; tests that need a server copy install their own.
+globalThis.__mylloTestProbe = async () => { throw new Error('UNEXPECTED_REVISION_PROBE'); };
 const calls = [];
 globalThis.__mylloTestRemote = (...args) => { calls.push(args); return Promise.resolve(); };
 const module = await build({
@@ -28,7 +30,7 @@ const module = await build({
     setup(build) {
       build.onResolve({ filter: /^\.\/db$/ }, () => ({ path: 'stub', namespace: 'test' }));
       build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({
-        contents: 'export const verifyReplaySession = (...args) => globalThis.__mylloTestSession(...args);\n' + ['createClient', 'updateClient', 'deleteClient', 'createQuote', 'updateQuote', 'deleteQuote', 'upsertCompanySettings']
+        contents: 'export const verifyReplaySession = (...args) => globalThis.__mylloTestSession(...args);\nexport const getQuoteForRevisionCheck = (...args) => globalThis.__mylloTestProbe(...args);\n' + ['createClient', 'updateClient', 'deleteClient', 'createQuote', 'updateQuote', 'deleteQuote', 'upsertCompanySettings']
           .map(name => `export const ${name} = (...args) => globalThis.__mylloTestRemote(${JSON.stringify(name)}, ...args);`).join('\n'),
         loader: 'js',
       }));

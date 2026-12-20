@@ -345,6 +345,26 @@ export const updateQuote = async (quote: Quote, userId: string) => {
   return result.data;
 };
 
+/**
+ * Current server copy of one quote, read just before replaying an edit (#30),
+ * mapped with the same fallbacks as the archive so its revision can be compared
+ * with the one this device last synchronised. null: the quote no longer exists.
+ */
+export const getQuoteForRevisionCheck = async (quoteId: string, userId: string): Promise<Record<string, unknown> | null> => {
+  const result = await dataApi.from('quotes').select('id, quote_data, created_at')
+    .match({ id: quoteId, user_id: userId }).maybeSingle();
+  if (result.error) throw dataApiError(result);
+  const row = result.data as { id: string; quote_data: unknown; created_at?: string | null } | null;
+  if (!row) return null;
+  const data = (row.quote_data && typeof row.quote_data === 'object' ? row.quote_data : {}) as { id?: string; createdAt?: string; date?: string };
+  return {
+    ...data,
+    id: data.id || row.id,
+    createdAt: data.createdAt || row.created_at || undefined,
+    date: data.date || (row.created_at ? new Date(row.created_at).toLocaleDateString('it-IT') : ''),
+  };
+};
+
 export const deleteQuote = async (quoteId: string, userId: string) => {
   const result = await dataApi.from('quotes').delete().match({ id: quoteId, user_id: userId }).select();
   if (result.error) throw dataApiError(result);

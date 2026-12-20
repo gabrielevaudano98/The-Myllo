@@ -1,7 +1,7 @@
 import { normalizeCustomerName, validCustomerName } from '../domain/customer';
 import { creationStamp } from '../domain/quote';
 import toast from 'react-hot-toast';
-import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { Client, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import * as remoteDb from '../services/db';
 import * as offline from '../services/offline';
@@ -9,6 +9,12 @@ import { fetchCompleteArchive } from '../services/archiveSnapshot';
 import { useAuth } from './useAuth';
 import { DEFAULT_SETTINGS, DEFAULT_SAVED_MODULES } from '../constants/defaults';
 import { logger } from '../services/logger';
+import { quoteRevision } from '../domain/quoteRevision';
+import { createDeferredDeletions, UNDO_WINDOW_MS } from '../domain/deferredDeletion';
+import { deletedClientNotice, deletedQuoteNotice } from '../domain/deleteConfirmation';
+import { quoteLabel } from '../domain/quote';
+import { showUndoToast } from '../components/UndoToast';
+import { clearQuoteConflict, getQuoteConflict, reportQuoteConflict } from './useQuoteConflict';
 
 type ArchiveError = 'unavailable' | 'blocked' | 'version-changed';
 
@@ -17,6 +23,8 @@ function classifyArchiveError(error: unknown): ArchiveError {
   if (error instanceof Error && (error.name === 'VersionError' || error.message === 'OFFLINE_DB_VERSION_CHANGED')) return 'version-changed';
   return 'unavailable';
 }
+
+const UNDO_TOO_LATE = 'Eliminazione già confermata: non si può più annullare.';
 
 export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, allowArchiveRefresh = true) => {
   const { isAuthenticated, userId } = useAuth();
@@ -46,10 +54,56 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
   const [isDataLoading, setIsDataLoading] = useState(true);
   const clientsRef = useRef(clients);
   clientsRef.current = clients;
+  // #50: confirmed deletions wait out an undo window before they reach the
+  // durable outbox. Until then the record stays in IndexedDB and is merely
+  // hidden here (`client:<id>` / `quote:<id>`), so every reload path (archive
+  // refresh, another tab) keeps honouring the pending deletion and Undo needs
+  // no write at all.
+  const deferred = useRef(createDeferredDeletions()).current;
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const setHiddenKey = useCallback((key: string, on: boolean) => setHidden(prev => {
+    if (prev.has(key) === on) return prev;
+    const next = new Set(prev);
+    if (on) next.add(key); else next.delete(key);
+    return next;
+  }), []);
+  const visibleClients = useMemo(() => hidden.size === 0 ? clients : clients
+    .filter(c => !hidden.has(`client:${c.info.id}`))
+    .map(c => c.quotes.some(q => hidden.has(`quote:${q.id}`)) ? { ...c, quotes: c.quotes.filter(q => !hidden.has(`quote:${q.id}`)) } : c),
+  [clients, hidden]);
+  // A page which is hidden or closing must not leave the user's confirmed
+  // intent ambiguous: commit now. If the commit does not finish before the
+  // page dies, the record is still stored and simply reappears (never lost).
+  useEffect(() => {
+    const flush = () => { void deferred.flush(); };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+      flush();
+    };
+  }, [deferred, userId]);
   // A send refused because the server copy differs (#73) asks for a fresh
   // archive. It is applied only once no editor/form holds the screen.
   const staleArchive = useRef(false);
   const resumeRef = useRef<(() => void) | null>(null);
+  // #30: revision of each quote as this tab last loaded or saved it. A save
+  // presents it, so a copy changed meanwhile by another tab (or by an archive
+  // refresh that tab ran) is reported as a conflict, never overwritten.
+  const baselines = useRef(new Map<string, string>());
+  const resetBaselines = (list: Client[]) => {
+    const next = new Map<string, string>();
+    for (const client of list) for (const quote of client.quotes) {
+      const revision = quoteRevision(quote);
+      if (revision) next.set(quote.id, revision);
+    }
+    baselines.current = next;
+  };
+  // Another tab changed local documents while a form held the screen.
+  const staleLocal = useRef(false);
+  const localReloadRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const onVersionChange = () => setStorageUpdateRequired(true);
@@ -138,6 +192,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       const snapshot = await fetchRemoteAndPersist(true);
       if (!mounted) return;
       if (snapshot?.isCurrent()) {
+        resetBaselines(snapshot.clients);
         setClients(snapshot.clients);
       } else {
         const [cached, settings, pending] = await Promise.all([
@@ -146,6 +201,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
         if (!mounted) return;
         // Never present a failed first fetch as an empty customer archive.
         if (!cached.length && !settings && !pending) return fail();
+        resetBaselines(cached);
         setClients(cached);
         if (settings) onSettingsLoaded(settings);
         if (navigator.onLine && !pending) toast('Archivio locale aperto. Sincronizzazione non disponibile.', { id: 'local-archive' });
@@ -185,7 +241,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
           // fetchRemoteAndPersist always replays; the gate above prevents
           // remote reads/cache replacement when a form is open.
           const snapshot = await fetchRemoteAndPersist();
-          if (snapshot?.isCurrent()) setClients(snapshot.clients);
+          if (snapshot?.isCurrent()) { resetBaselines(snapshot.clients); setClients(snapshot.clients); }
         }).catch(error => {
           logger.warn('clientdata.resume_sync_failed', { error: error });
         }).finally(() => {
@@ -207,6 +263,50 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
         handleResume();
       }
     };
+    // #30: another tab of this account staged, deleted or refreshed documents.
+    // Reload this tab's copy from the account's IDB, but never under an open
+    // editor/form: there the save-time revision check reports the conflict,
+    // and the list is reloaded once the screen is released.
+    let localRunning = false;
+    let localAgain = false;
+    const reloadLocal = async () => {
+      if (!mounted || !userId) return;
+      if (localRunning) { localAgain = true; return; }
+      localRunning = true;
+      try {
+        await initialized;
+        for (let attempt = 0; attempt < 3 && mounted; attempt++) {
+          localAgain = false;
+          if (!refreshGate.current.allowed) { staleLocal.current = true; return; }
+          const version = revision.current;
+          const cached: Client[] = await offline.getAllClientsWithQuotes(userId);
+          if (!mounted) return;
+          if (!refreshGate.current.allowed) { staleLocal.current = true; return; }
+          if (version !== revision.current || localAgain) continue;
+          staleLocal.current = false;
+          resetBaselines(cached);
+          // Server-only read-only records are not cached locally: keep them.
+          setClients(prev => {
+            const unreadable = new Map(prev.map(c => [c.info.id, c.unreadableQuotes]));
+            return cached.map(c => unreadable.get(c.info.id)?.length ? { ...c, unreadableQuotes: unreadable.get(c.info.id) } : c);
+          });
+          return;
+        }
+        staleLocal.current = true;
+      } catch (error) {
+        logger.warn('clientdata.local_reload_failed', { error });
+      } finally {
+        localRunning = false;
+      }
+    };
+    // Coalesce the bursts of an autosaving editor in the other tab.
+    let localTimer: ReturnType<typeof setTimeout> | undefined;
+    const onRecordsChanged = () => {
+      clearTimeout(localTimer);
+      localTimer = setTimeout(() => { void reloadLocal(); }, 250);
+    };
+    localReloadRef.current = onRecordsChanged;
+    window.addEventListener('myllo:records-changed', onRecordsChanged);
     const onSuspended = () => { suspensionEpoch++; };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') handleResume();
@@ -226,6 +326,10 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       clearTimeout(resumeTimer);
       window.removeEventListener('offline', onSuspended);
       window.removeEventListener('myllo:archive-stale', onStale);
+      window.removeEventListener('myllo:records-changed', onRecordsChanged);
+      clearTimeout(localTimer);
+      if (localReloadRef.current === onRecordsChanged) localReloadRef.current = null;
+      clearQuoteConflict();
       if (resumeRef.current === handleResume) resumeRef.current = null;
       window.removeEventListener('online', handleResume);
       window.removeEventListener('pageshow', handleResume);
@@ -238,7 +342,9 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
   }, [isAuthenticated, userId, onSettingsLoaded, attempt]);
 
   useEffect(() => {
-    if (!allowArchiveRefresh || !staleArchive.current) return;
+    if (!allowArchiveRefresh) return;
+    if (staleLocal.current) localReloadRef.current?.();
+    if (!staleArchive.current) return;
     staleArchive.current = false;
     resumeRef.current?.();
   }, [allowArchiveRefresh]);
@@ -314,14 +420,35 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     if (navigator.onLine) offline.scheduleSync(userId);
   }, [isAuthenticated, userId]);
 
-  // Delete client
+  // Delete client (and, with it, its quotes): hidden at once, staged when the undo window ends.
   const handleDeleteClient = useCallback(async (clientId: string) => {
     if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
+    const client = clientsRef.current.find(c => c.info.id === clientId);
+    if (!client) return;
+    const key = `client:${clientId}`;
+    const scheduled = deferred.schedule(key, async () => {
+      // Committed (window ended or page hidden): the Annulla toast would now do nothing.
+      toast.dismiss(key);
+      try {
+        revision.current++;
+        await offline.stageDeleteClient(clientId, userId);
+        setClients(prev => prev.filter(c => c.info.id !== clientId));
+        if (navigator.onLine) offline.scheduleSync(userId);
+      } catch (error) {
+        logger.warn('clientdata.delete_client_failed', { error });
+        toast.error('Eliminazione non riuscita: il cliente è stato ripristinato.', { id: `${key}-failed`, duration: 8000 });
+      } finally {
+        setHiddenKey(key, false);
+      }
+    });
+    if (!scheduled) return;
     revision.current++;
-    await offline.stageDeleteClient(clientId, userId);
-    setClients(prev => prev.filter(c => c.info.id !== clientId));
-    if (navigator.onLine) offline.scheduleSync(userId);
-  }, [isAuthenticated, userId]);
+    setHiddenKey(key, true);
+    showUndoToast(key, deletedClientNotice(client.info.name), () => {
+      if (deferred.undo(key)) { revision.current++; setHiddenKey(key, false); }
+      else toast.error(UNDO_TOO_LATE, { id: `${key}-late`, duration: 6000 });
+    }, UNDO_WINDOW_MS);
+  }, [deferred, isAuthenticated, setHiddenKey, userId]);
 
   // Create quote
   const handleCreateQuote = useCallback(async (clientId: string, type: QuoteType = QuoteType.INTERNI, subject?: string, language?: string) => {
@@ -345,6 +472,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     }
 
     await offline.stageNewQuote(clientId, quote, userId);
+    const created = quoteRevision(quote);
+    if (created) baselines.current.set(quote.id, created);
     setClients(prev => prev.map(c => c.info.id === clientId ? { ...c, quotes: [quote, ...c.quotes] } : c));
     if (navigator.onLine) offline.scheduleSync(userId);
 
@@ -358,29 +487,66 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       toast.error('Sessione non disponibile. Riprova dopo aver effettuato l’accesso.');
       return false;
     }
+    // A conflict waits for the user's decision: refuse further saves quietly
+    // (the editor shows the choice), unless they chose to overwrite.
+    const conflict = getQuoteConflict(updatedQuote.id);
+    if (conflict && !conflict.overwrite) return false;
+    const expected = conflict?.overwrite ? conflict.current : baselines.current.get(updatedQuote.id);
     try {
-      await offline.stageQuote(clientId, updatedQuote, userId);
+      await offline.stageQuote(clientId, updatedQuote, userId, expected);
     } catch (error) {
+      if (error instanceof offline.QuoteConflictError) {
+        reportQuoteConflict({ quoteId: updatedQuote.id, current: error.current, deleted: error.deleted });
+        toast.error(error.deleted
+          ? 'Questo preventivo è stato eliminato in un’altra scheda. Le modifiche non sono state salvate.'
+          : 'Questo preventivo è stato modificato in un’altra scheda o da un aggiornamento. Le modifiche non sono state salvate: scegli quale versione tenere.',
+        { id: 'quote-conflict', duration: 10000 });
+        return false;
+      }
       toast.error(error instanceof offline.StorageFullError ? error.message : 'Salvataggio sul dispositivo non riuscito. Verifica lo spazio libero prima di uscire.', {id: 'save-failed', duration: 10000});
       return false;
     }
+    const saved = quoteRevision(updatedQuote);
+    if (saved) baselines.current.set(updatedQuote.id, saved);
+    if (conflict) clearQuoteConflict(updatedQuote.id);
     setClients(prev => prev.map(c => c.info.id === clientId
       ? { ...c, quotes: c.quotes.map(q => q.id === updatedQuote.id ? { ...updatedQuote, quoteNumber: q.quoteNumber ?? updatedQuote.quoteNumber } : q) } : c));
     if (navigator.onLine) offline.scheduleSync(userId);
     return true;
   }, [isAuthenticated, userId]);
 
-  // Delete quote
+  // Delete quote: hidden at once, staged when the undo window ends.
   const handleDeleteQuote = useCallback(async (clientId: string, quoteId: string) => {
     if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
+    const quote = clientsRef.current.find(c => c.info.id === clientId)?.quotes.find(q => q.id === quoteId);
+    if (!quote) return;
+    const key = `quote:${quoteId}`;
+    const scheduled = deferred.schedule(key, async () => {
+      // Committed (window ended or page hidden): the Annulla toast would now do nothing.
+      toast.dismiss(key);
+      try {
+        revision.current++;
+        await offline.stageDeleteQuote(quoteId, userId);
+        setClients(prev => prev.map(c => c.info.id === clientId ? { ...c, quotes: c.quotes.filter(q => q.id !== quoteId) } : c));
+        if (navigator.onLine) offline.scheduleSync(userId);
+      } catch (error) {
+        logger.warn('clientdata.delete_quote_failed', { error });
+        toast.error('Eliminazione non riuscita: il preventivo è stato ripristinato.', { id: `${key}-failed`, duration: 8000 });
+      } finally {
+        setHiddenKey(key, false);
+      }
+    });
+    if (!scheduled) return;
     revision.current++;
-    await offline.stageDeleteQuote(quoteId, userId);
-    setClients(prev => prev.map(c => c.info.id === clientId ? { ...c, quotes: c.quotes.filter(q => q.id !== quoteId) } : c));
-    if (navigator.onLine) offline.scheduleSync(userId);
-  }, [isAuthenticated, userId]);
+    setHiddenKey(key, true);
+    showUndoToast(key, deletedQuoteNotice(quoteLabel(quote)), () => {
+      if (deferred.undo(key)) { revision.current++; setHiddenKey(key, false); }
+      else toast.error(UNDO_TOO_LATE, { id: `${key}-late`, duration: 6000 });
+    }, UNDO_WINDOW_MS);
+  }, [deferred, isAuthenticated, setHiddenKey, userId]);
 
   return {
-    clients,
+    clients: visibleClients,
     isDataLoading, dataError, retryData, storageUpdateRequired,
     handleCreateClient,
     handleUpdateClient,
