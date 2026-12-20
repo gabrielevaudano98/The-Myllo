@@ -130,28 +130,13 @@
         "docs/adr/0008-data-compatibility.md",
         "docs/adr/0005-dependency-inventory.md"
       ],
-      "baseSha": "9def36d172b44a4bbcbc589ea6b504abd48387d3",
+      "baseSha": "ddbbd0dc95c2e91544b13c66b6b92659378b8254",
       "branch": "codex/003-27-architecture-spruce",
       "state": "working",
-      "updatedAt": "2026-12-20T20:48:25.466Z",
+      "updatedAt": "2026-12-20T21:00:38.609Z",
       "reviewAfter": "2026-12-21T00:39:30.487Z",
       "pr": 160,
-      "checkpoint": "PR #160 head 2b207ad52a2f7e3ec868fd5c438817088cd10ae6. Independent review favorable for scoped increment; exact local/CI/preview gates pending; acceptance residuals explicitly remain open. No prod data; do not duplicate."
-    },
-    {
-      "id": "astra-20261220-merge-cedar",
-      "role": "Astra",
-      "issues": [],
-      "paths": [
-        "@merge/main"
-      ],
-      "baseSha": "ddbbd0dc95c2e91544b13c66b6b92659378b8254",
-      "branch": "main",
-      "state": "working",
-      "updatedAt": "2026-12-20T20:58:20.468Z",
-      "reviewAfter": "2026-12-20T21:56:04.397Z",
-      "pr": 160,
-      "checkpoint": "PR #161 published exact main ddbbd0d / production READY with alias & public assets and 15m grouped error check. Now integrate separately CI-green #160 docs-only after clean candidate on new runtime tree and local retests; no stale-head code merge."
+      "checkpoint": "PR #160 new head a681bf3703d6859e7d25d76f3008578556282d08 exact tree 42ba84d9fb353ff10825d8455474f7bf6a832604 after merging published main. Original CI success, exact clean candidate lint/typecheck/396 Node/build/independent doc diff confirmed. Await new-head CI/preview before integration. Keep #27 open. No source changes."
     }
   ]
 }
