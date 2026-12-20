@@ -171,6 +171,31 @@
       "reviewAfter": "2026-12-21T00:39:30.487Z",
       "pr": null,
       "checkpoint": "Claude #158/#159 completed ADR 0001–0005 and structural work. Only missing architecture diagrams, ADR state/errors/security/data compatibility, evidence honest current-v-target; no schema or code edits."
+    },
+    {
+      "id": "terra-20261220-ux-fir",
+      "role": "Terra",
+      "issues": [
+        36
+      ],
+      "paths": [
+        "src/components/RichTextEditor.tsx",
+        "src/styles/rich-text.css",
+        "src/components/ModulesSettingsSection.tsx",
+        "src/components/ModulesSettings.tsx",
+        "src/components/QuoteWizardStep1.tsx",
+        "tests/rich-text-a11y.test.mjs",
+        "tests/browser/quote-modules.spec.ts",
+        "tests/browser/rich-text.spec.ts",
+        "docs/UX-CLIENT-QUOTE-AUDIT.md"
+      ],
+      "baseSha": "9def36d172b44a4bbcbc589ea6b504abd48387d3",
+      "branch": "codex/003-36-richtext-fir",
+      "state": "working",
+      "updatedAt": "2026-12-20T20:40:43.896Z",
+      "reviewAfter": "2026-12-21T00:40:43.896Z",
+      "pr": null,
+      "checkpoint": "Independent reconciliation confirms Claude #156/#159 overhaul. Only residual RichTextEditor palette, target-size and focus, native module confirmations, browser regression, UX evidence. No QuoteEditor conflicts (#47) and no auth."
     }
   ]
 }
