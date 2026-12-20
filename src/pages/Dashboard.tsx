@@ -3,7 +3,7 @@ import '../styles/registry.css';
 import React from 'react';
 import { Client } from '../../types';
 import { Plus, Search, Trash2, ChevronRight } from 'lucide-react';
-import { dateKey, money, quoteKey, quoteLabel, matchKey } from '../domain/quote';
+import { compareQuotesNewest, compareQuotesOldest, money, quoteKey, quoteLabel, matchKey } from '../domain/quote';
 
 type Sort = 'newest' | 'oldest' | 'alphabetical' | 'alphabetical_reverse';
 interface DashboardProps {
@@ -40,7 +40,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       return quotes.filter(q => all || quoteKey(q).includes(term)).map(q => ({ info, q }));
     });
     if (sortOption === 'newest' || sortOption === 'oldest')
-      result.sort((a,b) => (dateKey(b.q.date)-dateKey(a.q.date)) * (sortOption === 'newest' ? 1 : -1));
+      result.sort((a,b) => (sortOption === 'newest' ? compareQuotesNewest : compareQuotesOldest)(a.q, b.q));
     return result;
   }, [documents, filteredClients, sortOption, term, searchTerm]);
 

@@ -5,6 +5,7 @@ import { Client } from '../../types';
 import { Plus, Trash2, ChevronRight } from 'lucide-react';
 import QuoteTypeModal from '../components/QuoteTypeModal';
 import { QuoteType } from '../../types';
+import { UnreadableQuoteRow } from '../components/UnreadableQuoteRow';
 import SubjectModal from '../components/SubjectModal';
 
 interface ClientDetailsProps {
@@ -76,7 +77,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({
         <button className="action" onClick={() => setIsTypeOpen(true)}><Plus size={18}/>Nuovo preventivo</button>
       </div>
       <div>
-        {!client.quotes.length && <p className="blank">Crea il primo preventivo per {client.info.name}.</p>}
+        {!client.quotes.length && !client.unreadableQuotes?.length && <p className="blank">Crea il primo preventivo per {client.info.name}.</p>}
         {client.quotes.map(q => <div key={q.id} className="entry">
           <button onClick={() => onOpenQuote(q.id)}>
             <span><strong>{q.subject || 'Preventivo ' + quoteLabel(q)}</strong>
@@ -85,6 +86,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({
           </button>
           <button className="remove" aria-label={'Elimina preventivo '+quoteLabel(q)} onClick={() => onDeleteQuote(q.id)}><Trash2 size={16}/></button>
         </div>)}
+        {(client.unreadableQuotes || []).map(u => <UnreadableQuoteRow key={'u' + u.id} quote={u} />)}
       </div>
     </div>
   );

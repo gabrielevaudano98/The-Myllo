@@ -1,4 +1,5 @@
 import { normalizeCustomerName, validCustomerName } from '../domain/customer';
+import { creationStamp } from '../domain/quote';
 import toast from 'react-hot-toast';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { Client, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
@@ -268,7 +269,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     revision.current++;
     const quote: Quote = {
       id: crypto?.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 11),
-      date: new Date().toLocaleDateString('it-IT'),
+      ...creationStamp(),
       type,
       rooms: [],
       discount: 0,

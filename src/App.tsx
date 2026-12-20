@@ -1,7 +1,8 @@
 import { customerMatches } from './domain/customer';
 import { useSession } from './contexts/SessionContext';
-import { matchKey, quoteKey, quoteLabel, priced } from './domain/quote';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { deleteQuoteConfirmation } from './domain/deleteConfirmation';
+import { matchKey, quoteKey, priced } from './domain/quote';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
 import AppLayout from './components/AppLayout';
 import type { WorkspaceSection } from './components/Header';
@@ -82,6 +83,7 @@ const Workspace: React.FC = () => {
 
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
+  const [settingsReturn, setSettingsReturn] = useState<Screen | null>(null);
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
 
   const [documents, setDocuments] = useState(false);
@@ -129,8 +131,16 @@ const Workspace: React.FC = () => {
     });
   }, [clients, searchTerm, sortOption]);
 
+  const modalTrigger = useRef<HTMLElement | null>(null);
   const closeModal = () => setModalConfig(p => ({ ...p, isOpen: false }));
+  const cancelModal = () => {
+    closeModal();
+    const trigger = modalTrigger.current;
+    modalTrigger.current = null;
+    if (trigger?.isConnected) setTimeout(() => trigger.focus(), 0);
+  };
   const showConfirm = (title: string, message: string, onConfirm: () => void, isDanger = false, confirmLabel = 'Conferma') => {
+    modalTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setModalConfig({ isOpen: true, title, message, onConfirm: () => { closeModal(); void Promise.resolve().then(onConfirm).catch(() => toast.error('Operazione non riuscita. Riprova.')); }, isDanger, confirmLabel });
   };
 
@@ -169,9 +179,10 @@ const Workspace: React.FC = () => {
     if (!selectedClient) return;
     const quoteToDelete = selectedClient.quotes.find(q => q.id === quoteId);
     if (!quoteToDelete) return;
-    showConfirm('Elimina Preventivo', `Sei sicuro di voler eliminare il preventivo ${quoteLabel(quoteToDelete)}?`, async () => {
+    const c = deleteQuoteConfirmation(quoteToDelete, selectedClient.info.name);
+    showConfirm(c.title, c.message, async () => {
       await deleteQuote(selectedClient.info.id, quoteId);
-    }, true, 'Elimina');
+    }, true, c.confirmLabel);
   };
 
   const handleUpdateQuote = useCallback(async (updated: Quote) => {
@@ -304,6 +315,8 @@ const Workspace: React.FC = () => {
             onCancelRoom={handleCancelRoom}
             onBack={() => setScreen(Screen.CLIENT_DETAILS)}
             onUpdateQuote={handleUpdateQuote}
+            onUpdateClient={updateClient}
+            onCompleteProfile={() => { setSettingsReturn(Screen.QUOTE_EDITOR); setScreen(Screen.SETTINGS); }}
           />
         )}
 
@@ -311,7 +324,7 @@ const Workspace: React.FC = () => {
           <SettingsScreen
             theme={theme}
             setTheme={setTheme}
-            onBack={() => setScreen(Screen.DASHBOARD)}
+            onBack={() => { const back = settingsReturn === Screen.QUOTE_EDITOR && selectedQuote ? Screen.QUOTE_EDITOR : Screen.DASHBOARD; setSettingsReturn(null); setScreen(back); }}
             settings={companySettings}
             onSaveSettings={handleSaveSettings}
             onOpenModules={openModulesSettings}
@@ -334,7 +347,7 @@ const Workspace: React.FC = () => {
         confirmLabel={modalConfig.confirmLabel}
         isDanger={modalConfig.isDanger}
         onConfirm={modalConfig.onConfirm}
-        onCancel={closeModal}
+        onCancel={cancelModal}
       />
     </AppLayout>
   );
