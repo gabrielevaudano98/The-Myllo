@@ -3,9 +3,11 @@
   min-inline-size: 0;
   background: var(--color-surface);
   color: var(--color-ink);
-  border: 1px solid var(--color-line-strong);
+  border: 1px solid var(--color-line-control);
   border-radius: var(--radius-md);
+  transition: border-color var(--duration-fast) var(--ease-out);
 }
+.rich-text__surface:hover:not(:focus-within) { border-color: var(--color-line-strong); }
 .rich-text__surface:focus-within { border-color: var(--color-primary); }
 
 .rich-text__toolbar {
@@ -22,7 +24,7 @@
 .rich-text__toolbar .rich-text__format[aria-pressed="true"] {
   color: var(--color-ink);
   background: var(--color-selected);
-  border-color: var(--color-line-strong);
+  border-color: var(--color-line-control);
 }
 .rich-text__editor {
   min-inline-size: 0;
