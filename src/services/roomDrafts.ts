@@ -78,14 +78,25 @@ export function createDraftWriter(
 ): DraftWriter {
   let timer: unknown = null;
   let pending: CalculatedRoom | null = null;
-  const write = async () => {
+  let inFlight: Promise<void> = Promise.resolve();
+  let generation = 0;
+  const write = () => {
     timer = null;
     const room = pending; pending = null;
-    if (room) await saveRoomDraft(storage, userId, quoteId, roomId, room).catch(() => {});
+    const gen = generation;
+    if (room) {
+      inFlight = inFlight.then(async () => {
+        if (gen !== generation) return;
+        await saveRoomDraft(storage, userId, quoteId, roomId, room).catch(() => {});
+        // A cancel that raced with this put wins: remove what was just written.
+        if (gen !== generation) await discardRoomDraft(storage, userId, quoteId, roomId).catch(() => {});
+      });
+    }
+    return inFlight;
   };
   return {
     schedule(room) { pending = room; if (timer === null) timer = timers.set(() => { void write(); }, delay); },
     flush() { if (timer !== null) timers.clear(timer); return write(); },
-    cancel() { if (timer !== null) timers.clear(timer); timer = null; pending = null; },
+    cancel() { if (timer !== null) timers.clear(timer); timer = null; pending = null; generation++; },
   };
 }

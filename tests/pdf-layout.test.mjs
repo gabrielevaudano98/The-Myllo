@@ -77,7 +77,7 @@ test('section title is never stranded at the bottom of a page', { skip }, async 
       pdf.pages.forEach((text, i) => {
         const rest = text.split('\n').map(l => l.trim()).filter(Boolean);
         const at = rest.findIndex(l => /DETTAGLIO ECONOMICO/i.test(l));
-        if (at >= 0) assert.ok(rest.slice(at + 1).some(l => /Voce \d+ x|DESCRIZIONE/i.test(l)), `heading orphaned on page ${i + 1} (lines=${lines})`);
+        if (at >= 0) assert.ok(rest.slice(at + 1).some(l => /Voce \d+ x/i.test(l)), `heading orphaned on page ${i + 1} (lines=${lines})`);
       });
     } finally { await pdf.dispose(); }
   }
