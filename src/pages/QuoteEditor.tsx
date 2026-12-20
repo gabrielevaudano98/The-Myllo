@@ -193,16 +193,21 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   // through the same writer, so it cannot overtake or overwrite other pending edits.
   const saveRoom = useCallback(async (room: CalculatedRoom): Promise<SaveOutcome> => {
     await writer.idle();
+    // Applied to the editor before writing, so any edit made while this write is queued or in
+    // flight builds on a quote that already contains the room: a newer write that supersedes
+    // this one therefore persists the room too, and can never drop it from disk.
     const next = upsertRoom(latestQuote.current, room);
-    let outcome: SaveOutcome = saveFailed();
+    latestQuote.current = next;
+    setLocalQuote(next);
+    let outcome: SaveOutcome | null = null;
     const ok = await writer.write(next, async quote => {
       outcome = toSaveOutcome(await onSaveRoom(quote), navigator.onLine);
       return outcome.ok;
     });
-    if (!ok) return outcome.ok ? saveFailed() : outcome;
-    latestQuote.current = next;
-    setLocalQuote(next);
-    return outcome;
+    const own = outcome as SaveOutcome | null;
+    if (!ok) return own && !own.ok ? own : saveFailed();
+    // Superseded before its own commit ran: the newer write (which includes the room) succeeded.
+    return own ?? toSaveOutcome(true, navigator.onLine);
   }, [writer, onSaveRoom]);
 
   const applyPhotos = useCallback((command: PhotoCommand, removed: ReadonlySet<string>) => {

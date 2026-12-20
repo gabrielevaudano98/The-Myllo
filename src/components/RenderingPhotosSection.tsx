@@ -110,10 +110,10 @@ export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ 
         </div>
       )}
 
-      <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/30 transition-all group">
+      <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/30 focus-within:ring-2 focus-within:ring-brand-500 focus-within:border-brand-500 transition-all group">
         <div className="flex flex-col items-center justify-center pt-5 pb-6">
           <Camera size={28} className="text-slate-300 group-hover:text-brand-500 transition-colors mb-2" />
-          <p className="text-xs font-bold text-slate-500 group-hover:text-slate-700 transition-colors">{uploads > 0 ? "Elaborazione… Puoi aggiungerne altre" : "Aggiungi foto o rendering"}</p>
+          <p className="text-xs font-bold text-slate-500 dark:text-slate-300 group-hover:text-slate-700 dark:group-hover:text-white transition-colors">{uploads > 0 ? "Elaborazione… Puoi aggiungerne altre" : "Aggiungi foto o rendering"}</p>
           <p className="text-[10px] text-slate-400 mt-1 uppercase">Max 8MB - Ottimizzazione AVIF</p>
         </div>
         <input type="file" multiple accept="image/*" className="sr-only" aria-label="Aggiungi foto o rendering" onChange={handlePhotoUpload} />
