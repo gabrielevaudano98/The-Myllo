@@ -46,7 +46,7 @@ const sections = [
   ['moduli', 'Moduli riutilizzabili'], ['sicurezza', 'Sicurezza'], ['dispositivo', 'Dati sul dispositivo'], ['informazioni', 'Informazioni'],
 ] as const;
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onBack, backLabel = 'Archivio', settings, onSaveSettings, onOpenModules }) => {
+export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onBack, backLabel = 'Home', settings, onSaveSettings, onOpenModules }) => {
   const { session, signOut } = useSession();
   const accountId = session?.user.id ?? 'anonymous';
   const [edits, setEdits] = useState<SettingsEdits>(() => pruneEdits(settings, draftStore.get(accountId)));

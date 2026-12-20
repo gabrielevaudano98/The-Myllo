@@ -59,7 +59,7 @@ test('PDF section validates the QR address and shows the target', async ({ page 
 test('leaving with unsaved changes asks first and keeps the draft', async ({ page }) => {
   const name = page.getByRole('textbox', { name: /Ragione sociale/ });
   await name.fill('Bozza da proteggere');
-  await page.getByRole('button', { name: 'Archivio' }).click();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
   const dialog = page.getByRole('alertdialog', { name: 'Uscire senza salvare?' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Continua a modificare' })).toBeFocused();

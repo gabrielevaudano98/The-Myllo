@@ -4,16 +4,12 @@ import { Button, Dialog, InlineStatus, SegmentedControl, TextField } from '../..
 import { QuoteType, type Client } from '../../types';
 import { customerDescriptor, customerMatches, validCustomerName } from '../domain/customer';
 import { quoteDay, TYPE_LABELS } from '../domain/quoteArchive';
+import { QUOTE_TYPE_COPY } from '../domain/quoteSteps';
 import '../styles/registry.css';
 
 /** Who the quote is for: a client of the archive, or a new one staged with just the name. */
 export type NewQuoteTarget = { kind: 'existing'; clientId: string } | { kind: 'new'; id: string; name: string };
 
-const TYPE_HINTS: Record<QuoteType, string> = {
-  [QuoteType.INTERNI]: 'Stanza per stanza, con misure di pareti e soffitti',
-  [QuoteType.ESTERNI]: 'Metratura totale e lavorazioni, senza stanze',
-  [QuoteType.GENERICA]: 'Voci libere a corpo, a m² o a ore',
-};
 const TYPES = [QuoteType.INTERNI, QuoteType.ESTERNI, QuoteType.GENERICA];
 const SUBJECT_MAX = 55;
 /** The client list gets a search field from this many clients. */
@@ -173,7 +169,7 @@ export const NewQuoteDialog: React.FC<NewQuoteDialogProps> = ({ open, onClose, c
         <div className="new-quote__type">
           <SegmentedControl label="Tipo di lavoro" value={type} onChange={setType}
             options={TYPES.map(value => ({ value, label: TYPE_LABELS[value] }))} />
-          <p className="ui-field__hint" aria-live="polite">{TYPE_HINTS[type]}</p>
+          <p className="ui-field__hint" aria-live="polite">{QUOTE_TYPE_COPY[type].description}</p>
         </div>
         <TextField label="Oggetto" optional value={subject} maxLength={SUBJECT_MAX} autoComplete="off"
           hint={`Il titolo nell’elenco dei preventivi · ${subject.length}/${SUBJECT_MAX}`}

@@ -132,5 +132,5 @@ export function reviewLines(quote: Quote): ReviewLine[] {
 export const QUOTE_TYPE_COPY: Record<QuoteType, { label: string; description: string }> = {
   [QuoteType.INTERNI]: { label: 'Interni · pareti e soffitti', description: 'Calcola le superfici stanza per stanza' },
   [QuoteType.ESTERNI]: { label: 'Esterni · facciate', description: 'Indica i metri quadrati e le lavorazioni' },
-  [QuoteType.GENERICA]: { label: 'Altri lavori', description: 'Ripristini e finiture a corpo, a ore o a m²' },
+  [QuoteType.GENERICA]: { label: 'Generico · altri lavori', description: 'Ripristini e finiture a corpo, a ore o a m²' },
 };

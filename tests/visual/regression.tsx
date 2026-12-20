@@ -5,14 +5,14 @@ import { Dashboard } from '../../src/pages/Dashboard';
 import { QuoteEditor } from '../../src/pages/QuoteEditor';
 import { SettingsScreen } from '../../src/pages/SettingsScreen';
 import { RoomForm } from '../../components/RoomForm';
-import { SubjectModal } from '../../src/components/SubjectModal';
+import { NewQuoteDialog } from '../../src/components/NewQuoteDialog';
 import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
 import { QuoteType, type Client, type ClientInfo, type Quote } from '../../types';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 
 // Deterministic, synthetic-only screens for the pixel regression suite (npm run test:visual).
-// ?view=login|archive|room|quote|dialog|settings, &theme=dark, &long (stress text), &error.
+// ?view=login|archive|quotes|room|quote|dialog|settings, &theme=dark, &long (stress text), &error.
 const params = new URLSearchParams(location.search);
 const view = params.get('view') || 'archive';
 const long = params.has('long');
@@ -38,7 +38,12 @@ const quote: Quote = {
     { id: 'w1', name: long ? 'Rasatura e carteggiatura accurata di tutte le pareti con stucco fine e doppia mano di fondo' : 'Rasatura parete', title: 'Soggiorno', qty: 5, price: 25, billing: 'per_sqm' },
   ],
 };
+const others = ['Luca Bianchi', 'Condominio Aurora', 'Sara Verdi'].map((name, i) => ({
+  info: { ...info, id: `fx-client-${i}`, name, phone: '', email: '', createdAt: `2024-0${i + 1}-01` }, quotes: [],
+})) as unknown as Client[];
 const noop = () => {};
+// &error: creation fails, so the dialog shows its inline failure with the typed data kept.
+const createQuote = async () => { if (params.has('error')) throw new Error('fixture'); };
 // Fake session: no auth client, network or IndexedDB in the visual fixture.
 const session = { session: null, isLoading: false, userId: 'fixture-user', refreshSession: async () => false, signOut: async () => {}, sessionError: false };
 const savedRoom = async () => ({ ok: true as const, syncPending: false });
@@ -50,13 +55,17 @@ function Screen() {
     case 'room': return <main className="workspace-main"><RoomForm onSave={savedRoom} onCancel={noop} quoteId="fx-quote" /></main>;
     case 'quote': return <main className="workspace-main"><QuoteEditor selectedQuote={quote} selectedClientInfo={info} companySettings={settings}
       onBack={noop} onAddRoom={noop} onEditRoom={noop} onSaveRoom={() => true} onCancelRoom={noop} onUpdateQuote={async () => true} /></main>;
-    case 'dialog': return <><main className="workspace-main"><Dashboard documents={false} setDocuments={noop} onOpenQuote={noop} filteredClients={[client]} searchTerm="" setSearchTerm={noop}
+    case 'dialog': return <><main className="workspace-main"><Dashboard documents={false} setDocuments={noop} onOpenQuote={noop} filteredClients={[client, ...others]}
+      clients={[client, ...others]} searchTerm="" setSearchTerm={noop} onCreateQuote={createQuote}
       sortOption="newest" setSortOption={noop} onCreateClient={noop} onOpenClient={noop} onDeleteClient={noop} /></main>
-      <SubjectModal isOpen initial={long ? longSubject.slice(0, 55) : 'Tinteggiatura appartamento'} onCancel={noop} onConfirm={noop}
-        error={params.has('error') ? 'Impossibile creare il preventivo. Riprova tra poco.' : undefined} /></>;
+      <NewQuoteDialog open clients={[client, ...others]} onClose={noop} onCreate={createQuote} /></>;
     case 'settings': return <main className="workspace-main"><SettingsScreen theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'}
       setTheme={noop} onBack={noop} settings={settings} onSaveSettings={savedSettings} onOpenModules={noop} /></main>;
-    default: return <main className="workspace-main"><Dashboard documents={false} setDocuments={noop} onOpenQuote={noop} filteredClients={[client]} searchTerm="" setSearchTerm={noop}
+    case 'quotes': return <main className="workspace-main"><Dashboard documents setDocuments={noop} onOpenQuote={noop} filteredClients={[client, ...others]}
+      clients={[client, ...others]} preferenceScope="fixture-user" onCreateQuote={createQuote} onDeleteQuote={noop} searchTerm="" setSearchTerm={noop}
+      sortOption="newest" setSortOption={noop} onCreateClient={noop} onOpenClient={noop} onDeleteClient={noop} /></main>;
+    default: return <main className="workspace-main"><Dashboard documents={false} setDocuments={noop} onOpenQuote={noop} filteredClients={[client]} clients={[client]}
+      preferenceScope="fixture-user" onCreateQuote={createQuote} searchTerm="" setSearchTerm={noop}
       sortOption="newest" setSortOption={noop} onCreateClient={noop} onOpenClient={noop} onDeleteClient={noop} /></main>;
   }
 }

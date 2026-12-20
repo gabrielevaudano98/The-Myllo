@@ -140,7 +140,7 @@ test('new quote dialog offers the three types with the editor wording', async ({
   await page.goto('/tests/visual/quote.html?newquote=1');
   const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
   await expect(dialog).toBeVisible();
-  for (const name of [/Interni · pareti e soffitti/, /Esterni · facciate/, /Altri lavori/]) {
+  for (const name of [/Interni · pareti e soffitti/, /Esterni · facciate/, /Generico · altri lavori/]) {
     await expect(dialog.getByRole('button', { name })).toBeVisible();
   }
   await expect(dialog.getByRole('button', { name: 'Annulla' })).toBeVisible();

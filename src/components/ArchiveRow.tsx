@@ -36,7 +36,8 @@ export const ArchiveRow: React.FC<ArchiveRowProps> = ({ title, meta, detail, asi
       <button type="button" className="arch-row__main" onClick={onOpen} aria-label={openLabel}>
         {leading && <span className="arch-row__mark" aria-hidden="true">{leading.slice(0, 1)}</span>}
         <span className="arch-row__text">
-          <span className="arch-row__title">{title}</span>
+          {/* Two lines at most, like the quote rows; the full name is in the accessible name and tooltip. */}
+          <span className="arch-row__title arch-clamp" title={typeof title === 'string' ? title : undefined}>{title}</span>
           {meta && <span className="arch-row__meta">{meta}</span>}
           {detail && <span className="arch-row__meta arch-row__detail">{detail}</span>}
         </span>
