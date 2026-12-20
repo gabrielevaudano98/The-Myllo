@@ -22,8 +22,12 @@ Nel SQL Editor (scegliere una password lunga e casuale, almeno 32 caratteri; non
 
 ```sql
 CREATE ROLE myllo_webhook_login LOGIN PASSWORD '<password-forte>';
-GRANT myllo_webhook TO myllo_webhook_login;
+GRANT myllo_webhook TO myllo_webhook_login WITH INHERIT TRUE;
 ```
+
+`WITH INHERIT TRUE` serve su PostgreSQL 16 e successivi: senza, il ruolo di login non eredita i permessi di `myllo_webhook`.
+
+Stato in produzione (20/12/2026): migrazione 0002 applicata, ruolo `myllo_webhook_login` creato e verificato (nessun accesso a `clients` e `quotes`), `WEBHOOK_DATABASE_URL` impostata in Vercel (Production). Resta da creare il webhook in Resend e impostare `RESEND_WEBHOOK_SECRET`.
 
 Questo ruolo può solo leggere `provider_message_id` e `status` e aggiornare `status`, `last_event_at`, `updated_at`. Non vede nulla altro.
 
