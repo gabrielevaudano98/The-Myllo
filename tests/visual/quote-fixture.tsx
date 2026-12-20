@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'react-hot-toast';
 import { QuoteEditor } from '../../src/pages/QuoteEditor';
@@ -7,6 +7,7 @@ import { QuoteType, SurfaceType, type Quote, type ClientInfo, type CalculatedRoo
 import { SessionContext } from '../../src/contexts/SessionContext';
 import { commitLocal } from '../../src/domain/saveOutcome';
 import { priced } from '../../src/domain/quote';
+import { clearQuoteConflict, getQuoteConflict, reportQuoteConflict } from '../../src/hooks/useQuoteConflict';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 import { NewQuoteDialog } from '../../src/components/NewQuoteDialog';
@@ -100,6 +101,9 @@ function Fixture() {
   });
   const [writes, setWrites] = useState(0);
   const [failed, setFailed] = useState(false);
+  // ?conflict=1|deleted (#30): mirrors useClientData — the first save finds the
+  // stored copy changed elsewhere; later saves wait for the user's choice.
+  const conflictReported = useRef(false);
   const rooms = useRooms(quote);
   const slow = params.get('slow') === 'long' ? 1000 : params.get('slow') ? 250 : 0;
   const editor = <QuoteEditor selectedQuote={quote} selectedClientInfo={clientInfo} companySettings={settings} onBack={() => {}}
@@ -123,6 +127,16 @@ function Fixture() {
         onUpdateQuote={async updated => {
           if (slow) await wait(slow);
           if (failed) return false;
+          if (params.has('conflict')) {
+            if (!conflictReported.current) {
+              conflictReported.current = true;
+              reportQuoteConflict({ quoteId: updated.id, current: 'r-altra-scheda', deleted: params.get('conflict') === 'deleted' });
+              return false;
+            }
+            const conflict = getQuoteConflict(updated.id);
+            if (conflict && !conflict.overwrite) return false;
+            if (conflict) clearQuoteConflict(updated.id);
+          }
           setQuote(updated);
           setWrites(previous => previous + 1);
           return true;
@@ -138,7 +152,7 @@ function Fixture() {
       <button onClick={() => setFailed(previous => !previous)} aria-pressed={failed}>Simula errore salvataggio</button>
       {params.get('modules') && <output className="sr-only" data-testid="stored-modules">{JSON.stringify(quote.customModules || [])}</output>}
       {params.get('rooms') && <output className="sr-only" data-testid="stored-rooms">{JSON.stringify({ rooms: quote.rooms.map(r => r.name), totalCost: quote.totalCost, writes })}</output>}
-      {(params.get('slow') || params.get('notes')) && <output className="sr-only" data-testid="stored-all">{JSON.stringify({ work: quote.workItems?.map(i => i.name), discount: quote.discount, notes: quote.notes || '', writes })}</output>}
+      {(params.get('slow') || params.get('notes') || params.get('conflict')) && <output className="sr-only" data-testid="stored-all">{JSON.stringify({ work: quote.workItems?.map(i => i.name), discount: quote.discount, notes: quote.notes || '', writes })}</output>}
       {rowsCase && <output className="sr-only" data-testid="stored-work">{JSON.stringify(quote.workItems)}</output>}
       {discountCase && <output className="break-all" data-testid="stored-quote">{JSON.stringify({ discount: quote.discount, totalCost: quote.totalCost, writes })}</output>}
       {/* Resume is opt-in here (?resume=1) so tests that reload the page start from step 1. */}
