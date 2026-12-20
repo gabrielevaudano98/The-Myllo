@@ -661,10 +661,10 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
           <QuoteStepper current={step} type={localQuote.type} progress={progress} onSelect={target => { if (target !== step) goTo(target); }} />
           <div className="quote-alerts">
             {conflict && <InlineStatus tone="danger" title={conflict.deleted ? 'Preventivo eliminato in un’altra scheda.' : 'Preventivo modificato altrove.'}
-              action={<>
+              action={<div className="quote-conflict-actions">
                 {!conflict.deleted && <Button variant="outline" onClick={() => { acceptQuoteOverwrite(localQuote.id); updateQuoteData({}); }}>Sovrascrivi con la mia versione</Button>}
                 <Button variant="outline" onClick={() => window.location.reload()}>{conflict.deleted ? 'Ricarica' : 'Usa l’altra versione'}</Button>
-              </>}>
+              </div>}>
               {conflict.deleted
                 ? 'Le modifiche di questa pagina non possono essere salvate. Ricarica per tornare all’archivio aggiornato.'
                 : 'Dopo l’apertura, questo preventivo è stato salvato in un’altra scheda o aggiornato dal server. Le tue ultime modifiche restano solo in questa pagina: sovrascrivi l’altra versione, oppure usa l’altra versione e perdi queste modifiche.'}

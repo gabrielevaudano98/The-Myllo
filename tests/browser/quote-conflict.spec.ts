@@ -25,6 +25,12 @@ test('conflict: edits are refused until the user chooses to overwrite', async ({
   await expect(banner).toBeVisible();
   expect((await stored(page)).writes).toBe(0);
   await expect(banner.getByRole('button', { name: 'Usa l’altra versione' })).toBeVisible();
+  // Both choices stay fully inside the banner, also at 320 px.
+  const box = await banner.boundingBox();
+  for (const name of ['Sovrascrivi con la mia versione', 'Usa l’altra versione']) {
+    const b = await banner.getByRole('button', { name }).boundingBox();
+    expect(b && box && b.x >= box.x - 1 && b.x + b.width <= box.x + box.width + 1).toBeTruthy();
+  }
   await banner.getByRole('button', { name: 'Sovrascrivi con la mia versione' }).click();
   await expect(banner).toHaveCount(0);
   await expect.poll(async () => (await stored(page)).writes).toBe(1);

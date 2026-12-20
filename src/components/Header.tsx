@@ -223,7 +223,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
         <span>{operationLabels[op.type] ?? 'Modifica'}{op.label ? `: ${op.label}` : ''} — {op.revisionConflict ? 'modificato anche su un altro dispositivo dopo l’ultima sincronizzazione' : blockReasonLabels[op.reason] ?? blockReasonLabels.rejected}</span>
         {op.revisionConflict ? <>
           <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Sovrascrivi con la mia versione</button>
-          <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => discardEntryAction.current(op.key)}>Usa la versione del server</button>
+          <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={() => discardEntryAction.current(op.key)}>Usa la versione del server</button>
         </> : <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Riprova</button>}
       </li>)}
     </ul>}
