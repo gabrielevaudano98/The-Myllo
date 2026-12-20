@@ -193,7 +193,8 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
   return <header className="mast workspace-header"><div className="workspace-header-inner"><Brand/>
     {onNavigate ? <AppNav section={section} onNavigate={onNavigate}/>
       : <span className="workspace-section">{navSections.find(item => item.id === section)?.label}</span>}
-  <div className="workspace-sync" data-sync-state={state} data-sync-tone={quiet ? 'quiet' : 'notice'} tabIndex={quiet ? 0 : undefined}>
+  <div className="workspace-sync" data-sync-state={state} data-sync-tone={quiet ? 'quiet' : 'notice'}
+    {...(quiet ? { tabIndex: 0, role: 'group', 'aria-label': [text, certainTitle].filter(Boolean).join('. ') } : {})}>
     {/* Quiet states show only an icon; this visual tooltip repeats the status
         on hover/focus. Screen readers read the live region and time below. */}
     {quiet && <span className="workspace-sync-tooltip" aria-hidden="true">

@@ -175,7 +175,7 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 .workspace-sync-retry:hover:not(:disabled) { background: var(--color-sunken); }
 .workspace-sync-retry:disabled { opacity: .55; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
-  .workspace-sync .workspace-sync-icon { animation: none; }
+  .workspace-sync[data-sync-state] .workspace-sync-icon { animation: none; }
 }
 @media (max-width: 599px) {
   .workspace-sync[data-sync-tone="notice"] { padding: 12px 12px 12px 14px; row-gap: var(--space-3); }
