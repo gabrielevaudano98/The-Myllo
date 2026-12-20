@@ -45,7 +45,7 @@ test('PDF options keyboard, focus, selected language and fallback', async ({ pag
   const options = page.getByRole('dialog', { name: 'Lingua e opzioni PDF' });
   await expect(options).toBeVisible();
   await expect(options.getByRole('heading', { name: 'Lingua e opzioni PDF' })).toBeFocused();
-  const heading = await options.getByRole('heading').boundingBox();
+  const heading = await options.getByRole('heading', { name: 'Lingua e opzioni PDF' }).boundingBox();
   expect(heading?.y).toBeGreaterThanOrEqual(0);
   await options.getByRole('button', { name: 'Polski' }).click();
   await expect(options.getByRole('button', { name: 'Polski' })).toHaveAttribute('aria-pressed', 'true');
