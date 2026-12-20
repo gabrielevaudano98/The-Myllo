@@ -1,7 +1,7 @@
 {
   "name": "the-myllo",
   "private": true,
-  "version": "0.0.2",
+  "version": "0.0.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "test": "node --experimental-transform-types --test tests/*.test.mjs",
     "test:browser": "playwright test",
-    "test:visual": "playwright test -c playwright.visual.config.ts"
+    "test:visual": "playwright test -c playwright.visual.config.ts",
+    "release:gate": "node scripts/release-gate.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",
