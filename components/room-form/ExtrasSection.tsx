@@ -5,7 +5,7 @@ import { Button } from '../Button';
 import { NumberInput } from '../ui/NumberInput';
 import { hasInvalidCustomArea } from '../../src/utils/roomMeasures';
 import { ExtraItem, SurfaceType } from '../../types';
-import { isPaintingExtra, money } from '../../src/domain/quote';
+import { extraKind, isPaintingExtra, money, paintingIndex } from '../../src/domain/quote';
 import { roomRows, type RoomRow } from '../../src/domain/roomLines';
 import { ceilingRate } from '../../src/domain/ceilingPaint';
 
@@ -76,8 +76,15 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
   // #90: show which ceiling rate is applied and whether it is explicit or inherited from the walls.
   const appliedCeilingRate = ceilingRate(basePrice, ceilingBasePrice);
 
+  // #79: the painting row is found by its work code, so renaming or translating it keeps it selected.
+  const paintIndex = paintingIndex(selectedExtras);
+  const presetMatch = (preset: { name: string }) => {
+    if (isPaintingExtra(preset)) return paintIndex >= 0 ? selectedExtras[paintIndex] : undefined;
+    return selectedExtras.find((e: ExtraItem, index: number) => index !== paintIndex && e.name === preset.name);
+  };
+
   const togglePresetExtra = (extra: { name: string; defaultPrice: number; type: string }) => {
-    const existing = selectedExtras.find((e: ExtraItem) => e.name === extra.name);
+    const existing = presetMatch(extra);
     if (existing) {
       setSelectedExtras(selectedExtras.filter((e: ExtraItem) => e.id !== existing.id));
       if (editingExtraId === existing.id) setEditingExtraId(null);
@@ -85,6 +92,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
       const newItem: ExtraItem = {
         id: Math.random().toString(36).substr(2, 9),
         name: extra.name,
+        kind: extraKind(extra),
         price: extra.defaultPrice,
         type: (extra.type as 'per_sqm' | 'fixed') || 'per_sqm',
         appliedSurface: 'all',
@@ -106,6 +114,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
     const newItem: ExtraItem = {
       id: Math.random().toString(36).substr(2, 9),
       name: newExtraName,
+      kind: 'custom',
       price,
       type: newExtraType,
       appliedSurface: newExtraType === 'per_sqm' ? newExtraAppliedSurface : 'all',
@@ -213,7 +222,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
           <p className="text-xs uppercase font-bold text-slate-600 dark:text-slate-400 mb-2 mt-1 tracking-wider pl-1">Seleziona Lavorazioni</p>
           <div className="flex overflow-x-auto pb-3 -mx-2 px-2 no-scrollbar gap-2">
             {COMMON_EXTRAS.map((extra) => {
-              const isSelected = selectedExtras.some((e: ExtraItem) => e.name === extra.name);
+              const isSelected = presetMatch(extra) !== undefined;
               const isPainting = isPaintingExtra(extra);
               return (
                 <button key={extra.name} onClick={() => togglePresetExtra(extra)} className={`px-4 py-2.5 rounded-full text-xs font-bold transition-all flex items-center gap-2 shadow-sm flex-shrink-0 whitespace-nowrap border ${isSelected ? (isPainting ? 'bg-amber-100 border-amber-500 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-emerald-100 border-emerald-500 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400') : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-brand-400 hover:text-brand-600 active:scale-95'}`}>
@@ -227,8 +236,8 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
 
         {selectedExtras.length > 0 && (
           <div className="space-y-3">
-            {selectedExtras.map((extra) => {
-              const isPainting = isPaintingExtra(extra);
+            {selectedExtras.map((extra, index) => {
+              const isPainting = index === paintIndex;
               const isEditing = editingExtraId === extra.id;
               const invalidArea = hasInvalidCustomArea(extra);
               const extraRows = rows.filter(row => row.extraId === extra.id);

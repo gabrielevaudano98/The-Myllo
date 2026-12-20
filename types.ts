@@ -16,10 +16,20 @@ export interface Dimensions {
   height: number;
 }
 
+/** Stable work code: what the row is, independent of its (editable, translatable) display name. */
+export type WorkKind = 'painting' | 'custom';
+
 export interface ExtraItem {
   id: string;
+  /** Display name only: renaming or translating it never changes how the row is priced. */
   name: string;
+  /**
+   * Work code. Absent on documents saved before #79: it is resolved on read
+   * (exact legacy name "Tinteggiatura" → painting) and written on the next save.
+   */
+  kind?: WorkKind;
   price: number;
+  /** Billing type, independent of the work code. */
   type: 'per_sqm' | 'fixed' | 'per_hour';
   appliedSurface?: 'all' | 'walls' | 'ceiling' | 'custom';
   manualArea?: number;
@@ -55,6 +65,8 @@ export interface CalculatedRoom {
   roomTotalCost: number;
   internalNotes?: string;
   clientNotes?: string;
+  /** True once the client note has been confirmed for the PDF; absent on legacy rooms (see src/domain/roomNotes.ts). */
+  clientNotesReviewed?: boolean;
   referencePhotos?: ReferencePhoto[];
 }
 

@@ -4,6 +4,7 @@ import type { CalculatedRoom, Quote } from '../types';
 import { totals, money } from '../domain/quote';
 import { formatQuantity } from '../domain/format';
 import { roomRows } from '../domain/roomLines';
+import { CLIENT_NOTE_LABEL, INTERNAL_NOTE_LABEL, PENDING_NOTE_LABEL, hasPendingClientNote, publicRoomNote } from '../domain/roomNotes';
 import { RenderingPhotosSection } from './RenderingPhotosSection';
 
 interface DiscountFieldProps {
@@ -32,7 +33,7 @@ export function QuoteDiscountField({ discountText, discountError, onDiscountChan
     <div>
       <label className="quote-amount">
         Sconto (€)
-        <input type="text" inputMode="decimal" value={discountText} disabled={disabled}
+        <input id="quote-discount" type="text" inputMode="decimal" value={discountText} disabled={disabled}
           aria-invalid={Boolean(discountError)} aria-describedby={discountError ? errorId : undefined}
           onChange={event => onDiscountChange(event.target.value)} />
       </label>
@@ -72,9 +73,15 @@ export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onCha
             return (
             <div className="quote-room" key={room.id}>
               <button className="quote-room-open" type="button" disabled={roomActionsDisabled} onClick={() => onEditRoom(room)}>
-                <span><strong>{room.name}</strong><small>{formatQuantity(room.totalArea, 'm²')} · {room.extras?.length ?? 0} lavorazioni</small>{issues[0] && <small role="alert">{issues[0]}</small>}</span>
+                <span><strong>{room.name}</strong><small>{formatQuantity(room.totalArea, 'm²')} · {room.extras?.length ?? 0} lavorazioni</small>{issues[0] && <small role="alert">{issues[0]}</small>}
+                </span>
                 <b>{issues.length ? 'Da completare' : money(totalCents / 100)}</b>
               </button>
+              {(publicRoomNote(room) || hasPendingClientNote(room) || room.internalNotes?.trim()) && <div className="quote-room-notes" style={{ flexBasis: '100%', paddingBottom: '.5rem' }}>
+                {publicRoomNote(room) && <small style={{ display: "block" }} data-note="client"><b>{CLIENT_NOTE_LABEL}:</b> {publicRoomNote(room)}</small>}
+                {hasPendingClientNote(room) && <small style={{ display: "block" }} data-note="pending"><b>{PENDING_NOTE_LABEL}:</b> {room.clientNotes}</small>}
+                {room.internalNotes?.trim() && <small style={{ display: "block" }} data-note="internal"><b>{INTERNAL_NOTE_LABEL}:</b> {room.internalNotes}</small>}
+              </div>}
               <button type="button" className="quote-icon" aria-label={`Elimina ambiente ${room.name}`} disabled={roomActionsDisabled} onClick={() => onRemoveRoom(room.id)}><Trash2 size={18} aria-hidden /></button>
             </div>
             );

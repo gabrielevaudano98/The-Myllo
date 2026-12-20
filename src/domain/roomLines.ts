@@ -1,6 +1,6 @@
 import { QuoteType, type CalculatedRoom, type ExtraItem, type Quote } from '../../types.ts';
 import { hasInvalidCustomArea } from '../utils/roomMeasures.ts';
-import { isPaintingExtra, roomLines, roomTotals } from './quote.ts';
+import { isPaintingExtra, PAINTING_NAME, paintingIndex, roomLines, roomTotals } from './quote.ts';
 
 /**
  * Room rows shared by the room editor, the quote preview and the PDF.
@@ -33,21 +33,24 @@ export const isSupportedBilling = (billing: unknown): billing is ExtraItem['type
 export const unitFor = (billing: ExtraItem['type']): RoomRowUnit =>
   billing === 'per_sqm' ? 'mq' : billing === 'per_hour' ? 'h' : 'un';
 
-/** Human-readable problem with one extra, or null when it can be priced unambiguously. */
-export function extraIssue(extra: ExtraItem): string | null {
+/**
+ * Human-readable problem with one extra, or null when it can be priced unambiguously.
+ * `asPainting` says whether the extra is priced as the room painting (only the first painting-coded one is).
+ */
+export function extraIssue(extra: ExtraItem, asPainting = isPaintingExtra(extra)): string | null {
   const name = extra.name?.trim() || 'Lavorazione';
   if (!isSupportedBilling(extra.type)) {
     return `Scegli come addebitare «${name}» (€/mq, a corpo o €/ora): la modalità salvata non è supportata.`;
   }
   // A per-m² painting row is priced with the room paint rates, not with the extra price.
-  const usesExtraPrice = extra.type !== 'per_sqm' || !isPaintingExtra(extra);
+  const usesExtraPrice = extra.type !== 'per_sqm' || !asPainting;
   if (usesExtraPrice && extra.price !== undefined && !Number.isFinite(extra.price)) {
     return `Inserisci un prezzo valido per «${name}».`;
   }
   if (extra.type !== 'per_sqm' && extra.quantity !== undefined && !(Number.isFinite(extra.quantity) && extra.quantity >= 0)) {
     return `Inserisci ${extra.type === 'per_hour' ? 'le ore' : 'la quantità'} per «${name}».`;
   }
-  if (!isPaintingExtra(extra) && hasInvalidCustomArea(extra)) {
+  if (!asPainting && hasInvalidCustomArea(extra)) {
     return `Inserisci una superficie maggiore di zero per «${name}».`;
   }
   return null;
@@ -55,22 +58,23 @@ export function extraIssue(extra: ExtraItem): string | null {
 
 export function roomRows(room: RoomInput) {
   const extras = room.extras ?? [];
-  const paintIndex = extras.findIndex(isPaintingExtra);
+  const paintIndex = paintingIndex(extras);
   const paint = paintIndex >= 0 ? extras[paintIndex] : undefined;
   const others = extras.filter((_, index) => index !== paintIndex);
   const { paintLines, extraLines } = roomLines(room);
   // The per-m² rate falls back to the extra price when the room rate is missing: it must be a number then.
   const fallbackPrice = Number.isFinite(room.paintCostPerSqm) ? room.paintCostPerSqm : paint?.price;
+  const paintName = paint?.name?.trim() || PAINTING_NAME;
   const paintIssue = paint
-    ? extraIssue(paint) ?? (paint.type === 'per_sqm' && fallbackPrice !== undefined && !Number.isFinite(fallbackPrice)
-      ? 'Inserisci un prezzo valido per «Tinteggiatura».' : undefined)
+    ? extraIssue(paint, true) ?? (paint.type === 'per_sqm' && fallbackPrice !== undefined && !Number.isFinite(fallbackPrice)
+      ? `Inserisci un prezzo valido per «${paintName}».` : undefined)
     : undefined;
 
   const rows: RoomRow[] = [
     ...paintLines.map(line => ({
       extraId: paint?.id,
       kind: 'paint' as const,
-      name: paint?.name ?? 'Tinteggiatura',
+      name: paint?.name?.trim() ? paint.name : PAINTING_NAME,
       ...(line.surface ? { surface: line.surface } : {}),
       billing: line.billing,
       unit: unitFor(line.billing),
@@ -80,7 +84,7 @@ export function roomRows(room: RoomInput) {
       ...(paintIssue ? { issue: paintIssue } : {}),
     })),
     ...extraLines.map((line, index) => {
-      const issue = extraIssue(others[index]);
+      const issue = extraIssue(others[index], false);
       return {
         extraId: others[index]?.id,
         kind: 'extra' as const,

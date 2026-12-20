@@ -149,3 +149,34 @@ test('queue status distinguishes unreadable, waiting, replay error and confirmed
   await expect(page.getByText('Cliente sintetico archivio')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('queue-confirmed-empty.png') });
 });
+
+test('#101 a newer-format outbox entry is kept and asks for an app update instead of being dropped', async ({ context, page }) => {
+  await installSyntheticSession(context);
+  const seed = await context.newPage();
+  await seed.goto(fixtureUrl);
+  await seed.waitForFunction(() => !!window.offlineRecovery);
+  await seed.evaluate(async scope => {
+    await window.offlineRecovery.seed(scope);
+    // Written by a hypothetical newer build: unknown type and format revision.
+    await window.offlineRecovery.offline.enqueueOperation({ v: 2, type: 'renameClient', payload: { client: { id: 'synthetic-future' } }, keys: ['client:synthetic-future'] }, scope);
+  }, scope);
+  await seed.close();
+  await installQueueReadProbe(page);
+  await page.addInitScript(() => { window.syncStatusProbe.failRead = false; });
+  await page.goto('/');
+  await expect(page.getByText('Cliente sintetico archivio')).toBeVisible();
+  const strip = page.locator('.workspace-sync');
+  await expect(strip).toHaveAttribute('data-sync-state', 'unsupported');
+  await expect(strip.getByRole('status')).toHaveText(/Una modifica richiede una versione più recente di Myllo ed è conservata sul dispositivo/);
+  await expect(strip).not.toContainText('Coda locale vuota.');
+  await strip.getByRole('button', { name: 'Aggiorna l’app' }).click();
+  await expect(page.getByText('Cliente sintetico archivio')).toBeVisible();
+  await expect(strip).toHaveAttribute('data-sync-state', 'unsupported');
+  const queue = await page.evaluate(async scope => {
+    const fixturePath = '/tests/visual/offline-recovery.tsx';
+    const { offlineRecovery } = await import(/* @vite-ignore */ fixturePath);
+    return (await offlineRecovery.offline.peekQueue(scope)).map((entry: { value: { type: string; v?: number } }) => [entry.value.type, entry.value.v ?? 1]);
+  }, scope);
+  expect(queue).toHaveLength(3);
+  expect(queue.at(-1)).toEqual(['renameClient', 2]);
+});

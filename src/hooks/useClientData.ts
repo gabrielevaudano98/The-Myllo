@@ -1,9 +1,11 @@
 import { normalizeCustomerName, validCustomerName } from '../domain/customer';
+import { creationStamp } from '../domain/quote';
 import toast from 'react-hot-toast';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { Client, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
 import * as remoteDb from '../services/db';
 import * as offline from '../services/offline';
+import { fetchCompleteArchive } from '../services/archiveSnapshot';
 import { useAuth } from './useAuth';
 import { DEFAULT_SETTINGS, DEFAULT_SAVED_MODULES } from '../constants/defaults';
 
@@ -80,12 +82,15 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
         if (!isCurrent()) return null;
         let token = await offline.getSnapshotToken(userId);
         if (token === null || !isCurrent()) return null;
-        const remoteClients = await remoteDb.getClientsWithQuotes(userId);
+        // Every page must be read and the end of each list proven (#110).
+        // A failed or missing page throws here: the local archive is kept.
+        const archive = await fetchCompleteArchive(userId);
+        const remoteClients = archive.clients;
         if (!isCurrent()) return null;
         // Local writes and the outbox commit atomically. Do not expose a
         // remote result which failed to commit to the durable local cache.
         try {
-          if (!await offline.replaceClientsAndQuotes(remoteClients, userId, isCurrent, token)) return null;
+          if (!await offline.replaceClientsAndQuotes(archive, userId, isCurrent, token)) return null;
           token++;
         } catch (e) {
           console.warn('[useClientData] failed to persist remote clients locally', e);
@@ -264,7 +269,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     revision.current++;
     const quote: Quote = {
       id: crypto?.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 11),
-      date: new Date().toLocaleDateString('it-IT'),
+      ...creationStamp(),
       type,
       rooms: [],
       discount: 0,

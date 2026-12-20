@@ -119,7 +119,7 @@ test('delivery actions keep their behavior, missing email prevents sending, and 
   const dialog = await openPreview(page, 'present', false, 100);
   await dialog.getByRole('button', { name: 'Scarica', exact: true }).click();
   const output = page.getByTestId('pdf-action-result');
-  await expect(output).toHaveText(JSON.stringify({ downloaded: 1, sent: 0, lastFilename: 'esempio.pdf' }));
+  await expect(output).toHaveText(JSON.stringify({ downloaded: 1, sent: 0, lastFilename: 'esempio.pdf', savedEmails: 0 }));
 
   // Printing only opens the blob in a new tab; it must not generate, send or download.
   await page.evaluate(() => {
@@ -130,17 +130,17 @@ test('delivery actions keep their behavior, missing email prevents sending, and 
   const blobUrl = await dialog.getByRole('link', { name: fallbackName }).getAttribute('href');
   expect(await page.evaluate(() => (window as any).__opened)).toEqual([blobUrl]);
   await expect(dialog).toContainText('Stampa del visualizzatore');
-  await expect(output).toHaveText(JSON.stringify({ downloaded: 1, sent: 0, lastFilename: 'esempio.pdf' }));
+  await expect(output).toHaveText(JSON.stringify({ downloaded: 1, sent: 0, lastFilename: 'esempio.pdf', savedEmails: 0 }));
   await dialog.getByRole('button', { name: 'Invia email', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Invio…' })).toBeDisabled();
-  await expect(output).toHaveText(JSON.stringify({ downloaded: 1, sent: 1, lastFilename: 'esempio.pdf' }));
+  await expect(output).toHaveText(JSON.stringify({ downloaded: 1, sent: 1, lastFilename: 'esempio.pdf', savedEmails: 0 }));
   await expect(dialog.getByRole('button', { name: 'Invia email', exact: true })).toBeEnabled();
   await dialog.getByRole('button', { name: 'Chiudi anteprima' }).click();
   await expect(page.getByRole('button', { name: triggerName })).toBeFocused();
 
   const missing = await openPreview(page, 'missing', false, 100);
   await expect(missing.getByRole('button', { name: 'Invia email', exact: true })).toBeDisabled();
-  await expect(output).toHaveText(JSON.stringify({ downloaded: 0, sent: 0, lastFilename: '' }));
+  await expect(output).toHaveText(JSON.stringify({ downloaded: 0, sent: 0, lastFilename: '', savedEmails: 0 }));
 
   await page.goto(`${fixture}?saveError=1`);
   await page.getByRole('button', { name: triggerName }).click();
@@ -165,6 +165,60 @@ test('embedded viewer failure keeps Apri PDF and Scarica available', async ({ pa
   await expect(dialog.getByRole('alert')).toContainText('non riesce a mostrare il PDF');
   await expect(dialog.getByRole('link', { name: fallbackName })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Scarica', exact: true })).toBeEnabled();
+});
+
+// #93: add a missing email from the preview without leaving it or sending anything.
+test('missing email can be added in the preview: invalid, cancel, offline and success never send', async ({ page, context }) => {
+  await page.goto(`${fixture}?email=missing&addEmail=1`);
+  await page.getByRole('button', { name: triggerName }).click();
+  const dialog = page.getByRole('dialog', { name: previewName });
+  const frameSrc = await dialog.locator('iframe').getAttribute('src');
+  const output = page.getByTestId('pdf-action-result');
+  const send = dialog.getByRole('button', { name: 'Invia email', exact: true });
+  await expect(send).toBeDisabled();
+
+  // Cancel (button and Escape) keeps the preview open.
+  await dialog.getByRole('button', { name: 'Aggiungi email' }).click();
+  await dialog.getByRole('button', { name: 'Annulla' }).click();
+  await expect(dialog.getByRole('button', { name: 'Aggiungi email' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Aggiungi email' }).click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Email del cliente')).toHaveCount(0);
+
+  // Wrong address is rejected and nothing is saved.
+  await dialog.getByRole('button', { name: 'Aggiungi email' }).click();
+  await dialog.getByLabel('Email del cliente').fill('mario@');
+  await dialog.getByRole('button', { name: 'Salva email' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('non valido');
+  await expect(output).toContainText('"savedEmails":0');
+
+  // Offline: saved on the device, still no send.
+  await context.setOffline(true);
+  await dialog.getByLabel('Email del cliente').fill('nuovo@example.com');
+  await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { value: false, configurable: true }));
+  await dialog.getByRole('button', { name: 'Salva email' }).click();
+  await expect(dialog).toContainText('salvata sul dispositivo');
+  await expect(dialog).toContainText('Destinatario · nuovo@example.com (confermato)');
+  await context.setOffline(false);
+
+  // Same preview, same PDF, send only on explicit action.
+  expect(await dialog.locator('iframe').getAttribute('src')).toBe(frameSrc);
+  await expect(output).toHaveText(JSON.stringify({ downloaded: 0, sent: 0, lastFilename: '', savedEmails: 1 }));
+  await expect(send).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: 'Scarica', exact: true })).toBeEnabled();
+});
+
+test('email save failure keeps the form and the preview', async ({ page }) => {
+  await page.goto(`${fixture}?email=missing&addEmail=fail`);
+  await page.getByRole('button', { name: triggerName }).click();
+  const dialog = page.getByRole('dialog', { name: previewName });
+  await dialog.getByRole('button', { name: 'Aggiungi email' }).click();
+  await dialog.getByLabel('Email del cliente').fill('nuovo@example.com');
+  await dialog.getByRole('button', { name: 'Salva email' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Non è stato possibile salvare');
+  await expect(dialog.getByLabel('Email del cliente')).toHaveValue('nuovo@example.com');
+  await expect(dialog.getByRole('button', { name: 'Invia email', exact: true })).toBeDisabled();
 });
 
 // #118/#81: photo selection, order and missing-photo handling in the PDF options dialog.

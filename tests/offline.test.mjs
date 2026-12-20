@@ -36,6 +36,8 @@ const module = await build({
 });
 const moduleUrl = 'data:text/javascript;base64,' + Buffer.from(module.outputFiles[0].text).toString('base64');
 const offline = await import(moduleUrl);
+// A remote archive which satisfied the completeness contract (#110).
+const complete = clients => ({ complete: true, clients, counts: { clients: clients.length, quotes: clients.reduce((n, c) => n + c.quotes.length, 0) } });
 
 test('account changes isolate local records and reject stale writes', async () => {
   await offline.setUserScope('user-a');
@@ -56,7 +58,7 @@ test('unknown operations are retained and block dependent operations', async () 
   await offline.enqueueOperation({ type: 'deleteClient', payload: { clientId: 'old' } }, 'queue-case');
   await offline.processQueue('queue-case');
   assert.equal(await offline.pendingCount('queue-case'), 2);
-  assert.deepEqual(await offline.queueStatus('queue-case'), { count: 2, hasUnsupportedOperation: true });
+  assert.deepEqual(await offline.queueStatus('queue-case'), { count: 2, quarantined: 1, held: 1, hasUnsupportedOperation: true });
   assert.equal(calls.length, 0);
 });
 
@@ -172,15 +174,15 @@ test('remote replacement cannot erase a newly staged local change', async () => 
   await offline.setUserScope('remote-race');
   const stale = await offline.getSnapshotToken('remote-race');
   await offline.stageClient({ id: 'local', name: 'Local change' }, 'createClient', 'remote-race');
-  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race', () => true, stale), false);
+  assert.equal(await offline.replaceClientsAndQuotes(complete([]), 'remote-race', () => true, stale), false);
   assert.equal((await offline.getAllClientsWithQuotes('remote-race'))[0].info.name, 'Local change');
   assert.equal(await offline.pendingCount('remote-race'), 1);
   await offline.processQueue('remote-race');
-  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race', () => true, stale), false);
+  assert.equal(await offline.replaceClientsAndQuotes(complete([]), 'remote-race', () => true, stale), false);
   const current = await offline.getSnapshotToken('remote-race');
-  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race', () => false, current), false);
+  assert.equal(await offline.replaceClientsAndQuotes(complete([]), 'remote-race', () => false, current), false);
   assert.equal((await offline.getAllClientsWithQuotes('remote-race')).length, 1);
-  assert.equal(await offline.replaceClientsAndQuotes([], 'remote-race', () => true, current), true);
+  assert.equal(await offline.replaceClientsAndQuotes(complete([]), 'remote-race', () => true, current), true);
   assert.equal((await offline.getAllClientsWithQuotes('remote-race')).length, 0);
 });
 
@@ -399,7 +401,7 @@ test('another tab staging and draining after an archive read invalidates stale r
     assert.equal(await offline.getSnapshotToken(scope), null, 'pending work forbids new snapshot reads');
     assert.equal(await second.processQueue(scope), 'confirmed');
     assert.equal(await offline.pendingCount(scope), 0);
-    assert.equal(await offline.replaceClientsAndQuotes([], scope, () => true, token), false);
+    assert.equal(await offline.replaceClientsAndQuotes(complete([]), scope, () => true, token), false);
     assert.equal(await offline.cacheSettingsIfQueueEmpty({ companyName: 'Stale' }, scope, revision, token), false);
     assert.equal((await offline.getAllClientsWithQuotes(scope))[0].info.id, 'later');
     assert.equal((await offline.getSettings(scope)).companyName, 'Latest settings');
@@ -407,8 +409,8 @@ test('another tab staging and draining after an archive read invalidates stale r
     assert.ok(current > token);
     // Two remote refreshes started at the same revision cannot apply out of order.
     const snapshot = [{ info: { id: 'later', name: 'New remote snapshot' }, quotes: [] }];
-    assert.equal(await second.replaceClientsAndQuotes(snapshot, scope, () => true, current), true);
-    assert.equal(await offline.replaceClientsAndQuotes([], scope, () => true, current), false);
+    assert.equal(await second.replaceClientsAndQuotes(complete(snapshot), scope, () => true, current), true);
+    assert.equal(await offline.replaceClientsAndQuotes(complete([]), scope, () => true, current), false);
     assert.equal(await offline.getSnapshotToken(scope), current + 1);
     const next = current + 1;
     assert.equal(await second.cacheSettingsIfQueueEmpty({ companyName: 'Newer settings snapshot' }, scope, second.getSettingsRevision(), next), true);
@@ -445,4 +447,156 @@ test('scope lease cleanup only invalidates its current owner and prevents a dela
     assert.equal(await offline.pendingCount(scope), 1);
     await offline.releaseUserScope(next.generation);
   } finally { release(); globalThis.__mylloTestSession = async () => true; }
+});
+
+// #101: a build which knows a newer outbox format and one more operation.
+// Both builds share this synthetic origin's IndexedDB, as an app update and a
+// rollback would.
+async function buildNewerOffline() {
+  const { readFile } = await import('node:fs/promises');
+  const path = await import('node:path');
+  const output = await build({
+    entryPoints: ['src/services/offline.ts'], bundle: true, write: false, format: 'esm',
+    plugins: [{
+      name: 'newer-build',
+      setup(b) {
+        b.onResolve({ filter: /^\.\/db$/ }, () => ({ path: 'stub', namespace: 'test' }));
+        b.onLoad({ filter: /.*/, namespace: 'test' }, () => ({
+          contents: 'export const verifyReplaySession = (...args) => globalThis.__mylloTestSession(...args);\n' + ['createClient', 'updateClient', 'deleteClient', 'createQuote', 'updateQuote', 'deleteQuote', 'upsertCompanySettings']
+            .map(name => `export const ${name} = (...args) => globalThis.__mylloTestRemote(${JSON.stringify(name)}, ...args);`).join('\n'),
+          loader: 'js',
+        }));
+        b.onLoad({ filter: /services[\\/]offline\.ts$/ }, async args => {
+          let source = await readFile(args.path, 'utf8');
+          const edits = [
+            ['export const QUEUE_FORMAT_VERSION = 1;', 'export const QUEUE_FORMAT_VERSION = 2;'],
+            ["  else if (type === 'deleteClient')", "  else if (type === 'renameClient') keys = [client(payload.client?.id)];\n  else if (type === 'deleteClient')"],
+            ['const operationHandlers: Record<string, OperationHandler> = {', "const operationHandlers: Record<string, OperationHandler> = {\n  renameClient: async (payload, userId) => { await remoteDb.updateClient({ ...payload.client, renamed: true }, userId); },"],
+          ];
+          for (const [from, to] of edits) {
+            assert.ok(source.includes(from), `newer build marker: ${from}`);
+            source = source.replace(from, to);
+          }
+          return { contents: source, loader: 'ts', resolveDir: path.dirname(args.path) };
+        });
+      },
+    }],
+  });
+  return import('data:text/javascript;base64,' + Buffer.from(output.outputFiles[0].text).toString('base64'));
+}
+
+test('#101 a newer-format operation survives downgrade, reopen and upgrade and is applied exactly once', async () => {
+  const scope = 'format-rollback';
+  const newer = await buildNewerOffline();
+  const remote = globalThis.__mylloTestRemote;
+  const sent = [];
+  globalThis.__mylloTestRemote = async (type, payload) => { sent.push([type, payload.id ?? payload, payload.renamed === true]); };
+  try {
+    // The newer build writes an operation unknown to this build.
+    await newer.setUserScope(scope);
+    await newer.enqueueOperation({ type: 'renameClient', payload: { client: { id: 'c1', name: 'Nome futuro' } } }, scope);
+    const [stored] = await newer.peekQueue(scope);
+    assert.equal(stored.value.v, 2);
+    assert.deepEqual(stored.value.keys, ['client:c1']);
+    await newer.setUserScope(undefined);
+
+    // Rollback: the older build keeps it, holds a dependent edit and still
+    // replays independent work.
+    await offline.setUserScope(scope);
+    await offline.stageClient({ id: 'c1', name: 'Modifica dipendente' }, 'updateClient', scope);
+    await offline.stageClient({ id: 'c2', name: 'Cliente indipendente' }, 'createClient', scope);
+    assert.equal(await offline.processQueue(scope), 'unsupported');
+    assert.deepEqual(sent, [['createClient', 'c2', false]]);
+    assert.deepEqual(await offline.queueStatus(scope), { count: 2, quarantined: 1, held: 1, hasUnsupportedOperation: true });
+    const kept = await offline.peekQueue(scope);
+    assert.deepEqual(kept[0].value, stored.value, 'payload, version and dependencies are untouched');
+    assert.equal(offline.getReplayStatus(scope).reason, 'unsupported');
+    // A later edit of the same quote id never coalesces into a newer-format entry.
+    await offline.enqueueOperation({ v: 2, type: 'updateQuote', payload: { quote: { id: 'qf', future: true } }, keys: ['quote:qf'] }, scope);
+    await offline.stageQuote('c3', { id: 'qf', subject: 'Locale' }, scope);
+    const afterEdit = await offline.peekQueue(scope);
+    assert.equal(afterEdit.length, 4);
+    assert.equal(afterEdit[2].value.payload.quote.future, true);
+
+    // Reopen the older build: still nothing is lost or sent.
+    await offline.setUserScope('format-rollback-other');
+    await offline.setUserScope(scope);
+    assert.equal(await offline.processQueue(scope), 'unsupported');
+    assert.equal(sent.length, 1);
+    assert.equal(await offline.pendingCount(scope), 4);
+    await offline.setUserScope(undefined);
+
+    // Upgrade: the compatible build applies each entry once, in order.
+    await newer.setUserScope(scope);
+    assert.equal(await newer.processQueue(scope), 'confirmed');
+    assert.equal(await newer.processQueue(scope), 'confirmed');
+    assert.deepEqual(sent, [
+      ['createClient', 'c2', false],
+      ['updateClient', 'c1', true],
+      ['updateClient', 'c1', false],
+      ['updateQuote', 'qf', false],
+      ['updateQuote', 'qf', false],
+    ]);
+    assert.equal(await newer.pendingCount(scope), 0);
+  } finally {
+    globalThis.__mylloTestRemote = remote;
+    await newer.setUserScope(undefined);
+  }
+});
+
+test('#110 an interrupted paged read deletes nothing; a complete resume honours a real deletion', async () => {
+  const contract = await build({ entryPoints: ['src/services/archiveContract.ts'], bundle: true, write: false, format: 'esm' });
+  const { readCompleteList } = await import('data:text/javascript;base64,' + Buffer.from(contract.outputFiles[0].text).toString('base64'));
+  const scope = 'paged-archive';
+  await offline.setUserScope(scope);
+  const rows = Array.from({ length: 101 }, (_, i) => ({ id: `c${String(i).padStart(3, '0')}`, name: `Cliente ${i}` }));
+  const toArchive = list => complete(list.map(row => ({ info: row, quotes: [] })));
+  let token = await offline.getSnapshotToken(scope);
+  assert.equal(await offline.replaceClientsAndQuotes(toArchive(rows), scope, () => true, token), true);
+  assert.equal((await offline.getAllClientsWithQuotes(scope)).length, 101);
+
+  const requests = [];
+  const pager = (source, { failAt = -1, withCount = true } = {}) => async (from, to) => {
+    requests.push([from, to]);
+    if (requests.length - 1 === failAt) throw new Error('network interrupted');
+    return { data: source.slice(from, to + 1), error: null, count: withCount ? source.length : null };
+  };
+  // Interrupted second page: the read fails, so nothing reaches the cache.
+  await assert.rejects(readCompleteList(pager(rows, { failAt: 1 }), 50), /network interrupted/);
+  assert.deepEqual(requests, [[0, 49], [50, 99]]);
+  // A response which is not a confirmed complete list is refused before any write.
+  token = await offline.getSnapshotToken(scope);
+  await assert.rejects(offline.replaceClientsAndQuotes({ clients: rows.slice(0, 50).map(info => ({ info, quotes: [] })) }, scope, () => true, token), /OFFLINE_SNAPSHOT_INCOMPLETE/);
+  await assert.rejects(offline.replaceClientsAndQuotes({ ...toArchive(rows.slice(0, 50)), counts: { clients: 101, quotes: 0 } }, scope, () => true, token), /OFFLINE_SNAPSHOT_INCOMPLETE/);
+  assert.equal((await offline.getAllClientsWithQuotes(scope)).length, 101, 'last valid copy kept');
+
+  // A missing tail (empty page before the declared count) is not an absence.
+  await assert.rejects(readCompleteList(async (from, to) => ({ data: from >= 50 ? [] : rows.slice(from, to + 1), error: null, count: 101 }), 50), /INCOMPLETE:short/);
+  // Rows moving between pages (an insertion shifts the offset) restart later.
+  let inserted = false;
+  await assert.rejects(readCompleteList(async (from, to) => {
+    const list = inserted ? [{ id: 'new', name: 'Nuovo' }, ...rows] : rows;
+    inserted = true;
+    return { data: list.slice(from, to + 1), error: null, count: list.length };
+  }, 50), /INCOMPLETE:count-changed/);
+
+  // A full resume reads three pages once each, with no duplicates.
+  requests.length = 0;
+  const resumed = await readCompleteList(pager(rows), 50);
+  assert.deepEqual(requests, [[0, 49], [50, 99], [100, 149]]);
+  assert.equal(new Set(resumed.map(row => row.id)).size, 101);
+  // Without a server count the end is proven by a short page.
+  requests.length = 0;
+  assert.equal((await readCompleteList(pager(rows, { withCount: false }), 50)).length, 101);
+  assert.equal(requests.length, 3);
+
+  // A genuine remote deletion, in a complete snapshot, is applied locally.
+  const afterDeletion = rows.filter(row => row.id !== 'c042');
+  const confirmed = await readCompleteList(pager(afterDeletion), 50);
+  token = await offline.getSnapshotToken(scope);
+  assert.equal(await offline.replaceClientsAndQuotes(toArchive(confirmed), scope, () => true, token), true);
+  const local = await offline.getAllClientsWithQuotes(scope);
+  assert.equal(local.length, 100);
+  assert.ok(!local.some(client => client.info.id === 'c042'));
+  await offline.setUserScope(undefined);
 });

@@ -13,7 +13,7 @@ const sections = [
   { id: 'settings', label: 'Impostazioni', Icon: Settings },
 ] as const;
 
-type QueueRead = { kind: 'checking' } | { kind: 'unknown' } | { kind: 'known'; count: number; hasUnsupportedOperation: boolean };
+type QueueRead = { kind: 'checking' } | { kind: 'unknown' } | { kind: 'known'; count: number; quarantined: number; held: number; hasUnsupportedOperation: boolean };
 type ReplayStatus = ReturnType<typeof getReplayStatus>;
 type SyncView = {
   userId: string | null;
@@ -43,7 +43,13 @@ function syncPresentation(view: SyncView) {
   const { read, online, replay } = view;
   if (read.kind === 'checking') return { state: 'unknown', text: 'Verifica della coda locale…', Icon: Clock3 };
   if (read.kind === 'unknown') return { state: 'read-error', text: 'Impossibile leggere la coda locale.', Icon: AlertCircle, action: 'Riprova verifica' };
-  if (read.hasUnsupportedOperation) return { state: 'unsupported', text: 'Alcune modifiche richiedono una versione più recente di Myllo. Sono state conservate sul dispositivo.', Icon: AlertCircle };
+  // Quarantined outbox entries (#101) are never deleted: ask for an update.
+  if (read.hasUnsupportedOperation) return {
+    state: 'unsupported', Icon: AlertCircle, action: 'Aggiorna l’app', actionKind: 'reload' as const,
+    text: read.quarantined === 1
+      ? 'Una modifica richiede una versione più recente di Myllo ed è conservata sul dispositivo. Aggiorna l’app per sincronizzarla.'
+      : `${read.quarantined} modifiche richiedono una versione più recente di Myllo e sono conservate sul dispositivo. Aggiorna l’app per sincronizzarle.`,
+  };
   if (!online) return {
     state: 'offline', text: read.count ? `Sei offline. ${waitingLabel(read.count)} Le modifiche restano sul dispositivo.` : 'Sei offline. Le modifiche restano sul dispositivo fino alla riconnessione.', Icon: CloudOff,
   };
@@ -79,7 +85,8 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
         const status = await queueStatus(userId);
         if (!disposed && current === revision) {
           update({ online: navigator.onLine, read: { kind: 'known', ...status }, replay: getReplayStatus(userId), lastReadAt: Date.now() });
-          return !status.hasUnsupportedOperation;
+          // Independent work is still replayable next to quarantined entries.
+          return true;
         }
       } catch {
         if (!disposed && current === revision) update({ online: navigator.onLine, read: { kind: 'unknown' }, replay: getReplayStatus(userId) });
@@ -117,7 +124,12 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
   // Never paint a previous account's count, timestamp or retry state while its
   // async IDB read is being superseded by a change of identity.
   const view = snapshot.userId === userId ? snapshot : initialView(userId);
-  const { state, text, Icon, action } = syncPresentation(view);
+  const presentation = syncPresentation(view);
+  const { state, text, Icon, action } = presentation;
+  const onAction = 'actionKind' in presentation && presentation.actionKind === 'reload'
+    // A reload fetches the current build; the outbox stays in IndexedDB.
+    ? () => window.location.reload()
+    : () => retryAction.current();
   const certainAt = view.replay.lastConfirmedAt ?? view.lastReadAt;
   const certainLabel = view.replay.lastConfirmedAt != null ? 'Ultima sincronizzazione certa' : 'Ultima verifica certa della coda';
   return <header className="mast workspace-header"><div className="workspace-header-inner"><Brand/>
@@ -138,7 +150,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
       <span className="workspace-sync-time">
         {certainAt == null ? 'Nessuna verifica certa ancora.' : <>{certainLabel}: <time dateTime={new Date(certainAt).toISOString()}>{timeFormatter.format(certainAt)}</time></>}
       </span>
-      {action && <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={() => retryAction.current()}>{action}</button>}
+      {action && <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={onAction}>{action}</button>}
     </div>
   </div>
   </header>;
