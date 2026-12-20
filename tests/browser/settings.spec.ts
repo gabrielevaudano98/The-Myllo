@@ -1,0 +1,69 @@
+import { expect, test } from '@playwright/test';
+
+// Synthetic fixture only (#45): no authentication, network or customer data.
+test.beforeEach(async ({ page, baseURL }) => {
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.protocol === 'blob:' || url.protocol === 'data:') return route.continue();
+    if (url.origin === baseURL && !url.pathname.startsWith('/api/')) return route.continue();
+    return route.abort();
+  });
+  await page.goto('/tests/visual/regression.html?view=settings');
+  await expect(page.getByRole('heading', { name: 'Impostazioni', level: 1 })).toBeVisible();
+});
+
+test('sections, theme choice and version are present', async ({ page }) => {
+  for (const name of ['Account', 'Aspetto', 'Dati aziendali', 'Preventivo PDF', 'Moduli riutilizzabili', 'Informazioni']) {
+    await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible();
+  }
+  const theme = page.getByRole('radiogroup', { name: 'Tema dell’app' });
+  await expect(theme.getByRole('radio')).toHaveText(['Chiaro', 'Scuro', 'Sistema']);
+  await expect(theme.getByRole('radio', { name: 'Chiaro' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('app-version')).toHaveText(/^(v\d+\.\d+\.\d+|dev)/);
+});
+
+test('company section validates inline, previews the PDF header and saves per section', async ({ page }) => {
+  const company = page.getByRole('form', { name: 'Dati aziendali' });
+  const save = company.getByRole('button', { name: 'Salva dati aziendali' });
+  await expect(save).toBeDisabled();
+
+  const email = company.getByRole('textbox', { name: /Email o PEC/ });
+  await company.getByRole('textbox', { name: /Codice fiscale/ }).fill('');
+  await email.fill('non-valida');
+  await email.blur();
+  await expect(company.getByText('Email non valida')).toBeVisible();
+  await expect(email).toHaveAttribute('aria-invalid', 'true');
+  await expect(company.getByText('Modifiche non salvate')).toBeVisible();
+  await save.click();
+  await expect(email).toBeFocused();
+  await expect(company.getByText(/Salvato/)).toHaveCount(0);
+
+  await email.fill('info@example.invalid');
+  await company.getByRole('textbox', { name: /Ragione sociale/ }).fill('Bottega sintetica');
+  await expect(company.getByRole('group', { name: 'Anteprima intestazione del PDF' })).toContainText('Bottega sintetica');
+  await save.click();
+  await expect(company.getByRole('status').filter({ hasText: /Salvato/ })).toBeVisible();
+  await expect(save).toBeDisabled();
+});
+
+test('PDF section validates the QR address and shows the target', async ({ page }) => {
+  const pdf = page.getByRole('form', { name: 'Preventivo PDF' });
+  const site = pdf.getByRole('textbox', { name: /Sito web per il QR code/ });
+  await site.fill('ftp://esempio.invalid');
+  await site.blur();
+  await expect(pdf.getByText(/http:\/\/ o https:\/\//).first()).toBeVisible();
+  await site.fill('esempio.invalid');
+  await expect(pdf.getByRole('group', { name: 'Anteprima piè di pagina del PDF' })).toContainText('esempio.invalid');
+});
+
+test('leaving with unsaved changes asks first and keeps the draft', async ({ page }) => {
+  const name = page.getByRole('textbox', { name: /Ragione sociale/ });
+  await name.fill('Bozza da proteggere');
+  await page.getByRole('button', { name: 'Archivio' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Uscire senza salvare?' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Continua a modificare' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Continua a modificare' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(name).toHaveValue('Bozza da proteggere');
+});

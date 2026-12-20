@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Check } from 'lucide-react';
-import { Button } from '../../components/Button';
+import { ArrowLeft } from 'lucide-react';
+import { Button, InlineStatus } from '../../components/ui';
 import { ModulesSettingsSection } from '../../components/ModulesSettingsSection';
 import { CompanySettings } from '../../types';
 import { saveFeedback, type SaveOutcome, type SettingsCommand } from '../domain/settingsSave';
@@ -44,11 +44,15 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
     <h1>Moduli riutilizzabili</h1>
     <ModulesSettingsSection savedModules={localModules} onChange={modules => { setFeedback(null); setLocalModules(modules); }} onEditingChange={setEditing} disabled={saving}/>
     <div className="settings-save">
-      {feedback?.tone === 'error' && <div role="alert">{feedback.message}</div>}
-      <div role="status">{editing ? 'Conferma o annulla il modulo prima di salvare.' : hasChanges ? 'Modifiche da salvare' : feedback?.tone === 'success' ? feedback.message : ''}</div>
+      <div className="settings-save__status">
+        {feedback?.tone === 'error' ? <InlineStatus tone="danger" title="Non salvato">{feedback.message}</InlineStatus>
+          : editing ? <InlineStatus tone="warning" quiet>Conferma o annulla il modulo prima di salvare.</InlineStatus>
+          : hasChanges ? <InlineStatus tone="warning" quiet>Modifiche non salvate</InlineStatus>
+          : feedback?.tone === 'success' ? <InlineStatus tone="success" quiet>{feedback.message}</InlineStatus> : null}
+      </div>
       <div className="module-actions">
-        <Button variant="outline" disabled={!hasChanges || locked} onClick={() => setLocalModules(savedModules)}>Annulla modifiche</Button>
-        <Button disabled={!hasChanges || locked} onClick={() => void handleSave()}><Check size={18} aria-hidden/>{saving ? 'Salvataggio…' : 'Salva modifiche'}</Button>
+        <Button variant="ghost" disabled={!hasChanges || locked} onClick={() => setLocalModules(savedModules)}>Annulla modifiche</Button>
+        <Button loading={saving} disabled={!hasChanges || locked} onClick={() => void handleSave()}>{saving ? 'Salvataggio…' : 'Salva modifiche'}</Button>
       </div>
     </div>
   </div>;

@@ -24,7 +24,7 @@ import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { importWithRetry } from './services/chunkRecovery';
 import { DEFAULT_SETTINGS } from './constants/defaults';
 import toast from 'react-hot-toast';
-import { readTheme, persistTheme, applyTheme } from './utils/theme';
+import { readThemePreference, persistThemePreference, resolveTheme, applyTheme, type ThemePreference } from './utils/theme';
 
 const QuoteEditor = React.lazy(() => importWithRetry(() => import('./pages/QuoteEditor')).then(m => ({ default: m.QuoteEditor })));
 const SettingsScreen = React.lazy(() => importWithRetry(() => import('./pages/SettingsScreen')).then(m => ({ default: m.SettingsScreen })));
@@ -111,10 +111,15 @@ const Workspace: React.FC = () => {
     onConfirm: () => {}
   });
 
-  const [theme, setTheme] = useState<'light' | 'dark'>(readTheme);
+  const [theme, setTheme] = useState<ThemePreference>(readThemePreference);
   useEffect(() => {
-    applyTheme(theme);
-    persistTheme(theme);
+    applyTheme(resolveTheme(theme));
+    persistThemePreference(theme);
+    if (theme !== 'system' || typeof matchMedia !== 'function') return;
+    const query = matchMedia('(prefers-color-scheme: dark)');
+    const follow = () => applyTheme(resolveTheme('system'));
+    query.addEventListener('change', follow);
+    return () => query.removeEventListener('change', follow);
   }, [theme]);
 
   const selectedClient = clients.find(c => c.info.id === selectedClientId) || null;
