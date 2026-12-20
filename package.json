@@ -14,12 +14,12 @@
     "test:visual": "playwright test -c playwright.visual.config.ts"
   },
   "dependencies": {
-    "@capacitor/android": "^8.0.0",
-    "@capacitor/core": "^8.0.0",
-    "@capacitor/ios": "^8.0.0",
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/ios": "^8.7.1",
     "@neon/neon-js": "0.10.3",
-    "jspdf": "^2.5.2",
-    "jspdf-autotable": "^3.8.4",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lucide-react": "^0.556.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.1",
@@ -29,7 +29,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@capacitor/assets": "^3.0.5",
-    "@capacitor/cli": "^8.0.0",
+    "@capacitor/cli": "^8.7.1",
     "@dyad-sh/react-vite-component-tagger": "^0.8.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.66.1",
