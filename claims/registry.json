@@ -118,50 +118,6 @@
       "checkpoint": "Independent CSS contrast, keyboard focus, touch size, responsive 320 and zoom/dark synthetic tests only; Login.tsx reserved by #137. No closure until field errors/real device/SR."
     },
     {
-      "id": "sol-20261220-sync-errors-cedar",
-      "role": "Sol",
-      "issues": [
-        29,
-        47,
-        36
-      ],
-      "paths": [
-        "src/services/errors.ts",
-        "src/pages/QuoteEditor.tsx",
-        "src/components/SettingsPage.tsx",
-        "tests/errors.test.mjs",
-        "tests/browser/settings.spec.ts",
-        "tests/browser/quote-editor-steps.spec.ts",
-        "tests/visual/regression.tsx",
-        "tests/visual/quote-fixture.tsx",
-        "docs/DESIGN-SYSTEM.md",
-        "src/domain/syncRetry.ts",
-        "src/services/offline.ts",
-        "src/services/db.ts",
-        "src/components/Header.tsx",
-        "tests/offline.test.mjs",
-        "tests/browser/sync-status.spec.ts",
-        "docs/adr/0002-offline-outbox.md",
-        "tests/db-retry.test.mjs",
-        "src/components/RichTextEditor.tsx",
-        "src/styles/rich-text.css",
-        "src/components/ModulesSettingsSection.tsx",
-        "src/pages/ModulesSettings.tsx",
-        "src/components/QuoteWizardStep1.tsx",
-        "tests/rich-text-a11y.test.mjs",
-        "tests/browser/quote-modules.spec.ts",
-        "tests/browser/rich-text.spec.ts",
-        "docs/UX-CLIENT-QUOTE-AUDIT.md"
-      ],
-      "baseSha": "9def36d172b44a4bbcbc589ea6b504abd48387d3",
-      "branch": "codex/003-29-47-residual-cedar",
-      "state": "working",
-      "updatedAt": "2026-12-20T20:48:25.465Z",
-      "reviewAfter": "2026-12-21T00:38:17.711Z",
-      "pr": 161,
-      "checkpoint": "PR #161 head 969398ba72e419f65ca025523c6f22fa88212178. Independent review favorable for scoped increment; exact local/CI/preview gates pending; acceptance residuals explicitly remain open. No prod data; do not duplicate."
-    },
-    {
       "id": "astra-20261220-architecture-spruce",
       "role": "Astra",
       "issues": [
@@ -189,13 +145,13 @@
       "paths": [
         "@merge/main"
       ],
-      "baseSha": "9def36d172b44a4bbcbc589ea6b504abd48387d3",
+      "baseSha": "ddbbd0dc95c2e91544b13c66b6b92659378b8254",
       "branch": "main",
       "state": "working",
-      "updatedAt": "2026-12-20T20:56:04.397Z",
+      "updatedAt": "2026-12-20T20:58:20.468Z",
       "reviewAfter": "2026-12-20T21:56:04.397Z",
-      "pr": 161,
-      "checkpoint": "Integrate #161 exact head after 396 Node/546 browser/26 visual local and exact GitHub 50678015130 SUCCESS, preview READY; verify main and PR before merge. No provider changes."
+      "pr": 160,
+      "checkpoint": "PR #161 published exact main ddbbd0d / production READY with alias & public assets and 15m grouped error check. Now integrate separately CI-green #160 docs-only after clean candidate on new runtime tree and local retests; no stale-head code merge."
     }
   ]
 }
