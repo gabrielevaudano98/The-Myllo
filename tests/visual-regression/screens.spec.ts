@@ -2,7 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 // Synthetic fixture only (tests/visual/regression.tsx). No real data, no network, frozen clock.
 const FROZEN = new Date('2026-12-18T10:00:00Z');
-const css = '*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;caret-color:transparent!important}';
+// Georgia is a system font: CI and local machines fall back to different serifs. Alias it (and any
+// monospace text) to the bundled Work Sans so pixels depend only on the repository, not the host.
+const fonts = '@font-face{font-family:Georgia;src:url("/assets/fonts/WorkSans-Variable.woff2") format("woff2");font-weight:100 900}';
+const css = fonts + '*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;caret-color:transparent!important}';
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => {
@@ -15,7 +18,7 @@ test.beforeEach(async ({ page }) => {
 async function open(page: Page, query: string) {
   await page.goto(`/tests/visual/regression.html?${query}`);
   await page.addStyleTag({ content: css });
-  await page.evaluate(() => document.fonts.ready.then(() => document.fonts.load('16px "Work Sans"')));
+  await page.evaluate(() => document.fonts.ready.then(() => Promise.all([document.fonts.load('16px "Work Sans"'), document.fonts.load('16px Georgia')])));
 }
 
 const cases: { name: string; query: string; prepare?: (page: Page) => Promise<void> }[] = [
