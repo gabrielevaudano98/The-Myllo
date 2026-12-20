@@ -1,4 +1,4 @@
-import { getReplayStatus, queueStatus, processQueue } from '../services/offline';
+import { getReplayStatus, queueStatus, processQueue, retryQueueEntry, type BlockedOperation } from '../services/offline';
 import { useAuth } from '../hooks/useAuth';
 import React from 'react';
 import { AlertCircle, CheckCircle2, Clock3, CloudOff, RefreshCw, Settings, UsersRound, FileText } from 'lucide-react';
@@ -13,7 +13,7 @@ const sections = [
   { id: 'settings', label: 'Impostazioni', Icon: Settings },
 ] as const;
 
-type QueueRead = { kind: 'checking' } | { kind: 'unknown' } | { kind: 'known'; count: number; quarantined: number; held: number; hasUnsupportedOperation: boolean };
+type QueueRead = { kind: 'checking' } | { kind: 'unknown' } | { kind: 'known'; count: number; quarantined: number; held: number; blocked: number; waiting: number; blockedOperations: BlockedOperation[]; hasUnsupportedOperation: boolean };
 type ReplayStatus = ReturnType<typeof getReplayStatus>;
 type SyncView = {
   userId: string | null;
@@ -32,7 +32,18 @@ function initialView(userId: string | null): SyncView {
 }
 
 const waitingLabel = (count: number) => count === 1 ? '1 modifica da sincronizzare.' : `${count} modifiche da sincronizzare.`;
+const operationLabels: Record<string, string> = {
+  createClient: 'Nuovo cliente', updateClient: 'Modifica cliente', deleteClient: 'Eliminazione cliente',
+  createQuote: 'Nuovo preventivo', updateQuote: 'Modifica preventivo', deleteQuote: 'Eliminazione preventivo',
+  upsertCompanySettings: 'Impostazioni aziendali',
+};
+const blockReasonLabels: Record<string, string> = {
+  validation: 'dati non accettati dal server', forbidden: 'operazione non autorizzata',
+  'not-found': 'elemento non più presente sul server', conflict: 'in conflitto con i dati sul server',
+  rejected: 'rifiutata dal server',
+};
 const syncErrorLabel = (reason?: string) => {
+  if (reason === 'blocked') return 'Alcune modifiche sono state rifiutate dal server. Restano sul dispositivo.';
   if (reason === 'unauthorized' || reason === 'session') return 'Sessione non verificata. Le modifiche restano sul dispositivo.';
   if (reason === 'lock-unavailable') return 'Non è possibile coordinare la sincronizzazione in questo browser. Le modifiche restano sul dispositivo.';
   if (reason === 'queue-read') return 'Impossibile leggere la coda locale.';
@@ -53,6 +64,14 @@ function syncPresentation(view: SyncView) {
   if (!online) return {
     state: 'offline', text: read.count ? `Sei offline. ${waitingLabel(read.count)} Le modifiche restano sul dispositivo.` : 'Sei offline. Le modifiche restano sul dispositivo fino alla riconnessione.', Icon: CloudOff,
   };
+  // Rejected operations (#29) are never retried automatically: offer a selective retry.
+  if (read.blocked) return {
+    state: 'blocked', Icon: AlertCircle,
+    ...(read.count > read.blocked ? { action: 'Sincronizza le altre' } : {}),
+    text: read.blocked === 1
+      ? 'Una modifica è stata rifiutata dal server ed è conservata sul dispositivo. Le modifiche che ne dipendono restano in attesa.'
+      : `${read.blocked} modifiche sono state rifiutate dal server e sono conservate sul dispositivo. Le modifiche che ne dipendono restano in attesa.`,
+  };
   if (replay.state === 'error') return { state: 'sync-error', text: syncErrorLabel(replay.reason), Icon: AlertCircle, action: 'Riprova sincronizzazione' };
   if (replay.state === 'syncing') return { state: 'syncing', text: 'Sincronizzazione in corso…', Icon: RefreshCw };
   if (read.count) return { state: 'pending', text: waitingLabel(read.count), Icon: Clock3, action: 'Sincronizza ora' };
@@ -66,6 +85,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
   const { userId } = useAuth();
   const [snapshot, setSnapshot] = React.useState(() => initialView(userId));
   const retryAction = React.useRef<() => void>(() => {});
+  const retryEntryAction = React.useRef<(key: IDBValidKey) => void>(() => {});
 
   React.useEffect(() => {
     let disposed = false;
@@ -102,7 +122,21 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
       update({ retrying: true });
       void (async () => {
         const readable = await refresh();
-        if (readable && !disposed && navigator.onLine) await processQueue(userId);
+        // An explicit request also retries work waiting for its backoff.
+        if (readable && !disposed && navigator.onLine) await processQueue(userId, { manual: true });
+      })().catch(() => undefined).finally(() => {
+        retrying = false;
+        update({ retrying: false });
+        if (!disposed) void refresh();
+      });
+    };
+    // Selective retry of one rejected operation; the queue order is unchanged.
+    retryEntryAction.current = (key) => {
+      if (disposed || retrying || !userId) return;
+      retrying = true;
+      update({ retrying: true });
+      void (async () => {
+        if (await retryQueueEntry(key, userId) && !disposed && navigator.onLine) await processQueue(userId, { manual: true });
       })().catch(() => undefined).finally(() => {
         retrying = false;
         update({ retrying: false });
@@ -117,6 +151,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
     return () => {
       disposed = true;
       retryAction.current = () => {};
+      retryEntryAction.current = () => {};
       events.forEach(name => window.removeEventListener(name, refreshEvent));
     };
   }, [userId]);
@@ -152,6 +187,12 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
       </span>
       {action && <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={onAction}>{action}</button>}
     </div>
+    {state === 'blocked' && view.read.kind === 'known' && <ul className="workspace-sync-blocked" aria-label="Modifiche rifiutate dal server">
+      {view.read.blockedOperations.map(op => <li key={String(op.key)}>
+        <span>{operationLabels[op.type] ?? 'Modifica'}{op.label ? `: ${op.label}` : ''} — {blockReasonLabels[op.reason] ?? blockReasonLabels.rejected}</span>
+        <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Riprova</button>
+      </li>)}
+    </ul>}
   </div>
   </header>;
 }

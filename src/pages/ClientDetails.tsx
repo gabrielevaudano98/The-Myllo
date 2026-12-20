@@ -66,7 +66,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({
       <button className="quiet" onClick={onBack}>‹ Archivio</button>
       <div className="line flex-wrap">
         <h1 className="font-serif text-3xl">{client.info.name}</h1>
-        <button className="quiet" onClick={onEditClient}>Modifica contatti</button>
+        <button className="quiet" id="edit-client-action" onClick={onEditClient}>Modifica contatti</button>
       </div>
       <div className="flex flex-wrap gap-4 text-sm">
         <span data-testid="client-summary">{customerDescriptor(client.info)}</span>

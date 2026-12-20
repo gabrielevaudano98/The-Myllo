@@ -2,6 +2,7 @@ import { customerMatches } from './domain/customer';
 import { useSession } from './contexts/SessionContext';
 import { deleteQuoteConfirmation } from './domain/deleteConfirmation';
 import { matchKey, quoteKey } from './domain/quote';
+import { persistSort, readSort, sortClients, type SortOption } from './domain/clientSort';
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
@@ -15,6 +16,7 @@ import { Dashboard } from './pages/Dashboard';
 import { ClientDetails } from './pages/ClientDetails';
 import { Loader2 } from 'lucide-react';
 import { ClientForm } from '../components/ClientForm';
+import { pickFocusTarget } from './domain/focusReturn';
 import { useMobileEnhancements } from './hooks/useMobileEnhancements';
 import * as offline from './services/offline';
 import { createSaveGuard, executeSettingsCommand, saveFeedback, type SettingsCommand, type SaveOutcome as SettingsSaveOutcome } from './domain/settingsSave';
@@ -39,7 +41,6 @@ enum Screen {
   MODULES_SETTINGS = 'MODULES_SETTINGS'
 }
 
-type SortOption = 'newest' | 'oldest' | 'alphabetical' | 'alphabetical_reverse';
 
 export const App: React.FC = () => {
   const { userId, isLoading, sessionError, refreshSession } = useSession();
@@ -93,7 +94,8 @@ const Workspace: React.FC = () => {
 
   const [documents, setDocuments] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [sortOption, setSortOption] = useState<SortOption>('newest');
+  const [sortOption, setSortOption] = useState<SortOption>(() => readSort(userId));
+  const changeSort = useCallback((v: SortOption) => { setSortOption(v); persistSort(userId, v); }, [userId]);
 
   const [modalConfig, setModalConfig] = useState<{
     isOpen: boolean;
@@ -118,22 +120,39 @@ const Workspace: React.FC = () => {
   const selectedClient = clients.find(c => c.info.id === selectedClientId) || null;
   const selectedQuote = selectedClient?.quotes.find(q => q.id === selectedQuoteId) || null;
 
+  // Full archive (not the search-filtered list) so duplicate hints see every client.
+  const clientInfos = useMemo(() => clients.map(c => c.info), [clients]);
+
+  // Control that opened the client form, kept to restore focus when the form closes.
+  const formOpener = useRef<{ element: HTMLElement | null; id: string } | null>(null);
+  const openClientForm = (target: Screen.CREATE_CLIENT | Screen.EDIT_CLIENT, openerId: string) => {
+    const active = document.activeElement;
+    formOpener.current = { element: active instanceof HTMLElement && active !== document.body ? active : null, id: openerId };
+    setScreen(target);
+  };
+  useEffect(() => {
+    if (screen === Screen.CREATE_CLIENT || screen === Screen.EDIT_CLIENT) return;
+    const opener = formOpener.current;
+    if (!opener) return;
+    formOpener.current = null;
+    const target = pickFocusTarget(
+      opener.element,
+      () => document.getElementById(opener.id),
+      () => {
+        const heading = document.querySelector<HTMLElement>('#workspace-main h1');
+        if (heading && !heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+        return heading;
+      },
+    );
+    target?.focus();
+  }, [screen]);
+
   const filteredClients = useMemo(() => {
     const term = matchKey(searchTerm);
     const result = clients.filter(({ info, quotes }) =>
       customerMatches(info, searchTerm) ||
       quotes.some(q => quoteKey(q).includes(term)));
-    return result.sort((a, b) => {
-      const dateA = new Date(a.info.createdAt || 0).getTime();
-      const dateB = new Date(b.info.createdAt || 0).getTime();
-      switch (sortOption) {
-        case 'newest': return dateB - dateA;
-        case 'oldest': return dateA - dateB;
-        case 'alphabetical': return a.info.name.localeCompare(b.info.name);
-        case 'alphabetical_reverse': return b.info.name.localeCompare(a.info.name);
-        default: return 0;
-      }
-    });
+    return sortClients(result, sortOption);
   }, [clients, searchTerm, sortOption]);
 
   const modalTrigger = useRef<HTMLElement | null>(null);
@@ -277,8 +296,8 @@ const Workspace: React.FC = () => {
             searchTerm={searchTerm}
             setSearchTerm={setSearchTerm}
             sortOption={sortOption}
-            setSortOption={setSortOption}
-            onCreateClient={() => setScreen(Screen.CREATE_CLIENT)}
+            setSortOption={changeSort}
+            onCreateClient={() => openClientForm(Screen.CREATE_CLIENT, 'new-client-action')}
             onOpenClient={openClientDetails}
             onDeleteClient={requestDeleteClient}
           />
@@ -288,6 +307,7 @@ const Workspace: React.FC = () => {
           <div className="max-w-4xl mx-auto">
             <ClientForm
               initialData={screen === Screen.EDIT_CLIENT && selectedClient ? selectedClient.info : undefined}
+              existingClients={clientInfos}
               onSave={screen === Screen.EDIT_CLIENT ? handleUpdateClient : handleCreateClient}
               onCancel={() => setScreen(screen === Screen.EDIT_CLIENT && selectedClient ? Screen.CLIENT_DETAILS : Screen.DASHBOARD)}
             />
@@ -298,7 +318,7 @@ const Workspace: React.FC = () => {
           <ClientDetails
             client={selectedClient}
             onBack={() => setScreen(Screen.DASHBOARD)}
-            onEditClient={() => setScreen(Screen.EDIT_CLIENT)}
+            onEditClient={() => openClientForm(Screen.EDIT_CLIENT, 'edit-client-action')}
             onCreateQuote={(type, subject) => handleCreateQuote(type, subject)}
             onOpenQuote={(quoteId) => handleOpenQuote(quoteId, selectedClient.info.id)}
             onDeleteQuote={requestDeleteQuote}

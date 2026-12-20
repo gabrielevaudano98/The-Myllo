@@ -2,10 +2,10 @@ import { customerMatches, customerDescriptor } from '../domain/customer';
 import '../styles/registry.css';
 import React from 'react';
 import { Client } from '../../types';
-import { Plus, Search, Trash2, ChevronRight } from 'lucide-react';
+import { Plus, Search, Trash2, MoreVertical, ChevronRight } from 'lucide-react';
+import type { SortOption as Sort } from '../domain/clientSort';
 import { compareQuotesNewest, compareQuotesOldest, money, quoteKey, quoteLabel, matchKey } from '../domain/quote';
 
-type Sort = 'newest' | 'oldest' | 'alphabetical' | 'alphabetical_reverse';
 interface DashboardProps {
   documents: boolean;
   setDocuments: (value: boolean) => void;
@@ -19,6 +19,35 @@ interface DashboardProps {
   onOpenClient: (clientId: string) => void;
   onDeleteClient: (clientId: string) => void;
 }
+
+const ClientMenu: React.FC<{ name: string; onDelete: () => void }> = ({ name, onDelete }) => {
+  const [open, setOpen] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const menu = React.useRef<HTMLDivElement>(null);
+  const id = React.useId();
+  const close = (restoreFocus = true) => { setOpen(false); if (restoreFocus) trigger.current?.focus(); };
+  React.useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const away = (ev: PointerEvent) => {
+      if (!menu.current?.contains(ev.target as Node) && !trigger.current?.contains(ev.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
+  const onKey = (ev: React.KeyboardEvent) => {
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); }
+    else if (ev.key === 'Tab') setOpen(false);
+  };
+  return <div className="client-menu" onKeyDown={onKey}>
+    <button ref={trigger} type="button" className="remove" aria-label={'Altre azioni per ' + name}
+      aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(o => !o)}><MoreVertical size={18}/></button>
+    {open && <div ref={menu} id={id} role="menu" aria-label={'Azioni per ' + name} className="client-menu-list">
+      <button type="button" role="menuitem" aria-label={'Elimina cliente ' + name}
+        onClick={() => { trigger.current?.focus(); setOpen(false); onDelete(); }}><Trash2 size={16}/>Elimina cliente</button>
+    </div>}
+  </div>;
+};
 
 export const Dashboard: React.FC<DashboardProps> = ({
   documents, setDocuments, onOpenQuote, filteredClients,
@@ -48,7 +77,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   return <section className="book registry">
     <div className="line">
       <h1>{documents ? 'Preventivi' : 'Clienti'}</h1>
-      <button className="action" onClick={documents ? () => { setSearchTerm(''); setDocuments(false); } : onCreateClient}><Plus size={18}/>{documents ? "Nuovo preventivo" : "Nuovo cliente"}</button>
+      <button className="action" id={documents ? undefined : 'new-client-action'} onClick={documents ? () => { setSearchTerm(''); setDocuments(false); } : onCreateClient}><Plus size={18}/>{documents ? "Nuovo preventivo" : "Nuovo cliente"}</button>
     </div>
     <div className="line controls">
       <label><Search size={19}/><input type="search" aria-label="Cerca cliente, città, telefono, oggetto o numero preventivo"
@@ -72,7 +101,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <span><strong>{info.name}</strong><small>{customerDescriptor(info)}</small></span>
         <small>{quotes.length} {quotes.length === 1 ? 'preventivo' : 'preventivi'}</small><ChevronRight size={17}/>
       </button>
-      <button className="remove" aria-label={'Elimina cliente ' + info.name} onClick={() => onDeleteClient(info.id)}><Trash2 size={16}/></button>
+      <ClientMenu name={info.name} onDelete={() => onDeleteClient(info.id)}/>
     </div>)}
   </section>;
 };

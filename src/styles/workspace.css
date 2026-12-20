@@ -94,6 +94,11 @@ html.dark {
 .workspace-sync[data-sync-state="pending"] .workspace-sync-message,
 .workspace-sync[data-sync-state="unsupported"] .workspace-sync-message { color: var(--ink); font-weight: 500; }
 .workspace-sync-time { font-size: .75rem; white-space: normal; }
+.workspace-sync[data-sync-state="blocked"] .workspace-sync-icon { color: var(--danger); }
+.workspace-sync[data-sync-state="blocked"] .workspace-sync-message { color: var(--ink); font-weight: 500; }
+.workspace-sync-blocked { flex-basis: 100%; margin: 0; padding: 0 0 0 25px; list-style: none; display: grid; gap: 4px; }
+.workspace-sync-blocked li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: var(--ink); }
+.workspace-sync-blocked li > span { min-width: 0; overflow-wrap: anywhere; }
 .workspace-sync-retry {
   min-height: 44px; padding: 4px 11px; border: 1px solid var(--rule); border-radius: var(--radius-control);
   background: var(--panel); color: var(--ink); font: inherit; font-weight: 600; white-space: normal;

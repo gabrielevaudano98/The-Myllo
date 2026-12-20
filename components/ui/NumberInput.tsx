@@ -1,43 +1,67 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { formatNumberText, resolveEdit } from '../../src/domain/numberInput';
 
 interface NumberInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> {
   value: number;
+  /** Kept for compatibility: parsing is always strict now. */
   strictDecimal?: boolean;
+  /** Show an error when the field is left empty. */
+  required?: boolean;
+  /** Value emitted when the field is emptied. If omitted, emptying keeps the last valid value. */
+  emptyValue?: number;
   onChange: (value: number) => void;
 }
 
-const parseValue = (value: string, strict: boolean) => {
-  const normalized = value.trim().replace(',', '.');
-  if (strict && !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return 0;
-  const parsed = parseFloat(normalized || '0');
-  return Number.isNaN(parsed) ? 0 : parsed;
-};
-
-export const NumberInput: React.FC<NumberInputProps> = ({ value, onChange, className, strictDecimal = false, ...props }) => {
-  const [strVal, setStrVal] = useState(value === 0 ? '' : value.toString());
+export const NumberInput: React.FC<NumberInputProps> = ({
+  value, onChange, className, strictDecimal: _strict, required, emptyValue, onBlur, ...props
+}) => {
+  const [text, setText] = useState(formatNumberText(value));
+  const [error, setError] = useState<string | undefined>();
+  const committed = useRef(value);
+  const errorId = useId();
 
   useEffect(() => {
-    const currentParsed = parseValue(strVal, strictDecimal);
-    if (currentParsed !== value) {
-      setStrVal(value === 0 ? '' : value.toString());
+    if (value !== committed.current) {
+      committed.current = value;
+      setText(formatNumberText(value));
+      setError(undefined);
     }
-  }, [value, strictDecimal]);
+  }, [value]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newVal = e.target.value;
-    setStrVal(newVal);
-    
-    onChange(parseValue(newVal, strictDecimal));
+    const raw = e.target.value;
+    setText(raw);
+    const result = resolveEdit(raw, { required, emptyValue });
+    setError(result.error);
+    if (result.commit !== undefined) {
+      committed.current = result.commit;
+      onChange(result.commit);
+    }
   };
 
+  const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+    // Empty without an explicit empty value: show the kept value again unless it is required.
+    if (text.trim() === '' && emptyValue === undefined && !required) setText(formatNumberText(committed.current));
+    onBlur?.(e);
+  };
+
+  const describedBy = [props['aria-describedby'], error ? errorId : undefined].filter(Boolean).join(' ') || undefined;
+  const invalid = Boolean(error) || props['aria-invalid'] === true || props['aria-invalid'] === 'true';
+
   return (
-    <input
-      {...props}
-      type="text"
-      inputMode="decimal"
-      value={strVal}
-      onChange={handleChange}
-      className={className}
-    />
+    <>
+      <input
+        {...props}
+        type="text"
+        inputMode="decimal"
+        value={text}
+        onChange={handleChange}
+        onBlur={handleBlur}
+        className={className}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+      />
+      {error && <span id={errorId} role="alert" className="block text-xs text-red-600 dark:text-red-400">{error}</span>}
+    </>
   );
 };

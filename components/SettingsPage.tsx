@@ -8,6 +8,7 @@ import type { SaveOutcome, SettingsCommand } from '../src/domain/settingsSave';
 import { pruneEdits, createDraftStore, type SettingsEdits } from '../src/domain/settingsDraft';
 import '../src/styles/settings.css';
 import { StoragePanel } from '../src/components/StoragePanel';
+import { APP_VERSION_LABEL } from '../src/utils/appVersion';
 
 const draftStore = createDraftStore();
 
@@ -126,6 +127,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
           </section>
           <AccountSecurity />
           {session?.user.id && <StoragePanel userId={session.user.id} />}
+          <section className="settings-section" aria-labelledby="about-title">
+            <h2 id="about-title">Informazioni</h2>
+            <p className="settings-muted">Versione app: <span data-testid="app-version">{APP_VERSION_LABEL}</span></p>
+          </section>
         </div>
         <form className="settings-stack" onSubmit={handleSave}>
           <fieldset disabled={busy} className="settings-section">
