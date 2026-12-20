@@ -1,6 +1,7 @@
 import { resolvePdfLanguage } from '../domain/pdfLanguage';
 import { useQuoteEmail } from '../hooks/useQuoteEmail';
 import { totals, priced, money, requiresPricingReview, quoteLabel, discountError } from '../domain/quote';
+import { emptyHistory, recordEdit, undo as undoStep, redo as redoStep, changeKey, canUndo, canRedo, type HistoryState } from '../domain/editHistory';
 import { quotePricingIssue } from '../domain/roomLines';
 import { deliveryChecks, isValidEmail, normalizeEmail, type DeliveryIssue } from '../domain/deliveryChecks';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
@@ -10,7 +11,7 @@ import { ModuleLeaveDialog } from '../components/ModuleLeaveDialog';
 import { templatesForQuote } from '../domain/modules';
 import { QuotePreview, QuoteSummary, QuoteDiscountField } from '../components/QuotePreview';
 import { RoomForm } from '../../components/RoomForm';
-import { ArrowRight, Download } from 'lucide-react';
+import { ArrowRight, Download, Undo2, Redo2 } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
 import { resolveQrTarget } from '../domain/qrTarget';
@@ -21,6 +22,12 @@ import GenericEditor from '../../components/GenericEditor';
 import { RenderingPhotosSection } from '../components/RenderingPhotosSection';
 import '../styles/quote-editor.css';
 import toast from 'react-hot-toast';
+
+// What undo/redo restores: rows, quantities and prices. Sends and other documents are untouched.
+type EditSnapshot = Pick<Quote, 'rooms' | 'workItems' | 'externalArea'>;
+const snapshotOf = (quote: Quote): EditSnapshot => ({ rooms: quote.rooms, workItems: quote.workItems, externalArea: quote.externalArea });
+const sameContent = (a: EditSnapshot, b: EditSnapshot) =>
+  JSON.stringify([a.rooms, a.workItems, a.externalArea]) === JSON.stringify([b.rooms, b.workItems, b.externalArea]);
 
 interface QuoteEditorProps {
   selectedQuote?: Quote | null;
@@ -107,8 +114,24 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const [returnToSummary, setReturnToSummary] = useState(false);
   const { handleSendEmail, isSendingEmail } = useQuoteEmail(pdfDoc, pdfName, pdfDelivery?.client || selectedClientInfo, pdfDelivery?.quote || localQuote);
 
+  const history = useRef<HistoryState<EditSnapshot>>(emptyHistory());
+  const historyQuoteId = useRef(selectedQuote.id);
+  const [historyFlags, setHistoryFlags] = useState({ undo: false, redo: false });
+  const syncHistoryFlags = () => setHistoryFlags(previous => {
+    const flags = { undo: canUndo(history.current), redo: canRedo(history.current) };
+    return previous.undo === flags.undo && previous.redo === flags.redo ? previous : flags;
+  });
+  const resetHistory = () => { history.current = emptyHistory(); syncHistoryFlags(); };
+
   // The room form saves separately. Ignore older snapshots while a local removal is pending.
   useEffect(() => {
+    if (historyQuoteId.current !== selectedQuote.id) {
+      historyQuoteId.current = selectedQuote.id;
+      resetHistory();
+    } else if (writeStatus === 'ready' && !sameContent(snapshotOf(selectedQuote), snapshotOf(latestQuote.current))) {
+      // Conflict or remote replacement: older snapshots no longer describe this document.
+      resetHistory();
+    }
     if (pendingRooms.current === selectedQuote.rooms) pendingRooms.current = null;
     const rooms = pendingRooms.current ?? selectedQuote.rooms;
     const source = writeStatus === 'ready' && !editingModule && !reviewSaving && !needsPricingReview ? selectedQuote : latestQuote.current;
@@ -135,8 +158,18 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
 
   const { totalCost } = totals(localQuote);
   const discountValidationError = validateDiscountText(localQuote, discountText);
-  const updateQuoteData = useCallback((patch: Partial<Quote>) => {
+  const updateQuoteData = useCallback((patch: Partial<Quote>, fromHistory = false) => {
     if (patch.rooms) pendingRooms.current = patch.rooms;
+    if (!fromHistory && ('rooms' in patch || 'workItems' in patch || 'externalArea' in patch)) {
+      const before = snapshotOf(latestQuote.current);
+      const changed = ('rooms' in patch && patch.rooms !== before.rooms) || ('workItems' in patch && patch.workItems !== before.workItems)
+        || ('externalArea' in patch && patch.externalArea !== before.externalArea);
+      if (changed) {
+        const key = changeKey(before.workItems as any, patch.workItems as any) ?? changeKey(before.rooms as any, patch.rooms as any);
+        history.current = recordEdit(history.current, before, key, Date.now());
+        syncHistoryFlags();
+      }
+    }
     const next = priced({ ...latestQuote.current, ...patch });
     latestQuote.current = next;
     setLocalQuote(next);
@@ -155,6 +188,33 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       }
     });
   }, [onUpdateQuote]);
+
+  const applyHistory = useCallback((direction: 'undo' | 'redo') => {
+    if (writeStatus !== 'ready' || editingModule || reviewing.current) return;
+    const current = snapshotOf(latestQuote.current);
+    const step = (direction === 'undo' ? undoStep : redoStep)(history.current, current);
+    if (!step) return;
+    history.current = step.state;
+    syncHistoryFlags();
+    updateQuoteData(step.snapshot, true);
+  }, [writeStatus, editingModule, updateQuoteData]);
+  const applyHistoryRef = useRef(applyHistory);
+  applyHistoryRef.current = applyHistory;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      const direction = key === 'z' ? (event.shiftKey ? 'redo' : 'undo') : key === 'y' && !event.shiftKey ? 'redo' : null;
+      if (!direction) return;
+      const target = event.target as HTMLElement | null;
+      // Text fields keep their own native undo.
+      if (target && (target.isContentEditable || target.closest?.('textarea, select, input:not([type=button]):not([type=checkbox]):not([type=radio]):not([type=submit])'))) return;
+      event.preventDefault();
+      applyHistoryRef.current(direction);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const updateDiscountText = (text: string) => {
     discountTextRef.current = text;
@@ -403,6 +463,10 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
               }}><span>{phase}</span>{name}</button>;
             })}
           </nav>
+          {step === 2 && !roomFormActive && <div className="quote-history" role="group" aria-label="Cronologia modifiche">
+            <button type="button" className="quiet" disabled={!historyFlags.undo || !isReady} onClick={() => applyHistory('undo')} aria-keyshortcuts="Control+Z Meta+Z"><Undo2 size={16} aria-hidden /> Annulla</button>
+            <button type="button" className="quiet" disabled={!historyFlags.redo || !isReady} onClick={() => applyHistory('redo')} aria-keyshortcuts="Control+Shift+Z Control+Y"><Redo2 size={16} aria-hidden /> Ripeti</button>
+          </div>}
           {editingModule && <p role="status" className="quote-save-error">Conferma o annulla le modifiche al modulo per proseguire.</p>}
           {writeStatus === 'failed' && <div role="alert" className="quote-save-error">Salvataggio non riuscito. <button type="button" className="quiet" onClick={() => updateQuoteData({})}>Riprova</button></div>}
           {step === 2 && returnToSummary && !roomFormActive && <p role="status" className="quote-muted">
