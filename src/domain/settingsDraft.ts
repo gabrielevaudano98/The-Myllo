@@ -1,6 +1,6 @@
 import type { CompanySettings } from '../../types';
 
-export const EDITABLE_SETTINGS_KEYS = ['name', 'address', 'city', 'vat', 'cf', 'email', 'phone', 'website', 'disclaimer', 'footnote'] as const;
+export const EDITABLE_SETTINGS_KEYS = ['name', 'address', 'city', 'vat', 'cf', 'email', 'phone', 'website', 'disclaimer', 'footnote', 'logo'] as const;
 export type SettingsEdits = Partial<Pick<CompanySettings, typeof EDITABLE_SETTINGS_KEYS[number]>>;
 
 /** Keep only edits that differ from the baseline (dirty-field tracking). */
@@ -8,6 +8,12 @@ export function pruneEdits(baseline: CompanySettings, edits: SettingsEdits): Set
   const result: SettingsEdits = {};
   for (const key of EDITABLE_SETTINGS_KEYS) {
     if (!(key in edits)) continue;
+    if (key === 'logo') {
+      // The logo is an object: compare by content, and null means «removed».
+      const next = edits.logo ?? null;
+      if ((next?.dataUrl ?? null) !== (baseline.logo?.dataUrl ?? null)) result.logo = next;
+      continue;
+    }
     const value = edits[key] ?? '';
     if (value !== (baseline[key] ?? '')) result[key] = value;
   }

@@ -17,3 +17,12 @@ test('section helpers isolate keys', () => {
   assert.equal(sectionErrors('pdf', { vat: '1', website: 'x y' }).vat, undefined);
   assert.ok(sectionErrors('pdf', { website: 'x y' }).website);
 });
+test('logo edit is validated, belongs to the company section, null (removal) is valid', async () => {
+  const { COMPANY_KEYS } = await import('../src/domain/settingsValidation.ts');
+  assert.ok(COMPANY_KEYS.includes('logo'));
+  assert.equal(validateSettings({ logo: null }).logo, undefined);
+  assert.ok(validateSettings({ logo: { dataUrl: 'data:image/svg+xml;base64,AAAA', width: 10, height: 10, mime: 'image/png' } }).logo);
+  assert.ok(sectionErrors('company', { logo: { dataUrl: 'x', width: 1, height: 1, mime: 'image/png' } }).logo);
+  assert.equal(sectionErrors('pdf', { logo: { dataUrl: 'x', width: 1, height: 1, mime: 'image/png' } }).logo, undefined);
+  assert.deepEqual(sectionEdits('company', { logo: null, website: 'b' }), { logo: null });
+});

@@ -1,8 +1,9 @@
 import type { SettingsEdits } from './settingsDraft.ts';
 import { resolveQrTarget } from './qrTarget.ts';
+import { logoError } from './companyLogo.ts';
 
 export type SettingsErrors = Partial<Record<keyof SettingsEdits, string>>;
-export const COMPANY_KEYS = ['name', 'address', 'city', 'vat', 'cf', 'email', 'phone'] as const;
+export const COMPANY_KEYS = ['name', 'address', 'city', 'vat', 'cf', 'email', 'phone', 'logo'] as const;
 export const PDF_KEYS = ['website', 'disclaimer', 'footnote'] as const;
 export type SettingsSection = 'company' | 'pdf';
 export const SECTION_KEYS: Record<SettingsSection, readonly (keyof SettingsEdits)[]> = { company: COMPANY_KEYS, pdf: PDF_KEYS };
@@ -21,6 +22,7 @@ export function validateSettings(values: SettingsEdits): SettingsErrors {
   if (cf && !/^(\d{11}|[A-Za-z0-9]{16})$/.test(cf)) errors.cf = 'Il codice fiscale ha 16 caratteri (11 cifre per le società).';
   const phone = text(values.phone);
   if (phone && (!/^[+\d][\d\s./()-]*$/.test(phone) || phone.replace(/\D/g, '').length < 6)) errors.phone = 'Telefono non valido: usa solo cifre, spazi e +, ad esempio +39 333 1234567.';
+  if ('logo' in values) { const message = logoError(values.logo); if (message) errors.logo = message; }
   const website = text(values.website);
   if (website) {
     const target = resolveQrTarget(website);
@@ -39,6 +41,6 @@ export function sectionErrors(section: SettingsSection, values: SettingsEdits): 
 /** Edits belonging to one section only: other sections keep their own draft. */
 export function sectionEdits(section: SettingsSection, edits: SettingsEdits): SettingsEdits {
   const result: SettingsEdits = {};
-  for (const key of SECTION_KEYS[section]) if (key in edits) (result as Record<string, string | undefined>)[key] = edits[key];
+  for (const key of SECTION_KEYS[section]) if (key in edits) (result as Record<string, unknown>)[key] = edits[key];
   return result;
 }
