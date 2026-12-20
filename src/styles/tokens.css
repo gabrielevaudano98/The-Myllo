@@ -24,7 +24,8 @@
 
   /* Lines: hairline is decorative only; strong passes 3:1 for control borders. */
   --color-line: #d5dbd3;
-  --color-line-strong: #7a8a85;  /* 3.6:1 on surface (WCAG 1.4.11) */
+  --color-line-control: #bac3bd; /* resting border of fields and controls (#167): soft, 1.8:1 */
+  --color-line-strong: #7a8a85;  /* 3.6:1 on surface (WCAG 1.4.11): hover, checkboxes, emphasis */
 
   /* Brand roles */
   --color-brand: #0f4a42;        /* petrol: chrome, theme-color */
@@ -141,6 +142,7 @@ html.dark {
   --color-ink-inverse: #0e1c1d;
 
   --color-line: #304546;
+  --color-line-control: #43595a; /* 2.1:1 on surface */
   --color-line-strong: #6f8884;  /* 4.1:1 on surface */
 
   --color-brand: #0e1c1d;

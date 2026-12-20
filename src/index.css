@@ -198,7 +198,7 @@ body, p, h1, h2, h3, h4, input, textarea, button, a { hyphens: manual; }
   font-size: var(--text-small) !important;
   color: var(--color-ink) !important;
   background: var(--color-surface) !important;
-  border: 1px solid var(--color-line-strong);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-md) !important;
   box-shadow: var(--shadow-2) !important;
   max-width: min(28rem, calc(100vw - 32px)) !important;
