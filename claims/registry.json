@@ -137,6 +137,54 @@
       "reviewAfter": "2026-12-21T00:39:30.487Z",
       "pr": 160,
       "checkpoint": "PR #160 new head a681bf3703d6859e7d25d76f3008578556282d08 exact tree 42ba84d9fb353ff10825d8455474f7bf6a832604 after merging published main. Original CI success, exact clean candidate lint/typecheck/396 Node/build/independent doc diff confirmed. Await new-head CI/preview before integration. Keep #27 open. No source changes."
+    },
+    {
+      "id": "sol-20261220-api-oak",
+      "role": "Sol",
+      "issues": [
+        31
+      ],
+      "paths": [
+        "api/send-quote.ts",
+        "api/_lib/session.ts",
+        "api/_lib/requestLimits.ts",
+        "api/translate.ts",
+        "tests/send-quote.test.mjs",
+        "tests/send-quote-staging.test.mjs",
+        "tests/translate.test.mjs",
+        "docs/API-SECURITY.md"
+      ],
+      "branch": "codex/003-31-api-oak",
+      "checkpoint": "Remaining scoped API cost/time limits and synthetic auth/tenant acceptance; preserve existing mail outcomes/idempotency and Claude translate work. No providers, auth-email or SDK adapter, private security details not posted.",
+      "baseSha": "ddbbd0dc95c2e91544b13c66b6b92659378b8254",
+      "state": "working",
+      "updatedAt": "2026-12-20T21:01:46.407Z",
+      "reviewAfter": "2026-12-21T01:01:46.407Z",
+      "pr": null
+    },
+    {
+      "id": "sol-20261220-db-birch",
+      "role": "Sol",
+      "issues": [
+        32
+      ],
+      "paths": [
+        "database/migrations/0001_baseline.sql",
+        "database/tests/synthetic_roles.sql",
+        "database/tests/rls_smoke.sql",
+        "database/tests/restore_smoke.sql",
+        "database/tests/run-isolated.sh",
+        "database/README.md",
+        ".github/workflows/db-schema.yml",
+        "tests/db-migrations.test.mjs"
+      ],
+      "branch": "codex/003-32-db-birch",
+      "checkpoint": "Only versioned baseline/schema parity, ephemeral synthetic PostgreSQL RLS/constraints/backup-restore test and documented migration discipline. No live Neon branch or production writes; actual isolated Neon Data API proof remains required.",
+      "baseSha": "ddbbd0dc95c2e91544b13c66b6b92659378b8254",
+      "state": "working",
+      "updatedAt": "2026-12-20T21:01:46.407Z",
+      "reviewAfter": "2026-12-21T01:01:46.407Z",
+      "pr": null
     }
   ]
 }
