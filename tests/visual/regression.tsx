@@ -39,19 +39,21 @@ const quote: Quote = {
   ],
 };
 const noop = () => {};
+const savedRoom = async () => ({ ok: true as const, syncPending: false });
+const savedSettings = async () => ({ kind: 'saved' as const, settings, sync: 'scheduled' as const });
 
 function Screen() {
   switch (view) {
     case 'login': return <Login />;
-    case 'room': return <main className="workspace-main"><RoomForm onSave={noop} onCancel={noop} quoteId="fx-quote" /></main>;
+    case 'room': return <main className="workspace-main"><RoomForm onSave={savedRoom} onCancel={noop} quoteId="fx-quote" /></main>;
     case 'quote': return <main className="workspace-main"><QuoteEditor selectedQuote={quote} selectedClientInfo={info} companySettings={settings}
-      onBack={noop} onAddRoom={noop} onEditRoom={noop} onSaveRoom={noop} onCancelRoom={noop} onUpdateQuote={async () => true} /></main>;
+      onBack={noop} onAddRoom={noop} onEditRoom={noop} onSaveRoom={() => true} onCancelRoom={noop} onUpdateQuote={async () => true} /></main>;
     case 'dialog': return <><main className="workspace-main"><Dashboard documents={false} setDocuments={noop} onOpenQuote={noop} filteredClients={[client]} searchTerm="" setSearchTerm={noop}
       sortOption="newest" setSortOption={noop} onCreateClient={noop} onOpenClient={noop} onDeleteClient={noop} /></main>
       <SubjectModal isOpen initial={long ? longSubject : 'Tinteggiatura appartamento'} onCancel={noop} onConfirm={noop}
         error={params.has('error') ? 'Impossibile creare il preventivo. Riprova tra poco.' : undefined} /></>;
     case 'settings': return <main className="workspace-main"><SettingsScreen theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'}
-      setTheme={noop} onBack={noop} settings={settings} onSaveSettings={async () => true} onOpenModules={noop} /></main>;
+      setTheme={noop} onBack={noop} settings={settings} onSaveSettings={savedSettings} onOpenModules={noop} /></main>;
     default: return <main className="workspace-main"><Dashboard documents={false} setDocuments={noop} onOpenQuote={noop} filteredClients={[client]} searchTerm="" setSearchTerm={noop}
       sortOption="newest" setSortOption={noop} onCreateClient={noop} onOpenClient={noop} onDeleteClient={noop} /></main>;
   }
