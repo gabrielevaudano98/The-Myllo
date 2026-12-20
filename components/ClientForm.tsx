@@ -1,9 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, X } from 'lucide-react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { Building2, ChevronDown, User, X } from 'lucide-react';
 import type { ClientInfo } from '../types';
-import { normalizeCustomerName, validCustomerName } from '../src/domain/customer';
-import { matchKey } from '../src/domain/quote';
+import {
+  customerDescriptor, findCustomerDuplicates, inferCustomerKind, normalizeCustomerName,
+  validCustomerEmail, validCustomerName, validCustomerPhone, type CustomerKind, type DuplicateReason,
+} from '../src/domain/customer';
 import { Button } from './Button';
+import { Dialog, IconButton, InlineStatus, SegmentedControl, Select, TextField } from './ui';
 import '../src/styles/customer-form.css';
 
 interface ClientFormProps {
@@ -11,6 +14,8 @@ interface ClientFormProps {
   existingClients?: readonly ClientInfo[];
   onSave: (info: ClientInfo) => void | Promise<void>;
   onCancel: () => void;
+  /** Opens a possible duplicate. Offered only when provided; unsaved changes are confirmed first. */
+  onOpenExisting?: (client: ClientInfo) => void;
 }
 
 const LANG_OPTIONS = [
@@ -28,89 +33,49 @@ const EMPTY_INFO = {
 };
 type Fields = typeof EMPTY_INFO;
 type FieldName = keyof Fields;
+type ValidatedField = 'name' | 'phone' | 'email';
+const DETAIL_FIELDS: FieldName[] = ['address', 'city', 'zip', 'province', 'taxId'];
 const readFields = (info?: ClientInfo): Fields => ({
   ...EMPTY_INFO,
   ...Object.fromEntries(Object.keys(EMPTY_INFO).map(key => [key, info?.[key as FieldName] || EMPTY_INFO[key as FieldName]])),
 });
-const validEmail = (email: string) => !email.trim() || /^[^\s@]+@[^\s@]+$/u.test(email.trim());
-const sameValue = (first?: string, second?: string) =>
-  Boolean(first?.trim() && second?.trim() && matchKey(first) === matchKey(second));
-const phoneDigits = (phone?: string) => (phone || '').replace(/\D/g, '');
+const fieldId = (field: FieldName) => `client-${field === 'taxId' ? 'tax' : field}`;
 
-interface FieldProps {
-  field: Exclude<FieldName, 'pdfLanguage'>;
-  label: string;
-  autoComplete?: string;
-  type?: 'text' | 'tel' | 'email';
-  value: string;
-  onChange: (field: FieldName, value: string) => void;
-  onBlur?: () => void;
-  inputRef?: React.Ref<HTMLInputElement>;
-  autoFocus?: boolean;
-  invalid?: boolean;
-  hint?: string;
-  required?: boolean;
-}
+const REASON_COPY: Record<DuplicateReason, string> = {
+  name: 'lo stesso nome', email: 'la stessa email', phone: 'lo stesso telefono',
+};
+const joinReasons = (reasons: DuplicateReason[]) => reasons.map(reason => REASON_COPY[reason]).join(' e ');
 
-function Field({ field, label, autoComplete, type = 'text', value, onChange, onBlur, inputRef, autoFocus, invalid, hint, required }: FieldProps) {
-  const id = `client-${field === 'taxId' ? 'tax' : field}`;
-  return <div className="customer-form__field">
-    <label htmlFor={id}>{label}{required && <span aria-hidden="true"> *</span>}</label>
-    <input id={id} type={type} autoComplete={autoComplete} value={value}
-      onChange={event => onChange(field, event.target.value)} onBlur={onBlur}
-      aria-invalid={invalid || undefined} aria-describedby={hint ? `${id}-help` : undefined}
-      required={required} ref={inputRef} autoFocus={autoFocus} />
-    {hint && <p id={`${id}-help`} className={invalid ? 'customer-form__error' : 'customer-form__hint'}
-      role={invalid ? 'alert' : undefined}>{hint}</p>}
-  </div>;
-}
-
-interface OptionalSectionProps {
-  id: string;
-  title: string;
-  summary: string;
-  open: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-}
-
-function OptionalSection({ id, title, summary, open, onToggle, children }: OptionalSectionProps) {
-  return <section className="customer-form__section" aria-labelledby={`${id}-title`}>
-    <h2>
-      <button type="button" className="customer-form__disclosure" id={`${id}-title`}
-        aria-expanded={open} aria-controls={id} onClick={onToggle}>
-        <span className="customer-form__disclosure-copy">
-          <span>{title}</span>
-          <span className="customer-form__hint">{summary}</span>
-        </span>
-        <ChevronDown size={20} aria-hidden="true" />
-      </button>
-    </h2>
-    <div id={id} className="customer-form__section-content" hidden={!open}>{children}</div>
-  </section>;
-}
-
-export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingClients = [], onSave, onCancel }) => {
+export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingClients = [], onSave, onCancel, onOpenExisting }) => {
   const isEditing = !!initialData;
   const [initialFields, setInitialFields] = useState(() => readFields(initialData));
   const [info, setInfo] = useState(() => readFields(initialData));
-  const [contactsOpen, setContactsOpen] = useState(Boolean(initialData?.email || initialData?.phone));
-  const [addressOpen, setAddressOpen] = useState(Boolean(initialData?.address || initialData?.city || initialData?.zip || initialData?.province || initialData?.taxId));
-  const [languageOpen, setLanguageOpen] = useState(false);
-  const [nameTouched, setNameTouched] = useState(false);
-  const [emailTouched, setEmailTouched] = useState(false);
+  const [kind, setKind] = useState<CustomerKind>(() => inferCustomerKind(initialData || {}));
+  const [detailsOpen, setDetailsOpen] = useState(() => DETAIL_FIELDS.some(key => Boolean(initialData?.[key as keyof ClientInfo])));
+  const [touched, setTouched] = useState<Partial<Record<ValidatedField, boolean>>>({});
+  const [submitted, setSubmitted] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
   const submitting = useRef(false);
   // Keep the intended identity for retries in the same form. Persistence also
   // needs to reuse this identity; the form alone does not ensure server deduplication.
   const identity = useRef<Pick<ClientInfo, 'id' | 'createdAt'> | null>(null);
-  const nameInput = useRef<HTMLInputElement>(null);
-  const emailInput = useRef<HTMLInputElement>(null);
-  const cancelDialog = useRef<HTMLDialogElement>(null);
-  const discardTrigger = useRef<HTMLElement | null>(null);
-  const nameValid = validCustomerName(info.name);
-  const emailError = emailTouched && !validEmail(info.email);
+  const summary = useRef<HTMLDivElement>(null);
+  const detailsId = useId();
+  const isCompany = kind === 'company';
+
+  const errors: Partial<Record<ValidatedField, string>> = {};
+  if (!validCustomerName(info.name)) errors.name = isCompany ? 'Inserisci la ragione sociale.' : 'Inserisci un nome.';
+  if (!validCustomerPhone(info.phone)) errors.phone = 'Il numero sembra troppo corto: inserisci almeno 5 cifre.';
+  if (!validCustomerEmail(info.email)) errors.email = 'Email non valida: controlla la chiocciola e il dominio, ad esempio nome@dominio.it.';
+  const shown = (field: ValidatedField) => (touched[field] || submitted) ? errors[field] : undefined;
+  const summaryItems = (submitted ? (['name', 'phone', 'email'] as const) : []).filter(field => errors[field]);
+  const labels: Record<ValidatedField, string> = {
+    name: isCompany ? 'Ragione sociale' : 'Nome e cognome', phone: 'Telefono', email: 'Email',
+  };
+
   const dirty = Object.keys(EMPTY_INFO).some(key => info[key as FieldName] !== initialFields[key as FieldName]);
 
   useEffect(() => {
@@ -121,28 +86,27 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
   }, [dirty]);
 
   const handleChange = (field: FieldName, value: string) => setInfo(current => ({ ...current, [field]: value }));
-
-  const closeDiscard = () => {
-    cancelDialog.current?.close();
-    discardTrigger.current?.focus();
+  const bind = (field: FieldName) => ({
+    value: info[field],
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) => handleChange(field, event.target.value),
+  });
+  const blur = (field: ValidatedField) => () => {
+    setTouched(current => ({ ...current, [field]: true }));
+    setAnnouncement(errors[field] ? `${labels[field]}: ${errors[field]}` : '');
   };
-  const requestCancel = (event: React.MouseEvent<HTMLButtonElement>) => {
+
+  /** Runs `action` now, or after the user confirms leaving when there are unsaved changes. */
+  const leave = (action: () => void) => {
     if (submitting.current) return;
-    if (!dirty) { onCancel(); return; }
-    discardTrigger.current = event.currentTarget;
-    cancelDialog.current?.showModal();
-    cancelDialog.current?.querySelector<HTMLButtonElement>('[data-continue-editing]')?.focus();
+    if (!dirty) action(); else setPendingLeave(() => action);
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submitting.current) return;
-    setNameTouched(true);
-    if (!nameValid) { nameInput.current?.focus(); return; }
-    if (!validEmail(info.email)) {
-      setEmailTouched(true);
-      setContactsOpen(true);
-      requestAnimationFrame(() => emailInput.current?.focus());
+    setSubmitted(true);
+    if (Object.keys(errors).length) {
+      requestAnimationFrame(() => summary.current?.focus());
       return;
     }
     submitting.current = true;
@@ -161,101 +125,137 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
       await onSave(clientData);
       setInitialFields(info);
     } catch {
-      setSaveError('Non è stato possibile salvare il cliente. Riprova.');
+      setSaveError('Non è stato possibile salvare il cliente. Quello che hai scritto è ancora qui: riprova.');
     } finally {
       submitting.current = false;
       setIsSaving(false);
     }
   };
 
-  const digits = phoneDigits(info.phone);
-  const duplicates = existingClients.filter(client => client.id !== initialData?.id && client.id !== identity.current?.id &&
-    (sameValue(client.name, info.name) || sameValue(client.email, info.email) ||
-      (digits.length >= 7 && phoneDigits(client.phone) === digits)));
-  const languageLabel = LANG_OPTIONS.find(option => option.value === info.pdfLanguage)?.label || info.pdfLanguage;
+  const focusField = (field: ValidatedField) => (event: React.MouseEvent) => {
+    event.preventDefault();
+    const input = document.getElementById(fieldId(field));
+    input?.focus();
+    input?.scrollIntoView?.({ block: 'center' });
+  };
+
+  const duplicates = findCustomerDuplicates(existingClients, info, [initialData?.id, identity.current?.id]);
   const unknownLanguage = !LANG_OPTIONS.some(option => option.value === info.pdfLanguage);
-  const hasContacts = Boolean(info.email || info.phone);
-  const hasAddress = Boolean(info.address || info.city || info.zip || info.province || info.taxId);
+  const filled = DETAIL_FIELDS.filter(key => info[key].trim()).length + (info.pdfLanguage !== 'it' ? 1 : 0);
+  const detailsSummary = filled
+    ? `${filled} ${filled === 1 ? 'dato inserito' : 'dati inseriti'}`
+    : 'Indirizzo, partita IVA, lingua del preventivo';
+  const shownDuplicates = duplicates.slice(0, 3);
 
   return <div className="customer-form">
     <header className="customer-form__header">
       <div>
         <h1>{isEditing ? 'Modifica cliente' : 'Nuovo cliente'}</h1>
-        <p>{isEditing ? 'Aggiorna i dati da usare nei preventivi.' : 'Basta un nome. Puoi completare i dati anche dopo.'}</p>
+        <p>{isEditing ? 'Aggiorna i dati da usare nei preventivi.' : 'Basta un nome. Il resto puoi aggiungerlo dopo.'}</p>
       </div>
-      <Button variant="outline" aria-label="Chiudi" onClick={requestCancel} disabled={isSaving}>
-        <X size={20} aria-hidden="true" />
-      </Button>
+      <IconButton label="Chiudi" variant="outline" icon={<X size={20} />}
+        onClick={() => leave(onCancel)} disabled={isSaving} />
     </header>
 
     <form onSubmit={handleSubmit} noValidate aria-busy={isSaving}>
       <fieldset disabled={isSaving} className="customer-form__fields">
-        <Field field="name" label="Nome e cognome / Ragione sociale" autoComplete="name" required
-          value={info.name} onChange={handleChange} onBlur={() => setNameTouched(true)}
-          inputRef={nameInput} autoFocus invalid={nameTouched && !nameValid} hint="Inserisci un nome." />
+        <legend className="sr-only">Dati del cliente</legend>
+        {summaryItems.length > 0 && <div ref={summary} tabIndex={-1} role="alert" className="customer-form__summary">
+          <InlineStatus tone="danger" live="off"
+            title={summaryItems.length === 1 ? 'C’è un campo da correggere' : `Ci sono ${summaryItems.length} campi da correggere`}>
+            <ul>
+              {summaryItems.map(field => <li key={field}>
+                <a href={`#${fieldId(field)}`} onClick={focusField(field)}>{labels[field]}</a>
+                {': '}{errors[field]}
+              </li>)}
+            </ul>
+          </InlineStatus>
+        </div>}
 
-      <div aria-live="polite">
-        {duplicates.length > 0 && <p className="customer-form__notice">
-          <strong>Possibile duplicato.</strong> {duplicates.length === 1
-            ? 'Un cliente ha già questo nome o contatto.'
-            : `${duplicates.length} clienti hanno già questo nome o contatto.`} Puoi salvare comunque.
-        </p>}
-      </div>
-        <div className="customer-form__optional">
-          <OptionalSection id="client-contacts" title="Contatti" summary={hasContacts ? 'Email e telefono · dati presenti' : 'Email e telefono · facoltativi'}
-            open={contactsOpen} onToggle={() => setContactsOpen(open => !open)}>
-            <div className="customer-form__grid">
-              <Field field="phone" label="Telefono" type="tel" autoComplete="tel"
-                value={info.phone} onChange={handleChange} />
-              <Field field="email" label="Email" type="email" autoComplete="email" inputRef={emailInput}
-                value={info.email} onChange={handleChange} onBlur={() => setEmailTouched(true)}
-                invalid={emailError} hint={emailError ? 'Inserisci un indirizzo email valido, oppure lascia il campo vuoto.' : undefined} />
-            </div>
-          </OptionalSection>
-          <OptionalSection id="client-address-details" title="Indirizzo e dati fiscali"
-            summary={hasAddress ? 'Intestazione del preventivo · dati presenti' : 'Intestazione del preventivo · facoltativi'}
-            open={addressOpen} onToggle={() => setAddressOpen(open => !open)}>
-            <Field field="address" label="Indirizzo" autoComplete="street-address" value={info.address} onChange={handleChange} />
-            <div className="customer-form__grid customer-form__locality">
-              <Field field="city" label="Città" autoComplete="address-level2" value={info.city} onChange={handleChange} />
-              <Field field="zip" label="CAP" autoComplete="postal-code" value={info.zip} onChange={handleChange} />
-              <Field field="province" label="Provincia / Regione" autoComplete="address-level1" value={info.province} onChange={handleChange} />
-            </div>
-            <Field field="taxId" label="Codice fiscale / Identificativo fiscale" autoComplete="off"
-              value={info.taxId} onChange={handleChange} />
-          </OptionalSection>
-          <OptionalSection id="client-pdf-preferences" title="Lingua dei preventivi" summary={languageLabel}
-            open={languageOpen} onToggle={() => setLanguageOpen(open => !open)}>
-            <div className="customer-form__field">
-              <label htmlFor="client-language">Lingua PDF preferita</label>
-              <select id="client-language" value={info.pdfLanguage}
-                onChange={event => handleChange('pdfLanguage', event.target.value)}
-                aria-describedby="client-language-help">
-                {unknownLanguage && <option value={info.pdfLanguage}>{info.pdfLanguage}</option>}
-                {LANG_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-              <p id="client-language-help" className="customer-form__hint">Sarà la lingua iniziale dei prossimi preventivi del cliente.</p>
-            </div>
-          </OptionalSection>
+        <SegmentedControl label="Tipo di cliente" options={[
+          { value: 'person', label: 'Persona', icon: <User size={18} /> },
+          { value: 'company', label: 'Azienda', icon: <Building2 size={18} /> },
+        ]} value={kind} onChange={setKind} />
+
+        <TextField id={fieldId('name')} label={labels.name} {...bind('name')}
+          type="text" autoComplete={isCompany ? 'organization' : 'name'} autoCapitalize="words" spellCheck={false}
+          enterKeyHint="next" autoFocus aria-required="true" error={shown('name')} onBlur={blur('name')} />
+
+        <div className="customer-form__pair">
+          <TextField id={fieldId('phone')} label="Telefono" optional {...bind('phone')}
+            type="tel" inputMode="tel" autoComplete="tel" enterKeyHint="next"
+            error={shown('phone')} onBlur={blur('phone')} />
+          <TextField id={fieldId('email')} label="Email" optional {...bind('email')}
+            type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
+            enterKeyHint="done" error={shown('email')} onBlur={blur('email')} />
         </div>
+
+        <div aria-live="polite">
+          {duplicates.length > 0 && <InlineStatus tone="warning" live="off" title="Possibile duplicato.">
+            <p>{duplicates.length === 1
+              ? 'Hai già un cliente con questi dati. Puoi salvare comunque.'
+              : `Hai già ${duplicates.length} clienti con questi dati. Puoi salvare comunque.`}</p>
+            <ul className="customer-form__duplicates">
+              {shownDuplicates.map(({ client, reasons }) => <li key={client.id}>
+                <span><strong>{client.name}</strong> ha {joinReasons(reasons)}<br />
+                  <span className="customer-form__meta">{customerDescriptor(client)}</span></span>
+                {onOpenExisting && <Button variant="outline" aria-label={`Apri cliente esistente: ${client.name}`}
+                  onClick={() => leave(() => onOpenExisting(client))}>Apri cliente esistente</Button>}
+              </li>)}
+            </ul>
+          </InlineStatus>}
+        </div>
+
+        <section className="customer-form__details" aria-label="Dati facoltativi">
+          <h2>
+            <button type="button" className="customer-form__disclosure" aria-expanded={detailsOpen}
+              aria-controls={detailsId} onClick={() => setDetailsOpen(open => !open)}>
+              <span className="customer-form__disclosure-copy">
+                <span className="customer-form__disclosure-title">Indirizzo e dati fiscali (facoltativi)</span>
+                <span className="customer-form__meta">{detailsSummary}</span>
+              </span>
+              <ChevronDown size={20} aria-hidden="true" />
+            </button>
+          </h2>
+          <div id={detailsId} className="customer-form__details-body" hidden={!detailsOpen}>
+            <TextField id={fieldId('address')} label="Indirizzo" {...bind('address')}
+              autoComplete="street-address" autoCapitalize="words" enterKeyHint="next" />
+            <div className="customer-form__locality">
+              <TextField id={fieldId('city')} label="Città" {...bind('city')} autoComplete="address-level2" autoCapitalize="words" />
+              <TextField id={fieldId('zip')} label="CAP" {...bind('zip')} autoComplete="postal-code" autoCapitalize="characters" />
+              <TextField id={fieldId('province')} label="Provincia / Regione" {...bind('province')}
+                autoComplete="address-level1" autoCapitalize="words" />
+            </div>
+            <TextField id={fieldId('taxId')} label={isCompany ? 'Partita IVA o identificativo fiscale' : 'Codice fiscale o identificativo fiscale'}
+              {...bind('taxId')} autoComplete="off" autoCapitalize="characters" spellCheck={false}
+              hint="Serve solo se il cliente vuole la fattura" />
+            <Select id="client-language" label="Lingua del preventivo" value={info.pdfLanguage}
+              onChange={event => handleChange('pdfLanguage', event.target.value)}
+              hint="Sarà la lingua iniziale dei prossimi preventivi del cliente"
+              options={[...(unknownLanguage ? [{ value: info.pdfLanguage, label: info.pdfLanguage }] : []), ...LANG_OPTIONS]} />
+          </div>
+        </section>
       </fieldset>
-      {saveError && <p role="alert" className="customer-form__error customer-form__save-error">{saveError}</p>}
-      <footer className="customer-form__actions">
-        <Button variant="secondary" onClick={requestCancel} disabled={isSaving}>Annulla</Button>
-        <Button type="submit" disabled={!nameValid || isSaving}>
-          {isSaving ? 'Salvataggio…' : isEditing ? 'Salva modifiche' : 'Crea cliente'}
-        </Button>
-      </footer>
+
+      <p className="sr-only" role="status">{announcement}</p>
+
+      <div className="customer-form__bar">
+        {saveError && <InlineStatus tone="danger" className="customer-form__save-error">{saveError}</InlineStatus>}
+        <div className="customer-form__actions">
+          {dirty && !isSaving && <span className="customer-form__dirty">Modifiche non salvate</span>}
+          <Button variant="ghost" onClick={() => leave(onCancel)} disabled={isSaving}>Annulla</Button>
+          <Button type="submit" size="lg" loading={isSaving}>
+            {isSaving ? 'Salvataggio…' : isEditing ? 'Salva modifiche' : 'Salva cliente'}
+          </Button>
+        </div>
+      </div>
     </form>
 
-    <dialog ref={cancelDialog} className="customer-form__dialog" aria-labelledby="client-discard-title"
-      aria-describedby="client-discard-description" onCancel={event => { event.preventDefault(); closeDiscard(); }}>
-      <h2 id="client-discard-title">Scartare le modifiche?</h2>
-      <p id="client-discard-description">I dati che hai inserito non verranno salvati.</p>
-      <div className="customer-form__dialog-actions">
-        <Button variant="danger" onClick={() => { cancelDialog.current?.close(); onCancel(); }}>Scarta modifiche</Button>
-        <Button data-continue-editing onClick={closeDiscard}>Continua a modificare</Button>
-      </div>
-    </dialog>
+    <Dialog open={pendingLeave !== null} onClose={() => setPendingLeave(null)} role="alertdialog" hideCloseButton
+      title="Uscire senza salvare?" description="Le modifiche che hai fatto a questo cliente andranno perse."
+      footer={<>
+        <Button variant="danger-solid" onClick={() => { const action = pendingLeave; setPendingLeave(null); action?.(); }}>Esci senza salvare</Button>
+        <Button data-autofocus onClick={() => setPendingLeave(null)}>Continua a modificare</Button>
+      </>} />
   </div>;
 };

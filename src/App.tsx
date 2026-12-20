@@ -309,6 +309,7 @@ const Workspace: React.FC = () => {
               initialData={screen === Screen.EDIT_CLIENT && selectedClient ? selectedClient.info : undefined}
               existingClients={clientInfos}
               onSave={screen === Screen.EDIT_CLIENT ? handleUpdateClient : handleCreateClient}
+              onOpenExisting={client => openClientDetails(client.id)}
               onCancel={() => setScreen(screen === Screen.EDIT_CLIENT && selectedClient ? Screen.CLIENT_DETAILS : Screen.DASHBOARD)}
             />
           </div>

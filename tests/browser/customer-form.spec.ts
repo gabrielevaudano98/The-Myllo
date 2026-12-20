@@ -15,20 +15,30 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('quick customer: accessible initial focus, only name required, international name and no optional data', async ({ page }) => {
+test('quick customer: focus, only name required, essentials visible, international name, no optional data', async ({ page }) => {
   const start = Date.now();
   await page.goto(fixture + '?empty');
   await expect(nameInput(page)).toBeFocused();
   await expect(nameInput(page)).toHaveAttribute('autocomplete', 'name');
-  await expect(page.getByRole('textbox', { name: 'Telefono' })).not.toBeVisible();
-  await expect(page.getByRole('button', { name: /Contatti/ })).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('button', { name: 'Crea cliente' })).toBeDisabled();
+  const phone = page.getByRole('textbox', { name: /^Telefono/ });
+  const email = page.getByRole('textbox', { name: /^Email/ });
+  await expect(phone).toBeVisible();
+  await expect(phone).toHaveAttribute('type', 'tel');
+  await expect(phone).toHaveAttribute('inputmode', 'tel');
+  await expect(phone).toHaveAttribute('autocomplete', 'tel');
+  await expect(email).toHaveAttribute('type', 'email');
+  await expect(email).toHaveAttribute('inputmode', 'email');
+  await expect(email).toHaveAttribute('autocomplete', 'email');
+  await expect(page.getByRole('button', { name: /Indirizzo e dati fiscali/ })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('textbox', { name: 'Indirizzo', exact: true })).not.toBeVisible();
+  // Inline validation on blur, not while typing the first character.
   await nameInput(page).fill('   ');
+  await expect(page.locator('#client-name-error')).toHaveCount(0);
   await nameInput(page).press('Tab');
   await expect(nameInput(page)).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.getByRole('alert')).toHaveText('Inserisci un nome.');
+  await expect(page.locator('#client-name-error')).toHaveText('Inserisci un nome.');
   await nameInput(page).fill('  李  ');
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('#client-name-error')).toHaveCount(0);
   await noOverflow(page);
   await page.screenshot({ path: test.info().outputPath('customer-light.png'), fullPage: true });
   await nameInput(page).press('Enter');
@@ -38,43 +48,72 @@ test('quick customer: accessible initial focus, only name required, internationa
   expect(Date.now() - start).toBeLessThan(60_000);
 });
 
-test('progressive optional fields, inline email feedback, dark mode and duplicate hint are non-blocking', async ({ page }) => {
+test('error summary on submit links to the field, errors clear as they are fixed', async ({ page }) => {
+  await page.goto(fixture + '?empty');
+  await page.getByRole('textbox', { name: /^Email/ }).fill('nondirizzo');
+  await page.getByRole('textbox', { name: /^Telefono/ }).fill('12');
+  await page.getByRole('button', { name: 'Salva cliente' }).click();
+  const summary = page.getByRole('alert');
+  await expect(summary).toBeFocused();
+  await expect(summary).toContainText('Ci sono 3 campi da correggere');
+  expect(await attempts(page)).toEqual([]);
+  await summary.getByRole('link', { name: 'Email' }).click();
+  await expect(page.getByRole('textbox', { name: /^Email/ })).toBeFocused();
+  await expect(page.getByRole('textbox', { name: /^Email/ })).toHaveAccessibleDescription(/Email non valida/);
+  await nameInput(page).fill('Mario');
+  await expect(summary).toContainText('Ci sono 2 campi da correggere');
+  await page.getByRole('textbox', { name: /^Telefono/ }).fill('+48 (000) 12-34 interno 9');
+  await page.getByRole('textbox', { name: /^Email/ }).fill('contatto@example.invalid');
+  await expect(summary).toHaveCount(0);
+  await page.getByRole('button', { name: 'Salva cliente' }).click();
+  await expect(saved(page)).toBeVisible();
+});
+
+test('person/company switch changes labels and keeps typed data', async ({ page }) => {
+  await page.goto(fixture + '?empty');
+  const kind = page.getByRole('radiogroup', { name: 'Tipo di cliente' });
+  await expect(kind.getByRole('radio', { name: 'Persona' })).toBeChecked();
+  await nameInput(page).fill('Edilizia Demo');
+  await kind.getByRole('radio', { name: 'Azienda' }).click();
+  const company = page.getByRole('textbox', { name: 'Ragione sociale' });
+  await expect(company).toHaveValue('Edilizia Demo');
+  await expect(company).toHaveAttribute('autocomplete', 'organization');
+  await page.getByRole('button', { name: /Indirizzo e dati fiscali/ }).click();
+  await expect(page.getByRole('textbox', { name: /Partita IVA/ })).toBeVisible();
+  await company.fill('');
+  await company.press('Tab');
+  await expect(page.locator('#client-name-error')).toHaveText('Inserisci la ragione sociale.');
+});
+
+test('editing a customer with optional data opens the disclosure; a plain name stays a person', async ({ page }) => {
+  await page.goto(fixture + '?edit');
+  await expect(page.getByRole('button', { name: /Indirizzo e dati fiscali/ })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('radio', { name: 'Persona' })).toBeChecked();
+});
+
+test('optional fields, dark mode and a duplicate hint that never blocks saving', async ({ page }) => {
   await page.goto(fixture + '?theme=dark');
   await nameInput(page).fill('Esempio Demo');
-  await expect(page.getByText('Possibile duplicato.')).toBeVisible();
-  await page.getByRole('button', { name: /Contatti/ }).click();
-  const phone = page.getByRole('textbox', { name: 'Telefono' });
-  const email = page.getByRole('textbox', { name: 'Email' });
-  await expect(phone).toHaveAttribute('autocomplete', 'tel');
-  await expect(email).toHaveAttribute('autocomplete', 'email');
+  const hint = page.getByText('Possibile duplicato.');
+  await expect(hint).toBeVisible();
+  await expect(page.getByText('ha lo stesso nome')).toBeVisible();
+  const phone = page.getByRole('textbox', { name: /^Telefono/ });
+  const email = page.getByRole('textbox', { name: /^Email/ });
   await phone.fill('+48 (000) 12-34 interno 9');
   await email.fill('nondirizzo');
   await email.press('Tab');
   await expect(email).toHaveAttribute('aria-invalid', 'true');
-  await expect(page.getByRole('alert')).toContainText('Inserisci un indirizzo email valido');
-  // An invalid hidden optional field must still be expanded and focused when saving.
-  await page.getByRole('button', { name: /Contatti/ }).click();
-  await page.getByRole('button', { name: 'Crea cliente' }).click();
-  await expect(email).toBeFocused();
+  await expect(page.locator('#client-email-error')).toContainText('Email non valida');
   await email.fill('contatto@example.invalid');
   await page.getByRole('button', { name: /Indirizzo e dati fiscali/ }).click();
   await page.getByRole('textbox', { name: 'Indirizzo', exact: true }).fill('Demo 1');
   await page.getByRole('textbox', { name: 'CAP' }).fill('A0A 0A0');
   await page.getByRole('textbox', { name: 'Provincia / Regione' }).fill('Regione demo');
-  await page.getByRole('textbox', { name: 'Codice fiscale / Identificativo fiscale' }).fill('DEMO-123');
-  await page.getByRole('button', { name: /Lingua dei preventivi/ }).click();
-  await page.getByRole('combobox', { name: 'Lingua PDF preferita' }).selectOption('fr');
+  await page.getByRole('textbox', { name: /Codice fiscale/ }).fill('DEMO-123');
+  await page.getByRole('combobox', { name: 'Lingua del preventivo' }).selectOption('fr');
   await noOverflow(page);
-  const viewport = page.viewportSize()!;
-  const height = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body.scrollHeight));
-  // Capture the entire expanded form as evidence, without relying on Chromium's
-  // full-page screenshot compositing when the document was previously scrolled.
-  await page.setViewportSize({ width: viewport.width, height: Math.max(viewport.height, height) });
-  await page.evaluate(() => { (document.activeElement as HTMLElement)?.blur(); document.body.scrollTop = 0; document.documentElement.scrollTop = 0; window.scrollTo(0, 0); });
-  await page.waitForFunction(() => window.scrollY === 0 && document.body.scrollTop === 0);
-  await page.screenshot({ path: test.info().outputPath('customer-dark-expanded.png') });
-  await page.setViewportSize(viewport);
-  await page.getByRole('button', { name: 'Crea cliente' }).click();
+  await page.screenshot({ path: test.info().outputPath('customer-dark-expanded.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Salva cliente' }).click();
   await expect(saved(page)).toBeVisible();
   expect(await attempts(page)).toMatchObject([{
     name: 'Esempio Demo', phone: '+48 (000) 12-34 interno 9', email: 'contatto@example.invalid',
@@ -82,23 +121,50 @@ test('progressive optional fields, inline email feedback, dark mode and duplicat
   }]);
 });
 
+test('"Apri cliente esistente" asks before discarding typed data', async ({ page }) => {
+  await page.goto(fixture);
+  await nameInput(page).fill('Esempio Demo');
+  await page.getByRole('button', { name: /Apri cliente esistente/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Uscire senza salvare?' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Continua a modificare' }).click();
+  await expect(nameInput(page)).toHaveValue('Esempio Demo');
+  await page.getByRole('button', { name: /Apri cliente esistente/ }).click();
+  await dialog.getByRole('button', { name: 'Esci senza salvare' }).click();
+  await expect(page.getByRole('heading', { name: /^Aperto/ })).toBeVisible();
+});
+
+test.describe('phone viewport', () => {
+  test.use({ viewport: { width: 390, height: 600 } });
+  test('save bar stays visible while scrolling a long form and nothing overflows', async ({ page }) => {
+    await page.goto(fixture + '?empty');
+    await page.getByRole('button', { name: /Indirizzo e dati fiscali/ }).click();
+    await page.getByRole('combobox', { name: 'Lingua del preventivo' }).scrollIntoViewIfNeeded();
+    const save = page.getByRole('button', { name: 'Salva cliente' });
+    await expect(save).toBeInViewport();
+    const box = await save.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    await noOverflow(page);
+  });
+});
+
 test('dirty cancellation traps focus, escape returns to trigger, then explicit discard', async ({ page }) => {
   await page.goto(fixture);
   await nameInput(page).fill('Demo modificato');
   const close = page.getByRole('button', { name: 'Chiudi' });
   await close.click();
-  const dialog = page.getByRole('dialog', { name: 'Scartare le modifiche?' });
+  const dialog = page.getByRole('dialog', { name: 'Uscire senza salvare?' });
   const continueEditing = dialog.getByRole('button', { name: 'Continua a modificare' });
   await expect(dialog).toBeVisible();
   await expect(continueEditing).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(dialog.getByRole('button', { name: 'Scarta modifiche' })).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'Esci senza salvare' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
   await expect(close).toBeFocused();
   await expect(nameInput(page)).toHaveValue('Demo modificato');
   await page.getByRole('button', { name: 'Annulla', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Scarta modifiche' }).click();
+  await dialog.getByRole('button', { name: 'Esci senza salvare' }).click();
   await expect(page.getByRole('heading', { name: 'Creazione annullata' })).toBeVisible();
   expect(await attempts(page)).toEqual([]);
 });
@@ -133,7 +199,7 @@ test('a failed creation retains intended ID and ignores repeated submit while sa
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toContainText('Non è stato possibile salvare');
   expect(await attempts(page)).toHaveLength(1);
-  await page.getByRole('button', { name: 'Crea cliente' }).click();
+  await page.getByRole('button', { name: 'Salva cliente' }).click();
   await expect(saved(page)).toBeVisible();
   const results = await attempts(page);
   expect(results).toHaveLength(2);
@@ -144,12 +210,12 @@ test('a failed creation retains intended ID and ignores repeated submit while sa
 test('double tap during 3 s latency sends one command; timeout retry reuses the same ID', async ({ page }) => {
   await page.goto(fixture + '?failFirst&slow');
   await nameInput(page).fill('Mario Rossi');
-  const submit = page.getByRole('button', { name: 'Crea cliente' });
+  const submit = page.getByRole('button', { name: 'Salva cliente' });
   await submit.dblclick();
   await expect(page.getByRole('button', { name: 'Salvataggio…' })).toBeDisabled();
   await expect(page.getByRole('alert')).toContainText('Non è stato possibile salvare', { timeout: 6000 });
   expect(await attempts(page)).toHaveLength(1);
-  await page.getByRole('button', { name: 'Crea cliente' }).click();
+  await page.getByRole('button', { name: 'Salva cliente' }).click();
   await expect(saved(page)).toBeVisible();
   const results = await attempts(page);
   expect(results).toHaveLength(2);

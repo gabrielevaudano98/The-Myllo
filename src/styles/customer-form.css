@@ -1,120 +1,119 @@
+/* Client form (#40). Token-only; primitives supply fields, buttons and dialog. */
 .customer-form {
-  max-width: 42rem;
+  max-width: var(--width-content, 42rem);
   margin-inline: auto;
-  color: var(--ink);
+  color: var(--color-ink);
   font-family: var(--ui-font);
 }
 .customer-form__header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: .75rem;
-  margin-block-end: 2rem;
+  gap: var(--space-3);
+  margin-block-end: var(--space-6);
 }
-.customer-form__header > button { flex-shrink: 0; min-width: 44px; min-height: 44px; }
-.customer-form__header > div {
-  flex: 1;
-  min-width: 0;
-}
+.customer-form__header > div { flex: 1; min-width: 0; }
 .customer-form__header h1 {
-  font: normal clamp(2rem, 5vw, 3rem)/1.07 var(--font-display);
-  letter-spacing: -.035em;
+  font: normal var(--text-headline, clamp(1.875rem, 5vw, 2.75rem))/1.15 var(--font-display);
+  letter-spacing: -.02em;
 }
 .customer-form__header p {
-  margin-block-start: .625rem;
-  font-size: .9375rem;
+  margin-block-start: var(--space-2);
+  font-size: var(--text-body);
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--color-ink-muted);
+  max-width: 65ch;
 }
-.customer-form__fields { min-width: 0; }
-.customer-form :is(button,input,select):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.customer-form__field {
+.customer-form__fields {
   min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
   display: grid;
-  align-content: start;
-  gap: .375rem;
+  gap: var(--space-4);
 }
-.customer-form__field label { font-size: .9375rem; font-weight: 600; }
-.customer-form__field label > span { color: var(--accent); }
-.studio .customer-form .customer-form__field :is(input:not([type=checkbox]), select) {
-  background: var(--panel);
-  border: 1px solid var(--muted);
-  border-radius: var(--radius-control);
-  color: var(--ink);
-  padding: .625rem .75rem;
-  width: 100%;
-  min-width: 0;
-  min-height: 48px;
-  font-size: 1rem;
+.customer-form__pair, .customer-form__locality { display: grid; gap: var(--space-4); min-width: 0; }
+.customer-form__locality { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.customer-form__locality > :first-child { grid-column: 1 / -1; }
+.customer-form__meta { font-weight: var(--weight-regular); font-size: var(--text-small); line-height: 1.4; color: var(--color-ink-muted); overflow-wrap: anywhere; }
+
+.customer-form__summary:focus-visible { outline-offset: 4px; border-radius: var(--radius-md); }
+.customer-form__summary ul { margin: var(--space-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+.customer-form__summary a {
+  color: var(--color-danger);
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  display: inline-block;
+  min-height: 24px;
 }
-.studio .customer-form .customer-form__field input[aria-invalid="true"] { border-color: var(--danger); }
-.customer-form__hint, .customer-form__error {
-  font-size: .875rem;
-  line-height: 1.45;
+
+.customer-form__duplicates { margin: var(--space-3) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-3); }
+.customer-form__duplicates li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-line);
   overflow-wrap: anywhere;
 }
-.customer-form__hint { color: var(--muted); font-weight: 400; }
-.customer-form__error { color: var(--danger); }
-.customer-form__optional { margin-block-start: 1.5rem; border-block-end: 1px solid var(--rule); }
-.customer-form__section { border-block-start: 1px solid var(--rule); }
-.customer-form__section h2 { font-size: 1rem; font-weight: 600; }
+.customer-form__duplicates .customer-form__meta { color: inherit; opacity: .85; }
+
+/* One disclosure for everything optional; flat, no nested panels. */
+.customer-form__details { border-block: 1px solid var(--color-line); margin-block-start: var(--space-2); }
+.customer-form__details h2 { font-size: var(--text-body); font-weight: var(--weight-semibold); }
 .customer-form__disclosure {
   width: 100%;
   min-height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-1);
   text-align: start;
-  gap: .65rem;
-  padding: .75rem .125rem;
-  border-radius: var(--radius-control);
-  color: var(--ink);
+  border-radius: var(--radius-md);
+  color: var(--color-ink);
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
-.customer-form__disclosure:hover { background: var(--soft); }
-.customer-form__disclosure:disabled { opacity: .48; cursor: not-allowed; }
-.customer-form__disclosure > svg { flex: 0 0 20px; color: var(--muted); }
-.customer-form__disclosure[aria-expanded=true] > svg { transform: rotate(180deg); }
-.customer-form__disclosure-copy { display: grid; gap: .125rem; min-width: 0; }
-.customer-form__section-content { padding: .5rem .125rem 1.25rem; display: grid; gap: 1rem; }
-.customer-form__section-content[hidden] { display: none; }
-.customer-form__grid { display: grid; gap: 1rem; min-width: 0; }
-.customer-form__notice {
-  background: var(--soft);
-  border-inline-start: 3px solid var(--accent);
-  margin-block-start: 1rem;
-  padding: .875rem;
-  font-size: .875rem;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+.customer-form__disclosure:hover { background: var(--color-sunken); }
+.customer-form__disclosure-copy { display: grid; gap: 2px; min-width: 0; }
+.customer-form__disclosure-title { font-size: var(--text-body); font-weight: var(--weight-semibold); }
+.customer-form__disclosure > svg { flex: 0 0 20px; color: var(--color-ink-muted); transition: transform var(--duration-base) var(--ease-out); }
+.customer-form__disclosure[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.customer-form__details-body { display: grid; gap: var(--space-4); padding: var(--space-2) 0 var(--space-6); }
+.customer-form__details-body[hidden] { display: none; }
+
+/* Save bar: sticky on phones so the main action stays under the thumb, even with the keyboard open. */
+.customer-form__bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  gap: var(--space-3);
+  margin-block-start: var(--space-6);
+  margin-inline: calc(var(--space-4) * -1);
+  padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  background: var(--color-surface);
+  border-block-start: 1px solid var(--color-line);
 }
-.customer-form__save-error { margin-block-start: 1rem; font-weight: 500; }
-.customer-form__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .75rem;
-  justify-content: flex-end;
-  margin-block-start: 1.5rem;
-  padding-block-end: var(--safe-bottom);
-}
-.customer-form__actions > button { flex: 1; min-height: 48px; }
-.customer-form__dialog {
-  width: min(28rem, calc(100% - 2rem));
-  max-height: calc(100% - 2rem);
-  margin: auto;
-  padding: clamp(1.25rem, 4vw, 1.75rem);
-  color: var(--ink);
-  background: var(--panel);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-control);
-}
-.customer-form__dialog::backdrop { background: color-mix(in srgb, var(--pine) 60%, transparent); }
-.customer-form__dialog h2 { font: normal 1.625rem/1.2 var(--font-display); }
-.customer-form__dialog p { color: var(--muted); margin-block: .75rem 1.5rem; line-height: 1.5; }
-.customer-form__dialog-actions { display: grid; gap: .75rem; }
-@media (min-width: 580px) {
-  .customer-form__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.customer-form__actions { display: flex; align-items: center; gap: var(--space-3); }
+.customer-form__actions > .myllo-button--primary { flex: 1; }
+.customer-form__dirty { display: none; font-size: var(--text-small); color: var(--color-ink-muted); margin-inline-end: auto; }
+
+@media (min-width: 600px) {
+  .customer-form__pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .customer-form__locality { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.3fr); }
-  .customer-form__actions > button { flex: initial; min-width: 9rem; }
-  .customer-form__dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+  .customer-form__locality > :first-child { grid-column: auto; }
+  .customer-form__bar {
+    position: static;
+    margin-inline: 0;
+    padding: var(--space-6) 0 0;
+    background: transparent;
+    border-block-start: 0;
+  }
+  .customer-form__actions { justify-content: flex-end; }
+  .customer-form__actions > .myllo-button--primary { flex: initial; min-width: 11rem; }
+  .customer-form__dirty { display: inline; }
 }
