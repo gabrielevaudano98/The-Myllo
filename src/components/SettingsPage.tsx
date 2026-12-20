@@ -1,9 +1,10 @@
 import { useSession } from '../contexts/SessionContext';
 import { AccountSecurity } from './AccountSecurity';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, LogOut, Moon, Sun, Monitor, QrCode } from 'lucide-react';
+import { ArrowRight, ImagePlus, LogOut, Moon, Sun, Monitor, QrCode, Trash2 } from 'lucide-react';
 import { Button, Card, Dialog, InlineStatus, SegmentedControl, TextAreaField, TextField } from '../../components/ui';
-import { CompanySettings } from '../../types';
+import { CompanyLogo, CompanySettings } from '../../types';
+import { LogoError, LOGO_ERROR_MESSAGES, processLogoFile } from '../domain/companyLogo';
 import type { SaveOutcome, SettingsCommand } from '../domain/settingsSave';
 import { pruneEdits, createDraftStore, type SettingsEdits } from '../domain/settingsDraft';
 import { SECTION_KEYS, sectionEdits, sectionErrors, type SettingsSection } from '../domain/settingsValidation';
@@ -92,6 +93,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
       setLogoutError('Non è stato possibile uscire. Controlla la connessione e riprova.');
       setSigningOut(false);
     }
+  }
+  const [logoMessage, setLogoMessage] = useState('');
+  const [logoBusy, setLogoBusy] = useState(false);
+  const logoInput = useRef<HTMLInputElement>(null);
+  async function pickLogo(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setLogoMessage('');
+    setLogoBusy(true);
+    try { setLogo(await processLogoFile(file)); } catch (error) { setLogoMessage(LOGO_ERROR_MESSAGES[error instanceof LogoError ? error.code : 'unreadable']); }
+    setLogoBusy(false);
+  }
+  function setLogo(logo: CompanyLogo | null) {
+    setEdits(previous => ({ ...previous, logo }));
+    setPhase(previous => ({ ...previous, company: previous.company.kind === 'saved' || previous.company.kind === 'failed' ? { kind: 'idle' } : previous.company }));
   }
   function change(field: keyof CompanySettings, value: string) {
     setEdits(previous => ({ ...previous, [field]: value }));
@@ -195,11 +212,26 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
                     onBlur={() => setShown(previous => ({ ...previous, [field.key]: true }))}
                     onChange={event => change(field.key, event.target.value)}/>)}
                 </div>
+                <div className="settings-logo" role="group" aria-labelledby="settings-logo-label" style={{ display: 'grid', gap: 'var(--space-2)' }}>
+                  <p id="settings-logo-label" style={{ fontWeight: 600 }}>Logo <span className="settings-muted" style={{ fontWeight: 400 }}>(facoltativo)</span></p>
+                  {values.logo ? <img src={values.logo.dataUrl} width={values.logo.width} height={values.logo.height} alt="Anteprima del logo aziendale"
+                    style={{ maxInlineSize: '100%', blockSize: 'auto', maxBlockSize: 96, inlineSize: 'auto', objectFit: 'contain', justifySelf: 'start', background: '#fff', border: '1px solid var(--color-line)', borderRadius: 'var(--radius-sm)', padding: 'var(--space-2)' }}/>
+                    : <p className="settings-muted">Nessun logo: in testa al PDF compare solo il nome dell’azienda.</p>}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+                    <input ref={logoInput} type="file" accept="image/png,image/jpeg" hidden tabIndex={-1} aria-hidden="true" data-testid="settings-logo-file" onChange={event => void pickLogo(event)}/>
+                    <Button id="settings-logo" type="button" variant="outline" loading={logoBusy} iconStart={<ImagePlus size={18} aria-hidden/>}
+                      aria-describedby="settings-logo-hint" onClick={() => logoInput.current?.click()}>{values.logo ? 'Cambia logo' : 'Carica logo'}</Button>
+                    {values.logo && <Button type="button" variant="ghost" iconStart={<Trash2 size={18} aria-hidden/>} onClick={() => { setLogoMessage(''); setLogo(null); }}>Rimuovi</Button>}
+                  </div>
+                  <p id="settings-logo-hint" className="settings-muted">PNG o JPEG. Viene ridimensionato (massimo 600×240 px) e salvato insieme ai dati aziendali.</p>
+                  {(logoMessage || visibleError('company', 'logo')) && <InlineStatus tone="danger" live="assertive">{logoMessage || visibleError('company', 'logo')}</InlineStatus>}
+                </div>
                 <div className="letterhead" role="group" aria-label="Anteprima intestazione del PDF">
                   <p className="letterhead__caption">Così appare in testa al PDF</p>
                   <div className="letterhead__sheet">
                     {footer.name || header.length ? <>
                       <div>
+                        {values.logo && <img src={values.logo.dataUrl} alt="Logo aziendale" style={{ maxInlineSize: 160, maxBlockSize: 64, inlineSize: 'auto', blockSize: 'auto', objectFit: 'contain', marginBlockEnd: 'var(--space-2)' }}/>}
                         <p className="letterhead__name">{footer.name || 'Ragione sociale'}</p>
                         <div className="letterhead__lines">{header.map(line => <span key={line}>{line}</span>)}</div>
                       </div>

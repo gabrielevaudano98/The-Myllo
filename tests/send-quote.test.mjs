@@ -12,7 +12,7 @@ const body = {
   expectedEmail: 'fixture@example.com', expectedQuoteNumber: '42',
   idempotencyKey: 'send-0123456789abcdef0123',
 };
-async function simulate(overrides = {}, { email = 'fixture@example.com', number = 42, accept = true, providerStatus, unreachable = false, providerBody = '{"id":"msg_synthetic-1"}' } = {}) {
+async function simulate(overrides = {}, { email = 'fixture@example.com', number = 42, accept = true, recordStatus = 201, providerStatus, unreachable = false, providerBody = '{"id":"msg_synthetic-1"}' } = {}) {
   const calls = [];
   const previous = globalThis.fetch;
   const oldDataUrl = process.env.VITE_NEON_DATA_API_URL;
@@ -23,7 +23,8 @@ async function simulate(overrides = {}, { email = 'fixture@example.com', number 
     const value = String(url);
     calls.push({ url: value, opts });
     if (value.startsWith('https://neon.example.invalid/clients')) return new Response(JSON.stringify([{ id: 'fixture-client', name: 'Cliente test', email }]));
-    if (value.startsWith('https://neon.example.invalid/quotes')) return new Response(JSON.stringify([{ id: 'fixture-quote', quote_number: number }]));
+    if (value.startsWith('https://neon.example.invalid/quotes')) return new Response(JSON.stringify([{ id: 'fixture-quote', user_id: 'user-1', quote_number: number }]));
+    if (value === 'https://neon.example.invalid/quote_deliveries') return new Response(null, { status: recordStatus });
     if (value === 'https://api.resend.com/emails') {
       if (unreachable) throw new TypeError('synthetic network failure');
       return new Response(providerBody, { status: providerStatus ?? (accept ? 200 : 400) });
@@ -41,7 +42,7 @@ async function simulate(overrides = {}, { email = 'fixture@example.com', number 
     if (oldDataUrl === undefined) delete process.env.VITE_NEON_DATA_API_URL; else process.env.VITE_NEON_DATA_API_URL = oldDataUrl;
     if (oldResend === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldResend;
   }
-  return { status, response, sends: calls.filter(c => c.url === 'https://api.resend.com/emails') };
+  return { status, response, sends: calls.filter(c => c.url === 'https://api.resend.com/emails'), records: calls.filter(c => c.url.endsWith('/quote_deliveries')) };
 }
 test('changed or unsynchronized preview recipient stops delivery', async () => {
   const result = await simulate({}, { email: 'different@example.com' });
@@ -60,7 +61,7 @@ test('confirmed recipient is the authoritative one; accepted does not claim deli
   assert.equal(result.status, 200);
   const pdf = Buffer.from(body.pdfBase64, 'base64');
   assert.deepEqual(result.response, {
-    sent: true, status: 'accepted', recipient: 'fixture@example.com', quoteId: 'fixture-quote', quoteNumber: '42',
+    sent: true, status: 'accepted', deliveryStatus: 'accepted', record: 'saved', recipient: 'fixture@example.com', quoteId: 'fixture-quote', quoteNumber: '42',
     document: { sha256: (await import('node:crypto')).createHash('sha256').update(body.pdfBase64).digest('hex').slice(0, 16), bytes: pdf.length },
     messageId: 'msg_synthetic-1',
   });
@@ -190,4 +191,32 @@ test('client key is stable for the same attempt and changes with content, recipi
   assert.notEqual(k, await sendIdempotencyKey('q1', 'AAAA', 'b@x.it'));
   assert.notEqual(k, await sendIdempotencyKey('q1', 'AAAA', 'a@x.it', 1));
   assert.match(k, /^send-[0-9a-f]{48}$/);
+});
+
+test('accepted send is recorded with the caller token, owner and no recipient', async () => {
+  const result = await simulate();
+  assert.equal(result.records.length, 1);
+  const call = result.records[0];
+  assert.equal(call.opts.method, 'POST');
+  assert.equal(call.opts.headers.Authorization, 'Bearer fixture-only');
+  assert.equal(call.opts.headers.Prefer, 'return=minimal');
+  const row = JSON.parse(call.opts.body);
+  assert.deepEqual(row, {
+    user_id: 'user-1', quote_id: 'fixture-quote', client_id: 'fixture-client', provider: 'resend',
+    provider_message_id: 'msg_synthetic-1', idempotency_key: body.idempotencyKey, status: 'accepted',
+    document_sha256: result.response.document.sha256, document_bytes: result.response.document.bytes,
+  });
+  assert.ok(!call.opts.body.includes('fixture@example.com'));
+  assert.ok(!call.opts.body.includes('Cliente test'));
+});
+test('record failure keeps the sent email a success and says so', async () => {
+  const result = await simulate({}, { recordStatus: 500 });
+  assert.equal(result.status, 200);
+  assert.equal(result.response.sent, true);
+  assert.equal(result.response.record, 'failed');
+  assert.equal(result.response.deliveryStatus, 'accepted');
+});
+test('provider rejection records nothing', async () => {
+  const result = await simulate({}, { accept: false });
+  assert.equal(result.records.length, 0);
 });

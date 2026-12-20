@@ -162,6 +162,13 @@ export interface Client {
   unreadableQuotes?: UnreadableQuote[];
 }
 
+export interface CompanyLogo {
+  dataUrl: string;
+  width: number;
+  height: number;
+  mime: 'image/png' | 'image/jpeg';
+}
+
 export interface CompanySettings {
   name: string;
   address: string;
@@ -176,4 +183,6 @@ export interface CompanySettings {
   savedModules?: CustomModule[];
   footnote?: string;
   pdfLanguage?: string;
+  /** Company logo shown in the PDF header (#45). Stored inside the settings JSONB: no migration needed. */
+  logo?: CompanyLogo | null;
 }

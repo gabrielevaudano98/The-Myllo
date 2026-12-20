@@ -20,6 +20,54 @@ function throwIfRemoteUncertain(result: { error: unknown; status?: number }) {
   if (classifyRemoteError(failure).kind !== 'permanent') throw failure;
 }
 
+// Server-managed or server-normalized fields: never part of a create's content.
+const SERVER_MANAGED_FIELDS = new Set(['quote_number', 'quoteNumber', 'created_at', 'updated_at', 'user_id']);
+
+// Stable JSON: sorted object keys, undefined members dropped (as JSON/jsonb do).
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value ?? null);
+  if (Array.isArray(value)) return `[${value.map(item => canonicalJson(item === undefined ? null : item)).join(',')}]`;
+  const record = value as Record<string, unknown>;
+  const members = Object.keys(record).sort()
+    .filter(key => record[key] !== undefined && typeof record[key] !== 'function')
+    .map(key => `${JSON.stringify(key)}:${canonicalJson(record[key])}`);
+  return `{${members.join(',')}}`;
+}
+
+function withoutServerFields(value: unknown): unknown {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !SERVER_MANAGED_FIELDS.has(key)));
+}
+
+/**
+ * Content check for a duplicate-insert replay (#29): true only when the row
+ * already on the server carries exactly what this create tried to insert,
+ * ignoring key order, undefined members and server-managed fields.
+ */
+export function sameCreatedPayload(attempted: unknown, existing: unknown): boolean {
+  return canonicalJson(withoutServerFields(attempted)) === canonicalJson(withoutServerFields(existing));
+}
+
+// The id exists for this owner with different content: another device or a
+// genuine collision. Classified as a permanent conflict, so the queue keeps the
+// entry blocked and visible (manual retry) instead of acknowledging or
+// overwriting it.
+function createContentConflict(original: unknown) {
+  const status = (original as { status?: unknown } | null)?.status;
+  return {
+    code: '23505',
+    status: typeof status === 'number' ? status : 409,
+    reason: 'content-mismatch',
+    message: 'Esiste già un elemento con lo stesso identificativo ma con contenuto diverso.',
+  };
+}
+
+// Client text columns are NOT NULL DEFAULT '': an omitted value is stored as ''.
+// Keep in sync with the reconciliation select in createClient.
+const CLIENT_CONTENT_FIELDS = ['name', 'address', 'city', 'zip', 'province', 'tax_id', 'email', 'phone', 'pdf_language'] as const;
+const clientContent = (row: Record<string, unknown>) =>
+  Object.fromEntries(CLIENT_CONTENT_FIELDS.map(key => [key, row[key] ?? (key === 'pdf_language' ? 'it' : '')]));
+
 // A local/cached login is not proof of an authorized remote session after a
 // suspended tab wakes. Both cache bypasses are needed: the Neon SDK's adapter
 // cache (X-Force-Fetch) and the Better Auth server cookie cache.
@@ -197,9 +245,14 @@ export const createClient = async (client: ClientInfo, userId: string) => {
   const result = await dataApi.from('clients').insert(payload).select().single();
   // A retry after a lost response must acknowledge an already-created record.
   // Never overwrite another request or another account on a uniqueness error.
+  // Content is verified too: only an identical earlier commit is acknowledged.
   if (result.error?.code === '23505') {
-    const existing = await dataApi.from('clients').select('id').match({ id: client.id, user_id: userId }).single();
-    if (!existing.error && existing.data?.id === client.id) return existing.data;
+    const existing = await dataApi.from('clients').select('id, name, address, city, zip, province, tax_id, email, phone, pdf_language')
+      .match({ id: client.id, user_id: userId }).single();
+    if (!existing.error && existing.data?.id === client.id) {
+      if (sameCreatedPayload(clientContent(payload), clientContent(existing.data))) return existing.data;
+      throw createContentConflict(result);
+    }
     throwIfRemoteUncertain(existing);
   }
   if (result.error) throw dataApiError(result);
@@ -264,10 +317,17 @@ export const createQuote = async (clientId: string, quote: Quote, userId: string
   };
   
   const result = await dataApi.from('quotes').insert(payload).select('id, quote_number').single();
+  // Reconcile by identity (id, owner, client) and content: the queued create is
+  // the creation-time snapshot and is never coalesced with later edits, so an
+  // earlier commit of this same operation stores exactly that payload. Keep the
+  // server's quote_number: a replay must never cause a second numbering.
   if (result.error?.code === '23505') {
-    const existing = await dataApi.from('quotes').select('id, quote_number')
+    const existing = await dataApi.from('quotes').select('id, quote_number, quote_data')
       .match({ id: quote.id, user_id: userId, client_id: clientId }).single();
-    if (!existing.error && existing.data?.id === quote.id) return existing.data;
+    if (!existing.error && existing.data?.id === quote.id) {
+      if (!sameCreatedPayload(sanitizedQuote, existing.data.quote_data)) throw createContentConflict(result);
+      return { id: existing.data.id, quote_number: existing.data.quote_number };
+    }
     throwIfRemoteUncertain(existing);
   }
   if (result.error) throw dataApiError(result);

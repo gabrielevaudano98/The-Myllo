@@ -27,6 +27,28 @@ type Retry = 'safe' | 'after-review' | 'verify';
 const refuse = (res: VercelResponse, status: number, code: string, error: string, retry: Retry) =>
   res.status(status).json({ sent: false, code, error, retry });
 
+// Persistent send record (#34). Stores no recipient or name: the address is
+// shown from the client record. Failure to record never turns a sent email into an error.
+async function recordDelivery(
+  dataApiUrl: string, token: string,
+  row: { user_id?: string; quote_id: string; client_id: string; provider: string; provider_message_id: string | null; idempotency_key: string; document_sha256: string; document_bytes: number },
+  log: ReturnType<typeof createLogger>,
+): Promise<'saved' | 'failed'> {
+  try {
+    if (!row.user_id) throw new Error('missing_user');
+    const response = await fetch(`${dataApiUrl.replace(/\/$/, '')}/quote_deliveries`, {
+      method: 'POST',
+      headers: { Authorization: token, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ ...row, status: 'accepted' }),
+    });
+    if (!response.ok) throw new Error(`status_${response.status}`);
+    return 'saved';
+  } catch (error) {
+    log.error('delivery_record_failed', { error: error instanceof Error ? error.message : 'unknown' });
+    return 'failed';
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const log = createLogger({ context: { route: 'send-quote', requestId: newRequestId() } });
   if (req.method !== 'POST') {
@@ -127,13 +149,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const quoteUrl = new URL(`${dataApiUrl.replace(/\/$/, '')}/quotes`);
     quoteUrl.searchParams.set('id', `eq.${quoteId}`);
     quoteUrl.searchParams.set('client_id', `eq.${clientId}`);
-    quoteUrl.searchParams.set('select', 'id,quote_number');
+    quoteUrl.searchParams.set('select', 'id,user_id,quote_number');
     const quoteResponse = await fetch(quoteUrl, { headers });
     if (!quoteResponse.ok) {
       res.status(401).json({ error: 'Sessione non valida o non autorizzata.' });
       return;
     }
-    const quotes = await quoteResponse.json() as Array<{ id: string; quote_number: number }>;
+    const quotes = await quoteResponse.json() as Array<{ id: string; user_id?: string; quote_number: number }>;
     const quote = quotes[0];
     if (!quote) {
       res.status(404).json({ error: 'Preventivo non trovato per questo cliente.' });
@@ -197,7 +219,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         else refuse(res, 502, 'EMAIL_REJECTED', 'Il servizio email non ha accettato il messaggio. Nessun messaggio è stato inviato.', 'safe');
         return;
       }
-      const result = { sent: true, status: 'accepted', simulated: true, recipient, ...reference };
+      const record = await recordDelivery(dataApiUrl, token, { user_id: quote.user_id, quote_id: quote.id, client_id: clientId, provider: 'simulator', provider_message_id: null, idempotency_key: idempotencyKey, document_sha256: reference.document.sha256, document_bytes: reference.document.bytes }, log);
+      const result = { sent: true, status: 'accepted', deliveryStatus: 'accepted', record, simulated: true, recipient, ...reference };
       complete(dedupeKey, result);
       res.status(200).json(result);
       return;
@@ -245,7 +268,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const accepted = await resendResponse.json().catch(() => null) as { id?: unknown } | null;
     const messageId = typeof accepted?.id === 'string' && /^[\w-]{1,100}$/.test(accepted.id) ? accepted.id : undefined;
-    const result = { sent: true, status: 'accepted', recipient, ...reference, ...(messageId ? { messageId } : {}) };
+    const record = await recordDelivery(dataApiUrl, token, { user_id: quote.user_id, quote_id: quote.id, client_id: clientId, provider: 'resend', provider_message_id: messageId ?? null, idempotency_key: idempotencyKey, document_sha256: reference.document.sha256, document_bytes: reference.document.bytes }, log);
+    const result = { sent: true, status: 'accepted', deliveryStatus: 'accepted', record, recipient, ...reference, ...(messageId ? { messageId } : {}) };
     complete(dedupeKey, result);
     res.status(200).json(result);
   } catch (error) {

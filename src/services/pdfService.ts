@@ -15,6 +15,7 @@ import { resolveQrTarget } from "../domain/qrTarget";
 import { scaledSize } from '../domain/emailAttachment';
 import { buildPdfImageItems, type PdfImageSelection } from '../domain/pdfImages';
 import { planPdfImage, type SkippedPdfImage } from '../utils/pdfImageFormat';
+import { isValidLogo, logoPdfSize } from '../domain/companyLogo';
 
 const FONT_FILES = [
   ['WorkSans-Regular.ttf', 'normal'],
@@ -258,6 +259,14 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   }
 
   let leftY = currentY + 4.5;
+  // Company logo (#45) at the left of the masthead; the company lines start below it. Without a valid logo nothing changes.
+  if (isValidLogo(settings.logo)) {
+    const size = logoPdfSize(settings.logo);
+    try {
+      doc.addImage(settings.logo.dataUrl, settings.logo.mime === 'image/png' ? 'PNG' : 'JPEG', margin, currentY, size.width, size.height);
+      leftY = currentY + size.height + 5;
+    } catch { /* an unreadable logo must never block the quote */ }
+  }
   if (companyName) {
     for (const line of linesFor(companyName, leftWidth, 13, 'bold')) {
       type(13, 'bold', COLORS.ink).text(line, margin, leftY);
