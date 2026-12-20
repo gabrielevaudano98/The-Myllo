@@ -26,6 +26,12 @@ export const offlineRecovery = {
     await offline.stageClient(customer, 'createClient', scope);
     await offline.stageNewQuote(customer.id, draft, scope);
   },
+  // A confirmed quote whose rendering photo can be downloaded again.
+  async seedRebuildable(scope: string) {
+    await offline.setUserScope(scope);
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=';
+    await offline.saveQuote(customer.id, { ...draft, id: 'fixture-synced', rooms: [], renderingPhotos: [{ id: 'render-1', dataUrl: png + 'AAAA' }] } as Quote, scope);
+  },
   async snapshot(scope: string) {
     const [clients, queue] = await Promise.all([
       offline.getAllClientsWithQuotes(scope), offline.peekQueue(scope),
