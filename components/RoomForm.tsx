@@ -12,11 +12,13 @@ import { InternalSection } from './room-form/InternalSection';
 import { roomPricingIssues } from '../src/domain/roomLines';
 import toast from 'react-hot-toast';
 import { useAuth } from '../src/hooks/useAuth';
+import { roomSavedMessage, toSaveOutcome, type SaveOutcome } from '../src/domain/saveOutcome';
 import { createDraftWriter, discardRoomDraft, idbDraftStorage, loadRoomDraft, type RoomDraft } from '../src/services/roomDrafts';
 
 interface RoomFormProps {
   initialData?: CalculatedRoom;
-  onSave: (room: CalculatedRoom) => void | boolean | Promise<void | boolean>;
+  /** Resolves only after the local commit; the form closes or reports success only for `ok: true`. */
+  onSave: (room: CalculatedRoom) => Promise<SaveOutcome>;
   onCancel: () => void;
   /** Quote the room belongs to; enables local drafts together with the signed-in account. */
   quoteId?: string;
@@ -139,20 +141,25 @@ const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: Draf
 
   const saving = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const handleSave = async () => {
+    // One save at a time: a second tap while the first is in flight does nothing.
     if (saving.current || !validateMeasures() || !validateExtras()) return;
     saving.current = true;
     setIsSaving(true);
+    setSaveError('');
     try {
-      const saved = await onSave(constructRoomData());
-      if (saved !== false) {
+      const outcome = toSaveOutcome(await onSave(constructRoomData()), navigator.onLine);
+      if (outcome.ok) {
         done.current = true;
         writer.current?.cancel();
         if (draftScope) void discardRoomDraft(idbDraftStorage, draftScope.userId, draftScope.quoteId, draftScope.roomId).catch(() => {});
-        toast.success('Stanza salvata sul dispositivo.');
+        toast.success(roomSavedMessage(outcome));
+      } else {
+        setSaveError(outcome.message);
       }
     } catch {
-      toast.error('Salvataggio non riuscito. Le modifiche restano aperte. Riprova.');
+      setSaveError('Salvataggio non riuscito. Le modifiche restano aperte. Riprova.');
     } finally {
       saving.current = false;
       setIsSaving(false);
@@ -353,13 +360,15 @@ const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: Draf
               </div>
             </div>
 
-            <div className="mt-4 flex items-center justify-between">
-              <div className="text-sm text-slate-400">Controlla prima di salvare</div>
-              <div className="flex gap-2">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              {saveError
+                ? <div role="alert" className="min-w-0 flex-1 basis-48 text-sm font-semibold text-red-700 dark:text-red-300">Stanza non salvata. {saveError}</div>
+                : <div className="text-sm text-slate-400">Controlla prima di salvare</div>}
+              <div className="flex shrink-0 gap-2 ml-auto">
                 <Button variant="secondary" onClick={() => setStep(2)} disabled={isSaving} aria-label="Indietro">
                   <ArrowLeft />
                 </Button>
-                <Button onClick={handleSave} disabled={isSaving} className="px-4 py-2 font-semibold">{isSaving ? "Salvataggio…" : "Salva"}</Button>
+                <Button onClick={handleSave} disabled={isSaving} className="px-4 py-2 font-semibold">{isSaving ? "Salvataggio…" : saveError ? "Riprova" : "Salva"}</Button>
               </div>
             </div>
           </>
