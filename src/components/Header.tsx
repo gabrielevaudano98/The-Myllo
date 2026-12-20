@@ -49,7 +49,7 @@ const syncErrorLabel = (reason?: string) => {
 
 function syncPresentation(view: SyncView) {
   const { read, online, replay } = view;
-  if (read.kind === 'checking') return { state: 'unknown', text: 'Verifica della coda locale…', Icon: Clock3 };
+  if (read.kind === 'checking') return { state: 'unknown', text: 'Verifica in corso…', Icon: RefreshCw };
   if (read.kind === 'unknown') return { state: 'read-error', text: 'Impossibile leggere la coda locale.', Icon: AlertCircle, action: 'Riprova verifica' };
   // Quarantined outbox entries (#101) are never deleted: ask for an update.
   if (read.hasUnsupportedOperation) return {
@@ -78,11 +78,20 @@ function syncPresentation(view: SyncView) {
   if (replay.state === 'error') return { state: 'sync-error', text: syncErrorLabel(replay.reason), Icon: AlertCircle, action: 'Riprova sincronizzazione' };
   if (replay.state === 'syncing') return { state: 'syncing', text: 'Sincronizzazione in corso…', Icon: RefreshCw };
   if (read.count) return { state: 'pending', text: waitingLabel(read.count), Icon: Clock3, action: 'Sincronizza ora' };
-  // An empty outbox is not proof of freshness of the remote archive.
-  return { state: 'confirmed', text: 'Coda locale vuota.', Icon: CheckCircle2 };
+  // Nothing waits on this device. This is a claim about the local outbox only,
+  // never about freshness of the remote archive ("dati aggiornati").
+  return { state: 'confirmed', text: 'Sincronizzato', Icon: CheckCircle2 };
 }
 
 const timeFormatter = new Intl.DateTimeFormat('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+const clockFormatter = new Intl.DateTimeFormat('it-IT', { timeStyle: 'short' });
+const dayClockFormatter = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// Compact time for the quiet header chip: "23:49" today, "19 dic, 23:49" before.
+const compactTime = (at: number) => new Date(at).toDateString() === new Date().toDateString()
+  ? clockFormatter.format(at) : dayClockFormatter.format(at);
+// States that need nothing from the user stay a small chip in the header; the
+// others become a full-width notice with their action.
+const quietStates = new Set(['confirmed', 'unknown', 'syncing']);
 
 export function Header({ section, onNavigate }: { section: WorkspaceSection; onNavigate?: (section: WorkspaceSection) => void }) {
   const { userId } = useAuth();
@@ -183,21 +192,26 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
     ? () => window.location.reload()
     : () => retryAction.current();
   const certainAt = view.replay.lastConfirmedAt ?? view.lastReadAt;
-  const certainLabel = view.replay.lastConfirmedAt != null ? 'Ultima sincronizzazione certa' : 'Ultima verifica certa della coda';
+  const certainLabel = view.replay.lastConfirmedAt != null ? 'Ultima sincronizzazione riuscita' : 'Ultima verifica';
+  const quiet = quietStates.has(state);
+  const certainTitle = certainAt == null ? undefined : `${certainLabel}: ${timeFormatter.format(certainAt)}`;
   return <header className="mast workspace-header"><div className="workspace-header-inner"><Brand/>
     {onNavigate ? <AppNav section={section} onNavigate={onNavigate}/>
       : <span className="workspace-section">{navSections.find(item => item.id === section)?.label}</span>}
-  </div>
-  <div className="workspace-sync" data-sync-state={state}>
+  <div className="workspace-sync" data-sync-state={state} data-sync-tone={quiet ? 'quiet' : 'notice'} title={quiet ? certainTitle : undefined}>
     <div className="workspace-sync-message">
-      <Icon aria-hidden="true" size={17} className="workspace-sync-icon" />
+      <Icon aria-hidden="true" size={quiet ? 16 : 18} className="workspace-sync-icon" />
       {/* Keep the live region mounted; identical messages do not create a new
           announcement. Timestamp and retry control deliberately live outside it. */}
       <span role="status" aria-live="polite" aria-atomic="true">{text}</span>
     </div>
     <div className="workspace-sync-detail">
       <span className="workspace-sync-time">
-        {certainAt == null ? 'Nessuna verifica certa ancora.' : <>{certainLabel}: <time dateTime={new Date(certainAt).toISOString()}>{timeFormatter.format(certainAt)}</time></>}
+        {certainAt == null
+          ? (quiet ? null : 'Nessuna verifica ancora.')
+          : quiet
+            ? <><span className="workspace-sync-sr">{certainLabel}: </span><time dateTime={new Date(certainAt).toISOString()}>{compactTime(certainAt)}</time></>
+            : <>{certainLabel}: <time dateTime={new Date(certainAt).toISOString()}>{timeFormatter.format(certainAt)}</time></>}
       </span>
       {action && <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={onAction}>{action}</button>}
     </div>
@@ -207,6 +221,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
         <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Riprova</button>
       </li>)}
     </ul>}
+  </div>
   </div>
   </header>;
 }

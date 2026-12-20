@@ -93,47 +93,83 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
   .workspace--nav .app-nav__icon { width: 48px; }
 }
 
-/* A durable, non-blocking status line: use the same semantic tokens and rhythm
-   as workspace controls, including narrow/mobile screens and dark theme. */
-.workspace-header .workspace-sync {
-  width: min(100%, var(--workspace-width)); max-width: none; margin: auto;
-  padding: 5px 24px 10px; min-height: 36px;
-  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-  column-gap: 16px; row-gap: 4px; font-size: .8125rem; line-height: 1.4;
-  color: var(--muted);
+/* ---------- Sync status (#104) ----------
+   Quiet states (synced, checking, syncing) are a small chip at the end of the
+   header row; states that need attention become a full-width tinted notice on
+   their own row, with the action. One element either way, so the live region
+   stays mounted across states. */
+.workspace-header .workspace-header-inner { flex-wrap: wrap; row-gap: var(--space-3); }
+.workspace-header-inner > .app-nav, .workspace-header-inner > .workspace-section { margin-inline-start: auto; }
+.workspace-sync { min-width: 0; color: var(--color-ink-muted); font-size: var(--text-caption); line-height: 1.35; }
+.workspace-sync-message, .workspace-sync-detail { min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
+.workspace-sync-icon { flex: 0 0 auto; }
+.workspace-sync-sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
-.workspace-sync-message, .workspace-sync-detail {
-  min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+
+/* Quiet chip */
+.workspace-sync[data-sync-tone="quiet"] {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 32px; padding: 4px 12px 4px 10px; border-radius: var(--radius-pill);
+  background: var(--color-sunken); white-space: nowrap;
 }
-.workspace-sync-message { flex: 1 1 230px; }
-.workspace-sync-message > [role="status"] { flex: 1; min-width: 0; }
-.workspace-sync-icon { flex: 0 0 17px; color: var(--primary-action); }
-.workspace-sync[data-sync-state="read-error"] .workspace-sync-icon,
-.workspace-sync[data-sync-state="sync-error"] .workspace-sync-icon { color: var(--danger); }
-.workspace-sync[data-sync-state="pending"] .workspace-sync-icon,
-.workspace-sync[data-sync-state="unsupported"] .workspace-sync-icon { color: var(--accent); }
-.workspace-sync[data-sync-state="read-error"] .workspace-sync-message,
-.workspace-sync[data-sync-state="sync-error"] .workspace-sync-message,
-.workspace-sync[data-sync-state="pending"] .workspace-sync-message,
-.workspace-sync[data-sync-state="unsupported"] .workspace-sync-message { color: var(--ink); font-weight: 500; }
-.workspace-sync-time { font-size: .75rem; white-space: normal; }
-.workspace-sync[data-sync-state="blocked"] .workspace-sync-icon { color: var(--danger); }
-.workspace-sync[data-sync-state="blocked"] .workspace-sync-message { color: var(--ink); font-weight: 500; }
-.workspace-sync-blocked { flex-basis: 100%; margin: 0; padding: 0 0 0 25px; list-style: none; display: grid; gap: 4px; }
-.workspace-sync-blocked li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: var(--ink); }
+.workspace-sync[data-sync-tone="quiet"] .workspace-sync-message { gap: 6px; color: var(--color-ink); font-weight: var(--weight-medium); }
+.workspace-sync[data-sync-tone="quiet"] .workspace-sync-time:not(:empty)::before { content: "·"; margin-inline-end: 6px; color: var(--color-ink-muted); }
+.workspace-sync[data-sync-tone="quiet"] .workspace-sync-time { font-variant-numeric: tabular-nums; }
+.workspace-sync[data-sync-state="confirmed"] .workspace-sync-icon { color: var(--color-success); }
+.workspace-sync[data-sync-state="unknown"] .workspace-sync-icon,
+.workspace-sync[data-sync-state="syncing"] .workspace-sync-icon { color: var(--color-ink-muted); animation: ui-spin 1.2s linear infinite; }
+
+/* Attention notice */
+.workspace-sync[data-sync-tone="notice"] {
+  flex: 1 1 100%; order: 10;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; column-gap: var(--space-4); row-gap: var(--space-2);
+  padding: 10px 10px 10px 14px; border-radius: var(--radius-md);
+  border: 1px solid transparent; border-inline-start-width: 4px;
+  background: var(--color-warning-surface); border-color: color-mix(in srgb, var(--color-warning) 22%, transparent);
+  border-inline-start-color: var(--color-warning);
+}
+.workspace-sync[data-sync-tone="notice"] .workspace-sync-message { flex: 1 1 260px; color: var(--color-ink); font-size: var(--text-small); font-weight: var(--weight-medium); align-items: flex-start; }
+.workspace-sync[data-sync-tone="notice"] .workspace-sync-message > [role="status"] { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.workspace-sync[data-sync-tone="notice"] .workspace-sync-icon { margin-top: 1px; color: var(--color-warning); }
+.workspace-sync[data-sync-tone="notice"] .workspace-sync-detail { flex-wrap: wrap; gap: var(--space-3); }
+.workspace-sync[data-sync-tone="notice"] .workspace-sync-time { font-size: var(--text-caption); }
+.workspace-sync:is([data-sync-state="read-error"], [data-sync-state="sync-error"], [data-sync-state="blocked"]) {
+  background: var(--color-danger-surface); border-color: color-mix(in srgb, var(--color-danger) 22%, transparent);
+  border-inline-start-color: var(--color-danger);
+}
+.workspace-sync:is([data-sync-state="read-error"], [data-sync-state="sync-error"], [data-sync-state="blocked"]) .workspace-sync-icon { color: var(--color-danger); }
+.workspace-sync[data-sync-state="offline"] {
+  background: var(--color-sunken); border-color: var(--color-line); border-inline-start-color: var(--color-line-strong);
+}
+.workspace-sync[data-sync-state="offline"] .workspace-sync-icon { color: var(--color-ink-muted); }
+.workspace-sync-blocked { flex-basis: 100%; margin: 0; padding: 0 0 0 26px; list-style: none; display: grid; gap: var(--space-2); }
+.workspace-sync-blocked li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); color: var(--color-ink); }
 .workspace-sync-blocked li > span { min-width: 0; overflow-wrap: anywhere; }
 .workspace-sync-retry {
-  min-height: 44px; padding: 4px 11px; border: 1px solid var(--rule); border-radius: var(--radius-control);
-  background: var(--panel); color: var(--ink); font: inherit; font-weight: 600; white-space: normal;
+  min-height: 44px; padding: 4px 14px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-control);
+  background: var(--color-surface); color: var(--color-ink); font: inherit; font-size: var(--text-small); font-weight: 600; white-space: normal;
   transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
 }
-.workspace-sync-retry:hover:not(:disabled) { background: var(--soft); border-color: var(--muted); }
+.workspace-sync-retry:hover:not(:disabled) { background: var(--color-sunken); }
 .workspace-sync-retry:disabled { opacity: .55; cursor: not-allowed; }
-@media (max-width: 740px) {
-  .workspace-header .workspace-sync { padding: 4px 16px 9px; }
-  .workspace-sync-message { flex-basis: 100%; }
-  .workspace-sync-detail { padding-inline-start: 25px; width: 100%; justify-content: space-between; }
-  .workspace-sync-time { flex: 1 1 100px; }
+@media (prefers-reduced-motion: reduce) {
+  .workspace-sync .workspace-sync-icon { animation: none; }
+}
+/* Tablet: the header nav already fills the row, so the chip keeps only its
+   icon and time (the full status stays in the live region and the title). */
+@media (min-width: 600px) and (max-width: 860px) {
+  .workspace-sync[data-sync-tone="quiet"] [role="status"] {
+    position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .workspace-sync[data-sync-tone="quiet"] .workspace-sync-time:not(:empty)::before { content: none; }
+}
+@media (max-width: 599px) {
+  .workspace-sync[data-sync-tone="quiet"] { padding-inline: 8px 10px; }
+  .workspace-sync[data-sync-tone="notice"] { padding: 10px 10px 10px 12px; }
+  .workspace-sync[data-sync-tone="notice"] .workspace-sync-detail { width: 100%; padding-inline-start: 26px; justify-content: space-between; }
+  .workspace-sync[data-sync-tone="notice"] .workspace-sync-time { flex: 1 1 120px; }
 }
 
 /* ---------- Loading and missing screens ---------- */
