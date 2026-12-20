@@ -80,8 +80,8 @@ test('queue status distinguishes unreadable, waiting, replay error and confirmed
   const live = strip.getByRole('status');
   await expect(strip).toHaveAttribute('data-sync-state', 'read-error');
   await expect(live).toHaveText('Impossibile leggere la coda locale.');
-  await expect(strip).toContainText('Nessuna verifica certa ancora.');
-  await expect(strip.getByText('Coda locale vuota.')).toHaveCount(0);
+  await expect(strip).toContainText('Nessuna verifica ancora.');
+  await expect(strip.getByText('Sincronizzato')).toHaveCount(0);
   await expect(strip).not.toContainText('dati aggiornati');
   await page.screenshot({ path: test.info().outputPath('queue-read-error.png') });
 
@@ -142,12 +142,20 @@ test('queue status distinguishes unreadable, waiting, replay error and confirmed
   }, scope);
   await strip.getByRole('button', { name: 'Riprova sincronizzazione' }).click();
   await expect(strip).toHaveAttribute('data-sync-state', 'confirmed');
-  await expect(live).toHaveText('Coda locale vuota.');
+  await expect(live).toHaveText('Sincronizzato');
   await expect(strip.locator('time')).toBeVisible();
   expect(await live.evaluate(node => node === window.syncStatusProbe.liveNode)).toBe(true);
   await expect(strip).not.toContainText('dati aggiornati');
   await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('queue-confirmed-empty.png') });
+  // The quiet state is a single icon: its status appears only on hover/focus.
+  const tooltip = strip.locator('.workspace-sync-tooltip');
+  await expect(tooltip).toBeHidden();
+  await strip.focus();
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText('Sincronizzato');
+  await expect(tooltip).toContainText('Ultima sincronizzazione riuscita');
+  await page.screenshot({ path: test.info().outputPath('queue-confirmed-tooltip.png') });
 });
 
 test('#101 a newer-format outbox entry is kept and asks for an app update instead of being dropped', async ({ context, page }) => {
@@ -168,7 +176,7 @@ test('#101 a newer-format outbox entry is kept and asks for an app update instea
   const strip = page.locator('.workspace-sync');
   await expect(strip).toHaveAttribute('data-sync-state', 'unsupported');
   await expect(strip.getByRole('status')).toHaveText(/Una modifica richiede una versione più recente di Myllo ed è conservata sul dispositivo/);
-  await expect(strip).not.toContainText('Coda locale vuota.');
+  await expect(strip).not.toContainText('Sincronizzato');
   await strip.getByRole('button', { name: 'Aggiorna l’app' }).click();
   await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   await expect(strip).toHaveAttribute('data-sync-state', 'unsupported');
@@ -231,5 +239,5 @@ test('#29 a durable server wait is actionable without offering an early retry', 
   expect(writes).toBe(0);
   await page.clock.runFor(1000);
   await expect.poll(() => writes).toBe(1);
-  await expect(strip.getByRole('status')).toHaveText('Coda locale vuota.');
+  await expect(strip.getByRole('status')).toHaveText('Sincronizzato');
 });
