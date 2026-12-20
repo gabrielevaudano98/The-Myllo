@@ -20,23 +20,70 @@ test('long client name wraps without horizontal overflow and keeps the menu reac
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
 });
 
-test('overflow menu: aria state, Escape closes and returns focus, delete keeps its accessible name', async ({ page }) => {
+test('overflow menu: aria state, Escape closes and returns focus, delete is the last danger item', async ({ page }) => {
   await page.goto(fixture);
   const trigger = page.getByRole('button', { name: 'Altre azioni per Zeta' });
   await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('button', { name: 'Elimina cliente Zeta' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Elimina cliente' })).toHaveCount(0);
   await trigger.click();
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
-  const item = page.getByRole('menuitem', { name: 'Elimina cliente Zeta' });
-  await expect(item).toBeFocused();
+  const menu = page.getByRole('menu', { name: 'Altre azioni per Zeta' });
+  await expect(menu.getByRole('menuitem').first()).toBeFocused();
+  await expect(menu.getByRole('menuitem').last()).toHaveText('Elimina cliente');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await expect(trigger).toBeFocused();
   await trigger.click();
-  await page.getByRole('menuitem', { name: 'Elimina cliente Zeta' }).click();
+  await menu.getByRole('menuitem', { name: 'Elimina cliente' }).click();
   await expect(page.getByTestId('deleted')).toHaveText('b');
+});
+
+test('contact actions only for contacts that exist', async ({ page }) => {
+  await page.goto(fixture);
+  await page.getByRole('button', { name: 'Altre azioni per Álvaro' }).click();
+  const menu = page.getByRole('menu', { name: 'Altre azioni per Álvaro' });
+  await expect(menu.getByRole('menuitem', { name: 'Chiama' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Scrivi email' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Altre azioni per Zeta' }).click();
+  await expect(page.getByRole('menu', { name: 'Altre azioni per Zeta' }).getByRole('menuitem', { name: 'Chiama' })).toHaveCount(0);
+});
+
+test('empty archive and zero results are different states', async ({ page }) => {
+  await page.goto(fixture + '?view=empty');
+  await expect(page.getByRole('heading', { name: 'Nessun cliente ancora' })).toBeVisible();
+  await expect(page.getByRole('searchbox')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Aggiungi il primo cliente' })).toBeVisible();
+  await page.goto(fixture);
+  await page.getByRole('searchbox').fill('nessuno qui');
+  await expect(page.getByRole('heading', { name: 'Nessun cliente corrisponde a “nessuno qui”' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '0 di 3 clienti' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancella ricerca' }).click();
+  await expect(page.locator('[data-client-id]')).toHaveCount(3);
+  // Accent-insensitive search
+  await page.getByRole('searchbox').fill('ALVARO');
+  await expect(page.locator('[data-client-id]')).toHaveCount(1);
+});
+
+test('client sheet: actionable contacts, registry data and quote rows with a delete menu', async ({ page }) => {
+  await page.goto(fixture + '?view=sheet');
+  await expect(page.getByRole('heading', { level: 1, name: 'Álvaro' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Chiama/ })).toHaveAttribute('href', 'tel:+390141000000');
+  await expect(page.getByRole('link', { name: /Scrivi a/ })).toHaveAttribute('href', 'mailto:alvaro@example.com');
+  await expect(page.getByText('Via Esempio 1, 14100 Asti (AT)')).toBeVisible();
+  await page.getByRole('button', { name: 'Altre azioni per Tinteggiatura appartamento 70 m²' }).click();
+  await page.getByRole('menuitem', { name: 'Elimina preventivo' }).click();
+  await expect(page.getByTestId('created')).toHaveText('delete:q4');
+  await page.getByRole('button', { name: 'Nuovo preventivo' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
+  await expect(dialog.getByRole('radio', { name: 'Interni' })).toBeChecked();
+  await dialog.getByRole('radio', { name: 'Generico' }).click();
+  await dialog.getByRole('textbox', { name: /Oggetto/ }).fill('Cancello');
+  await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
+  await expect(page.getByTestId('created')).toHaveText('c:GENERICA:Cancello');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
 test('chosen sort persists across reload', async ({ page }) => {

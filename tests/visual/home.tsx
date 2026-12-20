@@ -10,7 +10,7 @@ import { Home } from '../../src/pages/Home';
 import { Dashboard } from '../../src/pages/Dashboard';
 import { ClientDetails } from '../../src/pages/ClientDetails';
 import { NotFound } from '../../src/pages/NotFound';
-import { NewQuoteDialog, type NewQuoteRequest } from '../../src/components/NewQuoteDialog';
+import { NewQuoteDialog, type NewQuoteTarget } from '../../src/components/NewQuoteDialog';
 import { ConfirmationModal } from '../../components/ConfirmationModal';
 import { useWorkspaceRouter } from '../../src/navigation/useWorkspaceRouter';
 import { backTarget, destinationLabel, documentTitle, isSectionRoot, sectionRoot, type Section } from '../../src/navigation/routes';
@@ -64,10 +64,10 @@ function Fixture() {
   const target = backTarget(route, router.entry);
   const backLabel = target ? destinationLabel(target.route, lookup) : 'Home';
   const go = (section: Section) => section === router.section && isSectionRoot(route) ? window.scrollTo(0, 0) : navigate(sectionRoot[section]);
-  const create = async ({ clientId, newClientName, type, subject }: NewQuoteRequest) => {
-    let id = clientId;
+  const create = async (target: NewQuoteTarget, type: QuoteType, subject?: string) => {
+    const id = target.kind === 'existing' ? target.clientId : target.id;
     const next = [...clients];
-    if (!id) { id = `c${next.length + 1}`; next.unshift({ info: info(id, newClientName || '', '', '', new Date(NOW).toISOString()), quotes: [] }); }
+    if (target.kind === 'new') next.unshift({ info: info(id, target.name, '', '', new Date(NOW).toISOString()), quotes: [] });
     const q = { ...quote(`q${Date.now()}`, subject || '', '', '14/12/2026', 0, NOW.toISOString()), type };
     setClients(next.map(c => c.info.id === id ? { ...c, quotes: [q, ...c.quotes] } : c));
     setDialog(false);
@@ -82,7 +82,8 @@ function Fixture() {
         onNewQuote={() => setDialog(true)} onNewClient={() => navigate({ name: 'client-new' })}
         onOpenQuote={id => navigate({ name: 'quote', quoteId: id })} onOpenClient={id => navigate({ name: 'client', clientId: id })}
         onOpenProfile={() => navigate({ name: 'settings' })} onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })} />}
-      {(route.name === 'clients' || route.name === 'quotes') && <Dashboard documents={route.name === 'quotes'} setDocuments={v => v ? navigate({ name: 'quotes' }) : setDialog(true)}
+      {(route.name === 'clients' || route.name === 'quotes') && <Dashboard documents={route.name === 'quotes'} setDocuments={v => navigate({ name: v ? 'quotes' : 'clients' })}
+        clients={clients} onCreateQuote={create}
         onOpenQuote={id => navigate({ name: 'quote', quoteId: id })} filteredClients={clients} searchTerm={search} setSearchTerm={setSearch}
         sortOption={sort} setSortOption={setSort} onCreateClient={() => navigate({ name: 'client-new' })}
         onOpenClient={id => navigate({ name: 'client', clientId: id })} onDeleteClient={() => {}} />}

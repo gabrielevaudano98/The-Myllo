@@ -142,9 +142,7 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 .page-missing { padding-block: var(--space-12); }
 .page-missing .ui-empty__title { font-size: var(--text-headline); line-height: var(--leading-tight); letter-spacing: -.02em; }
 
-/* ---------- New quote dialog ---------- */
-.new-quote { display: grid; gap: var(--space-5); }
-.new-quote__type { display: grid; gap: var(--space-2); }
+/* New quote dialog: styles live in registry.css (shared by Home and the archives). */
 
 /* ---------- Home (#42) ---------- */
 .home { display: grid; gap: var(--space-8); }

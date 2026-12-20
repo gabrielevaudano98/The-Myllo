@@ -61,23 +61,23 @@ test('a row opened from home names home in its back link and Back restores scrol
   // Drilling down keeps the tab you came from.
   await expect(nav(page).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
 
-  await page.getByRole('button', { name: '‹ Home' }).click();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Buongiorno/ })).toBeVisible();
   await expect(row).toBeFocused();
   expect(Math.abs(await page.evaluate(() => window.scrollY) - before)).toBeLessThanOrEqual(2);
 
-  // Browser Back/Forward use the same history entries.
-  await page.goBack();
-  await expect(page).toHaveURL(/#\/$/);
+  // The in-app Back used the same history entry: browser Forward/Back move between the same screens.
   await page.goForward();
   await expect(page.getByRole('heading', { level: 1, name: 'Carla Prova' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/$/);
 });
 
 test('a direct link to a client falls back to the archive, an invalid id is recoverable', async ({ page }) => {
   await page.goto(`${fixture}#/clienti/c2`);
   await expect(page.getByRole('heading', { level: 1, name: 'Bruno Campione' })).toBeVisible();
   await expect(nav(page).getByRole('link', { name: 'Clienti' })).toHaveAttribute('aria-current', 'page');
-  await page.getByRole('button', { name: '‹ Clienti' }).click();
+  await page.getByRole('button', { name: 'Clienti', exact: true }).click();
   await expect(page).toHaveURL(/#\/clienti$/);
 
   await page.goto(`${fixture}#/preventivi/non-esiste`);

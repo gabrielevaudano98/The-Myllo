@@ -1,24 +1,60 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Dashboard } from '../../src/pages/Dashboard';
+import { ClientDetails } from '../../src/pages/ClientDetails';
 import { readSort, persistSort, sortClients, type SortOption } from '../../src/domain/clientSort';
+import { customerMatches } from '../../src/domain/customer';
+import { matchKey, quoteKey } from '../../src/domain/quote';
+import { inlineClientInfo } from '../../src/domain/quoteArchive';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
-import type { Client } from '../../types';
+import { QuoteType, type Client, type Quote } from '../../types';
+
+// Synthetic data only (no real customers). Query: ?view=quotes|sheet|empty|quotes-empty, ?theme=dark.
+const params = new URLSearchParams(location.search);
+if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
 
 const long = 'Costruzioni_Edili_Internazionali_Fratelli_Montefiascone_Santangelo_e_Associati_Societa_a_Responsabilita_Limitata';
-const mk = (id: string, name: string, createdAt: string) => ({ info: { id, name, city: 'Torino', phone: '', email: '', address: '', zip: '', province: '', taxId: '', createdAt }, quotes: [] }) as unknown as Client;
-const clients = [mk('a', long, '2025-01-01'), mk('b', 'Zeta', '2025-02-01'), mk('c', 'Álvaro', '2025-03-01')];
+const today = new Date();
+const daysAgo = (n: number) => { const d = new Date(today); d.setDate(d.getDate() - n); return d.toLocaleDateString('it-IT'); };
+const quote = (id: string, subject: string, type: QuoteType, totalCost: number, age: number, quoteNumber?: string): Quote =>
+  ({ id, subject, type, totalCost, date: daysAgo(age), quoteNumber, rooms: [], discount: 0 }) as Quote;
+const mk = (id: string, name: string, createdAt: string, extra: Partial<Client['info']> = {}, quotes: Quote[] = []) =>
+  ({ info: { id, name, city: 'Torino', phone: '', email: '', address: '', zip: '', province: '', taxId: '', createdAt, ...extra }, quotes }) as unknown as Client;
+
+const seed: Client[] = params.get('view') === 'empty' ? [] : [
+  mk('a', long, '2025-01-01', { city: 'Montefiascone' }, params.get('view') === 'quotes-empty' ? [] : [quote('q1', 'Ristrutturazione uffici piano terra e vano scala condominiale', QuoteType.INTERNI, 18450.5, 3, '2026/12-14')]),
+  mk('b', 'Zeta', '2025-02-01', {}, params.get('view') === 'quotes-empty' ? [] : [quote('q2', 'Facciata e balconi', QuoteType.ESTERNI, 7320, 12, '2026/12-9'), quote('q3', '', QuoteType.GENERICA, 640, 140, '2026/07-2')]),
+  mk('c', 'Álvaro', '2025-03-01', { city: 'Asti', phone: '+39 0141 000 000', email: 'alvaro@example.com', address: 'Via Esempio 1', zip: '14100', province: 'AT', taxId: 'IT00000000000' },
+    params.get('view') === 'quotes-empty' ? [] : [quote('q4', 'Tinteggiatura appartamento 70 m²', QuoteType.INTERNI, 2380, 1, '2026/12-15'), quote('q5', 'Ringhiera e cancello', QuoteType.GENERICA, 910, 45, '2026/11-3')]),
+];
 
 function Fixture() {
+  const [clients, setClients] = useState(seed);
   const [sort, setSort] = useState<SortOption>(() => readSort('fixture'));
   const [deleted, setDeleted] = useState<string[]>([]);
-  return <main className="studio workspace" style={{ padding: 20 }}>
-    <Dashboard documents={false} setDocuments={() => {}} onOpenQuote={() => {}}
-      filteredClients={sortClients(clients, sort).filter(x => !deleted.includes(x.info.id))}
-      searchTerm="" setSearchTerm={() => {}} sortOption={sort} setSortOption={v => { setSort(v); persistSort('fixture', v); }}
-      onCreateClient={() => {}} onOpenClient={() => {}} onDeleteClient={id => setDeleted(d => [...d, id])} />
-    <p data-testid="deleted">{deleted.join(',')}</p>
+  const [search, setSearch] = useState('');
+  const [documents, setDocuments] = useState(params.get('view')?.startsWith('quotes') ?? false);
+  const [sheet, setSheet] = useState<string | null>(params.get('view') === 'sheet' ? 'c' : null);
+  const [created, setCreated] = useState('');
+  const live = clients.filter(x => !deleted.includes(x.info.id));
+  const filtered = useMemo(() => sortClients(live.filter(({ info, quotes }) => customerMatches(info, search) || quotes.some(q => quoteKey(q).includes(matchKey(search)))), sort), [live, search, sort]);
+  const current = live.find(c => c.info.id === sheet);
+  return <main id="workspace-main" className="studio workspace workspace-main">
+    {current ? <ClientDetails client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} onEditClient={() => {}}
+      onCreateQuote={(type, subject) => setCreated(`${current.info.id}:${type}:${subject ?? ''}`)} onOpenQuote={id => setCreated('open:' + id)} onDeleteQuote={id => setCreated('delete:' + id)} />
+      : <Dashboard documents={documents} setDocuments={setDocuments} onOpenQuote={(id, client) => setCreated(`open:${id}:${client}`)}
+        clients={live} filteredClients={filtered} preferenceScope="fixture"
+        searchTerm={search} setSearchTerm={setSearch} sortOption={sort} setSortOption={v => { setSort(v); persistSort('fixture', v); }}
+        onCreateClient={() => setCreated('new-client')} onOpenClient={id => setSheet(id)} onDeleteClient={id => setDeleted(d => [...d, id])}
+        onDeleteQuote={(client, id) => setCreated(`delete:${client}:${id}`)}
+        onCreateQuote={(target, type, subject) => {
+          if (target.kind === 'new') setClients(list => [{ info: inlineClientInfo(target.id, target.name), quotes: [] } as unknown as Client, ...list]);
+          setCreated(`${target.kind === 'new' ? 'new:' + target.name : target.clientId}:${type}:${subject ?? ''}`);
+        }} />}
+    {!params.has('shot') && <p><button type="button" className="myllo-button myllo-button--ghost" onClick={() => { setSheet(null); setDocuments(!documents); }}>Clienti / Preventivi</button></p>}
+    <p data-testid="deleted" className="sr-only">{deleted.join(',')}</p>
+    <p data-testid="created" className="sr-only">{created}</p>
   </main>;
 }
 createRoot(document.getElementById('root')!).render(<Fixture />);

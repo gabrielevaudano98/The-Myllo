@@ -3,6 +3,8 @@ import { useSession } from './contexts/SessionContext';
 import { deleteQuoteConfirmation } from './domain/deleteConfirmation';
 import { matchKey, quoteKey, quoteLabel } from './domain/quote';
 import { persistSort, readSort, sortClients, type SortOption } from './domain/clientSort';
+import { inlineClientInfo } from './domain/quoteArchive';
+import type { NewQuoteTarget } from './components/NewQuoteDialog';
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
@@ -16,7 +18,7 @@ import { Dashboard } from './pages/Dashboard';
 import { ClientDetails } from './pages/ClientDetails';
 import { Home } from './pages/Home';
 import { NotFound } from './pages/NotFound';
-import { NewQuoteDialog, type NewQuoteRequest } from './components/NewQuoteDialog';
+import { NewQuoteDialog } from './components/NewQuoteDialog';
 import { Loader2 } from 'lucide-react';
 import { ClientForm } from '../components/ClientForm';
 import { useMobileEnhancements } from './hooks/useMobileEnhancements';
@@ -217,26 +219,25 @@ const Workspace: React.FC = () => {
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
 
-  const handleNewQuote = async ({ clientId, newClientName, type, subject }: NewQuoteRequest) => {
-    let id = clientId;
-    if (!id) {
-      const client = await createClient({ id: '', name: newClientName || '', address: '', city: '', zip: '', province: '', taxId: '', email: '', phone: '', createdAt: '' });
-      id = client.id;
-    }
-    const created = await createQuote(id, type, subject);
+  // One new-quote flow (#39, #42) from Home, the archives and the client row menu: an existing
+  // client, or a new one with just the name. The router decides where the editor returns (#41).
+  const handleCreateQuoteFor = async (target: NewQuoteTarget, type: QuoteType, subject?: string) => {
+    const clientId = target.kind === 'existing' ? target.clientId : (await createClient(inlineClientInfo(target.id, target.name))).id;
+    const created = await createQuote(clientId, type, subject);
     setNewQuote({ open: false, clientId: null });
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
 
-  const requestDeleteQuote = (quoteId: string) => {
-    if (!selectedClient) return;
-    const quoteToDelete = selectedClient.quotes.find(q => q.id === quoteId);
-    if (!quoteToDelete) return;
-    const c = deleteQuoteConfirmation(quoteToDelete, selectedClient.info.name);
+  const requestDeleteQuoteOf = (clientId: string, quoteId: string) => {
+    const owner = clients.find(c => c.info.id === clientId);
+    const quoteToDelete = owner?.quotes.find(q => q.id === quoteId);
+    if (!owner || !quoteToDelete) return;
+    const c = deleteQuoteConfirmation(quoteToDelete, owner.info.name);
     showConfirm(c.title, c.message, async () => {
-      await deleteQuote(selectedClient.info.id, quoteId);
+      await deleteQuote(owner.info.id, quoteId);
     }, true, c.confirmLabel);
   };
+  const requestDeleteQuote = (quoteId: string) => { if (selectedClient) requestDeleteQuoteOf(selectedClient.info.id, quoteId); };
 
   const handleUpdateQuote = useCallback(async (updated: Quote) => {
     if (!selectedClient) return false;
@@ -311,10 +312,13 @@ const Workspace: React.FC = () => {
       case 'clients':
       case 'quotes':
         return <Dashboard documents={route.name === 'quotes'}
-          // The archive's own "Nuovo preventivo" asks to leave the quotes list: open the one-step dialog instead.
-          setDocuments={value => value ? navigate({ name: 'quotes' }) : route.name === 'quotes' ? openNewQuote() : undefined}
+          setDocuments={value => navigate({ name: value ? 'quotes' : 'clients' })}
           onOpenQuote={id => openQuote(id)}
           filteredClients={filteredClients}
+          clients={clients}
+          preferenceScope={userId}
+          onCreateQuote={handleCreateQuoteFor}
+          onDeleteQuote={requestDeleteQuoteOf}
           searchTerm={searchTerm}
           setSearchTerm={setSearchTerm}
           sortOption={sortOption}
@@ -402,7 +406,7 @@ const Workspace: React.FC = () => {
       </main>
 
       <NewQuoteDialog open={newQuote.open} clients={clients} clientId={newQuote.clientId}
-        onClose={() => setNewQuote({ open: false, clientId: null })} onCreate={handleNewQuote} />
+        onClose={() => setNewQuote({ open: false, clientId: null })} onCreate={handleCreateQuoteFor} />
 
       <ConfirmationModal
         isOpen={modalConfig.isOpen}

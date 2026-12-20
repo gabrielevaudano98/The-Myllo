@@ -1,18 +1,19 @@
 import '../styles/registry.css';
+import React, { useState } from 'react';
+import { ChevronLeft, FilePlus2, FileText, Mail, Pencil, Phone, Plus } from 'lucide-react';
+import { Button, EmptyState, buttonClass } from '../../components/ui';
+import type { Client, QuoteType } from '../../types';
 import { customerDescriptor } from '../domain/customer';
-import { money, quoteLabel } from '../domain/quote';
-import React, { useRef, useState } from 'react';
-import { Client } from '../../types';
-import { Plus, Trash2, ChevronRight } from 'lucide-react';
-import QuoteTypeModal from '../components/QuoteTypeModal';
-import { QuoteType } from '../../types';
+import { compareQuotesNewest, money } from '../domain/quote';
+import { plural } from '../domain/quoteArchive';
+import { QuoteCollection } from '../components/ArchiveRow';
+import { NewQuoteDialog } from '../components/NewQuoteDialog';
 import { UnreadableQuoteRow } from '../components/UnreadableQuoteRow';
-import SubjectModal from '../components/SubjectModal';
 
 interface ClientDetailsProps {
   client?: Client | null;
   onBack: () => void;
-  /** Name of the back destination (#41), e.g. «Clienti», «Home». */
+  /** Name of the place "back" returns to (default the client archive). */
   backLabel?: string;
   onEditClient: () => void;
   onCreateQuote: (type: QuoteType, subject?: string) => void | Promise<void>;
@@ -20,78 +21,66 @@ interface ClientDetailsProps {
   onDeleteQuote: (quoteId: string) => void;
 }
 
-export const ClientDetails: React.FC<ClientDetailsProps> = ({
-  client,
-  onBack,
-  backLabel = 'Clienti',
-  onEditClient,
-  onCreateQuote,
-  onOpenQuote,
-  onDeleteQuote
-}) => {
-  const [isTypeOpen, setIsTypeOpen] = useState(false);
-  const [pendingType, setPendingType] = useState<QuoteType | null>(null);
-  const [isSubjectOpen, setIsSubjectOpen] = useState(false);
-  const creating = useRef(false);
-  const [isCreating, setIsCreating] = useState(false);
-  const [createError, setCreateError] = useState("");
+const telHref = (phone: string) => 'tel:' + phone.replace(/[^\d+]/g, '');
 
+/** Client sheet (#38): actionable contacts, registry data, and the client's quotes with the archive rows. */
+export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote }) => {
+  const [creating, setCreating] = useState(false);
   if (!client) return null;
-
-  const handleTypeSelect = (t: QuoteType) => {
-    setPendingType(t);
-    setCreateError("");
-    setIsSubjectOpen(true);
-  };
-
-  const handleSubjectConfirm = async (subject: string) => {
-    if (!pendingType || creating.current) return;
-    creating.current = true;
-    setIsCreating(true);
-    setCreateError("");
-    try {
-      await onCreateQuote(pendingType, subject);
-      setPendingType(null);
-      setIsSubjectOpen(false);
-    } catch {
-      setCreateError("Non è stato possibile creare il preventivo. Riprova.");
-    } finally {
-      creating.current = false;
-      setIsCreating(false);
-    }
-  };
+  const { info } = client;
+  const quotes = [...client.quotes].sort(compareQuotesNewest);
+  const unreadable = client.unreadableQuotes || [];
+  const sum = quotes.reduce((n, q) => n + Math.round((Number.isFinite(q.totalCost) ? q.totalCost : 0) * 100), 0) / 100;
+  const address = [info.address?.trim(), [info.zip?.trim(), info.city?.trim(), info.province?.trim() ? `(${info.province.trim()})` : ''].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const details = [
+    { label: 'Indirizzo', value: address },
+    { label: 'Partita IVA o codice fiscale', value: info.taxId?.trim() },
+  ].filter(item => item.value);
+  const empty = !quotes.length && !unreadable.length;
 
   return (
-    <div className="registry registry-detail max-w-4xl mx-auto animate-slide-in space-y-4 md:space-y-6 px-2 md:px-0">
-      <QuoteTypeModal isOpen={isTypeOpen} onClose={() => setIsTypeOpen(false)} onSelect={(t: QuoteType) => { setIsTypeOpen(false); handleTypeSelect(t); }} />
-      <SubjectModal isOpen={isSubjectOpen} initial={''} onCancel={() => { setIsSubjectOpen(false); setPendingType(null); }} onConfirm={handleSubjectConfirm} isBusy={isCreating} error={createError} />
+    <div className="archive client-sheet">
+      <button type="button" className="archive__back" onClick={onBack}><ChevronLeft aria-hidden="true" size={20} />{backLabel}</button>
 
-      <button className="quiet" onClick={onBack}>‹ {backLabel}</button>
-      <div className="line flex-wrap">
-        <h1 className="font-serif text-3xl">{client.info.name}</h1>
-        <button className="quiet" id="edit-client-action" onClick={onEditClient}>Modifica contatti</button>
+      <header className="client-sheet__head">
+        <h1 className="archive__title client-sheet__name">{info.name}</h1>
+        <p className="client-sheet__summary" data-testid="client-summary">{customerDescriptor(info)}</p>
+      </header>
+
+      <div className="client-sheet__contacts">
+        {info.phone?.trim() && <a className={buttonClass('outline', 'md', false, 'client-sheet__contact')} href={telHref(info.phone)}>
+          <Phone aria-hidden="true" size={18} /><span>Chiama <span className="client-sheet__value">{info.phone}</span></span></a>}
+        {info.email?.trim() && <a className={buttonClass('outline', 'md', false, 'client-sheet__contact')} href={'mailto:' + info.email.trim()}>
+          <Mail aria-hidden="true" size={18} /><span>Scrivi a <span className="client-sheet__value">{info.email}</span></span></a>}
+        <Button id="edit-client-action" variant="ghost" iconStart={<Pencil aria-hidden="true" size={18} />} onClick={onEditClient}>Modifica contatti</Button>
       </div>
-      <div className="flex flex-wrap gap-4 text-sm">
-        <span data-testid="client-summary">{customerDescriptor(client.info)}</span>
-        {client.info.phone && <a className="underline" href={'tel:'+client.info.phone}>{client.info.phone}</a>}
-        {client.info.email && <a className="underline break-all" href={'mailto:'+client.info.email}>{client.info.email}</a>}
-      </div>
-      <div className="line flex-wrap">
-        <h2 className="font-semibold">Preventivi ({client.quotes.length})</h2>
-        <button className="action" onClick={() => setIsTypeOpen(true)}><Plus size={18}/>Nuovo preventivo</button>
-      </div>
-      <div>
-        {!client.quotes.length && !client.unreadableQuotes?.length && <p className="blank">Crea il primo preventivo per {client.info.name}.</p>}
-        {client.quotes.map(q => <div key={q.id} className="entry">
-          <button onClick={() => onOpenQuote(q.id)}>
-            <span><strong>{q.subject || 'Preventivo ' + quoteLabel(q)}</strong>
-              <small>{q.subject && quoteLabel(q) + ' · '}{q.date}</small></span>
-            <b>{money(q.totalCost)}</b><ChevronRight size={17}/>
-          </button>
-          <button className="remove" aria-label={'Elimina preventivo '+quoteLabel(q)} onClick={() => onDeleteQuote(q.id)}><Trash2 size={16}/></button>
-        </div>)}
-        {(client.unreadableQuotes || []).map(u => <UnreadableQuoteRow key={'u' + u.id} quote={u} />)}
-      </div>
+
+      {details.length > 0 && <dl className="client-sheet__details">
+        {details.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+      </dl>}
+
+      <section className="client-sheet__quotes" aria-labelledby="client-quotes-title">
+        <div className="client-sheet__section-head">
+          <div>
+            <h2 id="client-quotes-title" className="client-sheet__h2">Preventivi</h2>
+            {quotes.length > 0 && <p className="archive__count">{plural(quotes.length, 'preventivo', 'preventivi')} · <span className="tabular">{money(sum)}</span> in totale</p>}
+          </div>
+          {!empty && <Button iconStart={<Plus aria-hidden="true" size={20} />} onClick={() => setCreating(true)}>Nuovo preventivo</Button>}
+        </div>
+        {empty ? (
+          <EmptyState headingLevel={3} icon={<FileText size={28} />} title={`Nessun preventivo per ${info.name}`}
+            description="Scegli il tipo di lavoro e compila misure e voci nell’editor. Il preventivo resta salvato anche senza rete."
+            action={<Button iconStart={<FilePlus2 aria-hidden="true" size={18} />} onClick={() => setCreating(true)}>Crea preventivo</Button>} />
+        ) : <>
+          {quotes.length > 0 && <QuoteCollection label={'Preventivi di ' + info.name}
+            entries={quotes.map(quote => ({ quote, clientId: info.id, clientName: info.name }))}
+            onOpen={entry => onOpenQuote(entry.quote.id)} onDelete={entry => onDeleteQuote(entry.quote.id)} />}
+          {unreadable.length > 0 && <div className="client-sheet__unreadable">{unreadable.map(u => <UnreadableQuoteRow key={'u' + u.id} quote={u} />)}</div>}
+        </>}
+      </section>
+
+      <NewQuoteDialog open={creating} onClose={() => setCreating(false)} fixedClient={{ id: info.id, name: info.name }}
+        onCreate={async (_target, type, subject) => { await onCreateQuote(type, subject); setCreating(false); }} />
     </div>
   );
 };
