@@ -14,3 +14,10 @@
 .registry-detail > .line { gap: 1rem; }
 .registry-detail a { color: var(--ink); text-underline-offset: 3px; }
 @media (max-width: 600px) { .registry .line { gap: .75rem; flex-wrap: wrap; } .registry .controls label { flex: 1 1 100%; } .registry .controls select { min-height: 44px; } .registry .entry button { gap: .5rem; } .registry .entry small { overflow-wrap: anywhere; } }
+.registry .entry { min-width: 0; }
+.registry .entry button > span { min-width: 0; overflow-wrap: anywhere; }
+.registry .entry strong, .registry .entry small { overflow-wrap: anywhere; word-break: break-word; }
+.client-menu { position: relative; flex: none; }
+.client-menu-list { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 11rem; max-width: calc(100vw - 24px); padding: 4px; background: var(--paper, #fff); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); }
+.registry .client-menu-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0 12px; text-align: left; color: #b44338; background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
+.registry .client-menu-list button:hover, .registry .client-menu-list button:focus-visible { background: var(--soft); }

@@ -9,6 +9,7 @@ type VercelResponse = {
 };
 
 import { createHash } from 'node:crypto';
+import { bearerToken } from './_lib/session.ts';
 import { selectTransport, simulateSend, isNonProduction } from './_lib/mailTransport.ts';
 
 const safeFileName = (value: string) => value.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
@@ -30,9 +31,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  const tokenHeader = req.headers.authorization;
-  const token = Array.isArray(tokenHeader) ? tokenHeader[0] : tokenHeader;
-  if (!token?.startsWith('Bearer ')) {
+  const token = bearerToken(req.headers);
+  if (!token) {
     res.status(401).json({ error: 'Accedi per inviare un preventivo.' });
     return;
   }

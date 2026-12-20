@@ -11,6 +11,17 @@ export class TranslationAbortError extends Error {
   constructor() { super('Traduzione annullata'); this.name = 'AbortError'; }
 }
 
+const getAccessToken = async (): Promise<string | null> => {
+  try {
+    // Loaded lazily so an unconfigured client never breaks local translation.
+    const { supabase } = await import('../integrations/neon/client');
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.access_token ?? null;
+  } catch {
+    return null;
+  }
+};
+
 /** Strict remote translation: throws on network error, timeout, bad response or cancellation. */
 export const translateHtmlRemote = async (html: string, targetLang: string, options: TranslateRequestOptions = {}): Promise<string> => {
   const { signal, timeoutMs = TRANSLATION_TIMEOUT_MS } = options;
@@ -21,12 +32,17 @@ export const translateHtmlRemote = async (html: string, targetLang: string, opti
   const onAbort = () => controller.abort();
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = await getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
     const response = await fetch('/api/translate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ html, targetLang }),
       signal: controller.signal,
     });
+    // 401 (session missing/expired) and 429 (rate limited) are handled like any
+    // other failure: callers fall back to the local dictionary.
     if (!response.ok) throw new Error(`Translation endpoint returned ${response.status}`);
     const data = await response.json();
     // A response that arrives after cancellation is discarded.

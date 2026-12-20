@@ -6,6 +6,8 @@ import type { Client, Quote } from '../../types';
 import * as remoteDb from './db';
 import { classifyBlobs, cleanupPlan, isQuotaError, QUOTA_MESSAGE, type CleanupCategory, type StorageClassification } from '../domain/storageUsage';
 import { isCompleteArchive, type CompleteArchive } from './archiveContract';
+import { backoffDelay, classifyRemoteError, type BlockReason } from '../domain/syncRetry';
+export { classifyRemoteError, backoffDelay } from '../domain/syncRetry';
 
 const DB_NAME_PREFIX = 'the_myllo_offline_';
 const DB_VERSION = 2;
@@ -95,7 +97,15 @@ async function openDb(userId?: string | null): Promise<IDBDatabase> {
 // without readable keys conservatively holds back all work queued after it.
 // Bump the version only for changes an older build must not try to replay.
 export const QUEUE_FORMAT_VERSION = 1;
-type QueueEntry = { v?: number; type: string; payload: any; keys?: string[]; ts: number };
+// Optional replay bookkeeping (#29), ignored by older builds and kept in the
+// same record so no schema change is needed: `attempts`/`nextAttemptAt` for a
+// transient failure waiting for its backoff, `blocked` for an operation the
+// server rejected, retried only on explicit request.
+type QueueEntry = {
+  v?: number; type: string; payload: any; keys?: string[]; ts: number;
+  attempts?: number; nextAttemptAt?: number; lastError?: string;
+  blocked?: { reason: BlockReason; at: number; code?: string };
+};
 
 function derivedKeys(type: string, payload: any): string[] | null {
   if (!payload || typeof payload !== 'object') return null;
@@ -826,32 +836,103 @@ const operationHandlers: Record<string, OperationHandler> = {
 
 /**
  * Split the committed queue, in order, into entries this build may send now
- * and entries held back: uninterpretable entries (quarantined) and any later
- * entry depending on them. Nothing is removed from storage here.
+ * and entries held back: uninterpretable entries (quarantined), entries the
+ * server rejected (blocked), entries waiting for their retry backoff (or that
+ * already failed in this run), and any later entry depending on one of them
+ * through a shared key. Nothing is removed from storage here.
  */
-function planReplay<T extends { value: any }>(entries: T[]) {
-  const blocked = new Set<string>();
+type PlanOptions = { now?: number; ignoreBackoff?: boolean; failed?: Set<IDBValidKey> };
+function planReplay<T extends { key?: IDBValidKey; value: any }>(entries: T[], options: PlanOptions = {}) {
+  const now = options.now ?? Date.now();
+  const blockedKeys = new Set<string>();
   let blockAll = false;
   const sendable: T[] = [];
+  const rejected: T[] = [];
   let quarantined = 0;
   let held = 0;
+  let waiting = 0;
+  let retryAt: number | undefined;
   for (const entry of entries) {
     const keys = entryKeys(entry.value);
     if (!interpretable(entry.value)) {
       quarantined++;
-      if (keys) keys.forEach(key => blocked.add(key)); else blockAll = true;
-    } else if (blockAll || keys!.some(key => blocked.has(key))) {
-      held++;
-      keys!.forEach(key => blocked.add(key));
-    } else sendable.push(entry);
+      if (keys) keys.forEach(key => blockedKeys.add(key)); else blockAll = true;
+      continue;
+    }
+    const value = entry.value as QueueEntry;
+    if (blockAll || keys!.some(key => blockedKeys.has(key))) held++;
+    else if (value.blocked) rejected.push(entry);
+    else if ((entry.key !== undefined && options.failed?.has(entry.key)) ||
+      (!options.ignoreBackoff && typeof value.nextAttemptAt === 'number' && value.nextAttemptAt > now)) {
+      waiting++;
+      if (typeof value.nextAttemptAt === 'number') retryAt = Math.min(retryAt ?? Infinity, value.nextAttemptAt);
+    } else {
+      sendable.push(entry);
+      continue;
+    }
+    keys!.forEach(key => blockedKeys.add(key));
   }
-  return { sendable, quarantined, held };
+  return { sendable, rejected, quarantined, held, waiting, retryAt };
 }
 
+export interface BlockedOperation { key: IDBValidKey; type: string; reason: BlockReason; at: number; label?: string }
 export async function queueStatus(userId?: string | null) {
   const entries = await peekQueue(userId, false);
-  const { quarantined, held } = planReplay(entries);
-  return { count: entries.length, quarantined, held, hasUnsupportedOperation: quarantined > 0 };
+  const { quarantined, held, waiting, rejected } = planReplay(entries);
+  const blockedOperations: BlockedOperation[] = rejected.map(({ key, value }) => {
+    const label = value.payload?.client?.name ?? value.payload?.quote?.subject;
+    return { key: key!, type: value.type, reason: value.blocked.reason, at: value.blocked.at, ...(typeof label === 'string' && label ? { label } : {}) };
+  });
+  return { count: entries.length, quarantined, held, blocked: rejected.length, waiting, blockedOperations, hasUnsupportedOperation: quarantined > 0 };
+}
+
+/** Persist the outcome of a failed attempt, only if the very same entry is still queued. */
+async function recordFailure(key: IDBValidKey, failure: { kind: 'transient'; code?: string } | { kind: 'permanent'; reason: BlockReason; code?: string }, userId: string) {
+  const db = await openDb(userId);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction('queue', 'readwrite');
+    tx.oncomplete = () => { notifyQueue(); resolve(); };
+    tx.onabort = () => reject(saveError(tx.error));
+    const store = tx.objectStore('queue');
+    const read = store.get(key);
+    read.onsuccess = () => {
+      const current = read.result as QueueEntry | undefined;
+      // Coalesced or acknowledged meanwhile (another tab): never resurrect it.
+      if (!interpretable(current)) return;
+      const now = Date.now();
+      const attempts = (Number.isSafeInteger(current.attempts) ? current.attempts! : 0) + 1;
+      const { nextAttemptAt: _next, blocked: _blocked, lastError: _last, ...rest } = current;
+      const code = failure.code ? { lastError: failure.code } : {};
+      store.put(failure.kind === 'permanent'
+        ? { ...rest, attempts, ...code, blocked: { reason: failure.reason, at: now, ...(failure.code ? { code: failure.code } : {}) } }
+        : { ...rest, attempts, ...code, nextAttemptAt: now + backoffDelay(attempts) }, key);
+    };
+  });
+}
+
+/**
+ * Selective retry (#29): clear the blocked/backoff state of one queued
+ * operation so the next replay sends it again. Returns false if the entry no
+ * longer exists or cannot be interpreted by this build. Order per key is kept:
+ * the entry stays in its original position in the queue.
+ */
+export async function retryQueueEntry(key: IDBValidKey, userId: string): Promise<boolean> {
+  const db = await openDb(userId);
+  return new Promise<boolean>((resolve, reject) => {
+    const tx = db.transaction('queue', 'readwrite');
+    let changed = false;
+    tx.oncomplete = () => { if (changed) notifyQueue(); resolve(changed); };
+    tx.onabort = () => reject(saveError(tx.error));
+    const store = tx.objectStore('queue');
+    const read = store.get(key);
+    read.onsuccess = () => {
+      const current = read.result as QueueEntry | undefined;
+      if (!interpretable(current)) return;
+      const { nextAttemptAt: _next, blocked: _blocked, attempts: _attempts, ...rest } = current;
+      store.put(rest, key);
+      changed = true;
+    };
+  });
 }
 
 export const clearQueueItem = async (key: IDBValidKey, userId?: string | null) => {
@@ -961,7 +1042,7 @@ export async function stageQuote(clientId: string, quote: Quote, userId?: string
 }
 
 export type ReplayOutcome = 'confirmed' | 'pending' | 'offline' | 'error' | 'unauthorized' | 'unsupported' | 'busy';
-type ReplayReason = 'queue-read' | 'session' | 'remote' | 'lock-unavailable' | 'unauthorized' | 'unsupported' | 'pending' | 'offline' | 'busy';
+type ReplayReason = 'queue-read' | 'session' | 'remote' | 'blocked' | 'lock-unavailable' | 'unauthorized' | 'unsupported' | 'pending' | 'offline' | 'busy';
 export interface ReplayStatus {
   state: 'idle' | 'syncing' | 'error';
   lastConfirmedAt: number | null;
@@ -978,6 +1059,7 @@ let syncTimer: ReturnType<typeof setTimeout>;
 let inFlight: { generation: number; promise: Promise<ReplayOutcome> } | undefined;
 const MAX_PASSES = 4;
 const LOCK_WAIT_MS = 5000;
+const SYNC_DEBOUNCE_MS = 400;
 function currentScope(userId: string, generation: number) {
   return generation === scopeGeneration && encodeURIComponent(userId) === activeUserScope;
 }
@@ -990,15 +1072,29 @@ function setReplayStatus(generation: number, state: ReplayStatus['state'], reaso
   notifyQueue(false);
 }
 
+export interface ReplayOptions {
+  /** An explicit user request: entries waiting for their backoff are tried now. */
+  manual?: boolean;
+}
+
 // Coalesce repeated resume, online and manual retry requests in the same scope.
 // A generation, not just the ID, prevents an old A→B→A request from clearing
 // durable work or reporting success in the new session.
-export function processQueue(userId?: string): Promise<ReplayOutcome> {
+export function processQueue(userId?: string, options: ReplayOptions = {}): Promise<ReplayOutcome> {
   const generation = scopeGeneration;
   if (!userId || !currentScope(userId, generation)) return Promise.resolve('unauthorized');
-  if (inFlight?.generation === generation) return inFlight.promise;
-  const promise = Promise.resolve().then(() => replayWithLock(userId, generation)).then(outcome => {
-    if (currentScope(userId, generation) && (outcome === 'pending' || outcome === 'busy')) scheduleSync(userId);
+  if (inFlight?.generation === generation) {
+    // A manual retry must not be absorbed by an automatic run that respects backoff:
+    // wait for it, then run again ignoring the waiting time.
+    if (!options.manual) return inFlight.promise;
+    return inFlight.promise.then(() => processQueue(userId, options));
+  }
+  const promise = Promise.resolve().then(() => replayWithLock(userId, generation, options.manual === true)).then(({ outcome, retryAt }) => {
+    if (currentScope(userId, generation)) {
+      if (outcome === 'pending' || outcome === 'busy') scheduleSync(userId);
+      // Wake up when the earliest transient failure becomes due again.
+      else if (retryAt !== undefined && navigator.onLine) scheduleSync(userId, Math.max(retryAt - Date.now(), SYNC_DEBOUNCE_MS));
+    }
     return outcome;
   }).finally(() => {
     if (inFlight?.generation === generation) inFlight = undefined;
@@ -1007,31 +1103,33 @@ export function processQueue(userId?: string): Promise<ReplayOutcome> {
   return promise;
 }
 
-export function scheduleSync(userId: string) {
+export function scheduleSync(userId: string, delay = SYNC_DEBOUNCE_MS) {
   const generation = scopeGeneration;
   if (!currentScope(userId, generation)) return;
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
     if (currentScope(userId, generation)) void processQueue(userId);
-  }, 400);
+  }, Math.min(delay, 2 ** 31 - 1));
+  // A long backoff wait must not keep a non-browser runtime alive.
+  (syncTimer as { unref?: () => void }).unref?.();
 }
 
-type ReplayResult = { outcome: ReplayOutcome; reason?: ReplayReason };
+type ReplayResult = { outcome: ReplayOutcome; reason?: ReplayReason; retryAt?: number };
 function interruption(userId: string, generation: number): ReplayResult | undefined {
   if (!currentScope(userId, generation)) return { outcome: 'unauthorized', reason: 'unauthorized' };
   if (!navigator.onLine) return { outcome: 'offline', reason: 'offline' };
 }
 
-async function replayWithLock(userId: string, generation: number): Promise<ReplayOutcome> {
-  const finish = ({ outcome, reason }: ReplayResult): ReplayOutcome => {
-    if (!currentScope(userId, generation)) return 'unauthorized';
+async function replayWithLock(userId: string, generation: number, manual: boolean): Promise<{ outcome: ReplayOutcome; retryAt?: number }> {
+  const finish = ({ outcome, reason, retryAt }: ReplayResult): { outcome: ReplayOutcome; retryAt?: number } => {
+    if (!currentScope(userId, generation)) return { outcome: 'unauthorized' };
     if (outcome === 'confirmed' && !navigator.onLine) {
       setReplayStatus(generation, 'idle', 'offline');
-      return 'offline';
+      return { outcome: 'offline' };
     }
     if (outcome === 'confirmed') setReplayStatus(generation, 'idle', undefined, true);
     else setReplayStatus(generation, outcome === 'error' || outcome === 'unauthorized' || outcome === 'unsupported' ? 'error' : 'idle', reason);
-    return outcome;
+    return { outcome, retryAt };
   };
   const initialInterruption = interruption(userId, generation);
   if (initialInterruption) return finish(initialInterruption);
@@ -1046,7 +1144,7 @@ async function replayWithLock(userId: string, generation: number): Promise<Repla
       mode: 'exclusive', signal: controller.signal,
     }, async () => {
       clearTimeout(timer); // Only lock acquisition has this timeout.
-      return replay(userId, generation);
+      return replay(userId, generation, manual);
     });
     return finish(result);
   } catch {
@@ -1056,7 +1154,16 @@ async function replayWithLock(userId: string, generation: number): Promise<Repla
   } finally { clearTimeout(timer); }
 }
 
-async function replay(userId: string, generation: number): Promise<ReplayResult> {
+/** Outcome once nothing is sendable: quarantine first, then rejections, then backoff. */
+function settle(plan: ReturnType<typeof planReplay>): ReplayResult {
+  const retryAt = plan.retryAt === undefined ? {} : { retryAt: plan.retryAt };
+  if (plan.quarantined) return { outcome: 'unsupported', reason: 'unsupported', ...retryAt };
+  if (plan.rejected.length) return { outcome: 'error', reason: 'blocked', ...retryAt };
+  if (plan.waiting) return { outcome: 'error', reason: 'remote', ...retryAt };
+  return { outcome: 'pending', reason: 'pending' };
+}
+
+async function replay(userId: string, generation: number, manual = false): Promise<ReplayResult> {
   let stopped = interruption(userId, generation);
   if (stopped) return stopped;
   try {
@@ -1069,6 +1176,9 @@ async function replay(userId: string, generation: number): Promise<ReplayResult>
     return interruption(userId, generation) ?? { outcome: 'error', reason: 'session' };
   }
 
+  // Entries that failed during this run are not tried again before it ends,
+  // even on a manual request that ignores the stored backoff.
+  const failed = new Set<IDBValidKey>();
   // Re-read the committed queue after each pass: writes staged while a remote
   // request is active carry new keys and must not be hidden by a stale snapshot.
   // Bound passes to release the lock for other tabs even during heavy edits.
@@ -1079,18 +1189,36 @@ async function replay(userId: string, generation: number): Promise<ReplayResult>
     stopped = interruption(userId, generation);
     if (stopped) return stopped;
     if (entries.length === 0) return { outcome: 'confirmed' };
-    // Quarantined entries (and their dependants) stay durable for a
-    // compatible build; independent work is still replayed.
-    const { sendable } = planReplay(entries);
-    if (sendable.length === 0) return { outcome: 'unsupported', reason: 'unsupported' };
+    // Quarantined, rejected and backing-off entries (and their dependants)
+    // stay durable and in order; independent work is still replayed.
+    const plan = planReplay(entries, { ignoreBackoff: manual, failed });
+    if (plan.sendable.length === 0) return settle(plan);
     if (pass === MAX_PASSES) return { outcome: 'pending', reason: 'pending' };
 
-    for (const { key, value } of sendable) {
+    // Keys of operations that failed in this pass: later work sharing one waits.
+    const failedKeys = new Set<string>();
+    for (const { key, value } of plan.sendable) {
       stopped = interruption(userId, generation);
       if (stopped) return stopped;
       const { type, payload } = value as QueueEntry;
+      const keys = entryKeys(value)!;
+      if (keys.some(k => failedKeys.has(k))) { keys.forEach(k => failedKeys.add(k)); continue; }
+      let quoteNumber: string | number | undefined;
       try {
-        const quoteNumber = (await operationHandlers[type](payload, userId))?.quoteNumber;
+        quoteNumber = (await operationHandlers[type](payload, userId))?.quoteNumber;
+      } catch (error) {
+        stopped = interruption(userId, generation);
+        if (stopped) return stopped;
+        const failure = classifyRemoteError(error);
+        // An expired session stops the whole replay; nothing is marked.
+        if (failure.kind === 'auth') return { outcome: 'unauthorized', reason: 'unauthorized' };
+        try { await recordFailure(key, failure, userId); }
+        catch { return interruption(userId, generation) ?? { outcome: 'error', reason: 'remote' }; }
+        failed.add(key);
+        keys.forEach(k => failedKeys.add(k));
+        continue;
+      }
+      try {
         // If the server has acknowledged the operation, finish its local
         // acknowledgement even if connectivity just dropped; use the original
         // unique key so a newer staged version remains queued.
@@ -1098,7 +1226,7 @@ async function replay(userId: string, generation: number): Promise<ReplayResult>
         if (type === 'createQuote') await acknowledgeCreatedQuote(key, payload.quote.id, quoteNumber, userId);
         else await clearQueueItem(key, userId);
       } catch {
-        // Preserve the first failed operation and any dependent later work.
+        // The local acknowledgement failed: stop, the entry is kept as it was.
         return interruption(userId, generation) ?? { outcome: 'error', reason: 'remote' };
       }
     }

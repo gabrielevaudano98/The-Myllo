@@ -58,7 +58,7 @@ test('unknown operations are retained and block dependent operations', async () 
   await offline.enqueueOperation({ type: 'deleteClient', payload: { clientId: 'old' } }, 'queue-case');
   await offline.processQueue('queue-case');
   assert.equal(await offline.pendingCount('queue-case'), 2);
-  assert.deepEqual(await offline.queueStatus('queue-case'), { count: 2, quarantined: 1, held: 1, hasUnsupportedOperation: true });
+  assert.deepEqual(await offline.queueStatus('queue-case'), { count: 2, quarantined: 1, held: 1, blocked: 0, waiting: 0, blockedOperations: [], hasUnsupportedOperation: true });
   assert.equal(calls.length, 0);
 });
 
@@ -332,7 +332,12 @@ test('unreadable queue remains uncertain, upload failure keeps pending items, re
     assert.equal(offline.getReplayStatus(scope).lastConfirmedAt, null);
     assert.equal(await offline.pendingCount(scope), 2);
     globalThis.__mylloTestRemote = remote;
-    assert.equal(await offline.processQueue(scope), 'confirmed');
+    // Both independent entries now wait for their backoff (#29): an automatic
+    // replay sends nothing, an explicit retry does.
+    const sentBefore = calls.length;
+    assert.equal(await offline.processQueue(scope), 'error');
+    assert.equal(calls.length, sentBefore);
+    assert.equal(await offline.processQueue(scope, { manual: true }), 'confirmed');
     assert.equal(await offline.pendingCount(scope), 0);
     assert.ok(offline.getReplayStatus(scope).lastConfirmedAt);
   } finally { indexedDB.open = previous; globalThis.__mylloTestRemote = remote; }
@@ -538,7 +543,7 @@ test('#101 a newer-format operation survives downgrade, reopen and upgrade and i
     await offline.stageClient({ id: 'c2', name: 'Cliente indipendente' }, 'createClient', scope);
     assert.equal(await offline.processQueue(scope), 'unsupported');
     assert.deepEqual(sent, [['createClient', 'c2', false]]);
-    assert.deepEqual(await offline.queueStatus(scope), { count: 2, quarantined: 1, held: 1, hasUnsupportedOperation: true });
+    assert.deepEqual(await offline.queueStatus(scope), { count: 2, quarantined: 1, held: 1, blocked: 0, waiting: 0, blockedOperations: [], hasUnsupportedOperation: true });
     const kept = await offline.peekQueue(scope);
     assert.deepEqual(kept[0].value, stored.value, 'payload, version and dependencies are untouched');
     assert.equal(offline.getReplayStatus(scope).reason, 'unsupported');
@@ -639,4 +644,171 @@ test('an offline-created English customer keeps its PDF language after reading b
   assert.equal(record.info.pdfLanguage, 'en');
   const [entry] = await offline.peekQueue('lang-case');
   assert.equal(entry.value.payload.client.pdfLanguage, 'en');
+});
+
+test('#29 remote errors are classified as transient, permanent or expired session', () => {
+  const kind = error => offline.classifyRemoteError(error);
+  assert.equal(kind(new TypeError('Failed to fetch')).kind, 'transient');
+  assert.equal(kind(Object.assign(new Error('aborted'), { name: 'AbortError' })).kind, 'transient');
+  assert.equal(kind({ status: 503, message: 'Service unavailable' }).kind, 'transient');
+  assert.equal(kind({ status: 429 }).kind, 'transient');
+  assert.equal(kind({ code: '08006', message: 'connection failure' }).kind, 'transient');
+  assert.equal(kind(new Error('Something unexpected')).kind, 'transient', 'unknown failures are never parked');
+  assert.equal(kind({ status: 401 }).kind, 'auth');
+  assert.equal(kind({ code: 'PGRST301', message: 'JWT expired' }).kind, 'auth');
+  assert.deepEqual(kind({ code: '22P02', message: 'invalid input syntax' }), { kind: 'permanent', reason: 'validation', code: '22P02' });
+  assert.deepEqual(kind({ status: 403 }), { kind: 'permanent', reason: 'forbidden', code: '403' });
+  assert.equal(kind({ code: 'PGRST116' }).reason, 'not-found');
+  assert.equal(kind({ code: '23503' }).reason, 'conflict');
+  assert.equal(kind({ status: 400 }).reason, 'validation');
+  // Exponential backoff with jitter, capped.
+  assert.equal(offline.backoffDelay(1, () => 1), 5000);
+  assert.equal(offline.backoffDelay(1, () => 0), 2500);
+  assert.equal(offline.backoffDelay(3, () => 1), 20000);
+  assert.equal(offline.backoffDelay(50, () => 1), 15 * 60_000);
+});
+
+test('#29 a transient failure of A does not stop independent B; dependent C waits in order', async () => {
+  const scope = 'independent-replay';
+  await offline.setUserScope(scope);
+  await offline.stageClient({ id: 'a', name: 'Cliente A' }, 'createClient', scope);
+  await offline.stageClient({ id: 'b', name: 'Cliente B' }, 'createClient', scope);
+  await offline.stageClient({ id: 'a', name: 'Cliente A modificato' }, 'updateClient', scope);
+  const remote = globalThis.__mylloTestRemote;
+  const sent = [];
+  let failA = true;
+  globalThis.__mylloTestRemote = async (type, payload) => {
+    sent.push([type, payload.id]);
+    if (failA && payload.id === 'a') throw new TypeError('Failed to fetch');
+  };
+  try {
+    const before = Date.now();
+    assert.equal(await offline.processQueue(scope), 'error');
+    assert.equal(offline.getReplayStatus(scope).reason, 'remote');
+    assert.deepEqual(sent, [['createClient', 'a'], ['createClient', 'b']], 'A tried once, B sent, C not sent');
+    const queue = await offline.peekQueue(scope);
+    assert.deepEqual(queue.map(e => [e.value.type, e.value.payload.client.id]), [['createClient', 'a'], ['updateClient', 'a']]);
+    assert.equal(queue[0].value.attempts, 1);
+    assert.ok(queue[0].value.nextAttemptAt >= before + 2500 && queue[0].value.nextAttemptAt <= Date.now() + 5000);
+    assert.equal(queue[1].value.attempts, undefined, 'the dependent entry is untouched');
+    const status = await offline.queueStatus(scope);
+    assert.equal(status.waiting, 1);
+    assert.equal(status.held, 1);
+    // Recovery: A and then C are sent, in order, exactly once.
+    failA = false;
+    sent.length = 0;
+    assert.equal(await offline.processQueue(scope, { manual: true }), 'confirmed');
+    assert.deepEqual(sent, [['createClient', 'a'], ['updateClient', 'a']]);
+    assert.equal(await offline.pendingCount(scope), 0);
+  } finally { globalThis.__mylloTestRemote = remote; }
+});
+
+test('#29 automatic replay respects nextAttemptAt and the backoff grows', async () => {
+  const scope = 'backoff-replay';
+  await offline.setUserScope(scope);
+  await offline.stageClient({ id: 'slow', name: 'Synthetic' }, 'createClient', scope);
+  const remote = globalThis.__mylloTestRemote;
+  const realNow = Date.now;
+  let attempts = 0;
+  let fail = true;
+  globalThis.__mylloTestRemote = async () => { attempts++; if (fail) throw { status: 503 }; };
+  try {
+    assert.equal(await offline.processQueue(scope), 'error');
+    assert.equal(attempts, 1);
+    const [first] = await offline.peekQueue(scope);
+    const due = first.value.nextAttemptAt;
+    // Before it is due: nothing is sent.
+    Date.now = () => due - 1;
+    assert.equal(await offline.processQueue(scope), 'error');
+    assert.equal(attempts, 1);
+    // Once due: retried; a second failure doubles the base delay.
+    Date.now = () => due + 1;
+    assert.equal(await offline.processQueue(scope), 'error');
+    assert.equal(attempts, 2);
+    const [second] = await offline.peekQueue(scope);
+    assert.equal(second.value.attempts, 2);
+    assert.ok(second.value.nextAttemptAt - (due + 1) >= 5000);
+    fail = false;
+    Date.now = () => second.value.nextAttemptAt;
+    assert.equal(await offline.processQueue(scope), 'confirmed');
+    assert.equal(attempts, 3);
+    assert.equal(await offline.pendingCount(scope), 0);
+  } finally { Date.now = realNow; globalThis.__mylloTestRemote = remote; }
+});
+
+test('#29 a permanent rejection is blocked with its reason, holds dependants, and can be retried selectively', async () => {
+  const scope = 'blocked-replay';
+  await offline.setUserScope(scope);
+  await offline.stageClient({ id: 'bad', name: 'Cliente rifiutato' }, 'createClient', scope);
+  await offline.stageClient({ id: 'bad', name: 'Dopo il rifiuto' }, 'updateClient', scope);
+  await offline.stageClient({ id: 'good', name: 'Indipendente' }, 'createClient', scope);
+  const remote = globalThis.__mylloTestRemote;
+  const sent = [];
+  let reject = true;
+  globalThis.__mylloTestRemote = async (type, payload) => {
+    sent.push([type, payload.id]);
+    if (reject && payload.id === 'bad') throw { code: '22P02', message: 'invalid input syntax' };
+  };
+  try {
+    assert.equal(await offline.processQueue(scope), 'error');
+    assert.equal(offline.getReplayStatus(scope).reason, 'blocked');
+    assert.deepEqual(sent, [['createClient', 'bad'], ['createClient', 'good']]);
+    const status = await offline.queueStatus(scope);
+    assert.equal(status.count, 2);
+    assert.equal(status.blocked, 1);
+    assert.equal(status.held, 1);
+    assert.equal(status.blockedOperations.length, 1);
+    const [blocked] = status.blockedOperations;
+    assert.equal(blocked.reason, 'validation');
+    assert.equal(blocked.type, 'createClient');
+    assert.equal(blocked.label, 'Cliente rifiutato');
+    // Blocked entries are not retried automatically, not even on a manual sync.
+    sent.length = 0;
+    assert.equal(await offline.processQueue(scope, { manual: true }), 'error');
+    assert.deepEqual(sent, []);
+    // Selective retry of that one entry, then its dependant follows in order.
+    reject = false;
+    assert.equal(await offline.retryQueueEntry(blocked.key, scope), true);
+    assert.equal((await offline.queueStatus(scope)).blocked, 0);
+    assert.equal(await offline.processQueue(scope), 'confirmed');
+    assert.deepEqual(sent, [['createClient', 'bad'], ['updateClient', 'bad']]);
+    assert.equal(await offline.retryQueueEntry(blocked.key, scope), false, 'an acknowledged entry is gone');
+  } finally { globalThis.__mylloTestRemote = remote; }
+});
+
+test('#29 an expired session stops replay without marking the entry; a coalesced entry is never resurrected', async () => {
+  const scope = 'auth-stop';
+  await offline.setUserScope(scope);
+  await offline.stageClient({ id: 'x', name: 'Synthetic' }, 'createClient', scope);
+  await offline.stageClient({ id: 'y', name: 'Synthetic' }, 'createClient', scope);
+  const remote = globalThis.__mylloTestRemote;
+  const sent = [];
+  try {
+    globalThis.__mylloTestRemote = async (type, payload) => { sent.push(payload.id); throw { status: 401, message: 'JWT expired' }; };
+    assert.equal(await offline.processQueue(scope), 'unauthorized');
+    assert.deepEqual(sent, ['x'], 'replay stops at the first expired-session response');
+    const queue = await offline.peekQueue(scope);
+    assert.equal(queue.length, 2);
+    assert.equal(queue[0].value.attempts, undefined);
+    assert.equal(queue[0].value.nextAttemptAt, undefined);
+    globalThis.__mylloTestRemote = remote;
+    assert.equal(await offline.processQueue(scope), 'confirmed');
+
+    // An edit staged while its older version is in flight replaces it; the
+    // failure of the older version must not write it back.
+    await offline.stageQuote('c', { id: 'q', subject: 'v1' }, scope);
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    let entered;
+    const inFlight = new Promise(resolve => { entered = resolve; });
+    globalThis.__mylloTestRemote = async (type, payload) => {
+      if (payload.subject === 'v1') { entered(); await gate; throw new TypeError('Failed to fetch'); }
+    };
+    const replay = offline.processQueue(scope);
+    await inFlight;
+    await offline.stageQuote('c', { id: 'q', subject: 'v2' }, scope);
+    release();
+    assert.equal(await replay, 'confirmed');
+    assert.equal(await offline.pendingCount(scope), 0);
+  } finally { globalThis.__mylloTestRemote = remote; }
 });
