@@ -76,7 +76,7 @@ const ClientArchive: React.FC<DashboardProps> = ({
       { id: 'delete', label: 'Elimina cliente', icon: <Trash2 size={18} />, tone: 'danger' as const, separated: true, onSelect: () => onDeleteClient(info.id) },
     ];
     return <ArchiveRow key={info.id} data={{ 'data-client-id': info.id }} leading={info.name} title={info.name}
-      meta={customerDescriptor(info)} openLabel={'Apri cliente ' + info.name + ', ' + customerDescriptor(info)}
+      meta={customerDescriptor(info)}
       detail={quotes.length ? plural(quotes.length, 'preventivo', 'preventivi') + (last ? ' · ultimo ' + displayDate(last) : '') : 'Nessun preventivo'}
       onOpen={() => onOpenClient(info.id)} menuLabel={'Altre azioni per ' + info.name} menuItems={items} />;
   }), [filteredClients, onCreateQuote, onDeleteClient, onOpenClient]);
