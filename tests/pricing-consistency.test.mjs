@@ -6,6 +6,7 @@ import test, { after } from 'node:test';
 import { disposePdfHarness, normalize, popplerAvailable, renderPdf } from './helpers/pdfContent.mjs';
 import { cents, fromCents, priced, requiresPricingReview, roomTotals, sumMoney, totals, workLine, discountError } from '../src/domain/quote.ts';
 import { extraIssue, roomRows, rowsCents } from '../src/domain/roomLines.ts';
+import { PAINTING_NAME } from '../src/domain/quote.ts';
 import { formatMoney } from '../src/domain/format.ts';
 
 after(disposePdfHarness);
@@ -76,4 +77,9 @@ test('monetary validation: no NaN, negatives or discounts above the subtotal', (
   assert.match(discountError({ ...quotes.GENERICA, discount: 1e6 }) ?? '', /subtotale/);
   assert.equal(discountError({ ...quotes.GENERICA, discount: totals({ ...quotes.GENERICA, discount: 0 }).subtotal }), null);
   assert.ok(discountError({ ...quotes.GENERICA, discount: Number.NaN }));
+});
+
+test('a negative fallback paint price blocks finalisation', () => {
+  const room = { id: 'r', name: 'Sintetica', dimensions: { length: 4, width: 3, height: 2.7 }, extras: [{ id: 'p', name: PAINTING_NAME, kind: 'painting', type: 'per_sqm', price: -5 }] };
+  assert.ok(roomRows(room).issues.some(issue => /negativo/.test(issue)));
 });

@@ -73,7 +73,9 @@ export function roomRows(room: RoomInput) {
   const paintName = paint?.name?.trim() || PAINTING_NAME;
   const paintIssue = paint
     ? extraIssue(paint, true) ?? (paint.type === 'per_sqm' && fallbackPrice !== undefined && !Number.isFinite(fallbackPrice)
-      ? `Inserisci un prezzo valido per «${paintName}».` : undefined)
+      ? `Inserisci un prezzo valido per «${paintName}».`
+      : paint.type === 'per_sqm' && fallbackPrice !== undefined && fallbackPrice < 0
+        ? `Il prezzo di «${paintName}» non può essere negativo.` : undefined)
     : undefined;
 
   const rows: RoomRow[] = [

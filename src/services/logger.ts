@@ -15,7 +15,7 @@ const MAX_STRING = 300;
 const LEVEL_ORDER: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 
 // Keys whose values are personal data, credentials or quote content.
-const SENSITIVE_KEY = /(^|[_-])(e?mail|pec|phone|tel|telefono|cell|mobile|name|nome|cognome|surname|address|indirizzo|via|city|citta|cap|zip|vat|piva|iva|fiscal|cf|iban|token|jwt|secret|password|passwd|pwd|authorization|auth|cookie|session|apikey|api[_-]?key|key|otp|note|notes|html|text|content|body|caption|description|descrizione|title|titolo|pdf|pdfbase64|base64|photo|image|signature|recipient|to|from|subject)([_-]|$)|email|phone|password|token|secret|authorization|apikey|base64|notes?$|html$|content$/i;
+const SENSITIVE_KEY = /(^|[_-])(e?mail|pec|phone|tel|telefono|cell|mobile|name|nome|cognome|surname|address|indirizzo|via|city|citta|cap|zip|vat|piva|iva|fiscal|cf|iban|token|jwt|secret|password|passwd|pwd|authorization|auth|cookie|session|apikey|api[_-]?key|key|otp|note|notes|html|text|content|body|caption|description|descrizione|title|titolo|pdf|pdfbase64|base64|photo|image|signature|recipient|to|from|subject)(\d*)([_-]|$)|email|phone|password|token|secret|authorization|apikey|base64|notes?$|html$|content$/i;
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;

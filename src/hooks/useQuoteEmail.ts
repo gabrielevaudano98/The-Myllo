@@ -116,7 +116,10 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
       }
       if (!canSend(pdfBase64.length)) throw new Error(`PDF troppo grande per l’email (${mb(pdfBase64.length)}). Nulla è stato inviato.`);
       const scope = `${quote.id}|${recipient.toLowerCase()}|${pdfBase64.length}`;
-      if (pendingBump.current) { attempt.current = { scope, n: attempt.current.n + 1 }; pendingBump.current = false; }
+      // A new document or recipient starts again at attempt 0; the bump applies only to the scope it was armed for.
+      if (attempt.current.scope !== scope) attempt.current = { scope, n: 0 };
+      else if (pendingBump.current) attempt.current = { scope, n: attempt.current.n + 1 };
+      pendingBump.current = false;
       const idempotencyKey = await sendIdempotencyKey(quote.id, pdfBase64, recipient, attempt.current.n);
       let response: Response | null = null;
       try {

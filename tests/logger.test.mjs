@@ -55,3 +55,11 @@ test('default sink writes one JSON line to the console', () => {
   assert.equal(calls[0].length, 1);
   assert.ok(!calls[0][0].includes('a@b.invalid'));
 });
+
+test('numbered sensitive keys are redacted too', async () => {
+  const { redact, REDACTED } = await import('../src/services/logger.ts');
+  const out = redact({ address1: 'Via Sintetica 1', phone2: '+39 000 000 0000', count: 3 });
+  assert.equal(out.address1, REDACTED);
+  assert.equal(out.phone2, REDACTED);
+  assert.equal(out.count, 3);
+});

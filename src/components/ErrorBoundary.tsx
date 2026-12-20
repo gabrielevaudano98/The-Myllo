@@ -3,6 +3,9 @@ import { RotateCw, Home as HomeIcon } from 'lucide-react';
 import { Button, InlineStatus } from '../../components/ui';
 import { ChunkErrorBoundary } from './ChunkErrorBoundary';
 import { classifyError } from '../services/errors';
+import { logger } from '../services/logger';
+
+const log = logger.child({ area: 'feature-boundary' });
 
 interface Props {
   /** Name of the feature, in the title: «Preventivi non disponibile». */
@@ -23,8 +26,8 @@ export class FeatureErrorBoundary extends React.Component<Props, State> {
   state: State = { error: null, attempt: 0 };
   static getDerivedStateFromError(error: unknown): Partial<State> { return { error: error ?? new Error('unknown') }; }
   componentDidCatch(error: unknown) {
-    // Diagnostics stay local: nothing from the document is sent anywhere.
-    console.error('[myllo] feature crashed:', this.props.feature, error);
+    // Diagnostics stay local and go through the redacting logger: no raw error objects or stacks.
+    log.error('feature_crashed', { feature: this.props.feature, error });
   }
   private retry = () => this.setState(s => ({ error: null, attempt: s.attempt + 1 }));
   private home = () => { this.setState({ error: null, attempt: this.state.attempt + 1 }); this.props.onHome(); };
@@ -34,6 +37,7 @@ export class FeatureErrorBoundary extends React.Component<Props, State> {
     }
     const { message } = classifyError(this.state.error, true);
     return <div className="max-w-xl mx-auto py-8" data-testid="feature-error">
+      <h1 className="text-2xl mb-4" tabIndex={-1}>{this.props.feature}</h1>
       <InlineStatus tone="danger" title={`${this.props.feature} non disponibile`} live="assertive">
         {message} Le bozze salvate sul dispositivo sono al sicuro.
       </InlineStatus>
