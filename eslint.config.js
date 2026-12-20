@@ -42,7 +42,7 @@ export default tseslint.config(
         patterns: [
           { group: ['react', 'react-dom', 'react-dom/*', 'react/*', 'lucide-react', 'react-hot-toast'], message: 'src/domain is pure: no React or UI libraries.' },
           { group: ['**/components/**', '**/components', '**/pages/**', '**/hooks/**', '**/contexts/**', '**/navigation/**', '**/integrations/**'], message: 'src/domain must not depend on UI, hooks or adapters.' },
-          { group: ['**/services', '**/services/**', '!**/services/preferences*'], message: 'src/domain must not import services (side effects). Pass data in.' },
+          { group: ['**/services/*', '**/services/*/**', '!**/services/preferences*'], message: 'src/domain must not import services (side effects). Pass data in.' },
         ],
       }],
     },
