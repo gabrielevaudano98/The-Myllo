@@ -107,7 +107,7 @@ test('embeds Work Sans and keeps long A4 quote content clear of its footer', asy
     const file = join(temp, `discount-${discount}.pdf`);
     await writeFile(file, Buffer.from(example.output('arraybuffer')));
     const extracted = execFileSync('pdftotext', ['-raw', file, '-'], { encoding: 'utf8' });
-    assert.ok(extracted.replace(/\s+/g, ' ').includes(`TOTALE NETTO PREVENTIVATO ${expected} €`), extracted);
+    assert.ok(extracted.replace(/\s+/g, ' ').includes(`Totale netto ${expected} €`), extracted);
   }
 
 });

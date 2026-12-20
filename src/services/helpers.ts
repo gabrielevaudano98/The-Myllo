@@ -151,7 +151,8 @@ export const renderHtmlBlock = (doc: any, html: string, x: number, y: number, ma
   try {
     parser = new DOMParser();
   } catch (e) {
-    const plain = html.replace(/<br\s*\/?\s*>|<\/(?:p|div|li|h[1-4])>/gi, '\n').replace(/<[^>]+>/g, '');
+    const plain = html.replace(/<br\s*\/?\s*>|<\/(?:p|div|li|h[1-4])>/gi, '\n').replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
     doc.setFont(FONT, 'normal').setFontSize(sizes.body).setTextColor(...textColor);
     const lineHeight = sizes.body * 0.45;
     for (const line of doc.splitTextToSize(plain, maxWidth)) {

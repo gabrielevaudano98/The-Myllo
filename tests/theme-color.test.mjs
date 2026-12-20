@@ -7,7 +7,7 @@ const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8'
 const legacyBlues = ['#0c4a6e', '#0ea5e9', '#0369a1', '#1d4ed8', '#2563eb', '#3b82f6', '#0284c7'];
 
 test('light and dark theme-color match the petrol and dark Myllo tokens', () => {
-  const css = read('src/index.css');
+  const css = read('src/styles/tokens.css');
   // Find a custom property declared in the rule selected by `selector` (e.g. ":root" or "html.dark").
   const token = (selector, name) => {
     const rules = [...css.matchAll(new RegExp(`(?:^|[\\s,}])${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`, 'g'))];
@@ -15,8 +15,8 @@ test('light and dark theme-color match the petrol and dark Myllo tokens', () => 
     assert.ok(hit, `--${name} not found under ${selector}`);
     return hit[1].toLowerCase();
   };
-  assert.equal(themeColorFor('light'), token(':root', 'pine'));
-  assert.equal(themeColorFor('dark'), token('html.dark', 'sheet'));
+  assert.equal(themeColorFor('light'), token(':root', 'color-brand'));
+  assert.equal(themeColorFor('dark'), token('html.dark', 'color-canvas'));
 });
 
 test('initial index.html theme-color matches the light token', () => {

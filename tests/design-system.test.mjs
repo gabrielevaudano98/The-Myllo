@@ -52,7 +52,8 @@ const problems = (file, source, css = false) => {
       }
       if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
         const path = node.moduleSpecifier.text;
-        if (/(?:^|\/)(?:Button|Input|Dialog|Modal)(?:\.tsx?)?$/.test(path) && path !== './Button') bad('Use the canonical primitive: ' + path);
+        const canonical = path === './Button' || /(?:^|\/)ui\/(?:Button|Dialog)$/.test(path) || (file.startsWith('components/ui/') && /^\.\/(?:Button|Dialog)$/.test(path));
+        if (/(?:^|\/)(?:Button|Input|Dialog|Modal)(?:\.tsx?)?$/.test(path) && !canonical) bad('Use the canonical primitive: ' + path);
       }
       ts.forEachChild(node, visit);
     };
@@ -65,7 +66,7 @@ test('migrated client and PDF features only use canonical design tokens', () => 
   const issues = [...components.flatMap(file => problems(file, read(file))),
     ...styles.flatMap(file => problems(file, read(file), true))];
   assert.deepEqual(issues, [], issues.join('\n'));
-  for (const file of components) assert.match(read(file), /from ['"]\.\/Button['"]/, `${file}: use canonical Button`);
+  for (const file of components) assert.match(read(file), /import \{[^}]*\bButton\b[^}]*\} from ['"]\.\/(?:Button|ui)['"]/, `${file}: use canonical Button`);
 });
 
 test('migrated component aliases forward to the root implementation', () => {
@@ -99,4 +100,41 @@ test('guard rejects named and modern CSS colors, style attributes and arbitrary 
     ['bad.tsx', 'import { Button } from "./legacy/Button";', false]
   ]) assert.ok(problems(file, code, css).length, code);
   assert.deepEqual(problems('good.css', '.a{ background: color-mix(in srgb, var(--panel) 70%, transparent); border: 1px solid var(--rule); }', true), []);
+});
+
+// #36 foundation: primitives, global CSS and token contrast.
+const primitives = ['Button', 'IconButton', 'Field', 'SegmentedControl', 'Card', 'Dialog', 'Menu', 'EmptyState', 'InlineStatus']
+  .map(name => `components/ui/${name}.tsx`);
+const tokenStyles = ['src/styles/ui.css', 'src/styles/workspace.css', 'src/styles/registry.css', 'src/styles/settings.css', 'src/styles/quote-editor.css', 'src/pages/Login.css'];
+
+test('ui primitives and shared stylesheets use only semantic tokens', () => {
+  const issues = [...[...primitives, 'components/ConfirmationModal.tsx', 'src/components/SubjectModal.tsx'].flatMap(file => problems(file, read(file))),
+    ...tokenStyles.flatMap(file => problems(file, read(file), true))];
+  assert.deepEqual(issues, [], issues.join('\n'));
+});
+
+const tokens = read('src/styles/tokens.css');
+const block = selector => tokens.match(new RegExp(`${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`))[1];
+const hexTokens = selector => Object.fromEntries([...block(selector).matchAll(/--(color-[\w-]+):\s*(#[0-9a-f]{6})/gi)].map(m => [m[1], m[2]]));
+const luminance = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+  .map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+const ratio = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+test('light and dark themes define the same colour tokens', () => {
+  const light = Object.keys(hexTokens(':root')).sort();
+  const dark = Object.keys(hexTokens('html.dark')).sort();
+  assert.deepEqual(dark, light);
+});
+
+test('token pairs meet WCAG 2.2 AA contrast in both themes', () => {
+  const text = [['ink', 'canvas'], ['ink', 'surface'], ['ink', 'sunken'], ['ink-muted', 'canvas'], ['ink-muted', 'surface'], ['ink-muted', 'sunken'],
+    ['on-primary', 'primary'], ['on-primary', 'primary-hover'], ['accent', 'surface'], ['accent', 'canvas'], ['on-accent', 'accent-fill'], ['on-brand', 'brand-surface'],
+    ['danger', 'surface'], ['danger', 'danger-surface'], ['success', 'success-surface'], ['warning', 'warning-surface'], ['info', 'info-surface'], ['ink', 'selected']];
+  const nonText = [['line-strong', 'surface'], ['line-strong', 'canvas'], ['focus', 'surface'], ['focus', 'canvas'], ['primary', 'canvas']];
+  for (const selector of [':root', 'html.dark']) {
+    const t = { ...hexTokens(':root'), ...hexTokens(selector) };
+    for (const [fg, bg] of text) assert.ok(ratio(t[`color-${fg}`], t[`color-${bg}`]) >= 4.5, `${selector} ${fg}/${bg} ${ratio(t[`color-${fg}`], t[`color-${bg}`]).toFixed(2)} < 4.5`);
+    for (const [fg, bg] of nonText) assert.ok(ratio(t[`color-${fg}`], t[`color-${bg}`]) >= 3, `${selector} ${fg}/${bg} < 3`);
+  }
 });

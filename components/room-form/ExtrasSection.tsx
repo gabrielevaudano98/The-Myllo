@@ -1,32 +1,17 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { COMMON_EXTRAS, PAINT_TYPES } from '../../constants';
-import { Settings2, Plus, Check, Trash2, Tag, Ruler, PencilLine, Clock, Layers, LayoutPanelTop } from 'lucide-react';
-import { Button } from '../Button';
-import { NumberInput } from '../ui/NumberInput';
-import { hasInvalidCustomArea } from '../../src/utils/roomMeasures';
+import { Button, Dialog, IconButton, SegmentedControl, Select, TextField } from '../ui';
+import { NumberField } from '../ui/NumberInput';
 import { ExtraItem, SurfaceType } from '../../types';
 import { extraKind, isPaintingExtra, money, paintingIndex } from '../../src/domain/quote';
 import { roomRows, type RoomRow } from '../../src/domain/roomLines';
 import { ceilingRate } from '../../src/domain/ceilingPaint';
+import { formatMeasure } from '../../src/domain/roomMeasurements';
+import { UNIT_SHORT, UNIT_WORDS, type Billing } from '../../src/domain/workItemUnit';
+import { BILLING_OPTIONS, formatQty, UnitChangeDialog } from '../../src/components/QuoteWorkItems';
 
-const billingLabel = (extra: ExtraItem) => {
-  if (extra.type === 'per_sqm') return isPaintingExtra(extra) ? '€/mq' : 'Calcolo per superficie';
-  if (extra.type === 'per_hour') return 'A ore';
-  if (extra.type === 'fixed') return isPaintingExtra(extra) ? 'A corpo' : 'Elemento fisso';
-  return 'Modalità da scegliere';
-};
-
-const formatQty = (value: number) => value.toLocaleString('it-IT', { maximumFractionDigits: 3 });
-
-/** Applied quantity next to the price, from the same rows used for totals and PDF. */
-const rowSummary = (row: RoomRow, painting: boolean) => {
-  const surface = row.surface === 'walls' ? 'Pareti: ' : row.surface === 'ceiling' ? 'Soffitto: ' : '';
-  const price = money(row.price);
-  const amount = money(row.amountCents / 100);
-  if (row.unit === 'mq') return `${surface}${formatQty(row.qty)} m² × ${price}/m² = ${amount}`;
-  if (row.unit === 'h') return `${formatQty(row.qty)} h × ${price}/h = ${amount}`;
-  return painting ? `A corpo: ${formatQty(row.qty)} × ${price} = ${amount}` : `${formatQty(row.qty)} × ${price} = ${amount}`;
-};
+type Applied = NonNullable<ExtraItem['appliedSurface']>;
 
 interface ExtrasSectionProps {
   areaWalls: number;
@@ -34,7 +19,6 @@ interface ExtrasSectionProps {
   selectedExtras: ExtraItem[];
   setSelectedExtras: (extras: ExtraItem[]) => void;
   surfaceType: SurfaceType;
-  setSurfaceType: (t: SurfaceType) => void;
   priceMode: 'unified' | 'split';
   setPriceMode: (mode: 'unified' | 'split') => void;
   paintType: string;
@@ -49,417 +33,271 @@ interface ExtrasSectionProps {
   setCeilingPaintType: (t: string) => void;
   setCeilingBasePrice: (p: number | undefined) => void;
   setCeilingCustomPaintColor: (c: string) => void;
-  [key: string]: any;
+  /** Row whose details are open; controlled so the form can open a row that needs fixing. */
+  openId: string | null;
+  setOpenId: (id: string | null) => void;
 }
 
-export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
-  const { 
-    areaWalls, areaCeiling, selectedExtras, setSelectedExtras,
-    surfaceType, priceMode, setPriceMode,
-    paintType, basePrice, customPaintColor, setPaintType, setBasePrice, setCustomPaintColor,
-    ceilingPaintType, ceilingBasePrice, ceilingCustomPaintColor, setCeilingPaintType, setCeilingBasePrice, setCeilingCustomPaintColor
-  } = props;
+const PAINT_BILLING: { value: Billing; label: string }[] = [
+  { value: 'per_sqm', label: '€/m²' },
+  { value: 'fixed', label: 'A corpo' },
+  { value: 'per_hour', label: 'A ore' },
+];
 
-  const [newExtraName, setNewExtraName] = useState('');
-  const [newExtraPrice, setNewExtraPrice] = useState<string>('');
-  const [newExtraType, setNewExtraType] = useState<'per_sqm' | 'fixed' | 'per_hour'>('fixed');
-  const [newExtraArea, setNewExtraArea] = useState<number | null>(null);
-  const [newExtraHours, setNewExtraHours] = useState<number | null>(0.5);
-  const [editingExtraId, setEditingExtraId] = useState<string | null>(null);
-  // New state for quick surface selection when creating a per_sqm custom extra
-  const [newExtraAppliedSurface, setNewExtraAppliedSurface] = useState<'all' | 'walls' | 'ceiling' | 'custom'>('all');
+const SURFACE_WORDS: Record<Applied, string> = { all: 'Pareti e soffitto', walls: 'Pareti', ceiling: 'Soffitto', custom: 'Superficie a mano' };
+
+const newId = () => Math.random().toString(36).slice(2, 11);
+
+/** One-line formula of a room row, from the same rows used for totals and PDF. */
+const rowLine = (row: RoomRow) => {
+  const surface = row.surface === 'walls' ? 'Pareti · ' : row.surface === 'ceiling' ? 'Soffitto · ' : '';
+  const unit = row.unit === 'mq' ? 'm²' : row.unit === 'h' ? 'h' : 'pz';
+  return `${surface}${formatQty(row.qty)} ${unit} × ${money(row.price)}`;
+};
+
+/** Quantity proposed when an extra changes unit; null when nothing needs confirming. */
+const unitChangeQty = (extra: ExtraItem, to: Billing) => {
+  const current = extra.quantity ?? 1;
+  if (to === 'per_sqm') return null; // the quantity becomes the measured surface, shown in the dialog
+  if (extra.type === 'per_sqm') return 1;
+  return current;
+};
+
+export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
+  const {
+    areaWalls, areaCeiling, selectedExtras, setSelectedExtras, surfaceType, priceMode, setPriceMode,
+    paintType, basePrice, customPaintColor, setPaintType, setBasePrice, setCustomPaintColor,
+    ceilingPaintType, ceilingBasePrice, ceilingCustomPaintColor, setCeilingPaintType, setCeilingBasePrice, setCeilingCustomPaintColor,
+    openId, setOpenId,
+  } = props;
+  const [picker, setPicker] = useState(false);
+  const [pendingUnit, setPendingUnit] = useState<{ id: string; to: Billing; qty: number; locked?: string } | null>(null);
+  const summaries = useRef(new Map<string, HTMLButtonElement>());
+  const nameInputs = useRef(new Map<string, HTMLInputElement>());
+  const focusName = useRef<string | null>(null);
+
+  const totalArea = areaWalls + areaCeiling;
   const { rows } = roomRows({
     surfaceType, priceMode, paintCostPerSqm: basePrice, ceilingPaintCost: ceilingBasePrice,
-    areaWalls, areaCeiling, totalArea: areaWalls + areaCeiling, extras: selectedExtras,
+    areaWalls, areaCeiling, totalArea, extras: selectedExtras,
   });
-
-  // #90: show which ceiling rate is applied and whether it is explicit or inherited from the walls.
   const appliedCeilingRate = ceilingRate(basePrice, ceilingBasePrice);
-
-  // #79: the painting row is found by its work code, so renaming or translating it keeps it selected.
   const paintIndex = paintingIndex(selectedExtras);
+
+  // #79: the painting row is found by its work code; other presets by name (case-insensitive for renamed presets).
   const presetMatch = (preset: { name: string }) => {
     if (isPaintingExtra(preset)) return paintIndex >= 0 ? selectedExtras[paintIndex] : undefined;
-    return selectedExtras.find((e: ExtraItem, index: number) => index !== paintIndex && e.name === preset.name);
+    const name = preset.name.toLocaleLowerCase('it-IT');
+    return selectedExtras.find((e, index) => index !== paintIndex && e.name.toLocaleLowerCase('it-IT') === name);
   };
 
-  const togglePresetExtra = (extra: { name: string; defaultPrice: number; type: string }) => {
-    const existing = presetMatch(extra);
-    if (existing) {
-      setSelectedExtras(selectedExtras.filter((e: ExtraItem) => e.id !== existing.id));
-      if (editingExtraId === existing.id) setEditingExtraId(null);
-    } else {
-      const newItem: ExtraItem = {
-        id: Math.random().toString(36).substr(2, 9),
-        name: extra.name,
-        kind: extraKind(extra),
-        price: extra.defaultPrice,
-        type: (extra.type as 'per_sqm' | 'fixed') || 'per_sqm',
-        appliedSurface: 'all',
-        quantity: 1,
-        manualArea: 0
-      };
-      setSelectedExtras([...selectedExtras, newItem]);
-      if (isPaintingExtra(extra)) {
-        setTimeout(() => setEditingExtraId(newItem.id), 50);
-      }
+  useLayoutEffect(() => {
+    if (focusName.current && openId === focusName.current) {
+      nameInputs.current.get(openId)?.focus();
+      focusName.current = null;
     }
+  }, [openId]);
+
+  const update = (id: string, patch: Partial<ExtraItem>) =>
+    setSelectedExtras(selectedExtras.map(e => (e.id === id ? { ...e, ...patch } : e)));
+
+  const addExtra = (preset?: { name: string; defaultPrice: number; type: string }) => {
+    const item: ExtraItem = preset ? {
+      id: newId(), name: preset.name, kind: extraKind(preset), price: preset.defaultPrice,
+      type: (preset.type as ExtraItem['type']) || 'per_sqm', appliedSurface: 'all', quantity: 1, manualArea: 0,
+    } : { id: newId(), name: '', kind: 'custom', price: 0, type: 'fixed', appliedSurface: 'all', quantity: 1, manualArea: 0 };
+    setSelectedExtras([...selectedExtras, item]);
+    setPicker(false);
+    if (!preset) focusName.current = item.id;
+    setOpenId(item.id);
   };
 
-  const addCustomExtra = () => {
-    if (!newExtraName || !newExtraPrice) return;
-    const price = parseFloat(newExtraPrice.replace(',', '.'));
-    if (isNaN(price)) return;
-
-    const newItem: ExtraItem = {
-      id: Math.random().toString(36).substr(2, 9),
-      name: newExtraName,
-      kind: 'custom',
-      price,
-      type: newExtraType,
-      appliedSurface: newExtraType === 'per_sqm' ? newExtraAppliedSurface : 'all',
-      quantity: newExtraType === 'per_hour' ? (newExtraHours || 0.5) : 1,
-      manualArea: newExtraType === 'per_sqm' ? (newExtraAppliedSurface === 'custom' ? (newExtraArea || 0) : 0) : 0
-    };
-    setSelectedExtras([...selectedExtras, newItem]);
-    // reset
-    setNewExtraName('');
-    setNewExtraPrice('');
-    setNewExtraType('fixed');
-    setNewExtraArea(null);
-    setNewExtraHours(0.5);
-    setNewExtraAppliedSurface('all');
+  const remove = (id: string, index: number) => {
+    const next = selectedExtras.filter(e => e.id !== id);
+    setSelectedExtras(next);
+    if (openId === id) setOpenId(null);
+    const neighbour = next[index] ?? next[index - 1];
+    requestAnimationFrame(() => (neighbour ? summaries.current.get(neighbour.id) : document.getElementById('room-add-work'))?.focus());
   };
 
-  const updateExtraQuantity = (id: string, qty: number) => {
-    const updated = selectedExtras.map((e: ExtraItem) => {
-      if (e.id !== id) return e;
-      const val = e.type === 'per_hour' ? Math.max(0.5, Math.round(qty * 2) / 2) : Math.max(1, Math.round(qty));
-      return { ...e, quantity: val };
-    });
-    setSelectedExtras(updated);
+  const appliedArea = (extra: ExtraItem) => {
+    const surface = extra.appliedSurface ?? 'all';
+    if (surface === 'custom') return extra.manualArea ?? 0;
+    return surface === 'walls' ? areaWalls : surface === 'ceiling' ? areaCeiling : totalArea;
   };
 
-  const updateExtraType = (id: string, type: 'per_sqm' | 'fixed' | 'per_hour') => {
-    const updated = selectedExtras.map((e: ExtraItem) => e.id === id ? { ...e, type, quantity: type === 'per_hour' ? 0.5 : 1 } : e);
-    setSelectedExtras(updated);
+  const changeUnit = (extra: ExtraItem, to: Billing) => {
+    if (to === extra.type) return;
+    const qty = unitChangeQty(extra, to);
+    const reset = { type: to, quantity: qty ?? extra.quantity ?? 1 };
+    // Nothing priced yet, or the quantity would stay the same: apply directly.
+    const painting = isPaintingExtra(extra) && extra === selectedExtras[paintIndex];
+    const priced = painting && extra.type === 'per_sqm' ? basePrice > 0 : extra.price > 0;
+    const sameQty = qty !== null && qty === (extra.type === 'per_sqm' ? appliedArea(extra) : extra.quantity ?? 1);
+    if (!priced || sameQty) { update(extra.id, reset); return; }
+    setPendingUnit({ id: extra.id, to, qty: qty ?? appliedArea(extra), locked: qty === null ? formatMeasure(appliedArea(extra), 'm²') : undefined });
   };
 
-  const updateExtraAppliedSurface = (id: string, applied: any) => {
-    const updated = selectedExtras.map((e: ExtraItem) => e.id === id ? { ...e, appliedSurface: applied } : e);
-    setSelectedExtras(updated);
+  const pending = pendingUnit && selectedExtras.find(e => e.id === pendingUnit.id);
+  const pendingPainting = pending ? pending === selectedExtras[paintIndex] : false;
+  const appliedLabel = (surface: Applied) => surface === 'custom'
+    ? 'Superficie a mano'
+    : `${SURFACE_WORDS[surface]} · ${formatMeasure(surface === 'walls' ? areaWalls : surface === 'ceiling' ? areaCeiling : totalArea, 'm²')}`;
+  const surfaceOptions = (extra: ExtraItem) => (['all', 'walls', 'ceiling', 'custom'] as Applied[])
+    .filter(surface => surface === 'custom' || surface === (extra.appliedSurface ?? 'all')
+      || (surface === 'all' && surfaceType === SurfaceType.ALL)
+      || (surface === 'walls' && surfaceType !== SurfaceType.CEILING)
+      || (surface === 'ceiling' && surfaceType !== SurfaceType.WALLS))
+    .map(surface => ({ value: surface, label: appliedLabel(surface) }));
+
+  const paintSelect = (label: string, value: string | undefined, onPick: (name: string, price: number) => void, inherit?: string) => {
+    const known = PAINT_TYPES.some(p => p.name === value);
+    return <Select label={label} value={value || ''} onChange={event => {
+      const product = PAINT_TYPES.find(p => p.name === event.target.value);
+      onPick(event.target.value, product?.price ?? NaN);
+    }}>
+      {inherit !== undefined && <option value="">{inherit}</option>}
+      {!known && value && <option value={value}>{value}</option>}
+      {PAINT_TYPES.map(p => <option key={p.name} value={p.name}>{p.name} · {money(p.price)}/m²</option>)}
+    </Select>;
   };
-
-  const updateExtraManualArea = (id: string, val: number) => {
-    const updated = selectedExtras.map((e: ExtraItem) => e.id === id ? { ...e, manualArea: val } : e);
-    setSelectedExtras(updated);
-  };
-
-  const updateExtraPrice = (id: string, val: number) => {
-    const updated = selectedExtras.map((e: ExtraItem) => e.id === id ? { ...e, price: val } : e);
-    setSelectedExtras(updated);
-  };
-
-  const removeExtra = (id: string) => {
-    setSelectedExtras(selectedExtras.filter((e: ExtraItem) => e.id !== id));
-    if (editingExtraId === id) setEditingExtraId(null);
-  };
-
-  const handlePaintSelect = (name: string, price: number, isCeiling = false) => {
-    if (isCeiling) {
-      setCeilingPaintType(name);
-      setCeilingBasePrice(price);
-    } else {
-      setPaintType(name);
-      setBasePrice(price);
-    }
-  };
-
-  const renderQuantityPrice = (extra: ExtraItem) => (extra.type === 'fixed' || extra.type === 'per_hour') && (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                                <div>
-                                  <label className="text-xs font-bold uppercase text-slate-500 mb-1.5 block pl-1">{extra.type === 'fixed' ? (isPaintingExtra(extra) ? 'Quantità a corpo' : 'Unità') : 'Ore'}</label>
-                                  <div className="flex items-center justify-between bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
-                                    <button onClick={() => updateExtraQuantity(extra.id, (extra.quantity ?? 1) - (extra.type === 'per_hour' ? 0.5 : 1))} className="w-10 h-10 flex items-center justify-center font-bold text-slate-500">-</button>
-                                    <div className="font-bold text-slate-900 dark:text-white">{extra.type === 'per_hour' ? (extra.quantity ?? 1).toLocaleString("it-IT", { maximumFractionDigits: 3 }) : (extra.quantity ?? 1)}</div>
-                                    <button onClick={() => updateExtraQuantity(extra.id, (extra.quantity ?? 1) + (extra.type === 'per_hour' ? 0.5 : 1))} className="w-10 h-10 flex items-center justify-center font-bold text-slate-500">+</button>
-                                  </div>
-                                </div>
-                                <div>
-                                  <label className="text-xs font-bold uppercase text-slate-500 mb-1.5 block pl-1">{extra.type === 'fixed' ? (isPaintingExtra(extra) ? 'Prezzo a corpo' : 'Prezzo unitario') : 'Tariffa oraria'}</label>
-                                  <div className={numberInputWrapperClasses}>
-                                    <span className="mr-2 text-slate-400 font-bold">€</span>
-                                    <NumberInput value={extra.price} onChange={(v) => updateExtraPrice(extra.id, v)} className="w-full text-right bg-transparent outline-none font-bold" />
-                                  </div>
-                                </div>
-                              </div>
-                            );
-
-  const BillingButton: React.FC<{ onClick: () => void; active: boolean; icon: React.ReactNode; label: string }> = ({ onClick, active, icon, label }) => (
-    <button onClick={onClick} className={`py-2 px-3 rounded-xl text-sm font-bold flex items-center gap-2 whitespace-nowrap ${active ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>
-      <span className="flex items-center">{icon}</span>
-      <span>{label}</span>
-    </button>
-  );
-
-  const inputClasses = "w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 border-l-4 border-l-slate-600 dark:border-l-slate-400 text-sm font-bold outline-none";
-  const numberInputWrapperClasses = "flex items-center border border-slate-200 dark:border-slate-700 border-l-4 border-l-slate-600 dark:border-l-slate-400 rounded-xl p-2.5 bg-slate-50 dark:bg-slate-900/50";
 
   return (
-    <div className="space-y-5 mt-6 animate-fade-in">
-      <div className="flex items-center gap-3 px-1">
-        <div className="p-2 rounded-xl bg-brand-100 dark:bg-brand-500/20 text-brand-600 dark:text-brand-400 shadow-sm">
-           <Settings2 size={20} />
-        </div>
-        <div>
-          <h3 className="font-bold text-slate-800 dark:text-white text-base">Lavorazioni</h3>
-          <p className="text-xs text-slate-400">Seleziona e configura le lavorazioni per questa stanza</p>
-        </div>
+    <section className="room-section" aria-labelledby="room-works-title">
+      <div className="room-section__head">
+        <h2 id="room-works-title" className="room-section__title">Lavorazioni</h2>
+        <p className="room-hint">{totalArea > 0 ? `Calcolate su ${formatMeasure(totalArea, 'm²')}` : 'Le voci a m² usano la superficie della stanza'}</p>
       </div>
 
-      <div className="bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-200 dark:border-slate-700 p-4 space-y-5 shadow-sm">
-        <div>
-          <p className="text-xs uppercase font-bold text-slate-600 dark:text-slate-400 mb-2 mt-1 tracking-wider pl-1">Seleziona Lavorazioni</p>
-          <div className="flex overflow-x-auto pb-3 -mx-2 px-2 no-scrollbar gap-2">
-            {COMMON_EXTRAS.map((extra) => {
-              const isSelected = presetMatch(extra) !== undefined;
-              const isPainting = isPaintingExtra(extra);
-              return (
-                <button key={extra.name} onClick={() => togglePresetExtra(extra)} className={`px-4 py-2.5 rounded-full text-xs font-bold transition-all flex items-center gap-2 shadow-sm flex-shrink-0 whitespace-nowrap border ${isSelected ? (isPainting ? 'bg-amber-100 border-amber-500 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-emerald-100 border-emerald-500 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400') : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-brand-400 hover:text-brand-600 active:scale-95'}`}>
-                  {isSelected ? <Check size={14} strokeWidth={3} /> : <Plus size={14} strokeWidth={3} />}
-                  {isPainting ? <span className="font-extrabold">{extra.name}</span> : extra.name}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {selectedExtras.length === 0 && <p className="room-empty">Nessuna lavorazione. Aggiungi la tinteggiatura o un’altra voce per calcolare il prezzo.</p>}
 
-        {selectedExtras.length > 0 && (
-          <div className="space-y-3">
-            {selectedExtras.map((extra, index) => {
-              const isPainting = index === paintIndex;
-              const isEditing = editingExtraId === extra.id;
-              const invalidArea = hasInvalidCustomArea(extra);
-              const extraRows = rows.filter(row => row.extraId === extra.id);
-              const issue = extraRows.find(row => row.issue)?.issue;
-
-              return (
-                <div key={extra.id} className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-100 dark:border-slate-700 shadow-sm">
-                  <div className="flex items-start justify-between">
-                    <div role="button" onClick={() => setEditingExtraId(isEditing ? null : extra.id)} className="flex items-center gap-3 cursor-pointer flex-1 min-w-0">
-                      <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-500 flex items-center justify-center shrink-0">
-                        {isPainting ? <Layers size={16} /> : (extra.type === 'per_sqm' ? <Ruler size={16}/> : extra.type === 'per_hour' ? <Clock size={16} /> : <Tag size={16}/>)}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="font-bold text-slate-900 dark:text-white text-sm leading-tight truncate">{isPainting ? <span className="text-amber-700 dark:text-amber-300 font-extrabold">{extra.name}</span> : extra.name}</div>
-                        <div className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-wider mt-0.5">{isPainting && extra.type === 'per_sqm' ? (priceMode === 'split' ? 'Pareti + Soffitto separati' : 'Prezzo unico €/mq') : billingLabel(extra)}</div>
-                        {issue ? (
-                          <p role="alert" className="text-xs text-red-600 dark:text-red-400 mt-1">{issue} Importo non calcolato.</p>
-                        ) : extraRows.map((row, index) => (
-                          <p key={index} className="text-xs text-slate-500 dark:text-slate-400 mt-1">{rowSummary(row, isPainting)}</p>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button onClick={() => setEditingExtraId(isEditing ? null : extra.id)} className="text-slate-400 p-2"><PencilLine size={16} /></button>
-                      <button onClick={() => removeExtra(extra.id)} className="text-slate-300 hover:text-red-500 p-2"><Trash2 size={18} /></button>
-                    </div>
-                  </div>
-
-                  {isEditing && (
-                    <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700 space-y-5 animate-fade-in">
-                      {isPainting && (
-                        <div>
-                          <label className="text-xs font-bold uppercase text-slate-500 mb-2 block pl-1">Come addebiti la tinteggiatura</label>
-                          <div className="flex overflow-x-auto gap-2 pb-2 no-scrollbar">
-                            <BillingButton onClick={() => updateExtraType(extra.id, 'per_sqm')} active={extra.type === 'per_sqm'} icon={<Ruler size={14} />} label="€/mq" />
-                            <BillingButton onClick={() => updateExtraType(extra.id, 'fixed')} active={extra.type === 'fixed'} icon={<Tag size={14} />} label="A corpo" />
-                            <BillingButton onClick={() => updateExtraType(extra.id, 'per_hour')} active={extra.type === 'per_hour'} icon={<Clock size={14} />} label="€/ora" />
-                          </div>
-                        </div>
-                      )}
-                      {isPainting && extra.type !== 'per_sqm' ? (
-                        <>
-                          <div className="space-y-3">
-                            <label className="text-xs font-bold text-slate-600 dark:text-slate-400 flex items-center gap-2"><Layers size={14} className="text-brand-500" /> Pittura</label>
-                            <div className="flex overflow-x-auto gap-2 pb-2 no-scrollbar">
-                              {PAINT_TYPES.map(p => (
-                                <button key={p.name} onClick={() => setPaintType(p.name)} className={`px-3 py-2 rounded-lg text-[10px] font-bold border transition-all whitespace-nowrap ${paintType === p.name ? 'bg-brand-500 border-brand-500 text-white shadow-md' : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-500'}`}>{p.name}</button>
-                              ))}
-                            </div>
-                          </div>
-                          {renderQuantityPrice(extra)}
-                        </>
-                      ) : isPainting ? (
-                        <>
-                          {surfaceType === SurfaceType.ALL && (
-                            <div>
-                              <label className="text-[10px] font-black uppercase text-slate-500 mb-3 block pl-1">Modalità Tariffaria</label>
-                              <div className="flex overflow-x-auto gap-2 pb-2 no-scrollbar">
-                                <button onClick={() => setPriceMode('unified')} className={`flex-1 min-w-[96px] py-2.5 rounded-lg text-xs font-bold transition-all ${priceMode === 'unified' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white' : 'text-slate-500'}`}>Unico</button>
-                                <button onClick={() => setPriceMode('split')} className={`flex-1 min-w-[96px] py-2.5 rounded-lg text-xs font-bold transition-all ${priceMode === 'split' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white' : 'text-slate-500'}`}>Separati</button>
-                              </div>
-                            </div>
-                          )}
-                          <div className="space-y-6">
-                            <div className="space-y-3">
-                              <label className="text-xs font-bold text-slate-600 dark:text-slate-400 flex items-center gap-2"><Layers size={14} className="text-brand-500" /> {priceMode === 'split' ? 'Pittura Pareti' : 'Pittura Generale'}</label>
-                              <div className="flex overflow-x-auto gap-2 pb-2 no-scrollbar">
-                                {PAINT_TYPES.map(p => (
-                                  <button key={p.name} onClick={() => handlePaintSelect(p.name, p.price)} className={`px-3 py-2 rounded-lg text-[10px] font-bold border transition-all whitespace-nowrap ${paintType === p.name ? 'bg-brand-500 border-brand-500 text-white shadow-md' : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-500'}`}>{p.name}</button>
-                                ))}
-                              </div>
-                              <div className="grid grid-cols-2 gap-3">
-                                 <div className="space-y-1">
-                                    <label className="text-[10px] text-slate-400 font-bold uppercase pl-1">Prezzo €/mq</label>
-                                    <div className={numberInputWrapperClasses}>
-                                       <span className="mr-2 text-slate-400 font-bold">€</span>
-                                       <NumberInput value={basePrice || 0} onChange={setBasePrice} className="w-full text-right bg-transparent outline-none font-bold" />
-                                    </div>
-                                 </div>
-                                 <div className="space-y-1">
-                                    <label className="text-[10px] text-slate-400 font-bold uppercase pl-1">Codice</label>
-                                    <input value={customPaintColor} onChange={(e) => setCustomPaintColor(e.target.value)} placeholder="es. NCS 0502-Y" className={inputClasses} />
-                                 </div>
-                              </div>
-                            </div>
-                            {priceMode === 'split' && surfaceType === SurfaceType.ALL && (
-                              <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-700">
-                                <label className="text-xs font-bold text-slate-600 dark:text-slate-400 flex items-center gap-2"><LayoutPanelTop size={14} className="text-amber-500" /> Pittura Soffitto</label>
-                                <div className="flex overflow-x-auto gap-2 pb-2 no-scrollbar">
-                                  {PAINT_TYPES.map(p => (
-                                    <button key={p.name} onClick={() => handlePaintSelect(p.name, p.price, true)} className={`px-3 py-2 rounded-lg text-[10px] font-bold border transition-all whitespace-nowrap ${ceilingPaintType === p.name ? 'bg-amber-500 border-amber-500 text-white shadow-md' : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-500'}`}>{p.name}</button>
-                                  ))}
-                                </div>
-                                <div className="grid grid-cols-2 gap-3">
-                                   <div className="space-y-1">
-                                      <label className="text-[10px] text-slate-400 font-bold uppercase pl-1">Prezzo €/mq</label>
-                                      <div className={numberInputWrapperClasses}>
-                                         <span className="mr-2 text-slate-400 font-bold">€</span>
-                                         <NumberInput aria-label="Prezzo soffitto €/mq" value={ceilingBasePrice ?? 0} placeholder={appliedCeilingRate.source === 'inherited' ? `${basePrice || 0} (pareti)` : undefined} onChange={setCeilingBasePrice} className="w-full text-right bg-transparent outline-none font-bold" />
-                                      </div>
-                                   </div>
-                                   <div className="space-y-1">
-                                      <label className="text-[10px] text-slate-400 font-bold uppercase pl-1">Codice</label>
-                                      <input value={ceilingCustomPaintColor || ''} onChange={(e) => setCeilingCustomPaintColor(e.target.value)} placeholder="es. Bianco standard" className={inputClasses} />
-                                   </div>
-                                </div>
-                                <div className="text-xs text-slate-500 dark:text-slate-400 space-y-1" aria-live="polite">
-                                  <p>Pittura soffitto: <span className="font-bold text-slate-700 dark:text-slate-200">{ceilingPaintType || `stessa delle pareti (${paintType})`}</span></p>
-                                  <p>
-                                    Tariffa usata: <span className="font-bold text-slate-700 dark:text-slate-200">{money(appliedCeilingRate.price)}/m²</span>{' '}
-                                    {appliedCeilingRate.source === 'inherited' ? '(ereditata dalle pareti)' : appliedCeilingRate.price === 0 ? '(impostata a zero)' : '(impostata per il soffitto)'}
-                                  </p>
-                                  {appliedCeilingRate.source === 'explicit' && (
-                                    <button type="button" onClick={() => setCeilingBasePrice(undefined)} className="underline font-bold text-slate-600 dark:text-slate-300">Usa la tariffa delle pareti</button>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </>
-                      ) : (
-                        <div className="space-y-4 animate-fade-in">
-                           <div>
-                              <label className="text-xs font-bold uppercase text-slate-500 mb-2 block pl-1">Modalità tariffaria</label>
-                              <div className="flex overflow-x-auto gap-2 pb-2 no-scrollbar">
-                                <BillingButton onClick={() => updateExtraType(extra.id, 'per_sqm')} active={extra.type === 'per_sqm'} icon={<Ruler size={14} />} label="€/mq" />
-                                <BillingButton onClick={() => updateExtraType(extra.id, 'fixed')} active={extra.type === 'fixed'} icon={<Tag size={14} />} label="€/unità" />
-                                <BillingButton onClick={() => updateExtraType(extra.id, 'per_hour')} active={extra.type === 'per_hour'} icon={<Clock size={14} />} label="€/ora" />
-                              </div>
-                            </div>
-                            
-                            {extra.type === 'per_sqm' && (
-                              <div className="space-y-3">
-                                <div>
-                                  <label className="text-xs font-bold uppercase text-slate-500 mb-2 block pl-1">Applicazione</label>
-                                  <div className="flex overflow-x-auto gap-2 pb-2 no-scrollbar">
-                                    <button onClick={() => updateExtraAppliedSurface(extra.id, 'all')} className={`py-2 rounded-xl text-xs font-bold flex-shrink-0 min-w-[84px] ${extra.appliedSurface === 'all' ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Tutto</button>
-                                    <button onClick={() => updateExtraAppliedSurface(extra.id, 'walls')} className={`py-2 rounded-xl text-xs font-bold flex-shrink-0 min-w-[84px] ${extra.appliedSurface === 'walls' ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Pareti</button>
-                                    <button onClick={() => updateExtraAppliedSurface(extra.id, 'ceiling')} className={`py-2 rounded-xl text-xs font-bold flex-shrink-0 min-w-[84px] ${extra.appliedSurface === 'ceiling' ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Soffitto</button>
-                                    <button onClick={() => updateExtraAppliedSurface(extra.id, 'custom')} className={`py-2 rounded-xl text-xs font-bold flex-shrink-0 min-w-[84px] ${extra.appliedSurface === 'custom' ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Manuale</button>
-                                  </div>
-                                  {extra.appliedSurface === 'custom' && (
-                                    <div className="mt-3">
-                                      <label className="text-xs font-bold uppercase text-slate-500 mb-1.5 block pl-1">Mq manuale</label>
-                                      <NumberInput strictDecimal aria-label={`Superficie manuale per ${extra.name}`} aria-invalid={invalidArea} value={extra.manualArea ?? 0} onChange={(v) => updateExtraManualArea(extra.id, v)} className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-sm font-bold" />
-                                    </div>
-                                  )}
-                                </div>
-                                <div>
-                                  <label className="text-xs font-bold uppercase text-slate-500 mb-1.5 block pl-1">Prezzo €/mq</label>
-                                  <div className={numberInputWrapperClasses}>
-                                    <span className="mr-2 text-slate-400 font-bold">€</span>
-                                    <NumberInput value={extra.price} onChange={(v) => updateExtraPrice(extra.id, v)} className="w-full text-right bg-transparent outline-none font-bold" />
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-
-                            {renderQuantityPrice(extra)}
-                        </div>
-                      )}
-                      <Button variant="secondary" onClick={() => setEditingExtraId(null)} className="w-full py-2.5 text-xs font-bold uppercase">Conferma Configurazione</Button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="bg-slate-100 dark:bg-slate-900/40 p-4 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 mt-2">
-          <p className="text-[10px] uppercase font-black text-slate-500 dark:text-slate-400 mb-3 tracking-widest pl-1">Nuova Lavorazione</p>
-          <div className="space-y-3">
-            <input placeholder="Esempio: Decorativo, Raschiatura..." className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-600 border-l-4 border-l-slate-600 dark:border-l-slate-400 text-sm font-bold outline-none bg-white dark:bg-slate-800" value={newExtraName} onChange={(e) => setNewExtraName(e.target.value)} />
-            <div className="flex flex-col sm:flex-row gap-3">
-              <div className="flex-1 relative">
-                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-bold">€</span>
-                 <input type="text" inputMode="decimal" placeholder="Prezzo" className="w-full h-11 pl-8 px-3 rounded-xl border border-slate-200 dark:border-slate-600 border-l-4 border-l-slate-600 dark:border-l-slate-400 text-sm font-bold outline-none bg-white dark:bg-slate-800" value={newExtraPrice} onChange={(e) => setNewExtraPrice(e.target.value)} />
-              </div>
-              <div className="flex bg-white dark:bg-slate-800 rounded-xl border border-slate-400 dark:border-slate-600 p-1 h-11">
-                <button onClick={() => setNewExtraType('fixed')} className={`flex-1 px-3 rounded-lg text-[10px] font-black uppercase transition-all ${newExtraType === 'fixed' ? 'bg-slate-800 text-white' : 'text-slate-400'}`}>Fisso</button>
-                <button onClick={() => setNewExtraType('per_sqm')} className={`flex-1 px-3 rounded-lg text-[10px] font-black uppercase transition-all ${newExtraType === 'per_sqm' ? 'bg-slate-800 text-white' : 'text-slate-400'}`}>Mq</button>
-                <button onClick={() => setNewExtraType('per_hour')} className={`flex-1 px-3 rounded-lg text-[10px] font-black uppercase transition-all ${newExtraType === 'per_hour' ? 'bg-slate-800 text-white' : 'text-slate-400'}`}>Ore</button>
-              </div>
+      {selectedExtras.length > 0 && <ul className="room-works">
+        {selectedExtras.map((extra, index) => {
+          const painting = index === paintIndex;
+          const open = openId === extra.id;
+          const extraRows = rows.filter(row => row.extraId === extra.id);
+          const issue = extraRows.find(row => row.issue)?.issue;
+          const amountCents = extraRows.reduce((sum, row) => sum + row.amountCents, 0);
+          // A per-m² row without a surface yet waits for the measures instead of showing 0 m² × price.
+          const waiting = !issue && extra.type === 'per_sqm' && extraRows.every(row => !row.qty);
+          const name = extra.name?.trim() || 'Nuova lavorazione';
+          const unit = UNIT_SHORT[extra.type] ?? '';
+          const detailsId = `room-work-${extra.id}`;
+          return <li key={extra.id} className={`room-work ${open ? 'is-open' : ''} ${issue ? 'has-issue' : ''}`}>
+            <div className="room-work__row">
+              <button type="button" className="room-work__summary" aria-expanded={open} aria-controls={detailsId}
+                ref={node => { if (node) summaries.current.set(extra.id, node); else summaries.current.delete(extra.id); }}
+                onClick={() => setOpenId(open ? null : extra.id)}>
+                <span className="room-work__text">
+                  <span className="room-work__name">{name}</span>
+                  {issue
+                    ? <span className="room-work__meta is-error">{issue}</span>
+                    : waiting
+                      ? <span className="room-work__meta">{extra.appliedSurface === 'custom' ? 'Inserisci la superficie' : 'Si calcola con le misure'}</span>
+                      : extraRows.map((row, rowIndex) => <span key={rowIndex} className="room-work__meta">{rowLine(row)}</span>)}
+                </span>
+                <span className={`room-work__amount ${waiting ? 'is-waiting' : ''}`}>{issue ? 'Da completare' : waiting ? '—' : money(amountCents / 100)}</span>
+                <ChevronDown size={18} aria-hidden className="room-work__chevron" />
+              </button>
+              <IconButton label={`Rimuovi ${name}`} icon={<Trash2 size={18} />} onClick={() => remove(extra.id, index)} />
             </div>
 
-            {/* Immediato: se l'utente sceglie Mq o Ore chiedi quantità/opzioni */}
-            {newExtraType === 'per_sqm' && (
-              <div className="space-y-2">
-                <label className="text-xs font-bold uppercase text-slate-500 block pl-1">Seleziona mq</label>
-                <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
-                  <button onClick={() => setNewExtraAppliedSurface('walls')} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraAppliedSurface === 'walls' ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Pareti</button>
-                  <button onClick={() => setNewExtraAppliedSurface('ceiling')} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraAppliedSurface === 'ceiling' ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Soffitto</button>
-                  <button onClick={() => setNewExtraAppliedSurface('all')} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraAppliedSurface === 'all' ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Tutto</button>
-                  <button onClick={() => setNewExtraAppliedSurface('custom')} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraAppliedSurface === 'custom' ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>Manuale</button>
-                  <div className="flex items-center">
-                    {newExtraAppliedSurface === 'custom' ? (
-                      <NumberInput strictDecimal aria-label="Superficie manuale nuova lavorazione" value={newExtraArea || 0} onChange={(v) => setNewExtraArea(v)} className="w-28 text-right bg-white dark:bg-slate-800 p-2 rounded-xl border border-slate-300 dark:border-slate-700" />
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            )}
+            <div id={detailsId} className="room-work__details" hidden={!open} role="group" aria-label={`Dettagli ${name}`}>
+              <TextField label="Descrizione" value={extra.name} placeholder="Ad esempio Raschiatura"
+                ref={node => { if (node) nameInputs.current.set(extra.id, node); else nameInputs.current.delete(extra.id); }}
+                onChange={event => update(extra.id, { name: event.target.value })} fieldClassName="room-wide" />
+              <SegmentedControl label={painting ? 'Come addebiti la tinteggiatura' : 'Unità di addebito'} className="room-wide"
+                options={painting ? PAINT_BILLING : BILLING_OPTIONS} value={extra.type} onChange={to => changeUnit(extra, to)} />
 
-            {newExtraType === 'per_hour' && (
-              <div className="space-y-2">
-                <label className="text-xs font-bold uppercase text-slate-500 block pl-1">Seleziona Ore (opzioni rapide)</label>
-                <div className="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
-                  {[0.5,1,2,4].map(h => (
-                    <button key={h} onClick={() => setNewExtraHours(h)} className={`px-3 py-2 rounded-xl text-xs font-bold flex-shrink-0 ${newExtraHours === h ? 'bg-slate-900 text-white' : 'bg-white dark:bg-slate-800 border border-slate-400 dark:border-slate-700 text-slate-600'}`}>{h} h</button>
-                  ))}
-                  <div className="flex items-center">
-                    <NumberInput value={newExtraHours || 0.5} onChange={(v) => setNewExtraHours(v)} className="w-28 text-right bg-white dark:bg-slate-800 p-2 rounded-xl border border-slate-300 dark:border-slate-700" />
-                  </div>
+              {painting && extra.type === 'per_sqm' ? <>
+                {surfaceType === SurfaceType.ALL && <SegmentedControl label="Prezzo di pareti e soffitto" className="room-wide"
+                  options={[{ value: 'unified', label: 'Uguale' }, { value: 'split', label: 'Separato' }]} value={priceMode} onChange={setPriceMode} />}
+                <div className="room-paint">
+                  {priceMode === 'split' && surfaceType === SurfaceType.ALL && <h3 className="room-subtitle room-wide">Pareti</h3>}
+                  {paintSelect('Prodotto', paintType, (name, price) => { setPaintType(name); if (Number.isFinite(price)) setBasePrice(price); })}
+                  <NumberField label={priceMode === 'split' && surfaceType === SurfaceType.ALL ? 'Prezzo pareti' : 'Prezzo'} unit="€/m²" unitName="euro al metro quadrato"
+                    value={basePrice || 0} onChange={setBasePrice} placeholder="0,00" />
+                  <TextField label="Colore o codice" optional value={customPaintColor} placeholder="Ad esempio NCS S 0502-Y"
+                    onChange={event => setCustomPaintColor(event.target.value)} fieldClassName="room-wide" />
                 </div>
-              </div>
-            )}
+                {priceMode === 'split' && surfaceType === SurfaceType.ALL && <div className="room-paint room-paint--ceiling">
+                  <h3 className="room-subtitle room-wide">Soffitto</h3>
+                  {paintSelect('Prodotto soffitto', ceilingPaintType, (name, price) => {
+                    setCeilingPaintType(name);
+                    if (name && Number.isFinite(price)) setCeilingBasePrice(price);
+                  }, `Come le pareti (${paintType})`)}
+                  <NumberField label="Prezzo soffitto" unit="€/m²" unitName="euro al metro quadrato" aria-label="Prezzo soffitto €/m²"
+                    value={ceilingBasePrice ?? 0} showZero={ceilingBasePrice !== undefined}
+                    placeholder={appliedCeilingRate.source === 'inherited' ? `${String(basePrice || 0).replace('.', ',')} (pareti)` : undefined}
+                    onChange={setCeilingBasePrice}
+                    hint={appliedCeilingRate.source === 'inherited' ? 'Usa la tariffa delle pareti finché non ne scrivi una'
+                      : appliedCeilingRate.price === 0 ? 'Impostata a zero' : 'Tariffa propria del soffitto'} />
+                  <TextField label="Colore o codice soffitto" optional value={ceilingCustomPaintColor || ''} placeholder="Ad esempio Bianco standard"
+                    onChange={event => setCeilingCustomPaintColor(event.target.value)} fieldClassName="room-wide" />
+                  <p className="room-hint room-wide" aria-live="polite">
+                    Tariffa usata: <strong className="room-strong">{money(appliedCeilingRate.price)}/m²</strong>
+                    {' '}{appliedCeilingRate.source === 'inherited' ? '(dalle pareti)' : ''}
+                  </p>
+                  {appliedCeilingRate.source === 'explicit' && <div className="room-wide">
+                    <Button variant="ghost" onClick={() => setCeilingBasePrice(undefined)}>Usa la tariffa delle pareti</Button>
+                  </div>}
+                </div>}
+              </> : <>
+                {painting && paintSelect('Prodotto', paintType, name => setPaintType(name))}
+                {extra.type === 'per_sqm' && <>
+                  <Select label="Si applica a" value={extra.appliedSurface ?? 'all'} options={surfaceOptions(extra)}
+                    onChange={event => update(extra.id, { appliedSurface: event.target.value as Applied })} fieldClassName="room-wide" />
+                  {extra.appliedSurface === 'custom' && <NumberField label="Superficie" unit="m²" unitName="in metri quadrati"
+                    aria-label={`Superficie manuale per ${extra.name}`} value={extra.manualArea ?? 0} emptyValue={0}
+                    onChange={manualArea => update(extra.id, { manualArea })} />}
+                </>}
+                {extra.type !== 'per_sqm' && <NumberField label={extra.type === 'per_hour' ? 'Ore' : painting ? 'Quantità a corpo' : 'Quantità'}
+                  unit={unit} unitName={`in ${UNIT_WORDS[extra.type]}`} step={extra.type === 'per_hour' ? 0.5 : 1} stepLabel={`quantità ${name}`}
+                  value={extra.quantity ?? 1} showZero emptyValue={NaN} onChange={quantity => update(extra.id, { quantity })} />}
+                <NumberField label={extra.type === 'per_hour' ? 'Tariffa oraria' : extra.type === 'per_sqm' ? 'Prezzo' : painting ? 'Prezzo a corpo' : 'Prezzo unitario'}
+                  unit={`€/${unit}`} unitName={`euro per ${extra.type === 'per_sqm' ? 'metro quadrato' : extra.type === 'per_hour' ? 'ora' : 'pezzo'}`}
+                  value={extra.price} onChange={price => update(extra.id, { price })} placeholder="0,00" />
+              </>}
 
-            <Button onClick={addCustomExtra} variant="secondary" fullWidth className="h-11 text-xs font-black uppercase tracking-widest bg-white dark:bg-slate-800 shadow-sm" disabled={!newExtraName || !newExtraPrice}><Plus size={16} /> Aggiungi</Button>
-          </div>
-        </div>
-      </div>
-    </div>
+              <p className="room-work__result room-wide">
+                <span>Importo</span>
+                <span className="room-work__formula">{issue ? '' : extraRows.map(rowLine).join(' + ')}</span>
+                <strong>{issue ? 'Da completare' : money(amountCents / 100)}</strong>
+              </p>
+              <div className="room-work__done room-wide">
+                <Button variant="outline" onClick={() => { setOpenId(null); summaries.current.get(extra.id)?.focus(); }}>Chiudi dettagli</Button>
+              </div>
+            </div>
+          </li>;
+        })}
+      </ul>}
+
+      <Button id="room-add-work" variant="outline" iconStart={<Plus size={18} />} onClick={() => setPicker(true)}>Aggiungi lavorazione</Button>
+
+      <Dialog open={picker} onClose={() => setPicker(false)} variant="sheet" title="Aggiungi lavorazione"
+        description="Scegli una voce frequente: prezzo e unità restano modificabili.">
+        <ul className="room-picker">
+          <li><button type="button" className="room-picker__item room-picker__item--custom" onClick={() => addExtra()}>
+            <span className="room-picker__name"><Plus size={18} aria-hidden /> Lavorazione personalizzata</span>
+            <span className="room-picker__meta">Scrivi tu descrizione e prezzo</span>
+          </button></li>
+          {/* The generic «Lavorazione» preset is the custom row above. */}
+          {COMMON_EXTRAS.filter(preset => preset.name !== 'Lavorazione').map(preset => {
+            const added = presetMatch(preset) !== undefined;
+            const billing = (preset.type as Billing) || 'per_sqm';
+            return <li key={preset.name}><button type="button" className="room-picker__item" disabled={added} onClick={() => addExtra(preset)}>
+              <span className="room-picker__name">{added && <Check size={18} aria-hidden />}{preset.name}</span>
+              <span className="room-picker__meta">{added ? 'Già aggiunta' : `${money(preset.defaultPrice)}/${UNIT_SHORT[billing]}`}</span>
+            </button></li>;
+          })}
+        </ul>
+      </Dialog>
+
+      {pending && pendingUnit && <UnitChangeDialog open name={pending.name?.trim() || 'Lavorazione'} from={pending.type} to={pendingUnit.to}
+        qty={pendingUnit.qty} lockedQty={pendingUnit.locked}
+        price={pendingPainting && pendingUnit.to === 'per_sqm' ? basePrice : pending.price}
+        onCancel={() => setPendingUnit(null)}
+        onConfirm={quantity => { update(pending.id, { type: pendingUnit.to, quantity }); setPendingUnit(null); }} />}
+    </section>
   );
 };

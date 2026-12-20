@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Edit, Plus, Trash2 } from 'lucide-react';
 import { CustomModule, QuoteType } from '../types';
 import { RichTextEditor } from '../src/components/RichTextEditor';
-import { Button } from './Button';
+import { Button, Card, EmptyState, IconButton, TextField } from './ui';
 import { ALL_QUOTE_TYPES, isDestinationSelected, moduleDestinationLabel, moduleQuoteTypes, toggleModuleDestination } from '../src/domain/modules';
 
 interface Props {
@@ -53,12 +53,9 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
     onChange(savedModules.filter(m => m.id !== module.id));
   }
   return <div className="settings-stack">
-    <section className="settings-section">
-      <div className="line flex-wrap">
-        <h2>{savedModules.length} {savedModules.length === 1 ? 'modello' : 'modelli'}</h2>
-        <Button onClick={() => open()} disabled={locked}><Plus size={18} aria-hidden/> Nuovo modulo</Button>
-      </div>
-      {!savedModules.length && <p className="settings-muted">Crea un modello di descrizione da riutilizzare nei preventivi.</p>}
+    <Card title={`${savedModules.length} ${savedModules.length === 1 ? 'modello' : 'modelli'}`}
+      actions={<Button onClick={() => open()} disabled={locked} iconStart={<Plus size={18} aria-hidden/>}>Nuovo modulo</Button>}>
+      {!savedModules.length && <EmptyState title="Nessun modulo ancora" description="Crea un modello di descrizione da riutilizzare nei preventivi." headingLevel={3}/>}
       <div className="module-list">
         {savedModules.map((module, index) => <div key={module.id} className="module-row">
           <div className="min-w-0">
@@ -66,34 +63,33 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
             <p className="settings-muted">{moduleDestinationLabel(module)}</p>
           </div>
           <div className="module-actions">
-            <Button variant="outline" aria-label={`Sposta su ${module.title}`} disabled={locked || index === 0} onClick={() => move(index, -1)}><ArrowUp size={17}/></Button>
-            <Button variant="outline" aria-label={`Sposta giù ${module.title}`} disabled={locked || index === savedModules.length - 1} onClick={() => move(index, 1)}><ArrowDown size={17}/></Button>
-            <Button variant="outline" aria-label={`Modifica ${module.title}`} disabled={locked} onClick={() => open(module)}><Edit size={17}/></Button>
-            <Button variant="danger" aria-label={`Elimina ${module.title}`} disabled={locked} onClick={() => remove(module)}><Trash2 size={17}/></Button>
+            <IconButton variant="ghost" icon={<ArrowUp size={18}/>} label={`Sposta su ${module.title}`} disabled={locked || index === 0} onClick={() => move(index, -1)}/>
+            <IconButton variant="ghost" icon={<ArrowDown size={18}/>} label={`Sposta giù ${module.title}`} disabled={locked || index === savedModules.length - 1} onClick={() => move(index, 1)}/>
+            <IconButton variant="outline" icon={<Edit size={18}/>} label={`Modifica ${module.title}`} disabled={locked} onClick={() => open(module)}/>
+            <IconButton variant="danger" icon={<Trash2 size={18}/>} label={`Elimina ${module.title}`} disabled={locked} onClick={() => remove(module)}/>
           </div>
         </div>)}
       </div>
-    </section>
-    {draft && <section className="settings-section" aria-label="Editor modulo">
-      <h2>{newModule ? 'Nuovo modulo' : 'Modifica modulo'}</h2>
-      <label>Titolo
-        <input autoFocus value={draft.title || ''} onChange={event => setDraft({ ...draft, title: event.target.value })}/>
-      </label>
+    </Card>
+    {draft && <Card aria-label="Editor modulo" title={newModule ? 'Nuovo modulo' : 'Modifica modulo'}>
       <div className="settings-stack">
-        <h3>Tipologie di preventivo</h3>
-        <p className="settings-muted" id="module-types-help">Scegli “Tutti i tipi” oppure una o più tipologie: il modulo compare solo nei preventivi indicati. I moduli già inseriti nei preventivi non cambiano.</p>
-        <div className="module-types" role="group" aria-label="Tipologie" aria-describedby="module-types-help">
-          {destinations.map(([choice, label]) => <button key={choice} type="button" aria-pressed={isDestinationSelected(draft.appliesTo, choice)} onClick={() => {
-            setDraft({ ...draft, appliesTo: toggleModuleDestination(draft.appliesTo, choice) });
-          }}>{label}</button>)}
+        <TextField label="Titolo" autoFocus value={draft.title || ''} onChange={event => setDraft({ ...draft, title: event.target.value })}/>
+        <div className="settings-stack">
+          <h3 className="settings-subtitle">Tipologie di preventivo</h3>
+          <p className="settings-muted" id="module-types-help">Scegli “Tutti i tipi” oppure una o più tipologie: il modulo compare solo nei preventivi indicati. I moduli già inseriti nei preventivi non cambiano.</p>
+          <div className="module-types" role="group" aria-label="Tipologie" aria-describedby="module-types-help">
+            {destinations.map(([choice, label]) => <button key={choice} type="button" aria-pressed={isDestinationSelected(draft.appliesTo, choice)} onClick={() => {
+              setDraft({ ...draft, appliesTo: toggleModuleDestination(draft.appliesTo, choice) });
+            }}>{label}</button>)}
+          </div>
+        </div>
+        <RichTextEditor key={draft.id} label="Contenuto del modulo" content={draft.content} onChange={content => setDraft(previous => previous ? { ...previous, content } : previous)}/>
+        <div className="module-actions">
+          <Button variant="outline" onClick={close}>Annulla</Button>
+          <Button disabled={!draft.title?.trim()} onClick={confirm}>Conferma modulo</Button>
         </div>
       </div>
-      <RichTextEditor key={draft.id} label="Contenuto del modulo" content={draft.content} onChange={content => setDraft(previous => previous ? { ...previous, content } : previous)}/>
-      <div className="module-actions">
-        <Button variant="outline" onClick={close}>Annulla</Button>
-        <Button disabled={!draft.title?.trim()} onClick={confirm}>Conferma modulo</Button>
-      </div>
-    </section>}
+    </Card>}
   </div>;
 };
 

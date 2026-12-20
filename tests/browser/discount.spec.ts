@@ -3,8 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 const stored = (page: Page) => page.getByTestId('stored-quote');
 const discountField = (page: Page) => page.getByRole('textbox', { name: 'Sconto (€)' });
 const pdfButton = (page: Page) => page.getByRole('button', { name: 'PDF', exact: true });
-const notesButton = (page: Page) => page.getByRole('button', { name: 'Prosegui alle note' });
-const notePhase = (page: Page) => page.getByRole('button', { name: '3 Note' });
+// #44: forward moves stay enabled and validate on press (focus goes to the field to fix).
+const nextButton = (page: Page) => page.getByRole('button', { name: 'Prosegui alle condizioni' });
+const conditionsPhase = (page: Page) => page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /^3 Condizioni/ });
 
 test.beforeEach(async ({ page, baseURL }) => {
   // Only serve the isolated fixture; no real authentication, email, or translation calls.
@@ -34,9 +35,8 @@ async function expectInvalid(page: Page, text: string) {
   expect(errorId).toBeTruthy();
   await expect(page.locator(`[id="${errorId}"]`)).toBeVisible();
   await expect(pdfButton(page)).toBeDisabled();
-  await expect(notesButton(page)).toBeDisabled();
-  await expect(notePhase(page)).toBeDisabled();
   await expect(page.locator('.quote-total strong')).toHaveText('Da verificare');
+  await expect(page.locator('.quote-stepbar__total strong')).toHaveText('Da verificare');
   await expect(page.getByRole('dialog', { name: 'Anteprima preventivo' })).not.toBeVisible();
 }
 
@@ -47,6 +47,13 @@ test('discount boundary values preserve input and block finalization only for in
   await field.blur();
   await expectInvalid(page, '-10');
   await expect(stored(page)).toContainText('"discount":-10');
+  // Leaving the step is blocked: the discount keeps the focus and its message.
+  await nextButton(page).click();
+  await expect(page.getByRole('heading', { name: 'Voci di lavoro' })).toBeVisible();
+  await expect(field).toBeFocused();
+  await conditionsPhase(page).click();
+  await expect(page.getByRole('heading', { name: 'Voci di lavoro' })).toBeVisible();
+  await expect(field).toBeFocused();
   for (const [value, expected] of [['0', '100,00 €'], ['0,01', '99,99 €'], ['99,99', '0,01 €'], ['100', '0,00 €']]) {
     await field.fill(value);
     await field.blur();
@@ -54,8 +61,7 @@ test('discount boundary values preserve input and block finalization only for in
     await expect(field).toHaveAttribute('aria-invalid', 'false');
     await expect(page.locator('.quote-total strong')).toHaveText(expected);
     await expect(pdfButton(page)).toBeEnabled();
-    await expect(notesButton(page)).toBeEnabled();
-    await expect(notePhase(page)).toBeEnabled();
+    await expect(nextButton(page)).toBeEnabled();
   }
   await field.fill('110');
   await field.blur();
@@ -82,14 +88,17 @@ test('reducing subtotal or removing a line revalidates the existing discount wit
   await page.getByRole('textbox', { name: 'Quantità' }).fill('2');
   await expectInvalid(page, '60');
   await expect(stored(page)).toContainText('"discount":60');
-  await page.getByRole('button', { name: '1 Descrizione' }).click();
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /^1 Dati/ }).click();
   await expect(pdfButton(page)).toBeDisabled();
-  await expect(notePhase(page)).toBeDisabled();
-  await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
+  await expect(page.getByText('Lo sconto non è valido: correggilo nella fase Lavori per completare il preventivo.')).toBeVisible();
+  // Jumping ahead stops at the step that blocks.
+  await conditionsPhase(page).click();
+  await expect(page.getByRole('heading', { name: 'Voci di lavoro' })).toBeVisible();
+  await expect(field).toBeFocused();
   await expectInvalid(page, '60');
   await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
   await page.getByRole('button', { name: /Elimina Rasatura parete/ }).click();
-  await page.getByRole('button', { name: 'Elimina', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Eliminare la lavorazione?' }).getByRole('button', { name: 'Elimina voce' }).click();
   await expect(page.getByText('Nessuna lavorazione aggiunta.')).toBeVisible();
   await expectInvalid(page, '60');
   await expect(stored(page)).toContainText('"discount":60');

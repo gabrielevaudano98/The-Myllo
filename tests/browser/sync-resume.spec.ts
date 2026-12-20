@@ -185,6 +185,8 @@ test('wake without online event replays pending saves once and keeps the open ed
   const subject = page.getByRole('textbox', { name: 'Oggetto del preventivo' });
   await subject.fill(updatedSubject);
   await expect.poll(async () => (await localSnapshot(page)).queue.length).toBe(3);
+  // #44: modules live in step 3 (Condizioni); the subject stays in the saved quote checked below.
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Condizioni/ }).click();
   await page.getByRole('button', { name: 'Nuovo modulo' }).click();
   const title = page.getByRole('textbox', { name: 'Titolo', exact: true });
   await title.fill('Modulo ancora in modifica');
@@ -192,7 +194,6 @@ test('wake without online event replays pending saves once and keeps the open ed
   expect(remote.customerPosts).toBe(0);
   await resume(page);
   await expect.poll(async () => (await localSnapshot(page)).queue.length).toBe(0);
-  await expect(subject).toHaveValue(updatedSubject);
   await expect(title).toHaveValue('Modulo ancora in modifica');
   await expect(page.getByRole('button', { name: 'Conferma modulo' })).toBeVisible();
   const saved = await localSnapshot(page);

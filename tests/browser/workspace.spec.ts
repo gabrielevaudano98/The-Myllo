@@ -25,14 +25,16 @@ test('registry search, empty state, customer and form in light and dark', async 
   await page.goto('/tests/visual/');
   await expect(page.getByRole('heading', { name: 'Clienti' })).toBeVisible();
   await page.getByRole('searchbox').fill('Nessuna corrispondenza');
-  await expect(page.getByText('Nessuna corrispondenza.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Nessun cliente corrisponde/ })).toBeVisible();
   await page.getByRole('button', { name: 'Cancella ricerca' }).click();
   await page.getByText('Maria Rossi', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Maria Rossi' })).toBeVisible();
   await assertNoHorizontalOverflow(page);
   await page.getByRole('button', { name: 'Tema', exact: true }).click();
   await page.getByRole('button', { name: 'Modifica contatti' }).click();
-  await expect(page.getByText('Inserisci un nome.')).toBeVisible();
+  await page.locator('#client-name').fill('');
+  await page.getByRole('button', { name: 'Salva modifiche' }).click();
+  await expect(page.getByText('Inserisci un nome.').first()).toBeVisible();
   await assertNoHorizontalOverflow(page);
   await page.screenshot({ path: test.info().outputPath('customer-form.png'), fullPage: true });
 });
@@ -43,7 +45,7 @@ test('PDF options keyboard, focus, selected language and fallback', async ({ pag
   const options = page.getByRole('dialog', { name: 'Lingua e opzioni PDF' });
   await expect(options).toBeVisible();
   await expect(options.getByRole('heading', { name: 'Lingua e opzioni PDF' })).toBeFocused();
-  const heading = await options.getByRole('heading').boundingBox();
+  const heading = await options.getByRole('heading', { name: 'Lingua e opzioni PDF' }).boundingBox();
   expect(heading?.y).toBeGreaterThanOrEqual(0);
   await options.getByRole('button', { name: 'Polski' }).click();
   await expect(options.getByRole('button', { name: 'Polski' })).toHaveAttribute('aria-pressed', 'true');
@@ -66,9 +68,7 @@ test('quote draft, editable rows, save failure retry, real synthetic PDF', async
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/tests/visual/quote.html');
   await expect(page.getByRole('heading', { name: 'Preventivo 42' })).toBeVisible();
-  await page.getByRole('button', { name: 'Nuovo modulo' }).click();
-  await expect(page.getByRole('button', { name: 'Prosegui ai lavori' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+  // Module drafts and the leave guard are covered in quote-modules.spec (modules are in step 3 since #44).
   await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   await expect(page.getByRole('heading', { name: 'Lavorazioni' })).toBeVisible();
   await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
@@ -130,14 +130,15 @@ test('short names and formatted telephone search across archives', async ({ page
   await search.fill('2025/01-42');
   await expect(page.getByText('Lavori', { exact: true })).toBeVisible();
   await search.fill('20250142');
-  await expect(page.getByText('Nessuna corrispondenza.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Nessun preventivo corrisponde/ })).toBeVisible();
   await page.getByRole('button', { name: 'Modulo', exact: true }).click();
   for (const [value, expected] of [['Li', 'Li'], ['D’Angelo', 'D’Angelo'], ['  Li  ', 'Li']]) {
     const name = page.locator('#client-name');
     const save = page.getByRole('button', { name: /Salva Modifiche/i });
     await name.fill('   ');
-    await expect(page.getByText('Inserisci un nome.')).toBeVisible();
-    await expect(save).toBeDisabled();
+    await save.click();
+    await expect(page.locator('#client-name-error')).toHaveText('Inserisci un nome.');
+    await expect(page.getByRole('alert')).toContainText('C’è un campo da correggere');
     await name.fill(value);
     await save.click();
     await expect(page.getByRole('heading', { name: expected, exact: true })).toBeVisible();

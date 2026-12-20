@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ShieldCheck, Link2 } from 'lucide-react';
+import { ShieldCheck, Link2, ChevronDown } from 'lucide-react';
+import { Button, Card, InlineStatus } from './ui';
 import { neonAuth } from '../src/integrations/neon/client';
 
 type Session = {
@@ -165,48 +166,53 @@ export function AccountSecurity() {
   }
 
   return (
-    <details open={open} className="rounded-2xl border border-slate-200 dark:border-slate-700 p-5"
-      onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer font-semibold">
-        <ShieldCheck className="mr-2 inline" size={18} /> Sicurezza dell’account
-      </summary>
-      {open && <div className="mt-4 space-y-4">
-        <h3 className="font-semibold">Metodi di accesso collegati</h3>
+    <Card as="section" id="security-card" aria-labelledby="security-title">
+      <button type="button" className="settings-row w-full text-left" data-nowrap aria-expanded={open} aria-controls="security-body" onClick={() => setOpen(value => !value)}
+        style={{ minHeight: 'var(--size-target)' }}>
+        <span className="flex items-center gap-3">
+          <ShieldCheck size={20} aria-hidden="true" />
+          <span>
+            <span id="security-title" className="ui-card__title block">Sicurezza dell’account</span>
+            <span className="settings-muted block">Accessi collegati e dispositivi connessi</span>
+          </span>
+        </span>
+        <ChevronDown size={20} aria-hidden="true" style={{ transform: open ? 'rotate(180deg)' : undefined }} />
+      </button>
+      {open && <div id="security-body" className="settings-stack" style={{ marginBlockStart: 'var(--space-4)' }}>
+        <h3 className="settings-subtitle">Metodi di accesso collegati</h3>
         {accounts
-          ? <ul>{accounts.map(account => <li key={account.id}>{names[account.providerId] ?? 'Altro metodo'}</li>)}</ul>
-          : <p>{busy ? 'Caricamento…' : 'Metodi di accesso non disponibili.'}</p>}
-        {googleEnabled && accounts && !accounts.some(account => account.providerId === 'google') && <div className="rounded-xl border border-slate-200 dark:border-slate-600 p-3 space-y-2">
-          <p className="text-sm">Collega Google con lo stesso indirizzo email per accedere al tuo archivio anche senza password.</p>
-          {verified === false ? <p className="text-sm text-amber-800 dark:text-amber-300">Verifica prima l’indirizzo email accedendo con email e password.</p> :
-            <button type="button" className="action" disabled={busy || verified !== true || !current} onClick={() => void linkGoogle()}>
-              <Link2 size={17} aria-hidden="true"/> Collega Google
-            </button>}
+          ? <ul className="settings-list">{accounts.map(account => <li key={account.id}>{names[account.providerId] ?? 'Altro metodo'}</li>)}</ul>
+          : <p className="settings-muted">{busy ? 'Caricamento…' : 'Metodi di accesso non disponibili.'}</p>}
+        {googleEnabled && accounts && !accounts.some(account => account.providerId === 'google') && <div className="settings-stack">
+          <p className="settings-muted">Collega Google con lo stesso indirizzo email per accedere al tuo archivio anche senza password.</p>
+          {verified === false ? <InlineStatus tone="warning">Verifica prima l’indirizzo email accedendo con email e password.</InlineStatus> :
+            <div><Button variant="outline" disabled={busy || verified !== true || !current} onClick={() => void linkGoogle()} iconStart={<Link2 size={17} aria-hidden="true"/>}>Collega Google</Button></div>}
         </div>}
-        <h3 className="font-semibold">Dispositivi connessi</h3>
+        <h3 className="settings-subtitle">Dispositivi connessi</h3>
         {sessions
-          ? <ul className="divide-y divide-slate-200 dark:divide-slate-700">
-            {sessions.map(session => <li key={session.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+          ? <ul className="settings-list">
+            {sessions.map(session => <li key={session.id}>
               <div>{deviceName(session.userAgent ?? '')}
-                {session.id === current && <span className="ml-2 text-sm">Questo dispositivo</span>}
-                <p className="text-sm">{lastSeen(session.updatedAt)}</p>
+                {session.id === current && <span className="settings-muted"> · Questo dispositivo</span>}
+                <p className="settings-muted">{lastSeen(session.updatedAt)}</p>
               </div>
               {session.id !== current &&
-                <button className="quiet" disabled={busy} onClick={() => setConfirmation(session)}>Revoca accesso</button>}
+                <Button variant="ghost" disabled={busy} onClick={() => setConfirmation(session)}>Revoca accesso</Button>}
             </li>)}
           </ul>
-          : <p>{busy ? 'Caricamento…' : 'Non riesco a leggere le sessioni. Verifica la connessione e riprova.'}</p>}
-        {!busy && <button className="quiet" onClick={() => void refresh()}>Aggiorna elenco</button>}
-        {sessions?.some(session => session.id !== current) &&
-          <button className="quiet" disabled={busy} onClick={() => setConfirmation('others')}>Esci dagli altri dispositivi</button>}
-        {confirmation && <div className="space-y-2 border-t pt-3">
-          <p>{confirmation === 'others' ? 'Revocare tutti gli altri accessi?' : 'Revocare l’accesso a questo dispositivo?'}</p>
-          <div className="flex flex-wrap gap-3">
-            <button className="action" disabled={busy} onClick={() => void revoke()}>Conferma revoca</button>
-            <button className="quiet" disabled={busy} onClick={() => setConfirmation(null)}>Annulla</button>
-          </div>
-        </div>}
-        <p aria-live="polite">{message}</p>
+          : <p className="settings-muted">{busy ? 'Caricamento…' : 'Non riesco a leggere le sessioni. Verifica la connessione e riprova.'}</p>}
+        <div className="module-actions" style={{ justifyContent: 'flex-start' }}>
+          {!busy && <Button variant="outline" onClick={() => void refresh()}>Aggiorna elenco</Button>}
+          {sessions?.some(session => session.id !== current) &&
+            <Button variant="outline" disabled={busy} onClick={() => setConfirmation('others')}>Esci dagli altri dispositivi</Button>}
+        </div>
+        {confirmation && <InlineStatus tone="warning" title={confirmation === 'others' ? 'Revocare tutti gli altri accessi?' : 'Revocare l’accesso a questo dispositivo?'}
+          action={<span className="flex flex-wrap gap-2">
+            <Button variant="ghost" disabled={busy} onClick={() => setConfirmation(null)}>Annulla</Button>
+            <Button variant="danger" disabled={busy} onClick={() => void revoke()}>Conferma revoca</Button>
+          </span>}>Chi usa quel dispositivo dovrà accedere di nuovo.</InlineStatus>}
+        <p aria-live="polite" className="settings-muted">{message}</p>
       </div>}
-    </details>
+    </Card>
   );
 }

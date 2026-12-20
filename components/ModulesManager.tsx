@@ -143,7 +143,7 @@ export const ModulesManager: React.FC<ModulesManagerProps> = ({ templates, initi
           <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <FileText size={20} className="text-slate-700 dark:text-slate-200" aria-hidden />
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">Gestisci Moduli Rapidi</h3>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">Gestisci moduli rapidi</h3>
             </div>
 
             <div className="flex items-center gap-2">
@@ -162,10 +162,10 @@ export const ModulesManager: React.FC<ModulesManagerProps> = ({ templates, initi
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <FileText size={16} className="text-slate-600 dark:text-slate-300" aria-hidden />
-                  <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Template disponibili</span>
+                  <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Modelli disponibili</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <div className="text-xs text-slate-400">{templates.length} template</div>
+                  <div className="text-xs text-slate-400">{templates.length} modelli</div>
                   <button aria-label="Crea nuovo template" title="Nuovo" onClick={startCreate} className="p-2 rounded-md bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800">
                     <PlusCircle size={16} />
                   </button>
@@ -201,13 +201,13 @@ export const ModulesManager: React.FC<ModulesManagerProps> = ({ templates, initi
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
                   <FileText size={16} className="text-slate-600 dark:text-slate-300" aria-hidden />
-                  <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Moduli Selezionati</span>
+                  <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Moduli selezionati</span>
                 </div>
                 <div className="text-xs text-slate-400 hidden sm:block">Trascina per riordinare</div>
               </div>
 
               <div className="space-y-3">
-                {selected.length === 0 && <div className="text-sm text-slate-400">Nessun modulo selezionato</div>}
+                {selected.length === 0 && <div className="text-sm text-slate-400">Nessun modulo selezionato. Aggiungi un modello dall’elenco.</div>}
 
                 {selected.map((m) => (
                   <div
@@ -240,7 +240,7 @@ export const ModulesManager: React.FC<ModulesManagerProps> = ({ templates, initi
                   <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <FileText size={16} className="text-slate-700 dark:text-slate-200" />
-                      <div className="text-sm font-bold">Editor Modulo</div>
+                      <div className="text-sm font-bold">Editor modulo</div>
                     </div>
                     <div className="flex items-center gap-2">
                       <button aria-label="Annulla modifica" onClick={cancelEdit} className="p-2 rounded-md bg-slate-50 dark:bg-slate-900">
@@ -269,11 +269,11 @@ export const ModulesManager: React.FC<ModulesManagerProps> = ({ templates, initi
             {confirmRemove && (
               <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
                 <div className="bg-white dark:bg-slate-800 rounded-2xl p-6 max-w-md w-full border border-slate-100 dark:border-slate-700">
-                  <h4 className="font-bold text-lg mb-2">Conferma eliminazione</h4>
-                  <p className="text-sm text-slate-500 mb-6">Sei sicuro di voler eliminare questo modulo?</p>
+                  <h4 className="font-bold text-lg mb-2">Eliminare il modulo?</h4>
+                  <p className="text-sm text-slate-500 mb-6">Il modulo verrà tolto dalla selezione.</p>
                   <div className="flex justify-end gap-3">
                     <Button variant="secondary" onClick={() => setConfirmRemove(null)}>Annulla</Button>
-                    <Button variant="danger" onClick={confirmDelete}>Elimina</Button>
+                    <Button variant="danger" onClick={confirmDelete}>Elimina modulo</Button>
                   </div>
                 </div>
               </div>
@@ -394,10 +394,10 @@ const EditorArea: React.FC<{
       </div>
 
       <div className="mb-3 flex items-center gap-2">
-        <div className="text-xs font-bold uppercase text-slate-500">APPLICABILE A</div>
-        <button onClick={() => toggleAppliesTo(QuoteType.INTERNI)} className={`px-2 py-1 rounded text-xs font-semibold ${module.appliesTo?.includes(QuoteType.INTERNI) ? 'bg-slate-900 text-white' : 'bg-slate-50 dark:bg-slate-800'}`}>INTERNI</button>
-        <button onClick={() => toggleAppliesTo(QuoteType.ESTERNI)} className={`px-2 py-1 rounded text-xs font-semibold ${module.appliesTo?.includes(QuoteType.ESTERNI) ? 'bg-slate-900 text-white' : 'bg-slate-50 dark:bg-slate-800'}`}>ESTERNI</button>
-        <button onClick={() => toggleAppliesTo(QuoteType.GENERICA)} className={`px-2 py-1 rounded text-xs font-semibold ${module.appliesTo?.includes(QuoteType.GENERICA) ? 'bg-slate-900 text-white' : 'bg-slate-50 dark:bg-slate-800'}`}>GENERICA</button>
+        <div className="text-sm font-semibold text-slate-500">Applicabile a</div>
+        <button onClick={() => toggleAppliesTo(QuoteType.INTERNI)} className={`px-2 py-1 rounded text-xs font-semibold ${module.appliesTo?.includes(QuoteType.INTERNI) ? 'bg-slate-900 text-white' : 'bg-slate-50 dark:bg-slate-800'}`}>Interni</button>
+        <button onClick={() => toggleAppliesTo(QuoteType.ESTERNI)} className={`px-2 py-1 rounded text-xs font-semibold ${module.appliesTo?.includes(QuoteType.ESTERNI) ? 'bg-slate-900 text-white' : 'bg-slate-50 dark:bg-slate-800'}`}>Esterni</button>
+        <button onClick={() => toggleAppliesTo(QuoteType.GENERICA)} className={`px-2 py-1 rounded text-xs font-semibold ${module.appliesTo?.includes(QuoteType.GENERICA) ? 'bg-slate-900 text-white' : 'bg-slate-50 dark:bg-slate-800'}`}>Generico</button>
       </div>
 
       <div className="bg-slate-50 dark:bg-slate-900 rounded border border-slate-200 dark:border-slate-700 overflow-hidden">
@@ -405,7 +405,7 @@ const EditorArea: React.FC<{
           <button onClick={() => document.execCommand('bold')} className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800">B</button>
           <button onClick={() => document.execCommand('italic')} className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800">I</button>
           <button onClick={() => document.execCommand('underline')} className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800">U</button>
-          <button onClick={() => insertUnorderedList(editorRef.current)} className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800">• LIST</button>
+          <button onClick={() => insertUnorderedList(editorRef.current)} className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800">• Elenco</button>
           <button onClick={() => insertHeading(3)} className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 font-bold">H</button>
         </div>
 

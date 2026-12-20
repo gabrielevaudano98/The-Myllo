@@ -1,24 +1,31 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CalculatedRoom, SurfaceType } from '../types';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CalculatedRoom } from '../types';
 import { ROOM_PRESETS } from '../constants';
-import { Button } from './Button';
-import { PaintRoller, X, ArrowLeft, ArrowRight } from 'lucide-react';
+import { Copy, X } from 'lucide-react';
+import { Button, Dialog, IconButton, InlineStatus, Menu, TextField } from './ui';
 import { useRoomFormLogic } from '../hooks/useRoomFormLogic';
-import { DimensionsSection } from './room-form/DimensionsSection';
-import { PaintSection } from './room-form/PaintSection';
+import { DimensionsSection, measureFieldId } from './room-form/DimensionsSection';
+import { ExtrasSection } from './room-form/ExtrasSection';
 import { InternalSection } from './room-form/InternalSection';
-import { roomPricingIssues } from '../src/domain/roomLines';
+import { roomRows } from '../src/domain/roomLines';
+import { copyName, duplicateRoom, formatMeasure, measureBreakdown } from '../src/domain/roomMeasurements';
+import { money } from '../src/domain/quote';
+import type { MeasureField } from '../src/utils/roomMeasures';
+import '../src/styles/measure.css';
 import toast from 'react-hot-toast';
 import { useAuth } from '../src/hooks/useAuth';
 import { roomSavedMessage, toSaveOutcome, type SaveOutcome } from '../src/domain/saveOutcome';
 import { createDraftWriter, discardRoomDraft, idbDraftStorage, loadRoomDraft, type RoomDraft } from '../src/services/roomDrafts';
 
+/** `close: false`: another write follows (the copy), so the owner keeps the form open. */
+export interface RoomSaveOptions { close?: boolean }
+
 interface RoomFormProps {
   initialData?: CalculatedRoom;
   /** Resolves only after the local commit; the form closes or reports success only for `ok: true`. */
-  onSave: (room: CalculatedRoom) => Promise<SaveOutcome>;
+  onSave: (room: CalculatedRoom, options?: RoomSaveOptions) => Promise<SaveOutcome>;
   onCancel: () => void;
   /** Quote the room belongs to; enables local drafts together with the signed-in account. */
   quoteId?: string;
@@ -61,10 +68,14 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
   return (
     <>
       {draft && (
-        <div role="region" aria-label="Bozza stanza" className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-brand-300 bg-brand-50 dark:bg-slate-700 px-4 py-3 text-sm text-slate-800 dark:text-slate-100">
-          <span className="flex-1">Hai una bozza non salvata di «{draft.room.name}» del {formatDraftTime(draft.savedAt)}.</span>
-          <Button onClick={resume} className="px-3 py-1 text-xs">Riprendi</Button>
-          <button type="button" onClick={discard} className="px-3 py-1 text-xs font-semibold underline">Scarta</button>
+        <div role="region" aria-label="Bozza stanza" className="room-draft measure-ui">
+          <InlineStatus tone="warning" title="Bozza non salvata"
+            action={<div className="room-draft__actions">
+              <Button variant="ghost" onClick={discard}>Scarta</Button>
+              <Button variant="primary" onClick={resume}>Riprendi</Button>
+            </div>}>
+            «{draft.room.name}» del {formatDraftTime(draft.savedAt)}: riprendi da dove eri rimasto o scartala.
+          </InlineStatus>
         </div>
       )}
       <div {...(draft ? { inert: true } as object : {})} aria-disabled={draft ? true : undefined} style={draft ? { opacity: 0.6, pointerEvents: 'none' } : undefined}>
@@ -75,45 +86,63 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
   );
 };
 
+const newId = () => Math.random().toString(36).slice(2, 11);
+
 const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: DraftScope | null }> = ({ initialData, onSave, onCancel, draftScope }) => {
-  const {
-    state,
-    setters,
-    calculations,
-    measureErrors,
-    constructRoomData
-  } = useRoomFormLogic(initialData);
+  const { state, setters, calculations, measureErrors, constructRoomData } = useRoomFormLogic(initialData);
 
-  const [step, setStep] = useState<number>(1);
+  // Errors appear for a field once it has been left, and for every field after a save attempt.
+  const [touched, setTouched] = useState<Set<string>>(() => new Set());
+  const [submitted, setSubmitted] = useState(false);
+  const onTouch = useCallback((field: MeasureField) => setTouched(prev => prev.has(field) ? prev : new Set(prev).add(field)), []);
+  const visibleErrors = useMemo(() => Object.fromEntries(Object.entries(measureErrors)
+    .filter(([field]) => submitted || touched.has(field) || field === 'openings')) as Partial<Record<MeasureField, string>>,
+  [measureErrors, submitted, touched]);
+  const [openWork, setOpenWork] = useState<string | null>(null);
 
-  const [showMeasureErrors, setShowMeasureErrors] = useState(false);
-
-  const validateMeasures = () => {
-    const error = Object.values(measureErrors)[0];
-    if (!error) return true;
-    setShowMeasureErrors(true);
-    toast.error(error);
-    setStep(1);
-    return false;
+  const roomName = state.name === 'Altro' ? state.customName : state.name;
+  const setRoomName = (text: string) => {
+    const preset = ROOM_PRESETS.find(item => item.toLocaleLowerCase('it-IT') === text.trim().toLocaleLowerCase('it-IT'));
+    if (preset && preset === text) { setters.setName(preset); setters.setCustomName(''); }
+    else { setters.setName('Altro'); setters.setCustomName(text); }
   };
 
-  // Pricing problems (empty custom area, unsupported billing mode) block confirmation.
-  // The form keeps every value typed so far, so the incomplete draft is never lost.
-  const pricingIssue = useMemo(() => roomPricingIssues(constructRoomData())[0], [constructRoomData]);
-  const validateExtras = () => {
-    if (!pricingIssue) return true;
-    toast.error(pricingIssue);
-    setStep(2);
-    return false;
-  };
+  const breakdown = useMemo(() => measureBreakdown({
+    mode: state.calcMode, surfaceType: state.surfaceType, dimensions: state.dims,
+    manualWalls: state.manualWalls, manualCeiling: state.manualCeiling,
+  }), [state.calcMode, state.surfaceType, state.dims, state.manualWalls, state.manualCeiling]);
 
-  const goToLavorazioni = () => {
-    if (validateMeasures()) setStep(2);
-  };
+  const snapshot = constructRoomData();
+  const pricing = roomRows(snapshot);
+  const pricingIssue = pricing.issues[0];
+  const measureIssue = Object.keys(measureErrors).length > 0;
+  const [formError, setFormError] = useState('');
 
-  const goToPreview = () => {
-    if (validateMeasures() && validateExtras()) setStep(3);
+  /** Moves focus to the first thing to fix; false when the room cannot be saved yet. */
+  const validate = () => {
+    const firstMeasure = Object.keys(measureErrors)[0] as MeasureField | undefined;
+    if (firstMeasure) {
+      setSubmitted(true);
+      const count = Object.keys(measureErrors).length;
+      setFormError(count === 1 ? 'Controlla la misura evidenziata.' : `Controlla le ${count} misure evidenziate.`);
+      requestAnimationFrame(() => {
+        const target = firstMeasure === 'openings' ? document.getElementById('room-openings-title') : document.getElementById(measureFieldId(firstMeasure));
+        target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        (target as HTMLElement | null)?.focus?.();
+      });
+      return false;
+    }
+    if (pricingIssue) {
+      const row = pricing.rows.find(item => item.issue);
+      setFormError(pricingIssue);
+      if (row?.extraId) setOpenWork(row.extraId);
+      requestAnimationFrame(() => document.getElementById(row?.extraId ? `room-work-${row.extraId}` : 'room-works-title')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+      return false;
+    }
+    setFormError('');
+    return true;
   };
+  useEffect(() => { if (formError && !measureIssue && !pricingIssue) setFormError(''); }, [formError, measureIssue, pricingIssue]);
 
   // Debounced local draft: written only after the user changes something, removed on save.
   const baseline = useRef<string | null>(null);
@@ -130,7 +159,6 @@ const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: Draf
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeId]);
-  const snapshot = constructRoomData();
   const snapshotJson = JSON.stringify(snapshot);
   useEffect(() => {
     if (baseline.current === null) { baseline.current = snapshotJson; return; }
@@ -139,24 +167,47 @@ const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: Draf
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshotJson, scopeId]);
 
+  // Unsaved changes: the workspace router (isLeaveBlocked) and the browser ask before leaving.
+  const dirty = baseline.current !== null && snapshotJson !== baseline.current;
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (done.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
   const saving = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const handleSave = async () => {
+  const [copyDialog, setCopyDialog] = useState(false);
+  const [copyLabel, setCopyLabel] = useState('');
+
+  /** Saves the room and then, when asked, a copy of it as a new room. */
+  const save = async (copyAs?: string) => {
     // One save at a time: a second tap while the first is in flight does nothing.
-    if (saving.current || !validateMeasures() || !validateExtras()) return;
+    if (saving.current || !validate()) return;
     saving.current = true;
     setIsSaving(true);
     setSaveError('');
     try {
-      const outcome = toSaveOutcome(await onSave(constructRoomData()), navigator.onLine);
-      if (outcome.ok) {
-        done.current = true;
-        writer.current?.cancel();
-        if (draftScope) void discardRoomDraft(idbDraftStorage, draftScope.userId, draftScope.quoteId, draftScope.roomId).catch(() => {});
-        toast.success(roomSavedMessage(outcome));
-      } else {
-        setSaveError(outcome.message);
+      const room = constructRoomData();
+      // With a copy to write, the form stays open until the copy: it closes exactly once.
+      const outcome = toSaveOutcome(await onSave(room, { close: !copyAs }), navigator.onLine);
+      if (!outcome.ok) { setSaveError(outcome.message); return; }
+      done.current = true;
+      writer.current?.cancel();
+      if (draftScope) void discardRoomDraft(idbDraftStorage, draftScope.userId, draftScope.quoteId, draftScope.roomId).catch(() => {});
+      if (!copyAs) { toast.success(roomSavedMessage(outcome)); return; }
+      const copied = toSaveOutcome(await onSave(duplicateRoom(room, copyAs, newId), { close: true }), navigator.onLine);
+      if (copied.ok) toast.success(`«${room.name}» salvata e duplicata come «${copyAs}».`);
+      else {
+        toast.error(`«${room.name}» è salvata, ma la copia non è riuscita: ${copied.message}`, { duration: 7000 });
+        // The room itself is saved: close the form as a plain save would.
+        onCancel();
       }
     } catch {
       setSaveError('Salvataggio non riuscito. Le modifiche restano aperte. Riprova.');
@@ -166,214 +217,103 @@ const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: Draf
     }
   };
 
-  const previewAreaLabel = useMemo(() => `${calculations.totalArea.toFixed(1)} mq`, [calculations.totalArea]);
+  const openCopy = () => {
+    if (!validate()) return;
+    setCopyLabel(copyName(constructRoomData().name, [constructRoomData().name]));
+    setCopyDialog(true);
+  };
+
+  const title = state.isEditing ? 'Modifica stanza' : 'Nuova stanza';
+  const amount = pricingIssue || measureIssue ? null : calculations.totalCost;
+  const suggestions = ROOM_PRESETS.filter(item => item !== roomName);
 
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl shadow-slate-200/50 dark:shadow-black/30 overflow-hidden animate-fade-in-up md:animate-fade-in md:border md:border-slate-100 dark:md:border-slate-700 flex flex-col h-full relative">
-      <div className="bg-transparent text-slate-800 dark:text-slate-200 flex justify-between items-center sticky top-0 z-30 rounded-t-3xl pb-4">
-        <div>
-           <h2 className="text-base md:text-lg font-bold flex items-center gap-2">
-             <span className="flex items-center gap-2 bg-white/5 rounded-md px-2 py-1">
-               <PaintRoller size={18} className="text-brand-400"/>
-               {state.isEditing ? 'Modifica Stanza' : 'Nuova Stanza'}
-             </span>
-           </h2>
+    <div className="room-form measure-ui">
+      <header className="room-form__header">
+        <div className="room-form__heading">
+          <h1 className="room-form__title">{title}</h1>
+          <p className="room-form__subtitle">{breakdown.complete ? `${formatMeasure(calculations.totalArea, 'm²')} da trattare` : 'Misure, lavorazioni e note di un ambiente'}</p>
         </div>
-        <button
-          onClick={onCancel} disabled={isSaving}
-          className="bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-transparent dark:hover:bg-slate-700/20 dark:text-slate-200 p-2 rounded-full transition-colors"
-          aria-label="Chiudi"
-        >
-           <X size={20} />
-        </button>
-      </div>
+        <div className="room-form__tools">
+          <Menu label="Altre azioni per la stanza" items={[
+            { id: 'duplicate', label: 'Duplica stanza', icon: <Copy size={18} />, onSelect: openCopy, disabled: isSaving },
+          ]} />
+          <IconButton label="Chiudi" icon={<X size={22} />} onClick={onCancel} disabled={isSaving} />
+        </div>
+      </header>
 
-      <div className="p-0 md:p-4 space-y-6 flex-1 overflow-y-auto no-scrollbar pb-32 md:pb-6 relative">
-        {step === 1 && (
-          <>
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider pl-1 mt-2 block">Nome Stanza</label>
-              <div className="flex overflow-x-auto pb-2 no-scrollbar gap-2">
-                {ROOM_PRESETS.map(r => {
-                  const isSelected = state.name === r;
-                  return (
-                    <button
-                      key={r}
-                      onClick={() => {
-                        setters.setName(r);
-                        // clear custom name when picking preset
-                        setters.setCustomName('');
-                      }}
-                      className={
-                        `px-3 py-2 rounded-lg text-xs md:text-sm font-bold transition-all border flex-shrink-0 ` +
-                        (isSelected
-                          ? 'bg-brand-500 border-brand-500 text-white shadow-sm shadow-brand-500/20'
-                          : 'bg-slate-50 dark:bg-slate-700 border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-brand-300 hover:bg-slate-100 dark:hover:bg-slate-600/50'
-                        )
-                      }
-                      aria-pressed={isSelected}
-                      aria-label={`Seleziona stanza ${r}`}
-                    >
-                      {r}
-                    </button>
-                  );
-                })}
-
-                {/* Altro button */}
-                <button
-                  onClick={() => setters.setName('Altro')}
-                  className={
-                    `px-3 py-2 rounded-lg text-xs md:text-sm font-bold transition-all border flex-shrink-0 ` +
-                    (state.name === 'Altro'
-                      ? 'bg-brand-500 border-brand-500 text-white'
-                      : 'bg-slate-50 dark:bg-slate-700 border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300'
-                    )
-                  }
-                  aria-pressed={state.name === 'Altro'}
-                >
-                  Altro...
-                </button>
-              </div>
-
-              {state.name === 'Altro' && (
-                <input 
-                  type="text" 
-                  placeholder="Inserisci nome stanza..." 
-                  className="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-lg focus:ring-2 focus:ring-brand-500 outline-none text-slate-800 dark:text-slate-200 font-bold text-sm bg-transparent dark:bg-slate-700/50"
-                  value={state.customName}
-                  onChange={(e) => setters.setCustomName(e.target.value)}
-                  autoFocus
-                />
-              )}
+      <div className="room-form__grid">
+        <div className="room-form__column">
+          <section className="room-section" aria-labelledby="room-name-title">
+            <h2 id="room-name-title" className="sr-only">Stanza</h2>
+            <TextField id="room-name" label="Nome stanza" value={roomName} placeholder="Ad esempio Cucina"
+              autoComplete="off" onChange={event => setRoomName(event.target.value)} hint={!roomName.trim() ? 'Senza nome la stanza si chiamerà «Stanza»' : undefined} />
+            <div className="room-presets" role="group" aria-label="Nomi frequenti">
+              {suggestions.map(item => (
+                <button key={item} type="button" className="room-chip" aria-label={`Seleziona stanza ${item}`} onClick={() => setRoomName(item)}>{item}</button>
+              ))}
             </div>
+          </section>
 
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-bold text-slate-800 dark:text-white">Superfici da trattare</legend>
-              <div className="flex flex-wrap gap-2">
-                {([
-                  [SurfaceType.ALL, 'Pareti e soffitto'],
-                  [SurfaceType.WALLS, 'Solo pareti'],
-                  [SurfaceType.CEILING, 'Solo soffitto'],
-                ] as const).map(([type, label]) => (
-                  <button
-                    key={type}
-                    type="button"
-                    aria-pressed={state.surfaceType === type}
-                    onClick={() => setters.setSurfaceType(type)}
-                    className={`rounded-lg border px-3 py-2 text-sm font-bold ${state.surfaceType === type ? 'border-brand-500 bg-brand-500 text-white' : 'border-slate-300 dark:border-slate-600'}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-
-            <DimensionsSection
-              previewArea={calculations.totalArea}
-              errors={showMeasureErrors ? measureErrors : {}}
-              calcMode={state.calcMode}
-              setCalcMode={setters.setCalcMode}
-              dims={state.dims}
-              setDims={setters.setDims}
-              manualWalls={state.manualWalls}
-              setManualWalls={setters.setManualWalls}
-              manualCeiling={state.manualCeiling}
-              setManualCeiling={setters.setManualCeiling}
-              surfaceType={state.surfaceType}
-            />
-
-            <div className="mt-2 flex items-center justify-between">
-              <div className="text-sm text-slate-500">Superficie stimata: <span className="font-bold text-slate-800 dark:text-slate-200 ml-2">{previewAreaLabel}</span></div>
-              <div className="flex gap-2">
-                <Button onClick={goToLavorazioni} aria-label="Prosegui" title="Prosegui" className="px-3 py-2">
-                  <ArrowRight />
-                </Button>
-              </div>
-            </div>
-          </>
-        )}
-
-        <div hidden={step !== 2}>
-            <PaintSection
-              surfaceType={state.surfaceType}
-              setSurfaceType={setters.setSurfaceType}
-              priceMode={state.priceMode}
-              setPriceMode={setters.setPriceMode}
-              
-              paintType={state.paintType}
-              setPaintType={setters.setPaintType}
-              basePrice={state.basePrice}
-              setBasePrice={setters.setBasePrice}
-              customPaintColor={state.customPaintColor}
-              setCustomPaintColor={setters.setCustomPaintColor}
-
-              ceilingPaintType={state.ceilingPaintType}
-              setCeilingPaintType={setters.setCeilingPaintType}
-              ceilingBasePrice={state.ceilingBasePrice}
-              setCeilingBasePrice={setters.setCeilingBasePrice}
-              ceilingCustomPaintColor={state.ceilingCustomPaintColor}
-              setCeilingCustomPaintColor={setters.setCeilingCustomPaintColor}
-
-              areaWalls={calculations.areaWalls}
-              areaCeiling={calculations.areaCeiling}
-              selectedExtras={state.selectedExtras}
-              setSelectedExtras={setters.setSelectedExtras}
-            />
-
-            <div className="mt-2 flex items-center justify-between">
-              <div className="text-center">
-                <div className="text-xs text-slate-500">Totale temporaneo</div>
-                <div className="font-bold text-lg text-slate-800 dark:text-slate-200">{pricingIssue ? 'Da completare' : `€ ${calculations.totalCost.toFixed(2)}`}</div>
-              </div>
-
-              <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => setStep(1)} aria-label="Indietro">
-                  <ArrowLeft />
-                </Button>
-                <Button onClick={goToPreview} aria-label="Avanti">
-                  <ArrowRight />
-                </Button>
-              </div>
-            </div>
+          <DimensionsSection
+            calcMode={state.calcMode} setCalcMode={setters.setCalcMode}
+            dims={state.dims} setDims={setters.setDims}
+            manualWalls={state.manualWalls} setManualWalls={setters.setManualWalls}
+            manualCeiling={state.manualCeiling} setManualCeiling={setters.setManualCeiling}
+            surfaceType={state.surfaceType} setSurfaceType={setters.setSurfaceType}
+            breakdown={breakdown} errors={visibleErrors} onTouch={onTouch}
+          />
         </div>
 
-        {step === 3 && (
-          <>
-            <InternalSection
-              internalNotes={state.internalNotes}
-              setInternalNotes={setters.setInternalNotes}
-              clientNotes={state.clientNotes}
-              setClientNotes={setters.setClientNotes}
-              clientNotesReviewed={state.clientNotesReviewed}
-              legacyClientNote={state.legacyClientNote}
-              setClientNotesReviewed={setters.setClientNotesReviewed}
-              referencePhotos={state.referencePhotos}
-              setReferencePhotos={setters.setReferencePhotos}
-            />
+        <div className="room-form__column">
+          <ExtrasSection
+            areaWalls={calculations.areaWalls} areaCeiling={calculations.areaCeiling}
+            selectedExtras={state.selectedExtras} setSelectedExtras={setters.setSelectedExtras}
+            surfaceType={state.surfaceType} priceMode={state.priceMode} setPriceMode={setters.setPriceMode}
+            paintType={state.paintType} setPaintType={setters.setPaintType}
+            basePrice={state.basePrice} setBasePrice={setters.setBasePrice}
+            customPaintColor={state.customPaintColor} setCustomPaintColor={setters.setCustomPaintColor}
+            ceilingPaintType={state.ceilingPaintType} setCeilingPaintType={setters.setCeilingPaintType}
+            ceilingBasePrice={state.ceilingBasePrice} setCeilingBasePrice={setters.setCeilingBasePrice}
+            ceilingCustomPaintColor={state.ceilingCustomPaintColor} setCeilingCustomPaintColor={setters.setCeilingCustomPaintColor}
+            openId={openWork} setOpenId={setOpenWork}
+          />
 
-            <div className="mt-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
-              <div className="flex items-center justify-start">
-                <div>
-                  <div className="text-xs text-slate-500">Riepilogo</div>
-                  <div className="font-bold text-lg text-slate-800 dark:text-slate-200">€ {calculations.totalCost.toFixed(2)}</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              {saveError
-                ? <div role="alert" className="min-w-0 flex-1 basis-48 text-sm font-semibold text-red-700 dark:text-red-300">Stanza non salvata. {saveError}</div>
-                : <div className="text-sm text-slate-400">Controlla prima di salvare</div>}
-              <div className="flex shrink-0 gap-2 ml-auto">
-                <Button variant="secondary" onClick={() => setStep(2)} disabled={isSaving} aria-label="Indietro">
-                  <ArrowLeft />
-                </Button>
-                <Button onClick={handleSave} disabled={isSaving} className="px-4 py-2 font-semibold">{isSaving ? "Salvataggio…" : saveError ? "Riprova" : "Salva"}</Button>
-              </div>
-            </div>
-          </>
-        )}
+          <InternalSection
+            internalNotes={state.internalNotes} setInternalNotes={setters.setInternalNotes}
+            clientNotes={state.clientNotes} setClientNotes={setters.setClientNotes}
+            clientNotesReviewed={state.clientNotesReviewed} legacyClientNote={state.legacyClientNote}
+            setClientNotesReviewed={setters.setClientNotesReviewed}
+            referencePhotos={state.referencePhotos} setReferencePhotos={setters.setReferencePhotos}
+          />
+        </div>
       </div>
+
+      <div className="room-form__bar">
+        {saveError
+          ? <InlineStatus tone="danger" title="Stanza non salvata." className="room-form__status"
+              action={<Button variant="outline" onClick={() => void save()} disabled={isSaving}>Riprova</Button>}>{saveError}</InlineStatus>
+          : formError && <InlineStatus tone="danger" live="polite" className="room-form__status">{formError}</InlineStatus>}
+        <div className="room-form__bar-row">
+          <p className="room-form__total" aria-live="polite">
+            <span className="room-form__total-label">Totale stanza</span>
+            <strong className={`room-form__total-amount ${amount === null ? 'is-pending' : ''}`}>{amount === null ? 'Da completare' : money(amount)}</strong>
+          </p>
+          <Button variant="primary" size="lg" onClick={() => void save()} loading={isSaving} className="room-form__save">
+            {isSaving ? 'Salvataggio…' : 'Salva stanza'}
+          </Button>
+        </div>
+      </div>
+
+      <Dialog open={copyDialog} onClose={() => setCopyDialog(false)} title="Duplicare la stanza?"
+        description={`Misure, superfici e lavorazioni vengono copiate in una nuova stanza. Note e foto restano solo in «${constructRoomData().name}».${state.isEditing ? ' Salvo anche le modifiche fatte qui.' : ''}`}
+        footer={<>
+          <Button variant="outline" onClick={() => setCopyDialog(false)}>Annulla</Button>
+          <Button variant="primary" disabled={!copyLabel.trim()} onClick={() => { setCopyDialog(false); void save(copyLabel.trim()); }}>Duplica stanza</Button>
+        </>}>
+        <TextField label="Nome della copia" value={copyLabel} onChange={event => setCopyLabel(event.target.value)} data-autofocus
+          error={copyLabel.trim() ? undefined : 'Scrivi un nome per la copia'} />
+      </Dialog>
     </div>
   );
 };

@@ -1,16 +1,23 @@
-import { customerMatches, customerDescriptor } from '../domain/customer';
+import React, { useLayoutEffect, useMemo, useState } from 'react';
+import { FilePlus2, Mail, Phone, Plus, SearchX, Trash2, Users } from 'lucide-react';
+import { Button, EmptyState, type MenuItem } from '../../components/ui';
+import type { Client, QuoteType } from '../../types';
+import { ArchiveList, ArchiveRow, ArchiveSearch, CompactSelect } from '../components/ArchiveRow';
+import { NewQuoteDialog, type NewQuoteTarget } from '../components/NewQuoteDialog';
+import { SORT_OPTIONS, type SortOption as Sort } from '../domain/clientSort';
+import { customerDescriptor } from '../domain/customer';
+import { displayDate, plural, quoteDay, readView, writeView } from '../domain/quoteArchive';
+import { QuotesArchive } from './QuotesArchive';
 import '../styles/registry.css';
-import React from 'react';
-import { Client } from '../../types';
-import { Plus, Search, Trash2, MoreVertical, ChevronRight } from 'lucide-react';
-import type { SortOption as Sort } from '../domain/clientSort';
-import { compareQuotesNewest, compareQuotesOldest, money, quoteKey, quoteLabel, matchKey } from '../domain/quote';
 
 interface DashboardProps {
   documents: boolean;
   setDocuments: (value: boolean) => void;
   onOpenQuote: (id: string, client: string) => void;
+  /** Clients matching the search, already in the chosen order. */
   filteredClients: Client[];
+  /** Every client of the account: totals, quote archive and the quote client picker. */
+  clients?: Client[];
   searchTerm: string;
   setSearchTerm: (s: string) => void;
   sortOption: string;
@@ -18,91 +25,92 @@ interface DashboardProps {
   onCreateClient: () => void;
   onOpenClient: (clientId: string) => void;
   onDeleteClient: (clientId: string) => void;
+  onDeleteQuote?: (clientId: string, quoteId: string) => void;
+  /** Direct quote creation (#39); without it the quote CTA is hidden. */
+  onCreateQuote?: (target: NewQuoteTarget, type: QuoteType, subject?: string) => Promise<void> | void;
+  /** Account scope for archive preferences and the session view. */
+  preferenceScope?: string | null;
 }
 
-const ClientMenu: React.FC<{ name: string; onDelete: () => void }> = ({ name, onDelete }) => {
-  const [open, setOpen] = React.useState(false);
-  const trigger = React.useRef<HTMLButtonElement>(null);
-  const menu = React.useRef<HTMLDivElement>(null);
-  const id = React.useId();
-  const close = (restoreFocus = true) => { setOpen(false); if (restoreFocus) trigger.current?.focus(); };
-  React.useEffect(() => {
-    if (!open) return;
-    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const away = (ev: PointerEvent) => {
-      if (!menu.current?.contains(ev.target as Node) && !trigger.current?.contains(ev.target as Node)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
-  }, [open]);
-  const onKey = (ev: React.KeyboardEvent) => {
-    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); }
-    // Move focus to the trigger first, so Tab continues from it instead of from <body>.
-    else if (ev.key === 'Tab') { trigger.current?.focus(); setOpen(false); }
-  };
-  return <div className="client-menu" onKeyDown={onKey}>
-    <button ref={trigger} type="button" className="remove" aria-label={'Altre azioni per ' + name}
-      aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(o => !o)}><MoreVertical size={18}/></button>
-    {open && <div ref={menu} id={id} role="menu" aria-label={'Azioni per ' + name} className="client-menu-list">
-      <button type="button" role="menuitem" aria-label={'Elimina cliente ' + name}
-        onClick={() => { trigger.current?.focus(); setOpen(false); onDelete(); }}><Trash2 size={16}/>Elimina cliente</button>
-    </div>}
-  </div>;
+const SORT_LABELS: Record<Sort, string> = {
+  newest: 'Più recenti', oldest: 'Meno recenti', alphabetical: 'Nome A–Z', alphabetical_reverse: 'Nome Z–A',
 };
 
-export const Dashboard: React.FC<DashboardProps> = ({
-  documents, setDocuments, onOpenQuote, filteredClients,
-  searchTerm,
-  setSearchTerm,
-  sortOption,
-  setSortOption,
-  onCreateClient,
-  onOpenClient,
-  onDeleteClient
+const latest = (c: Client) => c.quotes.reduce<Client['quotes'][number] | null>((best, q) => !best || quoteDay(q) > quoteDay(best) ? q : best, null);
+
+export const Dashboard: React.FC<DashboardProps> = props => {
+  if (props.documents) {
+    return <QuotesArchive clients={props.clients ?? props.filteredClients} searchTerm={props.searchTerm} setSearchTerm={props.setSearchTerm}
+      scope={props.preferenceScope} onOpenQuote={props.onOpenQuote} onOpenClient={props.onOpenClient}
+      onDeleteQuote={props.onDeleteQuote} onCreateQuote={props.onCreateQuote ?? (() => {})} />;
+  }
+  return <ClientArchive {...props} />;
+};
+
+/** Client archive (#38): search, persistent sort, rows with contacts in a menu, distinct empty and no-results states. */
+const ClientArchive: React.FC<DashboardProps> = ({
+  filteredClients, clients, searchTerm, setSearchTerm, sortOption, setSortOption,
+  onCreateClient, onOpenClient, onDeleteClient, onCreateQuote, preferenceScope,
 }) => {
+  const [quoteFor, setQuoteFor] = useState<{ id: string; name: string } | null>(null);
+  const viewKey = `${preferenceScope || 'anon'}:clients`;
+  useLayoutEffect(() => {
+    const saved = readView(viewKey).scroll;
+    if (saved) window.scrollTo(0, saved);
+    return () => { writeView(viewKey, { scroll: window.scrollY }); };
+  }, [viewKey]);
 
+  const term = searchTerm.trim();
+  const total = clients?.length ?? filteredClients.length;
+  const count = filteredClients.length;
+  const empty = total === 0 && !term;
+  const status = term ? `${count} di ${plural(total, 'cliente', 'clienti')}` : plural(count, 'cliente', 'clienti');
 
-  const term = matchKey(searchTerm);
-  const rows = React.useMemo(() => {
-    if (!documents) return [];
-    const result = filteredClients.flatMap(({info, quotes}) => {
-      const all = customerMatches(info, searchTerm);
-      return quotes.filter(q => all || quoteKey(q).includes(term)).map(q => ({ info, q }));
-    });
-    if (sortOption === 'newest' || sortOption === 'oldest')
-      result.sort((a,b) => (sortOption === 'newest' ? compareQuotesNewest : compareQuotesOldest)(a.q, b.q));
-    return result;
-  }, [documents, filteredClients, sortOption, term, searchTerm]);
+  const rows = useMemo(() => filteredClients.map(client => {
+    const { info, quotes } = client;
+    const last = latest(client);
+    const items: MenuItem[] = [
+      ...(onCreateQuote ? [{ id: 'quote', label: 'Nuovo preventivo', icon: <FilePlus2 size={18} />, onSelect: () => setQuoteFor({ id: info.id, name: info.name }) }] : []),
+      ...(info.phone?.trim() ? [{ id: 'call', label: 'Chiama', icon: <Phone size={18} />, onSelect: () => { window.location.href = 'tel:' + info.phone.replace(/[^\d+]/g, ''); } }] : []),
+      ...(info.email?.trim() ? [{ id: 'mail', label: 'Scrivi email', icon: <Mail size={18} />, onSelect: () => { window.location.href = 'mailto:' + info.email.trim(); } }] : []),
+      { id: 'delete', label: 'Elimina cliente', icon: <Trash2 size={18} />, tone: 'danger' as const, separated: true, onSelect: () => onDeleteClient(info.id) },
+    ];
+    return <ArchiveRow key={info.id} data={{ 'data-client-id': info.id }} leading={info.name} title={info.name}
+      meta={customerDescriptor(info)} openLabel={'Apri cliente ' + info.name + ', ' + customerDescriptor(info)}
+      detail={quotes.length ? plural(quotes.length, 'preventivo', 'preventivi') + (last ? ' · ultimo ' + displayDate(last) : '') : 'Nessun preventivo'}
+      onOpen={() => onOpenClient(info.id)} menuLabel={'Altre azioni per ' + info.name} menuItems={items} />;
+  }), [filteredClients, onCreateQuote, onDeleteClient, onOpenClient]);
 
-  const count = documents ? rows.length : filteredClients.length;
-  return <section className="book registry">
-    <div className="line">
-      <h1>{documents ? 'Preventivi' : 'Clienti'}</h1>
-      <button className="action" id={documents ? undefined : 'new-client-action'} onClick={documents ? () => { setSearchTerm(''); setDocuments(false); } : onCreateClient}><Plus size={18}/>{documents ? "Nuovo preventivo" : "Nuovo cliente"}</button>
-    </div>
-    <div className="line controls">
-      <label><Search size={19}/><input type="search" aria-label="Cerca cliente, città, telefono, oggetto o numero preventivo"
-        placeholder="Cliente, città o preventivo" value={searchTerm} onChange={ev => setSearchTerm(ev.target.value)}/></label>
-      <select aria-label="Ordina elenco" value={sortOption} onChange={ev => setSortOption(ev.target.value as Sort)}>
-        <option value="newest">Più recenti</option><option value="oldest">Meno recenti</option>
-        <option value="alphabetical">Cliente A–Z</option><option value="alphabetical_reverse">Cliente Z–A</option>
-      </select>
-    </div>
-    <p className="caption" role="status">{count} {count === 1 ? 'risultato' : 'risultati'}</p>
-    {!count && <div className="blank">{term ? <>Nessuna corrispondenza. <button className="quiet" onClick={() => setSearchTerm('')}>Cancella ricerca</button></>
-      : documents ? <button className="quiet" onClick={() => { setSearchTerm(''); setDocuments(false); }}>Scegli un cliente per creare il primo preventivo →</button>
-      : 'Aggiungi il primo cliente per preparare un preventivo.'}</div>}
-    {documents ? rows.map(({info,q}) => <div className="entry" key={q.id}>
-      <button onClick={() => onOpenQuote(q.id,info.id)}>
-        <span><strong>{q.subject || 'Preventivo ' + quoteLabel(q)}</strong><small>{info.name} · {quoteLabel(q)} · {q.date}</small></span>
-        <b>{money(q.totalCost)}</b><ChevronRight size={17}/>
-      </button></div>) : filteredClients.map(({info,quotes}) => <div className="entry" key={info.id} data-client-id={info.id}>
-      <button onClick={() => onOpenClient(info.id)} aria-label={'Apri cliente ' + info.name + ', ' + customerDescriptor(info)}>
-        <i aria-hidden>{info.name.slice(0,1)}</i>
-        <span><strong>{info.name}</strong><small>{customerDescriptor(info)}</small></span>
-        <small>{quotes.length} {quotes.length === 1 ? 'preventivo' : 'preventivi'}</small><ChevronRight size={17}/>
-      </button>
-      <ClientMenu name={info.name} onDelete={() => onDeleteClient(info.id)}/>
-    </div>)}
-  </section>;
+  return (
+    <section className="archive" aria-labelledby="clients-archive-title">
+      <header className="archive__head">
+        <h1 id="clients-archive-title" className="archive__title">Clienti</h1>
+        {!empty && <Button id="new-client-action" size="lg" className="archive__cta" iconStart={<Plus aria-hidden="true" size={20} />} onClick={onCreateClient}>Nuovo cliente</Button>}
+      </header>
+
+      {empty ? (
+        <EmptyState icon={<Users size={28} />} title="Nessun cliente ancora"
+          description="Qui trovi le persone e le aziende per cui prepari i preventivi, con i loro contatti. Aggiungi il primo cliente per iniziare."
+          action={<Button id="new-client-action" iconStart={<Plus aria-hidden="true" size={18} />} onClick={onCreateClient}>Aggiungi il primo cliente</Button>} />
+      ) : <>
+        <div className="archive__toolbar">
+          <ArchiveSearch value={searchTerm} onChange={setSearchTerm} label="Cerca cliente, città, telefono, oggetto o numero preventivo"
+            placeholder="Nome, città o telefono" />
+        </div>
+        <div className="archive__status">
+          <p role="status" className="archive__count">{status}</p>
+          <CompactSelect label="Ordina elenco" prefix="Ordina" value={sortOption as Sort} onChange={setSortOption}
+            options={SORT_OPTIONS.map(value => ({ value, label: SORT_LABELS[value] }))} />
+        </div>
+        {count ? <ArchiveList label="Elenco clienti">{rows}</ArchiveList> : (
+          <EmptyState icon={<SearchX size={28} />} title={`Nessun cliente corrisponde a “${term}”`}
+            description="Cerca per nome, città, telefono, email o numero di preventivo. Accenti e maiuscole non contano."
+            action={<Button variant="outline" onClick={() => setSearchTerm('')}>Cancella ricerca</Button>} />
+        )}
+      </>}
+
+      {onCreateQuote && <NewQuoteDialog open={!!quoteFor} onClose={() => setQuoteFor(null)} fixedClient={quoteFor ?? undefined}
+        onCreate={async (target, type, subject) => { await onCreateQuote(target, type, subject); setQuoteFor(null); }} />}
+    </section>
+  );
 };

@@ -99,7 +99,7 @@ test('temporary IndexedDB open failure: double retry restores the existing archi
   await expect(page.getByRole('alert')).toContainText('Non è stato possibile aprire l’archivio');
   expect(await page.evaluate(() => window.offlineProbe.opens)).toBe(1);
   await doubleRetry(page);
-  await expect(page.getByText('Cliente sintetico archivio')).toBeVisible();
+  await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.offlineProbe.opens)).toBe(2);
   expect(await snapshotFromWorkspace(page)).toEqual(before);
   await page.screenshot({ path: test.info().outputPath('archive-restored.png') });
@@ -124,7 +124,7 @@ test('blocked upgrade: close the other tab and retry, preserving drafts, image d
   await page.screenshot({ path: test.info().outputPath('upgrade-blocked-action.png') });
   await blocker.close();
   await doubleRetry(page);
-  await expect(page.getByText('Cliente sintetico archivio')).toBeVisible();
+  await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.offlineProbe.connection?.version)).toBe(3);
   expect(await snapshotFromWorkspace(page)).toEqual(before);
 });
@@ -134,7 +134,7 @@ test('two tabs: versionchange releases a connection after an active write, prese
   const before = await seedArchive(context);
   await installOpenProbe(page);
   await page.goto('/');
-  await expect(page.getByText('Cliente sintetico archivio')).toBeVisible();
+  await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   await page.evaluate(async scope => {
     const probe = window.offlineProbe;
     const db = probe.connection!;
@@ -165,7 +165,7 @@ test('two tabs: versionchange releases a connection after an active write, prese
   const upgraded = await context.newPage();
   await installOpenProbe(upgraded, { upgrade: true });
   await upgraded.goto('/');
-  await expect(upgraded.getByText('Cliente sintetico archivio')).toBeVisible();
+  await expect(upgraded.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.offlineProbe.versionchange && window.offlineProbe.writeCompleted)).toBe(true);
   expect(await upgraded.evaluate(() => window.offlineProbe.connection?.version)).toBe(3);
   await expect(page.getByText(/Un’altra scheda sta aggiornando l’archivio locale/)).toBeVisible();
@@ -188,6 +188,6 @@ test('two tabs: versionchange releases a connection after an active write, prese
   expect(after.queue.slice(0, before.queue.length)).toEqual(before.queue);
   expect(after.queue.at(-1).value.payload.quote.subject).toBe('Bozza salvata durante aggiornamento');
   await upgraded.reload();
-  await expect(upgraded.getByText('Cliente sintetico archivio')).toBeVisible();
+  await expect(upgraded.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   expect(await snapshotFromWorkspace(upgraded)).toEqual(after);
 });

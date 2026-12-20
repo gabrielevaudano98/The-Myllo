@@ -26,15 +26,27 @@ const cases: { name: string; query: string; prepare?: (page: Page) => Promise<vo
   { name: 'login-error-dark', query: 'view=login&theme=dark&error=access_denied' },
   { name: 'archive-light', query: 'view=archive' },
   { name: 'archive-long-text-dark', query: 'view=archive&theme=dark&long' },
+  { name: 'quote-archive-light', query: 'view=quotes' },
   { name: 'room-form-light', query: 'view=room' },
+  // Single-page room form since #43: saving without measures shows the field errors.
   { name: 'room-form-error-dark', query: 'view=room&theme=dark', prepare: async page => {
-    await page.getByRole('button', { name: 'Prosegui' }).click();
-    await expect(page.locator('#measure-error-manualWalls')).toBeVisible();
+    await page.getByRole('button', { name: 'Salva stanza' }).click();
+    await expect(page.getByText(/^Controlla l/)).toBeVisible();
   } },
   { name: 'quote-editor-light', query: 'view=quote' },
   { name: 'quote-editor-long-text-dark', query: 'view=quote&theme=dark&long' },
-  { name: 'dialog-error-long-dark', query: 'view=dialog&theme=dark&long&error' },
+  // One new-quote dialog (#39/#42): a new client with a long name, then a failed creation.
+  { name: 'dialog-error-long-dark', query: 'view=dialog&theme=dark&long&error', prepare: async page => {
+    const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
+    await dialog.getByRole('radio', { name: /Nuovo cliente/ }).check();
+    await dialog.getByRole('textbox', { name: 'Nome del nuovo cliente' }).fill('Maria Giulia Rossi-Bianchi Esempio Sintetico di Castelnuovo');
+    await dialog.getByRole('textbox', { name: /Oggetto/ }).fill('Restauro completo di pareti, soffitti e serramenti');
+    await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
+    await expect(dialog.getByText(/Non riesco a creare il preventivo/)).toBeVisible();
+  } },
+  { name: 'dialog-light', query: 'view=dialog' },
   { name: 'settings-dark', query: 'view=settings&theme=dark' },
+  { name: 'settings-light', query: 'view=settings' },
 ];
 
 for (const item of cases) {

@@ -1,0 +1,11 @@
+/* Back link (#41): same look on client sheet, quote editor, settings and modules. */
+.back-link {
+  display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--size-target); min-width: 0; max-inline-size: 100%;
+  margin-inline-start: -8px; padding: 0 12px 0 4px; border: 0; border-radius: var(--radius-md); background: transparent;
+  color: var(--color-ink-muted); font: inherit; font-size: var(--text-body); font-weight: var(--weight-medium); cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+.back-link > svg { flex: none; }
+.back-link__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.back-link:hover:not(:disabled) { color: var(--color-ink); background: var(--color-sunken); }
+.back-link:disabled { opacity: .5; cursor: not-allowed; }

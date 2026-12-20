@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RenderingPhoto } from '../../types';
-import { Camera, Trash2, Type, Image as ImageIcon } from 'lucide-react';
+import { Camera, Loader2, Trash2 } from 'lucide-react';
+import { Button, buttonClass, Card, TextAreaField } from '../../components/ui';
+
 import toast from 'react-hot-toast';
 import { compressImage } from '../utils/imageCompressor';
 import { checkPhotoFile, uploadSummary, type FileOutcome, type PhotoCommand } from '../domain/photoCommands';
@@ -70,57 +72,36 @@ export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ 
     command.current({ type: 'remove', id }, removed.current);
   };
 
+  const busy = uploads > 0;
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm p-5 space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="p-2 bg-brand-50 dark:bg-brand-500/10 text-brand-600 rounded-xl">
-            <ImageIcon size={20} />
-          </div>
-          <h3 className="font-bold text-slate-800 dark:text-white uppercase text-sm tracking-wider">Allegati</h3>
-        </div>
-        <span className="text-[10px] font-bold text-slate-400 uppercase">{photos.length} Elementi</span>
-      </div>
-
+    <Card title="Foto e allegati" headingLevel={3} className="quote-photos"
+      description={photos.length ? `${photos.length} ${photos.length === 1 ? 'immagine allegata' : 'immagini allegate'} al PDF` : 'Foto del cantiere o rendering da allegare al PDF (facoltative)'}>
       {photos.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {photos.map(photo => (
-            <div key={photo.id} className="bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-100 dark:border-slate-700 p-3 space-y-3 group transition-all hover:border-brand-300">
-              <div className="relative aspect-video rounded-xl overflow-hidden shadow-inner bg-slate-200 dark:bg-slate-800">
-                <img src={photo.dataUrl} alt={photo.description || "Allegato"} loading="lazy" className="w-full h-full object-cover" />
-                <button
-                  onClick={() => removePhoto(photo.id)} aria-label="Rimuovi foto"
-                  className="absolute top-2 right-2 w-8 h-8 rounded-full bg-red-500 text-white flex items-center justify-center opacity-100 transition-opacity shadow-lg"
-                >
-                  <Trash2 size={14} />
-                </button>
+        <ul className="quote-photos__list">
+          {photos.map((photo, index) => (
+            <li key={photo.id} className="quote-photo">
+              <div className="quote-photo__frame">
+                <img src={photo.dataUrl} alt={photo.description || `Allegato ${index + 1}`} loading="lazy" />
               </div>
-              <div className="relative">
-                <div className="absolute left-3 top-3 text-slate-400 pointer-events-none">
-                  <Type size={14} />
-                </div>
-                <textarea
-                  value={photo.description || ''}
-                  onChange={(e) => updateDescription(photo.id, e.target.value)}
-                  aria-label="Descrizione foto"
-                  placeholder="Aggiungi una descrizione..."
-                  className="w-full h-20 pl-9 pr-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium outline-none focus:ring-2 focus:ring-brand-500 transition-all resize-none"
-                />
+              <div className="quote-photo__body">
+                <TextAreaField label={`Descrizione foto ${index + 1}`} rows={2} value={photo.description || ''}
+                  placeholder="Ad esempio «Parete nord prima dei lavori»" onChange={event => updateDescription(photo.id, event.target.value)} />
+                <Button variant="ghost" className="quote-photo__remove" aria-label={`Rimuovi foto ${index + 1}`} iconStart={<Trash2 size={18} aria-hidden />}
+                  onClick={() => removePhoto(photo.id)}>Rimuovi</Button>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-
-      <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/30 focus-within:ring-2 focus-within:ring-brand-500 focus-within:border-brand-500 transition-all group">
-        <div className="flex flex-col items-center justify-center pt-5 pb-6">
-          <Camera size={28} className="text-slate-300 group-hover:text-brand-500 transition-colors mb-2" />
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-300 group-hover:text-slate-700 dark:group-hover:text-white transition-colors">{uploads > 0 ? "Elaborazione… Puoi aggiungerne altre" : "Aggiungi foto o rendering"}</p>
-          <p className="text-[10px] text-slate-400 mt-1 uppercase">Max 8MB - Ottimizzazione AVIF</p>
-        </div>
-        <input type="file" multiple accept="image/*" className="sr-only" aria-label="Aggiungi foto o rendering" onChange={handlePhotoUpload} />
-      </label>
-    </div>
+      <div className="quote-photos__add">
+        <label className={buttonClass('outline', 'lg', false, 'quote-photos__picker')} data-busy={busy || undefined}>
+          {busy ? <Loader2 size={18} aria-hidden className="ui-spinner" /> : <Camera size={18} aria-hidden />}
+          <span>{busy ? 'Elaborazione…' : photos.length ? 'Aggiungi altre foto' : 'Aggiungi foto'}</span>
+          <input type="file" multiple accept="image/*" className="sr-only" aria-label="Aggiungi foto o rendering" onChange={handlePhotoUpload} />
+        </label>
+        <p className="quote-muted">{busy ? 'Puoi aggiungerne altre nel frattempo' : 'Fino a 8 MB per immagine, ottimizzate automaticamente'}</p>
+      </div>
+    </Card>
   );
 };
 

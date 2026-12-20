@@ -36,13 +36,16 @@ function Fixture() {
     <button onClick={() => document.documentElement.classList.toggle('dark')}>Cambia tema</button>
     <output className="sr-only" data-testid="pdf-action-result">{JSON.stringify({ downloaded, sent, lastFilename, savedEmails })}</output>
     <LanguageSelectModal isOpen={dialog === 'options'} onClose={() => setDialog('')} onConfirm={() => setDialog('preview')} />
-    <PdfViewerModal isOpen={dialog === 'preview'} pdfDoc={fakePdf} fileName="esempio.pdf"
+    <PdfViewerModal isOpen={dialog === 'preview'} pdfDoc={params.get('state') ? null : fakePdf} fileName="esempio.pdf"
       clientEmail={email}
       onSaveEmail={params.get('addEmail') ? async (value: string) => {
         if (params.get('addEmail') === 'fail') return false;
         setEmail(value); setSavedEmails(n => n + 1);
       } : undefined}
-      onSendEmail={send} isSending={sending} onClose={() => setDialog('')} />
+      onSendEmail={send} isSending={sending} onClose={() => setDialog('')}
+      loading={params.get('state') === 'loading'}
+      generationError={params.get('state') === 'error' ? 'La traduzione non ha risposto in tempo. Il preventivo non è cambiato.' : undefined}
+      onRetry={params.get('state') === 'error' ? () => setDialog('preview') : undefined} />
   </main>;
 }
 createRoot(document.getElementById('root')!).render(<Fixture />);

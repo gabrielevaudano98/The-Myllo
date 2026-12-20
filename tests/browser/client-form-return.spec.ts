@@ -20,7 +20,7 @@ test('a duplicate name shows the non-blocking hint in the real archive flow', as
   await expect(nameInput(page)).toBeFocused();
   await nameInput(page).fill('Maria Rossi');
   await expect(page.getByText('Possibile duplicato.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Crea cliente' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Salva cliente' })).toBeEnabled();
 });
 
 test('no duplicate hint for a unique name', async ({ page }) => {
@@ -35,7 +35,7 @@ test('cancelling the new client form returns focus to the page heading when the 
   await page.getByRole('button', { name: 'Nuovo cliente' }).click();
   await nameInput(page).fill('Bozza da scartare');
   await page.getByRole('button', { name: 'Annulla', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Scartare le modifiche?' }).getByRole('button', { name: 'Scarta modifiche' }).click();
+  await page.getByRole('alertdialog', { name: 'Uscire senza salvare?' }).getByRole('button', { name: 'Esci senza salvare' }).click();
   await expect(page.getByRole('heading', { name: 'Maria Rossi', level: 1 })).toBeFocused();
 });
 
@@ -47,6 +47,6 @@ test('closing the edit form returns focus to the edit button', async ({ page }) 
   await expect(nameInput(page)).toBeVisible();
   await nameInput(page).fill('Maria Rossi Modificata');
   await page.getByRole('button', { name: 'Annulla', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Scartare le modifiche?' }).getByRole('button', { name: 'Scarta modifiche' }).click();
+  await page.getByRole('alertdialog', { name: 'Uscire senza salvare?' }).getByRole('button', { name: 'Esci senza salvare' }).click();
   await expect(edit).toBeFocused();
 });

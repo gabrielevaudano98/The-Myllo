@@ -7,7 +7,7 @@ export type NumberParse =
 
 const DECIMAL = /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/;
 
-export const INVALID_NUMBER_MESSAGE = 'Inserisci un numero valido, ad esempio 1,25.';
+export const INVALID_NUMBER_MESSAGE = 'Inserisci un numero valido, ad esempio 12,50.';
 export const REQUIRED_NUMBER_MESSAGE = 'Campo obbligatorio.';
 
 export const parseNumberText = (text: string): NumberParse => {
@@ -33,5 +33,8 @@ export const resolveEdit = (text: string, opts: { required?: boolean; emptyValue
   return opts.required ? { error: REQUIRED_NUMBER_MESSAGE } : {};
 };
 
-export const formatNumberText = (value: number, zeroAsEmpty = true): string =>
-  zeroAsEmpty && value === 0 ? '' : String(value).replace('.', ',');
+/** Text shown for a stored value. Missing values (NaN, null from a draft) show as empty, never "NaN". */
+export const formatNumberText = (value: number, zeroAsEmpty = true): string => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '';
+  return zeroAsEmpty && value === 0 ? '' : String(value).replace('.', ',');
+};

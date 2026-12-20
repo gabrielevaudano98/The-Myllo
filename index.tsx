@@ -16,6 +16,10 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <SessionProvider>
     <App />
-    <Toaster position="bottom-center" />
+    <Toaster
+      position="bottom-center"
+      containerStyle={{ bottom: 'calc(16px + var(--app-toast-bottom, env(safe-area-inset-bottom, 0px)))' }}
+      toastOptions={{ className: 'myllo-toast', duration: 4000, success: { iconTheme: { primary: 'var(--color-success)', secondary: 'var(--color-surface)' } }, error: { duration: 6000, iconTheme: { primary: 'var(--color-danger)', secondary: 'var(--color-surface)' } } }}
+    />
   </SessionProvider>
 );
