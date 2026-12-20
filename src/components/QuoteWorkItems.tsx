@@ -1,35 +1,93 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronDown, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { ChevronDown, Link2, Plus, Trash2 } from 'lucide-react';
 import type { WorkItem } from '../../types';
-import { NumberInput } from '../../components/ui/NumberInput';
+import { Button, Dialog, Field, SegmentedControl } from '../../components/ui';
+import { NumberField } from '../../components/ui/NumberInput';
 import { money, workLine } from '../domain/quote';
+import { decideItemUpdate, isLinkedToArea, qtyError, UNIT_SHORT, UNIT_WORDS, type Billing } from '../domain/workItemUnit';
+import { formatMeasure } from '../domain/roomMeasurements';
+import '../styles/measure.css';
 
 interface QuoteWorkItemsProps {
   workItems: WorkItem[];
   showContext?: boolean;
+  /** External area (m²): per-m² rows can follow it, and switching to m² proposes it. */
+  area?: number;
   onAdd: () => void;
   onChange: (id: string, patch: Partial<WorkItem>) => void;
   onRemove: (id: string) => void;
 }
 
-const quantity = new Intl.NumberFormat('it-IT', { maximumSignificantDigits: 21 });
-const unitLabel: Record<WorkItem['billing'], string> = {
-  fixed: 'Elemento', per_sqm: 'm²', per_hour: 'Ora',
-};
+const quantity = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3 });
+export const formatQty = (value: number | undefined) => quantity.format(Number.isFinite(value) ? (value as number) : 0);
 
-export function QuoteWorkItems({ workItems, showContext, onAdd, onChange, onRemove }: QuoteWorkItemsProps) {
+export const BILLING_OPTIONS: { value: Billing; label: string }[] = [
+  { value: 'per_sqm', label: 'm²' },
+  { value: 'fixed', label: 'Pezzi' },
+  { value: 'per_hour', label: 'Ore' },
+];
+
+/** `3 m² × 12,50 €` — the row formula shown next to each amount. */
+export const rowFormula = (qty: number | undefined, billing: Billing, price: number | undefined) =>
+  `${formatQty(qty ?? 1)} ${UNIT_SHORT[billing]} × ${money(price || 0)}`;
+
+interface PendingUnit { id: string; name: string; from: Billing; to: Billing; qty: number; price: number }
+
+export interface UnitChangeDialogProps {
+  open: boolean;
+  name: string;
+  from: Billing;
+  to: Billing;
+  /** Proposed quantity in the new unit. */
+  qty: number;
+  price: number;
+  /** When the quantity comes from a measured surface it is shown, not typed. */
+  lockedQty?: string;
+  onCancel: () => void;
+  onConfirm: (qty: number) => void;
+}
+
+/**
+ * Confirms the quantity before a row changes unit (#43): 80 m² never silently become
+ * 80 pieces or 80 hours. The new amount is shown before it is applied.
+ */
+export function UnitChangeDialog({ open, name, from, to, qty, price, lockedQty, onCancel, onConfirm }: UnitChangeDialogProps) {
+  const [value, setValue] = useState(qty);
+  useEffect(() => { if (open) setValue(qty); }, [open, qty]);
+  const valid = Number.isFinite(value) && value >= 0;
+  return (
+    <Dialog open={open} onClose={onCancel} role="alertdialog" title={`Cambiare unità in ${UNIT_WORDS[to]}?`}
+      description={`«${name}» passa da ${UNIT_WORDS[from]} a ${UNIT_WORDS[to]}. Controlla la quantità prima di applicare il prezzo.`}
+      footer={<>
+        <Button variant="outline" onClick={onCancel} data-autofocus>Annulla</Button>
+        <Button variant="primary" disabled={!valid} onClick={() => valid && onConfirm(value)}>Cambia unità</Button>
+      </>}>
+      <div className="measure-ui unit-dialog">
+        {lockedQty
+          ? <p className="unit-dialog__locked"><span>Nuova quantità</span><strong>{lockedQty}</strong></p>
+          : <NumberField label="Nuova quantità" unit={UNIT_SHORT[to]} unitName={`in ${UNIT_WORDS[to]}`} value={value} onChange={setValue}
+              emptyValue={NaN} showZero error={valid ? undefined : 'Inserisci la quantità, ad esempio 1.'} />}
+        <p className="unit-dialog__result">
+          <span>Nuovo importo</span>
+          <span className="unit-dialog__formula">{valid ? rowFormula(value, to, price) : ''}</span>
+          <strong>{valid ? money((workLine({ id: 'preview', name, price, billing: to, qty: value }).amountCents) / 100) : '—'}</strong>
+        </p>
+      </div>
+    </Dialog>
+  );
+}
+
+export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, onRemove }: QuoteWorkItemsProps) {
   const panelId = useId();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [pendingUnit, setPendingUnit] = useState<PendingUnit | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const summaries = useRef(new Map<string, HTMLButtonElement>());
   const descriptions = useRef(new Map<string, HTMLInputElement>());
   const addSnapshot = useRef<Set<string> | null>(null);
   const focusNewId = useRef<string | null>(null);
   const focusAfterRemove = useRef<{ id: string; index: number } | null>(null);
-  const deleteTrigger = useRef<HTMLButtonElement | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const cancelButton = useRef<HTMLButtonElement>(null);
 
   // Only an explicit Add opens/focuses a new row; a refresh must not steal focus.
   useLayoutEffect(() => {
@@ -58,51 +116,45 @@ export function QuoteWorkItems({ workItems, showContext, onAdd, onChange, onRemo
     }
   }, [expandedId]);
 
-  useLayoutEffect(() => {
-    if (pendingDelete && dialog.current && !dialog.current.open) {
-      dialog.current.showModal();
-      cancelButton.current?.focus();
-    }
-  }, [pendingDelete]);
-
   const collapse = (id: string) => {
     // Restore focus before hiding fields, including when using the footer action.
     summaries.current.get(id)?.focus();
     setExpandedId(current => current === id ? null : current);
   };
 
-  const cancelRemove = () => {
-    dialog.current?.close();
-    setPendingDelete(null);
-    deleteTrigger.current?.focus();
-    deleteTrigger.current = null;
+  const change = (item: WorkItem, patch: Partial<WorkItem>) => {
+    const decision = decideItemUpdate(item, patch, area);
+    if (decision.action === 'confirm' && patch.billing) {
+      setPendingUnit({ id: item.id, name: item.name?.trim() || 'Nuova lavorazione', from: item.billing, to: patch.billing, qty: decision.to, price: item.price || 0 });
+      return;
+    }
+    onChange(item.id, patch.billing ? { ...patch, qty: decision.item.qty } : patch);
   };
 
   const confirmRemove = () => {
     const index = workItems.findIndex(item => item.id === pendingDelete);
-    if (index < 0) { cancelRemove(); return; }
+    setPendingDelete(null);
+    if (index < 0) return;
     const id = workItems[index].id;
     focusAfterRemove.current = { id, index };
-    dialog.current?.close();
-    setPendingDelete(null);
-    deleteTrigger.current = null;
     setExpandedId(current => current === id ? null : current);
     onRemove(id);
   };
   const deleting = workItems.find(item => item.id === pendingDelete);
+  const hasArea = area !== undefined && area > 0;
 
   return (
-    <section className="book quote-panel quote-work-panel">
-      <div className="quote-panel-header">
-        <h2>Lavorazioni</h2>
-        <button ref={addButton} type="button" className="quiet" onClick={() => {
-          addSnapshot.current = new Set(workItems.map(item => item.id));
-          onAdd();
-        }}><Plus size={18} aria-hidden /> Aggiungi voce</button>
-      </div>
-      {workItems.length === 0 && <p className="quote-muted">Nessuna lavorazione aggiunta.</p>}
+    <section className="quote-work-panel measure-ui work-panel" aria-labelledby={`${panelId}-title`}>
+      <header className="work-panel__header">
+        <h2 id={`${panelId}-title`} className="work-panel__title">Lavorazioni</h2>
+        {workItems.length > 0 && <p className="work-panel__meta">{workItems.length === 1 ? '1 voce' : `${workItems.length} voci`}</p>}
+      </header>
+      {workItems.length === 0 && <div className="work-panel__empty">
+        <p className="work-panel__empty-title">Nessuna lavorazione aggiunta.</p>
+        <p className="work-panel__hint">Aggiungi la prima voce con descrizione, unità, quantità e prezzo.</p>
+      </div>}
       {workItems.length > 0 && <div className="quote-work-columns" aria-hidden="true">
-        <span>Lavorazione</span><span>Quantità</span><span>Unità</span><span>Prezzo unitario</span><span>Importo</span><span />
+        <span>Lavorazione</span><span>Quantità</span><span>Prezzo</span><span>Importo</span><span />
       </div>}
       <div className="quote-work-list">
         {workItems.map((item, index) => {
@@ -112,66 +164,93 @@ export function QuoteWorkItems({ workItems, showContext, onAdd, onChange, onRemo
           const rowId = `${panelId}-row-${item.id}`;
           const rowName = `voce ${index + 1}`;
           const amount = money(workLine(item).amountCents / 100);
-          return <div className="quote-work-item" key={item.id}>
+          const error = qtyError(item);
+          const missingPrice = !error && !(item.price > 0) && Boolean(item.name?.trim());
+          const linked = hasArea && isLinkedToArea(item, area);
+          const unit = UNIT_SHORT[item.billing];
+          return <div className={`quote-work-item ${open ? 'is-open' : ''}`} key={item.id}>
             <button type="button" className="quote-work-toggle" id={`${rowId}-summary`}
               aria-label={`${open ? 'Comprimi' : 'Modifica'} ${rowName}: ${name}, importo ${amount}`}
               aria-expanded={open} aria-controls={`${rowId}-details`}
               ref={node => { if (node) summaries.current.set(item.id, node); else summaries.current.delete(item.id); }}
               onClick={() => open ? collapse(item.id) : setExpandedId(item.id)}>
-              <span className="quote-work-name"><strong>{name}</strong>{context && <small>{context}</small>}</span>
-              <span className="quote-work-comparison quote-work-quantity">{quantity.format(item.qty ?? 1)}</span>
-              <span className="quote-work-comparison">{unitLabel[item.billing]}</span>
-              <span className="quote-work-comparison quote-work-price">{money(item.price || 0)}</span>
+              <span className="quote-work-name">
+                <strong className={item.name?.trim() ? '' : 'is-placeholder'}>{name}</strong>
+                {context && <small>{context}</small>}
+                <span className={`quote-work-meta ${error ? 'is-error' : missingPrice ? 'is-warning' : ''}`}>
+                  {error ? 'Quantità negativa' : missingPrice ? 'Prezzo da inserire' : rowFormula(item.qty, item.billing, item.price)}
+                </span>
+              </span>
+              <span className="quote-work-comparison quote-work-quantity">{formatQty(item.qty ?? 1)} {unit}</span>
+              <span className="quote-work-comparison quote-work-price">{money(item.price || 0)}/{unit}</span>
               <strong className="quote-work-total">{amount}</strong>
               <ChevronDown size={18} className="quote-work-chevron" aria-hidden />
             </button>
             <fieldset className="quote-work-details" id={`${rowId}-details`} hidden={!open}>
               <legend className="sr-only">{rowName}: {name}</legend>
               <div className="quote-work-fields">
-                {showContext && <label className="quote-work-description">
-                  Oggetto <span className="sr-only">{rowName}</span>
-                  <input value={item.title || ''} onChange={event => onChange(item.id, { title: event.target.value })} />
-                </label>}
-                <label className="quote-work-description">
-                  Descrizione <span className="sr-only">{rowName}</span>
-                  <input value={item.name || ''} ref={node => { if (node) descriptions.current.set(item.id, node); else descriptions.current.delete(item.id); }}
+                {showContext && <Field label={<>Oggetto <span className="sr-only">{rowName}</span></>} optional className="quote-work-wide">
+                  <input className="ui-input" value={item.title || ''} placeholder="Dove, ad esempio Soggiorno" onChange={event => onChange(item.id, { title: event.target.value })} />
+                </Field>}
+                <Field label={<>Descrizione <span className="sr-only">{rowName}</span></>} className="quote-work-wide">
+                  <input className="ui-input" value={item.name || ''} placeholder="Ad esempio Rasatura pareti"
+                    ref={node => { if (node) descriptions.current.set(item.id, node); else descriptions.current.delete(item.id); }}
                     onChange={event => onChange(item.id, { name: event.target.value })} />
-                </label>
-                <label className="quote-work-unit">
-                  Unità di addebito <span className="sr-only">{rowName}</span>
-                  <select value={item.billing} onChange={event => onChange(item.id, { billing: event.target.value as WorkItem['billing'] })}>
-                    <option value="fixed">Per elemento</option>
-                    <option value="per_sqm">Al metro quadrato (m²)</option>
-                    <option value="per_hour">All’ora</option>
-                  </select>
-                </label>
-                <label>Prezzo unitario (€) <span className="sr-only">{rowName}</span>
-                  <NumberInput value={item.price || 0} onChange={price => onChange(item.id, { price })} />
-                </label>
-                <label>Quantità <span className="sr-only">{rowName}</span>
-                  <NumberInput value={item.qty ?? 1} onChange={qty => onChange(item.id, { qty })} />
-                </label>
+                </Field>
+                {/* Visible label without the row number; the group keeps the full accessible name. */}
+                <div className="quote-work-wide quote-work-unit">
+                  <span className="ui-field__label" aria-hidden="true">Unità di addebito</span>
+                  <SegmentedControl label={`Unità di addebito ${rowName}`} hideLabel
+                    options={BILLING_OPTIONS} value={item.billing} onChange={billing => change(item, { billing })} />
+                </div>
+                <NumberField label={<>Quantità <span className="sr-only">{rowName}</span></>} unit={unit} unitName={`in ${UNIT_WORDS[item.billing]}`}
+                  value={item.qty ?? 1} showZero onChange={qty => onChange(item.id, { qty })} error={error} />
+                <NumberField label={<>Prezzo unitario (€) <span className="sr-only">{rowName}</span></>} unit={`€/${unit}`}
+                  value={item.price || 0} onChange={price => onChange(item.id, { price })} placeholder="0,00" />
+                {item.billing === 'per_sqm' && hasArea && <div className="quote-work-wide quote-work-area">
+                  {linked
+                    ? <p className="quote-work-link"><Link2 size={16} aria-hidden /> Segue la superficie esterna: {formatMeasure(area!, 'm²')}</p>
+                    : <>
+                      <p className="quote-work-link is-off">Superficie esterna: {formatMeasure(area!, 'm²')}</p>
+                      <Button variant="ghost" iconStart={<Link2 size={16} />} onClick={() => onChange(item.id, { qty: area })}>
+                        Usa {formatMeasure(area!, 'm²')}
+                      </Button>
+                    </>}
+                </div>}
               </div>
+              <p className="quote-work-result">
+                <span>Importo</span>
+                <span className="quote-work-result__formula">{rowFormula(item.qty, item.billing, item.price)}</span>
+                <strong>{amount}</strong>
+              </p>
               <div className="quote-work-actions">
-                <button type="button" className="quote-work-delete" aria-label={`Elimina ${name}, ${rowName}`} onClick={event => {
-                  deleteTrigger.current = event.currentTarget;
-                  setPendingDelete(item.id);
-                }}><Trash2 size={17} aria-hidden /> Elimina</button>
-                <button type="button" className="quote-work-done" onClick={() => collapse(item.id)}>Chiudi dettagli</button>
+                <Button variant="danger" iconStart={<Trash2 size={17} />} aria-label={`Elimina ${name}, ${rowName}`}
+                  onClick={() => setPendingDelete(item.id)}>Elimina</Button>
+                <Button variant="outline" onClick={() => collapse(item.id)}>Chiudi dettagli</Button>
               </div>
             </fieldset>
           </div>;
         })}
       </div>
-      <dialog ref={dialog} className="quote-work-confirm" aria-labelledby={`${panelId}-delete-title`} aria-describedby={`${panelId}-delete-message`}
-        onCancel={event => { event.preventDefault(); cancelRemove(); }}>
-        <h2 id={`${panelId}-delete-title`}>Elimina lavorazione?</h2>
-        <p id={`${panelId}-delete-message`}>La voce «{deleting?.name?.trim() || 'Nuova lavorazione'}» sarà rimossa dal preventivo.</p>
-        <div className="quote-work-actions">
-          <button ref={cancelButton} type="button" className="quote-work-done" onClick={cancelRemove}>Annulla</button>
-          <button type="button" className="quote-work-delete" onClick={confirmRemove}>Elimina</button>
-        </div>
-      </dialog>
+      <div className="work-panel__add">
+        <Button ref={addButton} variant={workItems.length ? 'outline' : 'primary'} iconStart={<Plus size={18} />} onClick={() => {
+          addSnapshot.current = new Set(workItems.map(item => item.id));
+          onAdd();
+        }}>Aggiungi voce</Button>
+      </div>
+      <Dialog open={Boolean(deleting)} onClose={() => setPendingDelete(null)} title="Eliminare la lavorazione?"
+        description={`La voce «${deleting?.name?.trim() || 'Nuova lavorazione'}» sarà rimossa dal preventivo.`}
+        footer={<>
+          <Button variant="outline" onClick={() => setPendingDelete(null)} data-autofocus>Annulla</Button>
+          <Button variant="danger-solid" onClick={confirmRemove}>Elimina voce</Button>
+        </>} />
+      {pendingUnit && <UnitChangeDialog open name={pendingUnit.name} from={pendingUnit.from} to={pendingUnit.to}
+        qty={pendingUnit.qty} price={pendingUnit.price} onCancel={() => setPendingUnit(null)}
+        onConfirm={qty => {
+          const current = workItems.find(item => item.id === pendingUnit.id);
+          if (current) onChange(current.id, { billing: pendingUnit.to, qty });
+          setPendingUnit(null);
+        }} />}
     </section>
   );
 }

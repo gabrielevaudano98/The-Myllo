@@ -23,6 +23,7 @@ import { LanguageSelectModal } from '../components/LanguageSelectModal';
 import { canPrewarmPdf, preparePdfExport, loadPdfService, pdfPrepared } from '../services/pdfLoader';
 import ExternalEditor from '../../components/ExternalEditor';
 import GenericEditor from '../../components/GenericEditor';
+import { relinkAreaItems } from '../domain/workItemUnit';
 import { RenderingPhotosSection } from '../components/RenderingPhotosSection';
 import '../styles/quote-editor.css';
 import toast from 'react-hot-toast';
@@ -531,8 +532,8 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
                 <ExternalEditor externalArea={localQuote.externalArea} workItems={localQuote.workItems}
                   setExternalArea={externalArea => updateQuoteData({
                     externalArea,
-                    workItems: (localQuote.workItems ?? []).map(item =>
-                      item.billing === 'per_sqm' ? { ...item, qty: externalArea } : item),
+                    // #43: only per-m² rows still equal to the previous area follow it.
+                    workItems: relinkAreaItems(localQuote.workItems ?? [], localQuote.externalArea, externalArea),
                   })}
                   setWorkItems={workItems => updateQuoteData({ workItems })} />
               ) : (

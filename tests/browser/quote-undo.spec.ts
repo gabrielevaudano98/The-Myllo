@@ -22,7 +22,7 @@ test('undo and redo two price edits and a deletion, with total and stored rows',
   for (let i = 1; i <= 3; i++) {
     await page.getByRole('button', { name: 'Aggiungi voce' }).click();
     await page.getByRole('textbox', { name: `Descrizione voce ${i}` }).fill(`Voce ${i}`);
-    await page.getByRole('combobox', { name: `Unità di addebito voce ${i}` }).selectOption('fixed');
+    await page.getByRole('radiogroup', { name: `Unità di addebito voce ${i}` }).getByRole('radio', { name: 'Pezzi' }).click();
     await price(i).fill('10');
     await qty(i).fill('1');
   }
@@ -36,7 +36,7 @@ test('undo and redo two price edits and a deletion, with total and stored rows',
   await expect(total).toHaveText('70,00 €');
   await page.getByRole('button', { name: /^(Modifica|Comprimi) voce 3:/ }).click();
   await page.getByRole('button', { name: 'Elimina Voce 3, voce 3' }).click();
-  await page.getByRole('dialog', { name: 'Elimina lavorazione?' }).getByRole('button', { name: 'Elimina' }).click();
+  await page.getByRole('dialog', { name: 'Eliminare la lavorazione?' }).getByRole('button', { name: 'Elimina' }).click();
   await expect(total).toHaveText('60,00 €');
   expect(await stored()).toEqual([20, 40]);
 

@@ -10,10 +10,21 @@ export enum QuoteType {
   GENERICA = 'GENERICA'
 }
 
+/** Door, window or other opening deducted from the wall area (#43). Sizes in metres. */
+export interface Opening {
+  id: string;
+  kind: 'door' | 'window' | 'other';
+  width: number;
+  height: number;
+  count: number;
+}
+
 export interface Dimensions {
   length: number;
   width: number;
   height: number;
+  /** Openings deducted from the walls in automatic mode; absent on rooms saved before #43. */
+  openings?: Opening[];
 }
 
 /** Stable work code: what the row is, independent of its (editable, translatable) display name. */

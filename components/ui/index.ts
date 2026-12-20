@@ -8,4 +8,4 @@ export { Dialog, type DialogProps } from './Dialog';
 export { Menu, type MenuProps, type MenuItem } from './Menu';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { InlineStatus, Skeleton, type InlineStatusProps, type StatusTone } from './InlineStatus';
-export { NumberInput } from './NumberInput';
+export { NumberInput, NumberField, type NumberFieldProps } from './NumberInput';

@@ -47,60 +47,7 @@
 }
 .quote-panel textarea { resize: vertical; }
 .quote-panel label { font-size: .875rem; color: var(--muted); }
-.quote-area { display: block; max-width: 18rem; margin-block-start: .65rem; }
-.quote-work-panel { container: quote-rows / inline-size; }
-.quote-work-panel .quote-panel-header button { padding-inline: .5rem; }
-.quote-work-list { min-width: 0; }
-.quote-work-item { border-top: 1px solid var(--rule); min-width: 0; }
-.quote-work-toggle, .quote-work-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto) 20px;
-  align-items: center;
-  gap: .65rem;
-  padding: .8rem .35rem;
-  min-width: 0;
-  width: 100%;
-}
-.quote-work-toggle { text-align: start; border-radius: .45rem; }
-.quote-work-toggle:hover, .quote-work-toggle[aria-expanded="true"] { background: var(--soft); }
-.quote-work-name { min-width: 0; overflow-wrap: anywhere; }
-.quote-work-name strong, .quote-work-name small { display: block; }
-.quote-work-name strong { font-weight: 600; }
-.quote-work-name small { margin-block-start: .2rem; color: var(--muted); font-size: .8rem; }
-.quote-work-total, .quote-work-price, .quote-work-quantity { text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.quote-work-total { font-weight: 650; }
-.quote-work-chevron { justify-self: center; color: var(--muted); }
-.quote-work-toggle[aria-expanded="true"] .quote-work-chevron { transform: rotate(180deg); }
-.quote-work-columns, .quote-work-comparison { display: none; }
-.quote-work-details { min-width: 0; margin: 0; padding: 1rem .35rem; border: 0; }
-.quote-work-details[hidden] { display: none; }
-.quote-work-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem .75rem; align-items: end; }
-.quote-work-fields label { min-width: 0; }
-.quote-work-fields input, .quote-work-fields select { margin-block-start: .3rem; }
-.quote-work-description, .quote-work-unit { grid-column: 1 / -1; }
-.quote-work-fields select { padding-inline: .45rem; }
-.quote-work-actions { display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-block-start: .9rem; }
-.quote-work-actions button { min-width: 44px; min-height: 44px; padding: .5rem .75rem; border-radius: .5rem; font-size: .875rem; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border: 1px solid var(--rule); }
-.quote-work-delete { color: var(--danger); background: var(--panel); }
-.quote-work-delete:hover, .quote-work-done:hover { background: var(--soft); }
-.quote-work-done { color: var(--ink); background: var(--sheet); }
-.quote-work-confirm {
-  width: min(27rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem);
-  margin: auto; padding: clamp(1rem, 4vw, 1.5rem); overflow: auto;
-  background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: .8rem;
-}
-.quote-work-confirm::backdrop { background: color-mix(in srgb, var(--ink) 48%, transparent); }
-.dark .quote-work-confirm::backdrop { background: color-mix(in srgb, var(--sheet) 75%, transparent); }
-.quote-work-confirm p { color: var(--muted); margin-block: .6rem 1rem; overflow-wrap: anywhere; }
-.quote-work-confirm .quote-work-actions { justify-content: flex-end; }
-@container quote-rows (min-width: 36rem) {
-  .quote-work-toggle, .quote-work-columns { grid-template-columns: minmax(0, 1.45fr) minmax(0, .6fr) minmax(0, .65fr) minmax(0, .9fr) minmax(0, 1fr) 20px; }
-  .quote-work-columns { display: grid; color: var(--muted); font-size: .75rem; line-height: 1.2; margin-block-start: .45rem; }
-  .quote-work-columns :is(:nth-child(2), :nth-child(4), :nth-child(5)) { text-align: end; }
-  .quote-work-comparison { display: block; font-size: .875rem; }
-  .quote-work-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .quote-work-description, .quote-work-unit { grid-column: span 2; }
-}
+/* Work items and the exterior area (#43): see src/styles/measure.css. */
 .quote-icon { display: grid; place-items: center; min-width: 44px; color: var(--muted); border-radius: .5rem; }
 .quote-icon:hover { background: var(--soft); color: var(--ink); }
 .quote-summary { display: grid; gap: .75rem; }

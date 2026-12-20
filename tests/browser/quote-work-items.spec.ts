@@ -20,7 +20,12 @@ async function assertNoOverflow(page: Page) {
 const description = (page: Page, row: number) => page.getByRole('textbox', { name: `Descrizione voce ${row}` });
 const price = (page: Page, row: number) => page.getByRole('textbox', { name: `Prezzo unitario (€) voce ${row}` });
 const qty = (page: Page, row: number) => page.getByRole('textbox', { name: `Quantità voce ${row}` });
-const unit = (page: Page, row: number) => page.getByRole('combobox', { name: `Unità di addebito voce ${row}` });
+const UNIT_LABEL = { per_sqm: 'm²', fixed: 'Pezzi', per_hour: 'Ore' } as const;
+// The unit is a SegmentedControl (radiogroup) since #43.
+const unit = (page: Page, row: number) => ({
+  selectOption: (value: keyof typeof UNIT_LABEL) => page.getByRole('radiogroup', { name: `Unità di addebito voce ${row}` })
+    .getByRole('radio', { name: UNIT_LABEL[value], exact: true }).click(),
+});
 const summary = (page: Page, row: number) => page.getByRole('button', { name: new RegExp(`^(Modifica|Comprimi) voce ${row}:`) });
 
 for (const type of ['generic', 'external'] as const) {
@@ -77,6 +82,13 @@ for (const type of ['generic', 'external'] as const) {
         await page.keyboard.press('Tab');
         await expect(type === 'generic' ? page.getByRole('textbox', { name: 'Oggetto voce 2' }) : description(page, 2)).toBeFocused();
         await unit(page, 2).selectOption('per_sqm');
+        if (type === 'external') {
+          // #43: a priced row asks before its quantity becomes the external surface.
+          const change = page.getByRole('alertdialog', { name: /^Cambiare unità/ });
+          await expect(change).toContainText('10 m²');
+          await change.getByRole('button', { name: 'Cambia unità' }).click();
+          await expect(change).not.toBeVisible();
+        }
         await price(page, 2).fill('12,50');
         await qty(page, 2).fill('3');
         await expect(qty(page, 2)).toBeFocused();
@@ -89,7 +101,7 @@ for (const type of ['generic', 'external'] as const) {
         await summary(page, 3).click();
         const remove = page.getByRole('button', { name: 'Elimina Terza lavorazione, voce 3' });
         await remove.click();
-        const confirmation = page.getByRole('dialog', { name: 'Elimina lavorazione?' });
+        const confirmation = page.getByRole('dialog', { name: 'Eliminare la lavorazione?' });
         await expect(confirmation).toBeVisible();
         await expect(confirmation.getByRole('button', { name: 'Annulla' })).toBeFocused();
         await page.keyboard.press('Tab');

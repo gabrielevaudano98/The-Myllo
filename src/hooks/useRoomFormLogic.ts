@@ -3,10 +3,13 @@ import { CalculatedRoom, SurfaceType, Dimensions, ExtraItem, ReferencePhoto } fr
 import { DEFAULT_HEIGHT, ROOM_PRESETS, PAINT_TYPES } from '../constants';
 
 import { getRoomMeasures } from '../utils/roomMeasures';
-import { roomTotals, withWorkKinds } from '../domain/quote';
+import { PAINTING_NAME, roomTotals, withWorkKinds } from '../domain/quote';
 import { ceilingPaintFields, initialCeilingPaint, paintLabel, parsePaintState } from '../domain/ceilingPaint';
 
 export type CalculationMode = 'manual' | 'auto';
+
+const withoutEmptyOpenings = ({ openings, ...rest }: Dimensions): Dimensions =>
+  openings?.length ? { ...rest, openings } : rest;
 
 export const useRoomFormLogic = (
   initialData: CalculatedRoom | undefined
@@ -17,17 +20,20 @@ export const useRoomFormLogic = (
   // --- State Initialization ---
   const [roomId] = useState(initialData ? initialData.id : Math.random().toString(36).substr(2, 9));
   
-  const [name, setName] = useState(initialData ? (initialIsPreset ? initialData.name : 'Altro') : 'Camera da Letto');
+  // New rooms start without a name: the field suggests presets, an empty name saves as "Stanza".
+  const [name, setName] = useState(initialData ? (initialIsPreset ? initialData.name : 'Altro') : 'Altro');
   const [customName, setCustomName] = useState(initialData && !initialIsPreset ? initialData.name : '');
 
-  const [calcMode, setCalcMode] = useState<CalculationMode>(
-    initialData && initialData.dimensions && (initialData.dimensions as any).length > 0 ? 'auto' : 'manual'
-  );
+  // #43: new rooms are measured (length × width × height); saved manual rooms reopen in manual mode.
+  const savedAuto = Boolean(initialData?.dimensions && initialData.dimensions.length > 0);
+  const [calcMode, setCalcMode] = useState<CalculationMode>(!initialData || savedAuto ? 'auto' : 'manual');
 
+  // Missing measures are NaN (an empty field), not 0, so "empty" and "zero" get different messages.
+  // The usual ceiling height is prefilled.
   const [dims, setDims] = useState<Dimensions>(
-    initialData && initialData.dimensions
+    initialData && savedAuto
       ? (initialData.dimensions as Dimensions)
-      : { length: 4, width: 4, height: DEFAULT_HEIGHT }
+      : { length: NaN, width: NaN, height: initialData?.dimensions?.height || DEFAULT_HEIGHT }
   );
 
   const [manualWalls, setManualWalls] = useState<number>(initialData ? initialData.areaWalls : 0);
@@ -55,7 +61,10 @@ export const useRoomFormLogic = (
   const [ceilingBasePrice, setCeilingBasePrice] = useState<number | undefined>(savedCeilingPaint.price);
   const [ceilingCustomPaintColor, setCeilingCustomPaintColor] = useState(savedCeilingPaint.customColor);
 
-  const [selectedExtras, setSelectedExtras] = useState<ExtraItem[]>(() => withWorkKinds(initialData?.extras ?? []));
+  // A new room starts with the painting row at the default paint rate: the most common work.
+  const [selectedExtras, setSelectedExtras] = useState<ExtraItem[]>(() => withWorkKinds(initialData?.extras ?? [
+    { id: Math.random().toString(36).slice(2, 11), name: PAINTING_NAME, kind: 'painting', price: PAINT_TYPES[0].price, type: 'per_sqm', appliedSurface: 'all', quantity: 1, manualArea: 0 },
+  ]));
   const [internalNotes, setInternalNotes] = useState(initialData?.internalNotes || '');
   const [clientNotes, setClientNotes] = useState(initialData?.clientNotes || '');
   // Legacy notes were never exported: they stay internal until the user confirms them.
@@ -101,13 +110,13 @@ export const useRoomFormLogic = (
   }, [measures, surfaceType, basePrice, ceilingBasePrice, priceMode, selectedExtras, initialData]);
 
   const constructRoomData = useCallback((): CalculatedRoom => {
-    const finalName = name === 'Altro' ? customName || 'Stanza Generica' : name;
+    const finalName = name === 'Altro' ? customName.trim() || 'Stanza' : name;
     
     const finalPaintType = paintLabel(paintType, customPaintColor);
 
     const finalDims = calcMode === 'manual'
       ? { length: 0, width: 0, height: 0 }
-      : dims;
+      : withoutEmptyOpenings(dims);
 
     return {
       id: roomId,
