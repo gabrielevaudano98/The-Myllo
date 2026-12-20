@@ -11,6 +11,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import QuoteWizardStep1, { type ModuleEditingStatus, type QuoteWizardStep1Handle } from '../components/QuoteWizardStep1';
 import { ModuleLeaveDialog } from '../components/ModuleLeaveDialog';
+import { ConfirmationModal } from '../components/ConfirmationModal';
 import { templatesForQuote } from '../domain/modules';
 import { QuotePreview } from '../components/QuotePreview';
 import { QuoteStepper } from '../components/QuoteStepper';
@@ -135,6 +136,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const step1Ref = useRef<QuoteWizardStep1Handle>(null);
   // Navigation requested while a module has unconfirmed changes: wait for Salva / Scarta / Continua.
   const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
+  // In-app confirmation (shared Dialog) instead of window.confirm: themed, focus-trapped, testable (#51).
+  const [ask, setAsk] = useState<{ title: string; message: string; confirmLabel: string; danger: boolean; run: () => void } | null>(null);
   const updateModuleStatus = useCallback((status: ModuleEditingStatus) => {
     setModuleStatus(previous => previous.editing === status.editing && previous.dirty === status.dirty && previous.canSave === status.canSave ? previous : status);
   }, []);
@@ -570,15 +573,17 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const closeLeaveDialog = () => setPendingLeave(null);
   const removeRoom = (id: string) => runWhenSaved(() => {
     const room = latestQuote.current.rooms.find(item => item.id === id);
-    if (!room || !window.confirm(`Eliminare “${room.name}” dal preventivo?`)) return;
-    updateQuoteData({ rooms: latestQuote.current.rooms.filter(item => item.id !== id) });
+    if (!room) return;
+    setAsk({ title: `Eliminare “${room.name}”?`, message: 'La stanza verrà rimossa dal preventivo.', confirmLabel: 'Elimina stanza', danger: true,
+      run: () => updateQuoteData({ rooms: latestQuote.current.rooms.filter(item => item.id !== id) }) });
   });
   const changeSubject = (subject: string) => {
     if (stepError?.field === 'quote-subject' && subject.trim()) setStepError(null);
     updateQuoteData({ subject });
   };
   const leaveEditor = () => leaveModuleEditor(() => {
-    if (parseDiscountText(discountTextRef.current) !== null || window.confirm('Lo sconto non valido non è stato salvato. Uscire comunque?')) onBack();
+    if (parseDiscountText(discountTextRef.current) !== null) { onBack(); return; }
+    setAsk({ title: 'Uscire senza salvare lo sconto?', message: 'Lo sconto non valido non è stato salvato.', confirmLabel: 'Esci comunque', danger: false, run: onBack });
   });
 
   const totalText = discountValidationError ? 'Da verificare' : money(totalCost);
@@ -731,6 +736,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       )}
       <ModuleLeaveDialog isOpen={pendingLeave !== null && editingModule} canSave={moduleStatus.canSave}
         onSave={() => resolveLeave('save')} onDiscard={() => resolveLeave('discard')} onContinue={closeLeaveDialog} />
+      <ConfirmationModal isOpen={ask !== null} title={ask?.title ?? ''} message={ask?.message ?? ''} confirmLabel={ask?.confirmLabel} isDanger={ask?.danger}
+        onCancel={() => setAsk(null)} onConfirm={() => { const run = ask?.run; setAsk(null); run?.(); }} />
       <LanguageSelectModal quote={localQuote} website={companySettings.website} isOpen={isLangModalOpen && canFinalize} onClose={() => setIsLangModalOpen(false)} onConfirm={handleGeneratePdf} initialShowImages={localQuote.showImages} initialLanguage={resolvePdfLanguage(localQuote.pdfLanguage, selectedClientInfo.pdfLanguage)} />
       <PdfViewerModal qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? clientEmail} onSaveEmail={onUpdateClient ? saveClientEmail : undefined}
         onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}
