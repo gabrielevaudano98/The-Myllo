@@ -17,6 +17,7 @@ import { Loader2 } from 'lucide-react';
 import { ClientForm } from '../components/ClientForm';
 import { useMobileEnhancements } from './hooks/useMobileEnhancements';
 import * as offline from './services/offline';
+import { createSaveGuard, executeSettingsCommand, saveFeedback, type SettingsCommand, type SaveOutcome as SettingsSaveOutcome } from './domain/settingsSave';
 import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
 import { importWithRetry } from './services/chunkRecovery';
 import { DEFAULT_SETTINGS } from './constants/defaults';
@@ -219,22 +220,19 @@ const Workspace: React.FC = () => {
     setScreen(Screen.CLIENT_DETAILS);
   };
 
-  const handleSaveSettings = async (s: CompanySettings): Promise<boolean> => {
-    if (!isAuthenticated || !userId) {
-      toast.error('Sessione non disponibile. Riprova dopo aver effettuato l’accesso.');
-      return false;
-    }
-    try {
-      await offline.stageSettings(s, userId);
-      setCompanySettings(s);
-      if (navigator.onLine) offline.scheduleSync(userId);
-      toast.success('Impostazioni salvate sul dispositivo');
-      return true;
-    } catch {
-      toast.error('Salvataggio non riuscito. Le modifiche sono ancora nel modulo.');
-      return false;
-    }
-  };
+  const settingsRef = useRef(companySettings);
+  useEffect(() => { settingsRef.current = companySettings; }, [companySettings]);
+  const saveGuard = useRef(createSaveGuard()).current;
+  const handleSaveSettings = useCallback((command: SettingsCommand): Promise<SettingsSaveOutcome> => saveGuard(async () => {
+    const outcome = await executeSettingsCommand(
+      { userId: isAuthenticated ? userId : null, online: navigator.onLine, stage: offline.stageSettings, scheduleSync: offline.scheduleSync },
+      settingsRef.current, command);
+    // Side effects run after the awaited write, never inside a state setter.
+    if (outcome.kind === 'saved') { settingsRef.current = outcome.settings; setCompanySettings(outcome.settings); }
+    const feedback = saveFeedback(outcome);
+    if (feedback.tone === 'success') toast.success(feedback.message); else toast.error(feedback.message);
+    return outcome;
+  }), [saveGuard, isAuthenticated, userId]);
 
   const openModulesSettings = () => setScreen(Screen.MODULES_SETTINGS);
 
