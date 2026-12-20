@@ -8,7 +8,9 @@ if (!authUrl || !dataApiUrl) {
   throw new Error('Neon is not configured. Set VITE_NEON_AUTH_URL and VITE_NEON_DATA_API_URL.');
 }
 
-export const supabase = createClient({
+// Data API client (PostgREST-compatible). Imported only by src/services adapters (db, archiveSnapshot,
+// auth, translation); the `@neon/neon-js/supabase` entry is Neon's API-compatible client, not Supabase.
+export const dataApi = createClient({
   auth: { url: authUrl },
   dataApi: { url: dataApiUrl },
 });

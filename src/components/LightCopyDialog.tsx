@@ -1,8 +1,8 @@
-import '../src/styles/pdf-dialogs.css';
+import '../styles/pdf-dialogs.css';
 import React, { useRef } from 'react';
 import { Send } from 'lucide-react';
-import { Button, Dialog, InlineStatus } from './ui';
-import { mb } from '../src/domain/emailAttachment';
+import { Button, Dialog, InlineStatus } from '../../components/ui';
+import { mb } from '../domain/emailAttachment';
 
 interface Props {
   originalBase64Length: number;

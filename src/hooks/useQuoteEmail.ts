@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import type { jsPDF } from 'jspdf';
 import type { Quote, ClientInfo } from '../../types';
-import { supabase } from '../integrations/neon/client';
+import { getAccessToken } from '../services/auth';
 import toast from 'react-hot-toast';
 import { discountError } from '../domain/quote';
 import { quotePricingIssue } from '../domain/roomLines';
@@ -80,8 +80,7 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
     const expected = { recipient, quoteNumber: String(quote.quoteNumber), quoteId: quote.id };
     let outcome: SendOutcome;
     try {
-      const { data } = await supabase.auth.getSession();
-      const accessToken = data?.session?.access_token;
+      const accessToken = await getAccessToken();
       if (!accessToken) throw new Error('La sessione è scaduta. Accedi di nuovo.');
 
       const toBase64 = (doc: jsPDF) => { const url = doc.output('datauristring') as string; return url.slice(url.indexOf(',') + 1); };

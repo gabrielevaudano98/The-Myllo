@@ -1,4 +1,4 @@
-import { neonAuth, supabase } from '../integrations/neon/client';
+import { neonAuth, dataApi } from '../integrations/neon/client';
 import { Client, ClientInfo, Quote, QuoteType, UnreadableQuote } from '../../types';
 
 // A local/cached login is not proof of an authorized remote session after a
@@ -80,7 +80,7 @@ export const inspectQuoteRecord = (quoteData: unknown): Pick<UnreadableQuote, 'r
 };
 
 export const getClientsWithQuotes = async (userId: string): Promise<Client[]> => {
-  const { data: clientsData, error: clientsError } = await supabase
+  const { data: clientsData, error: clientsError } = await dataApi
     .from('clients')
     .select('id, name, address, city, zip, province, tax_id, email, phone, created_at, pdf_language')
     .eq('user_id', userId)
@@ -88,7 +88,7 @@ export const getClientsWithQuotes = async (userId: string): Promise<Client[]> =>
 
   if (clientsError) throw clientsError;
 
-  const { data: quotesData, error: quotesError } = await supabase
+  const { data: quotesData, error: quotesError } = await dataApi
     .from('quotes')
     .select('id, client_id, quote_data, quote_number, created_at')
     .eq('user_id', userId)
@@ -173,11 +173,11 @@ export const createClient = async (client: ClientInfo, userId: string) => {
     created_at: client.createdAt
   };
 
-  const { data, error } = await supabase.from('clients').insert(payload).select().single();
+  const { data, error } = await dataApi.from('clients').insert(payload).select().single();
   // A retry after a lost response must acknowledge an already-created record.
   // Never overwrite another request or another account on a uniqueness error.
   if (error?.code === '23505') {
-    const existing = await supabase.from('clients').select('id').match({ id: client.id, user_id: userId }).single();
+    const existing = await dataApi.from('clients').select('id').match({ id: client.id, user_id: userId }).single();
     if (!existing.error && existing.data?.id === client.id) return existing.data;
   }
   if (error) throw error;
@@ -197,7 +197,7 @@ export const updateClient = async (client: ClientInfo, userId: string) => {
     pdf_language: client.pdfLanguage || 'it',
   };
 
-  const { data, error } = await supabase
+  const { data, error } = await dataApi
     .from('clients')
     .update(payload)
     .match({ id: client.id, user_id: userId })
@@ -210,15 +210,15 @@ export const updateClient = async (client: ClientInfo, userId: string) => {
 
 export const deleteClient = async (clientId: string, userId: string) => {
   // delete related quotes first (best-effort)
-  await supabase.from('quotes').delete().match({ client_id: clientId, user_id: userId });
+  await dataApi.from('quotes').delete().match({ client_id: clientId, user_id: userId });
 
-  const { data, error } = await supabase.from('clients').delete().match({ id: clientId, user_id: userId }).select();
+  const { data, error } = await dataApi.from('clients').delete().match({ id: clientId, user_id: userId }).select();
   if (error) throw error;
   return data && data.length > 0 ? data[0] : null;
 };
 
 export const createQuote = async (clientId: string, quote: Quote, userId: string) => {
-  const { data: clientRow, error: clientError } = await supabase
+  const { data: clientRow, error: clientError } = await dataApi
     .from('clients')
     .select('id')
     .eq('id', clientId)
@@ -239,9 +239,9 @@ export const createQuote = async (clientId: string, quote: Quote, userId: string
     // quote_number gestito dal trigger DB
   };
   
-  const { data, error } = await supabase.from('quotes').insert(payload).select('id, quote_number').single();
+  const { data, error } = await dataApi.from('quotes').insert(payload).select('id, quote_number').single();
   if (error?.code === '23505') {
-    const existing = await supabase.from('quotes').select('id, quote_number')
+    const existing = await dataApi.from('quotes').select('id, quote_number')
       .match({ id: quote.id, user_id: userId, client_id: clientId }).single();
     if (!existing.error && existing.data?.id === quote.id) return existing.data;
   }
@@ -255,19 +255,19 @@ export const updateQuote = async (quote: Quote, userId: string) => {
   const payload = {
     quote_data: sanitizedQuote
   };
-  const { data, error } = await supabase.from('quotes').update(payload).match({ id: quote.id, user_id: userId }).select().single();
+  const { data, error } = await dataApi.from('quotes').update(payload).match({ id: quote.id, user_id: userId }).select().single();
   if (error) throw error;
   return data;
 };
 
 export const deleteQuote = async (quoteId: string, userId: string) => {
-  const { data, error } = await supabase.from('quotes').delete().match({ id: quoteId, user_id: userId }).select();
+  const { data, error } = await dataApi.from('quotes').delete().match({ id: quoteId, user_id: userId }).select();
   if (error) throw error;
   return data && data.length > 0 ? data[0] : null;
 };
 
 export const getCompanySettings = async (userId: string) => {
-  const { data, error } = await supabase
+  const { data, error } = await dataApi
     .from('company_settings')
     .select('settings')
     .eq('user_id', userId)
@@ -283,7 +283,7 @@ export const upsertCompanySettings = async (userId: string, settings: any) => {
     settings: settings
   };
 
-  const { data, error } = await supabase
+  const { data, error } = await dataApi
     .from('company_settings')
     .upsert(payload, { onConflict: 'user_id' })
     .select()

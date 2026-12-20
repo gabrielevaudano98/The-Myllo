@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Trash2, Pencil, Check, X, Plus, Copy, ArrowUp, ArrowDown } from 'lucide-react';
 import { Button, Card, EmptyState, IconButton, InlineStatus, TextField } from '../../components/ui';
-import { QuoteModuleInstance, CustomModule, Quote } from '../types';
+import { QuoteModuleInstance, CustomModule, Quote } from '../../types';
 import { canMoveInstance, duplicateInstance, moveInstance, planTemplateToggle, removeInstance as withoutInstance, templateInstances, toggleTemplate as toggledTemplate, type MoveDirection } from '../domain/modules';
 import { canConfirmDraft, initialModuleEditor, isDraftDirty, moduleEditorReducer, type ModuleEditorAction, type ModuleEditorState } from '../domain/moduleEditor';
 import { RichTextEditor } from './RichTextEditor';

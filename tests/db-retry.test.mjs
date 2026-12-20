@@ -10,7 +10,7 @@ const compiled = await build({
       build.onResolve({ filter: /integrations\/neon\/client$/ }, () => ({ path: 'stub', namespace: 'test' }));
       build.onLoad({ filter: /.*/, namespace: 'test' }, () => ({
         contents: `
-          export const supabase = { from: (...args) => globalThis.__fakeDataApi(...args) };
+          export const dataApi = { from: (...args) => globalThis.__fakeDataApi(...args) };
           export const neonAuth = { getSession: (...args) => globalThis.__fakeReplaySession(...args) };
         `,
         loader: 'js',

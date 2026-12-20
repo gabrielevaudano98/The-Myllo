@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from './Button';
+import { Button } from '../../components/ui';
 import { cleanupPlan, formatBytes, summarizeEstimate, type CleanupCategory } from '../domain/storageUsage';
 import { cleanupStorage, getStorageReport, type StorageReport } from '../services/offline';
 

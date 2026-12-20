@@ -9,7 +9,7 @@ import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome'
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
 import AppLayout from './components/AppLayout';
-import { ConfirmationModal } from '../components/ConfirmationModal';
+import { ConfirmationModal } from './components/ConfirmationModal';
 import { InlineStatus, Skeleton, Button } from '../components/ui';
 import { useAuth } from './hooks/useAuth';
 import { useClientData } from './hooks/useClientData';
@@ -20,7 +20,7 @@ import { Home } from './pages/Home';
 import { NotFound } from './pages/NotFound';
 import { NewQuoteDialog } from './components/NewQuoteDialog';
 import { Loader2 } from 'lucide-react';
-import { ClientForm } from '../components/ClientForm';
+import { ClientForm } from './components/ClientForm';
 import { useMobileEnhancements } from './hooks/useMobileEnhancements';
 import * as offline from './services/offline';
 import { createSaveGuard, executeSettingsCommand, saveFeedback, type SettingsCommand, type SaveOutcome as SettingsSaveOutcome } from './domain/settingsSave';

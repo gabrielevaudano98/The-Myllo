@@ -1,6 +1,5 @@
 import React from 'react';
-import { Button } from './Button';
-import { Dialog } from './ui/Dialog';
+import { Button, Dialog } from '../../components/ui';
 
 interface ConfirmationModalProps {
   isOpen: boolean;

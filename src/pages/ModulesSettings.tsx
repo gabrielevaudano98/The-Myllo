@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BackLink } from '../components/BackLink';
 import { Button, InlineStatus } from '../../components/ui';
-import { ModulesSettingsSection } from '../../components/ModulesSettingsSection';
+import { ModulesSettingsSection } from '../components/ModulesSettingsSection';
 import { CompanySettings } from '../../types';
 import { saveFeedback, type SaveOutcome, type SettingsCommand } from '../domain/settingsSave';
 import '../styles/settings.css';

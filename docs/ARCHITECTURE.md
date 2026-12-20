@@ -16,6 +16,22 @@ SessionProvider → Workspace per identità → useClientData → IndexedDB e Ne
 - Il PDF usa l'identità in Impostazioni. I nuovi account partono con anagrafica vuota e cinque modelli modificabili per il cantiere. Verificare e correggere manualmente eventuali dati ereditati negli account già inizializzati. Nessuna riscrittura dello storico.
 - Per chi lavora da telefono, accesso diretto ai documenti per oggetto, numero o cliente. Le azioni distruttive sono separate dall'apertura. Riferimenti di progetto su GitHub: Nutlope/hallmark, midday-ai/midday, invoiceninja/web.
 
+## Struttura del codice (#37, ADR 0001/0005)
+Un solo albero per livello, nessun alias di re-export, nessun modulo senza importatori (garantito da `tests/architecture.test.mjs`).
+
+| Percorso | Contenuto |
+|---|---|
+| `index.html` → `index.tsx` | unico entrypoint (provider, tema, toaster) → `src/App.tsx` |
+| `src/pages/` | schermate (Home, archivi, editor, impostazioni, login) |
+| `src/components/` (+ `room-form/`) | componenti di funzionalità: form cliente, stanza, editor esterni/generici, PDF, impostazioni, sicurezza account |
+| `components/ui/` | primitivi del design system (ADR 0003), barrel `components/ui/index.ts`; resta alla radice in questa tranche per non spezzare #36 e i rami aperti, poi confluisce in `src/components/ui` |
+| `src/hooks/`, `src/contexts/`, `src/navigation/` | stato React e routing |
+| `src/services/` | adapter con effetti: `db.ts` (Neon Data API), `offline.ts` (IndexedDB e outbox), `auth.ts` (Neon Auth), `archiveSnapshot.ts`, `translation.ts`, PDF, log |
+| `src/integrations/neon/client.ts` | client concreti `neonAuth` e `dataApi` (ex `supabase`: nome legacy rimosso); importato **solo** da `src/services` (errore ESLint per la UI) |
+| `src/domain/` | funzioni pure (importi, validazioni, selettori) |
+| `src/constants/` | `defaults.ts` (impostazioni) e `rooms.ts` (preset stanze e pitture, ex `constants.ts` alla radice) |
+| `types.ts` (radice) | contratto dati unico (Quote, Client, CompanySettings…); l'alias `src/types.ts` e le dichiarazioni ambient `*.d.ts` duplicate sono stati rimossi. Resta alla radice perché lo importano ~80 file e i test Node (`../types.ts`): spostarlo è un codemod a parte quando i rami aperti sono integrati |
+
 ## Rischi e prossime modifiche
 1. Sincronizzazione. Al caricamento e al ritorno online si tenta prima di svuotare la coda. Se restano operazioni, la copia locale viene conservata. Una prima operazione bloccata richiede diagnosi prima che le successive possano proseguire. Prima di aumentare gli utenti, serializzare per documento, introdurre revisioni lato DB e impedire che il refresh sovrascriva modifiche pendenti. Simulare due schede e una disconnessione durante il salvataggio.
 2. Scalabilità. getClientsWithQuotes carica anche i dettagli. Separare indice paginato (cliente, numero, oggetto, totale, data) e dettaglio, poi spostare foto in storage privato con URL temporanei. Misurare i byte trasferiti prima della migrazione.
@@ -35,6 +51,6 @@ Accesso e cambio utente con due aziende, ricerca da telefono, creazione dei tre 
 ## Qualità automatica e confini (#35, #27)
 
 - Gate CI «checks» (`.github/workflows/quality.yml`): `npm run lint` (ESLint flat config), typecheck, scansione segreti (`scripts/secret-scan.mjs`, testata in `tests/secret-scan.test.mjs`), `npm audit --audit-level=high --omit=dev` (informativo finché restano advisory runtime, vedi ADR 0005), test, build con manifest, `check-bundle`, Playwright. Il job `visual` è separato.
-- I confini tra livelli sono errori ESLint (`no-restricted-imports`): il dominio non importa React, UI, hook o servizi; `components/ui` non importa pagine o servizi; i servizi non importano UI. Il debito noto resta in `warn` e non deve crescere.
+- I confini tra livelli sono errori ESLint (`no-restricted-imports`): il dominio non importa React, UI, hook o servizi; `components/ui` non importa pagine, servizi o adapter; i servizi non importano UI; pagine, componenti, hook e contesti non importano `integrations/*` (solo tramite `src/services`). `react-hooks/rules-of-hooks` è errore ovunque (#37: `QuoteEditor` diviso in guardia + editor). Il debito noto resta in `warn` e non deve crescere.
 - Decisioni: [0001 livelli](adr/0001-layered-architecture.md), [0002 offline/outbox](adr/0002-offline-outbox.md), [0003 design system](adr/0003-design-system.md), [0004 routing](adr/0004-routing.md), [0005 inventario e piano di migrazione](adr/0005-dependency-inventory.md). Rollback: [ROLLBACK.md](ROLLBACK.md).
 - Protezione del ramo `main` (check obbligatori) e DB di test per le anteprime Vercel sono impostazioni esterne al repository: non ancora configurate da qui.

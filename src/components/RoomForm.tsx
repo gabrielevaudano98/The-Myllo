@@ -1,23 +1,23 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalculatedRoom } from '../types';
-import { ROOM_PRESETS } from '../constants';
+import { CalculatedRoom } from '../../types';
+import { ROOM_PRESETS } from '../constants/rooms';
 import { Copy, X } from 'lucide-react';
-import { Button, Dialog, IconButton, InlineStatus, Menu, TextField } from './ui';
+import { Button, Dialog, IconButton, InlineStatus, Menu, TextField } from '../../components/ui';
 import { useRoomFormLogic } from '../hooks/useRoomFormLogic';
 import { DimensionsSection, measureFieldId } from './room-form/DimensionsSection';
 import { ExtrasSection } from './room-form/ExtrasSection';
 import { InternalSection } from './room-form/InternalSection';
-import { roomRows } from '../src/domain/roomLines';
-import { copyName, duplicateRoom, formatMeasure, measureBreakdown } from '../src/domain/roomMeasurements';
-import { money } from '../src/domain/quote';
-import type { MeasureField } from '../src/utils/roomMeasures';
-import '../src/styles/measure.css';
+import { roomRows } from '../domain/roomLines';
+import { copyName, duplicateRoom, formatMeasure, measureBreakdown } from '../domain/roomMeasurements';
+import { money } from '../domain/quote';
+import type { MeasureField } from '../utils/roomMeasures';
+import '../styles/measure.css';
 import toast from 'react-hot-toast';
-import { useAuth } from '../src/hooks/useAuth';
-import { roomSavedMessage, toSaveOutcome, type SaveOutcome } from '../src/domain/saveOutcome';
-import { createDraftWriter, discardRoomDraft, idbDraftStorage, loadRoomDraft, type RoomDraft } from '../src/services/roomDrafts';
+import { useAuth } from '../hooks/useAuth';
+import { roomSavedMessage, toSaveOutcome, type SaveOutcome } from '../domain/saveOutcome';
+import { createDraftWriter, discardRoomDraft, idbDraftStorage, loadRoomDraft, type RoomDraft } from '../services/roomDrafts';
 
 /** `close: false`: another write follows (the copy), so the owner keeps the form open. */
 export interface RoomSaveOptions { close?: boolean }

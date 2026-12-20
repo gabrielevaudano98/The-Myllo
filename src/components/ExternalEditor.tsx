@@ -1,8 +1,8 @@
 import React from 'react';
-import { WorkItem } from '../types';
-import { QuoteWorkItems } from '../src/components/QuoteWorkItems';
-import { NumberField } from './ui/NumberInput';
-import '../src/styles/measure.css';
+import { WorkItem } from '../../types';
+import { QuoteWorkItems } from './QuoteWorkItems';
+import { NumberField } from '../../components/ui/NumberInput';
+import '../styles/measure.css';
 
 interface Props {
   externalArea?: number;

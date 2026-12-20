@@ -1,4 +1,4 @@
-import { supabase } from '../integrations/neon/client';
+import { dataApi } from '../integrations/neon/client';
 import { Client, ClientInfo, Quote, QuoteType, UnreadableQuote } from '../../types';
 import { inspectQuoteRecord } from './db';
 import { ARCHIVE_PAGE_SIZE, readCompleteList, type ArchivePage, type CompleteArchive } from './archiveContract';
@@ -69,14 +69,14 @@ export function mapArchiveRows(clientsData: ClientRow[], quotesData: QuoteRow[])
 
 /** Read every page of the account's archive or throw; never returns a partial list. */
 export async function fetchCompleteArchive(userId: string, pageSize = ARCHIVE_PAGE_SIZE): Promise<CompleteArchive> {
-  const clients = await readCompleteList<ClientRow>((from, to) => supabase
+  const clients = await readCompleteList<ClientRow>((from, to) => dataApi
     .from('clients')
     .select('id, name, address, city, zip, province, tax_id, email, phone, created_at, pdf_language', { count: 'exact' })
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .range(from, to) as PromiseLike<ArchivePage<ClientRow>>, pageSize);
-  const quotes = await readCompleteList<QuoteRow>((from, to) => supabase
+  const quotes = await readCompleteList<QuoteRow>((from, to) => dataApi
     .from('quotes')
     .select('id, client_id, quote_data, quote_number, created_at', { count: 'exact' })
     .eq('user_id', userId)

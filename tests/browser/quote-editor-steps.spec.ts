@@ -137,11 +137,15 @@ test('summary saves a missing client email without sending anything', async ({ p
 });
 
 test('new quote dialog offers the three types with the editor wording', async ({ page }) => {
+  // The one new-quote flow (NewQuoteDialog, #39/#42); the old type-only modal was removed in #37.
   await page.goto('/tests/visual/quote.html?newquote=1');
   const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
   await expect(dialog).toBeVisible();
-  for (const name of [/Interni · pareti e soffitti/, /Esterni · facciate/, /Generico · altri lavori/]) {
-    await expect(dialog.getByRole('button', { name })).toBeVisible();
-  }
+  const types = dialog.getByRole('radiogroup', { name: 'Tipo di lavoro' });
+  for (const name of ['Interni', 'Esterni', 'Generico']) await expect(types.getByRole('radio', { name })).toBeVisible();
+  await expect(types.getByRole('radio', { name: 'Interni' })).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog).toContainText('Calcola le superfici stanza per stanza');
+  await types.getByRole('radio', { name: 'Esterni' }).click();
+  await expect(dialog).toContainText('Indica i metri quadrati e le lavorazioni');
   await expect(dialog.getByRole('button', { name: 'Annulla' })).toBeVisible();
 });

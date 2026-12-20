@@ -1,15 +1,15 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
-import { COMMON_EXTRAS, PAINT_TYPES } from '../../constants';
-import { Button, Dialog, IconButton, SegmentedControl, Select, TextField } from '../ui';
-import { NumberField } from '../ui/NumberInput';
-import { ExtraItem, SurfaceType } from '../../types';
-import { extraKind, isPaintingExtra, money, paintingIndex } from '../../src/domain/quote';
-import { roomRows, rowsCents, type RoomRow } from '../../src/domain/roomLines';
-import { ceilingRate } from '../../src/domain/ceilingPaint';
-import { formatMeasure } from '../../src/domain/roomMeasurements';
-import { UNIT_SHORT, UNIT_WORDS, type Billing } from '../../src/domain/workItemUnit';
-import { BILLING_OPTIONS, formatQty, UnitChangeDialog } from '../../src/components/QuoteWorkItems';
+import { COMMON_EXTRAS, PAINT_TYPES } from '../../constants/rooms';
+import { Button, Dialog, IconButton, SegmentedControl, Select, TextField } from '../../../components/ui';
+import { NumberField } from '../../../components/ui/NumberInput';
+import { ExtraItem, SurfaceType } from '../../../types';
+import { extraKind, isPaintingExtra, money, paintingIndex } from '../../domain/quote';
+import { roomRows, rowsCents, type RoomRow } from '../../domain/roomLines';
+import { ceilingRate } from '../../domain/ceilingPaint';
+import { formatMeasure } from '../../domain/roomMeasurements';
+import { UNIT_SHORT, UNIT_WORDS, type Billing } from '../../domain/workItemUnit';
+import { BILLING_OPTIONS, formatQty, UnitChangeDialog } from '../QuoteWorkItems';
 
 type Applied = NonNullable<ExtraItem['appliedSurface']>;
 

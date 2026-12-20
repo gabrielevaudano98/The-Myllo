@@ -15,8 +15,8 @@ export class TranslationAbortError extends Error {
 const getAccessToken = async (): Promise<string | null> => {
   try {
     // Loaded lazily so an unconfigured client never breaks local translation.
-    const { supabase } = await import('../integrations/neon/client');
-    const { data } = await supabase.auth.getSession();
+    const { dataApi } = await import('../integrations/neon/client');
+    const { data } = await dataApi.auth.getSession();
     return data?.session?.access_token ?? null;
   } catch {
     return null;
