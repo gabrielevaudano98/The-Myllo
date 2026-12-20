@@ -22,3 +22,23 @@ jobs:
       - run: node scripts/check-bundle.mjs
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run test:browser
+  visual:
+    # Pixel regression. Separate job so functional checks never depend on font rasterisation.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run test:visual
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: visual-diff-report
+          path: |
+            playwright-report-visual/
+            test-results-visual/
+          retention-days: 14
