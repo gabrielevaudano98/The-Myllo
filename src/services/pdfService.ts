@@ -12,6 +12,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable/es';
 import QRCode from 'qrcode';
 import { resolveQrTarget } from "../domain/qrTarget";
+import { scaledSize } from '../domain/emailAttachment';
 import { buildPdfImageItems, type PdfImageSelection } from '../domain/pdfImages';
 import { planPdfImage, type SkippedPdfImage } from '../utils/pdfImageFormat';
 
@@ -49,7 +50,7 @@ export interface PdfGenerationOptions {
   translationCache?: Map<string, string>;
 }
 
-export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean, excludeQr?: boolean, imageSelection?: PdfImageSelection } & PdfGenerationOptions): Promise<jsPDF> => {
+export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean, excludeQr?: boolean, imageSelection?: PdfImageSelection, imageOptimization?: { maxDimension: number; quality: number } } & PdfGenerationOptions): Promise<jsPDF> => {
   const signal = options?.signal;
   const throwIfAborted = () => { if (signal?.aborted) throw new TranslationAbortError(); };
   throwIfAborted();
@@ -374,6 +375,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
 
   const skippedImages: SkippedPdfImage[] = [];
   let photoCounter = 0;
+  let embeddedCount = 0;
   if (includeImages) {
     const allItems = buildPdfImageItems(quote);
     const byKey = new Map(allItems.map(item => [item.key, item]));
@@ -388,7 +390,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
       const ratio = image.height / image.width;
       const width = Math.min(contentWidth, 108 / ratio);
       const height = width * ratio;
-      const embedded = embedPhoto(photo.dataUrl, image);
+      const embedded = embedPhoto(photo.dataUrl, image, options?.imageOptimization);
       if (!embedded) { skippedImages.push({ index: photoIndex, caption: photo.caption || photo.groupTitle, reason: 'Formato immagine non supportato' }); continue; }
       if (currentGroup !== photo.groupId) {
         newPage();
@@ -398,6 +400,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
       reserve(height + 8);
       doc.addImage(embedded.data, embedded.format, margin + (contentWidth - width) / 2, currentY, width, height);
       currentY += height + 5;
+      embeddedCount++;
       if (photo.caption) flow(await safeTranslate(photo.caption));
       currentY += 7;
     }
@@ -432,6 +435,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
 
   throwIfAborted();
   skippedPdfImages.set(doc, skippedImages);
+  embeddedPdfImages.set(doc, embeddedCount);
   untranslatedBlocks.set(doc, [...untranslated.values()]);
   return doc;
 }
@@ -440,14 +444,33 @@ const untranslatedBlocks = new WeakMap<object, UntranslatedBlock[]>();
 /** Blocks whose remote translation failed (timeout, network, bad response): shown untranslated or with local fallback. */
 export const getUntranslatedBlocks = (doc: object): UntranslatedBlock[] => untranslatedBlocks.get(doc) ?? [];
 
+const embeddedPdfImages = new WeakMap<object, number>();
+/** Number of photos actually embedded in the given PDF. */
+export const getEmbeddedPdfImageCount = (doc: object): number => embeddedPdfImages.get(doc) ?? 0;
+
 const skippedPdfImages = new WeakMap<object, SkippedPdfImage[]>();
 /** Photos that could not be embedded in the given PDF (empty when all were inserted). */
 export const getSkippedPdfImages = (doc: object): SkippedPdfImage[] => skippedPdfImages.get(doc) ?? [];
 
 /** Returns data jsPDF can embed natively, converting WebP/AVIF/rotated JPEG through canvas. */
-function embedPhoto(dataUrl: string, image: HTMLImageElement): { data: string; format: 'JPEG' | 'PNG' } | null {
+function embedPhoto(dataUrl: string, image: HTMLImageElement, optimize?: { maxDimension: number; quality: number }): { data: string; format: 'JPEG' | 'PNG' } | null {
   const plan = planPdfImage(dataUrl);
   if (plan.detected === 'unknown') return null;
+  if (optimize) {
+    // Light copy for email: downscale and recompress; the stored original is untouched.
+    try {
+      const size = scaledSize(image.naturalWidth || image.width, image.naturalHeight || image.height, optimize.maxDimension);
+      const canvas = document.createElement('canvas');
+      canvas.width = size.width;
+      canvas.height = size.height;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size.width, size.height);
+        ctx.drawImage(image, 0, 0, size.width, size.height);
+        return { data: canvas.toDataURL('image/jpeg', optimize.quality), format: 'JPEG' };
+      }
+    } catch { /* fall through to the normal path */ }
+  }
   if (!plan.convert && plan.pdfFormat) return { data: dataUrl, format: plan.pdfFormat };
   try {
     const canvas = document.createElement('canvas');

@@ -17,6 +17,7 @@ import { RoomForm } from '../../components/RoomForm';
 import { ArrowRight, Download, Undo2, Redo2 } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
+import { LightCopyDialog } from '../../components/LightCopyDialog';
 import { resolveQrTarget } from '../domain/qrTarget';
 import { LanguageSelectModal } from '../components/LanguageSelectModal';
 import { canPrewarmPdf, preparePdfExport, loadPdfService, pdfPrepared } from '../services/pdfLoader';
@@ -107,6 +108,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [isLangModalOpen, setIsLangModalOpen] = useState(false);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
+  const pdfImageCount = useRef(0);
   const [qrNote, setQrNote] = useState('');
   const [pdfName, setPdfName] = useState('');
   const [pdfDelivery, setPdfDelivery] = useState<{ quote: Quote; client: ClientInfo } | null>(null);
@@ -118,7 +120,19 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   const [emailBusy, setEmailBusy] = useState(false);
   // Set by "Vai al campo": shows a way back to the summary after the correction.
   const [returnToSummary, setReturnToSummary] = useState(false);
-  const { handleSendEmail, isSendingEmail } = useQuoteEmail(pdfDoc, pdfName, pdfDelivery?.client || selectedClientInfo, pdfDelivery?.quote || localQuote);
+  // Options of the last generation, so the email can rebuild an optimized copy without touching pdfDoc.
+  const lastPdfRun = useRef<{ lang: string; options: Record<string, unknown>; quote: Quote; client: ClientInfo } | null>(null);
+  const { handleSendEmail, isSendingEmail, lightCopyOffer, confirmLightCopy, dismissLightCopy } = useQuoteEmail(
+    pdfDoc, pdfName, pdfDelivery?.client || selectedClientInfo, pdfDelivery?.quote || localQuote,
+    { originalImageCount: pdfDoc ? pdfImageCount.current : 0, build: async tier => {
+      const run = lastPdfRun.current;
+      if (!run) throw new Error('Rigenera il PDF prima di inviare.');
+      const { generatePDF, getEmbeddedPdfImageCount } = await loadPdfService();
+      const doc = await generatePDF(run.quote, run.client, companySettings, {
+        ...run.options, translationCache: translationCache.current, imageOptimization: { maxDimension: tier.maxDimension, quality: tier.quality },
+      } as never);
+      return { doc, imageCount: getEmbeddedPdfImageCount(doc) };
+    } });
 
   const history = useRef<HistoryState<EditSnapshot>>(emptyHistory());
   const historyQuoteId = useRef(selectedQuote.id);
@@ -294,7 +308,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
     
     try {
       await preparePdfExport();
-      const { generatePDF, getSkippedPdfImages, getUntranslatedBlocks } = await loadPdfService();
+      const { generatePDF, getSkippedPdfImages, getUntranslatedBlocks, getEmbeddedPdfImageCount } = await loadPdfService();
       const doc = await generatePDF(quoteSnapshot, clientSnapshot, companySettings, {
         ...options, signal: controller.signal, translationCache: translationCache.current,
         onProgress: ({ completed, total }) => showProgress(`Traduzione ${completed}/${total}…`),
@@ -306,6 +320,8 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       if (doc) {
         const qr = resolveQrTarget(companySettings.website);
         setQrNote(options.hideFooter || options.excludeQr ? 'QR escluso dal PDF.' : qr.ok ? `Il QR del PDF apre ${qr.url}` : `QR non inserito: ${qr.message}`);
+        pdfImageCount.current = getEmbeddedPdfImageCount(doc);
+        lastPdfRun.current = { lang: selectedLang, options: { ...options }, quote: quoteSnapshot, client: clientSnapshot };
         setPdfDoc(doc);
         setPdfDelivery({ quote: quoteSnapshot, client: clientSnapshot });
         setPdfName(`Preventivo_${localQuote.quoteNumber || localQuote.id.slice(0, 6)}.pdf`);
@@ -572,6 +588,8 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
       <PdfViewerModal qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? clientEmail} onSaveEmail={onUpdateClient ? saveClientEmail : undefined}
         onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}
         isSending={isSendingEmail} isOpen={isPdfModalOpen && canFinalize} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
+      {lightCopyOffer && <LightCopyDialog {...lightCopyOffer} recipient={(pdfDelivery?.client || selectedClientInfo).email} busy={isSendingEmail}
+        onConfirm={() => void confirmLightCopy()} onCancel={dismissLightCopy} />}
     </div>
   );
 };
