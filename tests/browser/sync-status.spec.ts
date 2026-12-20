@@ -74,7 +74,7 @@ test('queue status distinguishes unreadable, waiting, replay error and confirmed
   await seed.close();
   await installQueueReadProbe(page);
   await page.goto('/');
-  await expect(page.getByText('Cliente sintetico archivio')).toBeVisible();
+  await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
 
   const strip = page.locator('.workspace-sync');
   const live = strip.getByRole('status');
@@ -146,7 +146,7 @@ test('queue status distinguishes unreadable, waiting, replay error and confirmed
   await expect(strip.locator('time')).toBeVisible();
   expect(await live.evaluate(node => node === window.syncStatusProbe.liveNode)).toBe(true);
   await expect(strip).not.toContainText('dati aggiornati');
-  await expect(page.getByText('Cliente sintetico archivio')).toBeVisible();
+  await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('queue-confirmed-empty.png') });
 });
 
@@ -164,13 +164,13 @@ test('#101 a newer-format outbox entry is kept and asks for an app update instea
   await installQueueReadProbe(page);
   await page.addInitScript(() => { window.syncStatusProbe.failRead = false; });
   await page.goto('/');
-  await expect(page.getByText('Cliente sintetico archivio')).toBeVisible();
+  await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   const strip = page.locator('.workspace-sync');
   await expect(strip).toHaveAttribute('data-sync-state', 'unsupported');
   await expect(strip.getByRole('status')).toHaveText(/Una modifica richiede una versione più recente di Myllo ed è conservata sul dispositivo/);
   await expect(strip).not.toContainText('Coda locale vuota.');
   await strip.getByRole('button', { name: 'Aggiorna l’app' }).click();
-  await expect(page.getByText('Cliente sintetico archivio')).toBeVisible();
+  await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   await expect(strip).toHaveAttribute('data-sync-state', 'unsupported');
   const queue = await page.evaluate(async scope => {
     const fixturePath = '/tests/visual/offline-recovery.tsx';

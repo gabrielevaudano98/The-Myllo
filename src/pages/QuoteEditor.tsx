@@ -44,6 +44,8 @@ interface QuoteEditorProps {
   onSaveRoom: (quote: Quote) => SaveOutcome | boolean | Promise<SaveOutcome | boolean>;
   onCancelRoom: () => void;
   onBack: () => void;
+  /** Name of the back destination (#41): «Preventivi», the client's name, «Home». */
+  backLabel?: string;
   onCompleteProfile?: () => void;
   onUpdateQuote?: (updated: Quote) => void | boolean | Promise<void | boolean>;
   /** Persists a client edit (only the email is changed here). Must not navigate away. */
@@ -69,7 +71,7 @@ const validateDiscountText = (quote: Quote, text: string) => {
 };
 
 export const QuoteEditor: React.FC<QuoteEditorProps> = ({
-  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, onCompleteProfile, onUpdateQuote, onUpdateClient, isRoomFormActive = false
+  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, backLabel = 'Cliente', onCompleteProfile, onUpdateQuote, onUpdateClient, isRoomFormActive = false
 }) => {
   if (!selectedQuote || !selectedClientInfo) return null;
 
@@ -403,7 +405,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
   };
 
   if (needsPricingReview) return <section className="book quote-panel quote-review space-y-4">
-    <button className="quiet" onClick={onBack} disabled={reviewSaving}>‹ Cliente</button>
+    <button className="quiet" onClick={onBack} disabled={reviewSaving}>‹ {backLabel}</button>
     <h1 className="font-serif text-3xl">Controlla gli importi</h1>
     <p>Gli importi salvati richiedono una verifica. Correggi lo sconto se necessario e conferma i nuovi importi prima di modificare o inviare il documento.</p>
     <div className="entry"><div><strong>Totale salvato</strong><small>Importo originario</small></div><b>{money(storedAmount)}</b></div>
@@ -480,7 +482,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({
           <div className="quote-editor-header">
             <button type="button" className="quiet" onClick={() => leaveModuleEditor(() => {
               if (parseDiscountText(discountTextRef.current) !== null || window.confirm('Lo sconto non valido non è stato salvato. Uscire comunque?')) onBack();
-            })} disabled={writeStatus !== 'ready'}>‹ Cliente</button>
+            })} disabled={writeStatus !== 'ready'}>‹ {backLabel}</button>
             <div className="min-w-0">
               <h1>Preventivo {quoteLabel(localQuote)}</h1>
               <p className="quote-muted">{selectedClientInfo.name}</p>

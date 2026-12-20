@@ -1,17 +1,14 @@
 import { getReplayStatus, queueStatus, processQueue, retryQueueEntry, type BlockedOperation } from '../services/offline';
 import { useAuth } from '../hooks/useAuth';
 import React from 'react';
-import { AlertCircle, CheckCircle2, Clock3, CloudOff, RefreshCw, Settings, UsersRound, FileText } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock3, CloudOff, RefreshCw } from 'lucide-react';
+import { AppNav, navSections } from './AppNav';
+import type { Section } from '../navigation/routes';
 
 export function Brand() {
   return <div className="brand"><img alt="" width="40" height="40" src="/mark.svg"/>Myllo</div>;
 }
-export type WorkspaceSection = 'clients' | 'quotes' | 'settings';
-const sections = [
-  { id: 'clients', label: 'Clienti', Icon: UsersRound },
-  { id: 'quotes', label: 'Preventivi', Icon: FileText },
-  { id: 'settings', label: 'Impostazioni', Icon: Settings },
-] as const;
+export type WorkspaceSection = Section;
 
 type QueueRead = { kind: 'checking' } | { kind: 'unknown' } | { kind: 'known'; count: number; quarantined: number; held: number; blocked: number; waiting: number; blockedOperations: BlockedOperation[]; hasUnsupportedOperation: boolean };
 type ReplayStatus = ReturnType<typeof getReplayStatus>;
@@ -168,11 +165,8 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
   const certainAt = view.replay.lastConfirmedAt ?? view.lastReadAt;
   const certainLabel = view.replay.lastConfirmedAt != null ? 'Ultima sincronizzazione certa' : 'Ultima verifica certa della coda';
   return <header className="mast workspace-header"><div className="workspace-header-inner"><Brand/>
-    {onNavigate ? <nav className="workspace-nav" aria-label="Navigazione principale">
-      {sections.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => onNavigate(id)}>
-        <Icon size={19} aria-hidden="true"/><span>{label}</span>
-      </button>)}
-    </nav> : <span className="workspace-section">{sections.find(item => item.id === section)?.label}</span>}
+    {onNavigate ? <AppNav section={section} onNavigate={onNavigate}/>
+      : <span className="workspace-section">{navSections.find(item => item.id === section)?.label}</span>}
   </div>
   <div className="workspace-sync" data-sync-state={state}>
     <div className="workspace-sync-message">

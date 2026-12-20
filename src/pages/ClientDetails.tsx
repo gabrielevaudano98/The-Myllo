@@ -12,6 +12,8 @@ import SubjectModal from '../components/SubjectModal';
 interface ClientDetailsProps {
   client?: Client | null;
   onBack: () => void;
+  /** Name of the back destination (#41), e.g. «Clienti», «Home». */
+  backLabel?: string;
   onEditClient: () => void;
   onCreateQuote: (type: QuoteType, subject?: string) => void | Promise<void>;
   onOpenQuote: (quoteId: string) => void;
@@ -21,6 +23,7 @@ interface ClientDetailsProps {
 export const ClientDetails: React.FC<ClientDetailsProps> = ({
   client,
   onBack,
+  backLabel = 'Clienti',
   onEditClient,
   onCreateQuote,
   onOpenQuote,
@@ -63,7 +66,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({
       <QuoteTypeModal isOpen={isTypeOpen} onClose={() => setIsTypeOpen(false)} onSelect={(t: QuoteType) => { setIsTypeOpen(false); handleTypeSelect(t); }} />
       <SubjectModal isOpen={isSubjectOpen} initial={''} onCancel={() => { setIsSubjectOpen(false); setPendingType(null); }} onConfirm={handleSubjectConfirm} isBusy={isCreating} error={createError} />
 
-      <button className="quiet" onClick={onBack}>‹ Archivio</button>
+      <button className="quiet" onClick={onBack}>‹ {backLabel}</button>
       <div className="line flex-wrap">
         <h1 className="font-serif text-3xl">{client.info.name}</h1>
         <button className="quiet" id="edit-client-action" onClick={onEditClient}>Modifica contatti</button>

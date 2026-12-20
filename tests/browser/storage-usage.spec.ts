@@ -42,8 +42,8 @@ for (const withEstimate of [true, false]) {
       Object.defineProperty(navigator, 'storage', { configurable: true, value: withEstimate ? { estimate: async () => ({ usage: 90 * 1024 * 1024, quota: 100 * 1024 * 1024 }) } : undefined });
     }, { withEstimate });
     await page.goto('/');
-    await expect(page.getByText('Cliente sintetico archivio')).toBeVisible();
-    await page.getByRole('button', { name: 'Impostazioni' }).first().click();
+    await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
+    await page.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('link', { name: 'Impostazioni' }).click();
 
     const panel = page.getByTestId('storage-panel');
     await expect(panel).toBeVisible();
