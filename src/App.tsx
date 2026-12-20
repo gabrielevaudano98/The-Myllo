@@ -335,6 +335,8 @@ const Workspace: React.FC = () => {
             initialData={route.name === 'client-edit' && selectedClient ? selectedClient.info : undefined}
             existingClients={clientInfos}
             onSave={route.name === 'client-edit' ? handleUpdateClient : handleCreateClient}
+            // The form confirms unsaved changes itself; the duplicate replaces the form in history.
+            onOpenExisting={client => navigate({ name: 'client', clientId: client.id }, { replace: true, force: true })}
             onCancel={() => back({ force: true })}
           />
         </div>;

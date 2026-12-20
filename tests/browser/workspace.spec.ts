@@ -32,7 +32,9 @@ test('registry search, empty state, customer and form in light and dark', async 
   await assertNoHorizontalOverflow(page);
   await page.getByRole('button', { name: 'Tema', exact: true }).click();
   await page.getByRole('button', { name: 'Modifica contatti' }).click();
-  await expect(page.getByText('Inserisci un nome.')).toBeVisible();
+  await page.locator('#client-name').fill('');
+  await page.getByRole('button', { name: 'Salva modifiche' }).click();
+  await expect(page.getByText('Inserisci un nome.').first()).toBeVisible();
   await assertNoHorizontalOverflow(page);
   await page.screenshot({ path: test.info().outputPath('customer-form.png'), fullPage: true });
 });
@@ -136,8 +138,9 @@ test('short names and formatted telephone search across archives', async ({ page
     const name = page.locator('#client-name');
     const save = page.getByRole('button', { name: /Salva Modifiche/i });
     await name.fill('   ');
-    await expect(page.getByText('Inserisci un nome.')).toBeVisible();
-    await expect(save).toBeDisabled();
+    await save.click();
+    await expect(page.locator('#client-name-error')).toHaveText('Inserisci un nome.');
+    await expect(page.getByRole('alert')).toContainText('C’è un campo da correggere');
     await name.fill(value);
     await save.click();
     await expect(page.getByRole('heading', { name: expected, exact: true })).toBeVisible();
