@@ -181,6 +181,21 @@
       "reviewAfter": "2026-12-21T00:39:30.487Z",
       "pr": 160,
       "checkpoint": "PR #160 head 2b207ad52a2f7e3ec868fd5c438817088cd10ae6. Independent review favorable for scoped increment; exact local/CI/preview gates pending; acceptance residuals explicitly remain open. No prod data; do not duplicate."
+    },
+    {
+      "id": "astra-20261220-merge-cedar",
+      "role": "Astra",
+      "issues": [],
+      "paths": [
+        "@merge/main"
+      ],
+      "baseSha": "9def36d172b44a4bbcbc589ea6b504abd48387d3",
+      "branch": "main",
+      "state": "working",
+      "updatedAt": "2026-12-20T20:56:04.397Z",
+      "reviewAfter": "2026-12-20T21:56:04.397Z",
+      "pr": 161,
+      "checkpoint": "Integrate #161 exact head after 396 Node/546 browser/26 visual local and exact GitHub 50678015130 SUCCESS, preview READY; verify main and PR before merge. No provider changes."
     }
   ]
 }
