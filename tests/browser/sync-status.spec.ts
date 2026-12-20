@@ -148,6 +148,14 @@ test('queue status distinguishes unreadable, waiting, replay error and confirmed
   await expect(strip).not.toContainText('dati aggiornati');
   await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('queue-confirmed-empty.png') });
+  // The quiet state is a single icon: its status appears only on hover/focus.
+  const tooltip = strip.locator('.workspace-sync-tooltip');
+  await expect(tooltip).toBeHidden();
+  await strip.focus();
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText('Sincronizzato');
+  await expect(tooltip).toContainText('Ultima sincronizzazione riuscita');
+  await page.screenshot({ path: test.info().outputPath('queue-confirmed-tooltip.png') });
 });
 
 test('#101 a newer-format outbox entry is kept and asks for an app update instead of being dropped', async ({ context, page }) => {

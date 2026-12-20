@@ -84,13 +84,8 @@ function syncPresentation(view: SyncView) {
 }
 
 const timeFormatter = new Intl.DateTimeFormat('it-IT', { dateStyle: 'short', timeStyle: 'short' });
-const clockFormatter = new Intl.DateTimeFormat('it-IT', { timeStyle: 'short' });
-const dayClockFormatter = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-// Compact time for the quiet header chip: "23:49" today, "19 dic, 23:49" before.
-const compactTime = (at: number) => new Date(at).toDateString() === new Date().toDateString()
-  ? clockFormatter.format(at) : dayClockFormatter.format(at);
-// States that need nothing from the user stay a small chip in the header; the
-// others become a full-width notice with their action.
+// States that need nothing from the user are a single small icon at the end of
+// the header (details on hover/focus); the others become a full-width notice.
 const quietStates = new Set(['confirmed', 'unknown', 'syncing']);
 
 export function Header({ section, onNavigate }: { section: WorkspaceSection; onNavigate?: (section: WorkspaceSection) => void }) {
@@ -198,7 +193,12 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
   return <header className="mast workspace-header"><div className="workspace-header-inner"><Brand/>
     {onNavigate ? <AppNav section={section} onNavigate={onNavigate}/>
       : <span className="workspace-section">{navSections.find(item => item.id === section)?.label}</span>}
-  <div className="workspace-sync" data-sync-state={state} data-sync-tone={quiet ? 'quiet' : 'notice'} title={quiet ? certainTitle : undefined}>
+  <div className="workspace-sync" data-sync-state={state} data-sync-tone={quiet ? 'quiet' : 'notice'} tabIndex={quiet ? 0 : undefined}>
+    {/* Quiet states show only an icon; this visual tooltip repeats the status
+        on hover/focus. Screen readers read the live region and time below. */}
+    {quiet && <span className="workspace-sync-tooltip" aria-hidden="true">
+      <strong>{text}</strong>{certainTitle && <span>{certainTitle}</span>}
+    </span>}
     <div className="workspace-sync-message">
       <Icon aria-hidden="true" size={quiet ? 16 : 18} className="workspace-sync-icon" />
       {/* Keep the live region mounted; identical messages do not create a new
@@ -210,7 +210,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
         {certainAt == null
           ? (quiet ? null : 'Nessuna verifica ancora.')
           : quiet
-            ? <><span className="workspace-sync-sr">{certainLabel}: </span><time dateTime={new Date(certainAt).toISOString()}>{compactTime(certainAt)}</time></>
+            ? <>{certainLabel}: <time dateTime={new Date(certainAt).toISOString()}>{timeFormatter.format(certainAt)}</time></>
             : <>{certainLabel}: <time dateTime={new Date(certainAt).toISOString()}>{timeFormatter.format(certainAt)}</time></>}
       </span>
       {action && <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={onAction}>{action}</button>}

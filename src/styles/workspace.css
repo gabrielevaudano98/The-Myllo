@@ -103,20 +103,39 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 .workspace-sync { min-width: 0; color: var(--color-ink-muted); font-size: var(--text-caption); line-height: 1.35; }
 .workspace-sync-message, .workspace-sync-detail { min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
 .workspace-sync-icon { flex: 0 0 auto; }
-.workspace-sync-sr {
+
+/* Quiet: one small icon; status and time are visually hidden (still read by
+   screen readers) and shown in a tooltip on hover or keyboard focus. */
+.workspace-sync[data-sync-tone="quiet"] {
+  position: relative; flex: 0 0 auto; display: inline-grid; place-items: center;
+  width: 32px; height: 32px; border-radius: var(--radius-pill); cursor: default;
+}
+.workspace-sync[data-sync-tone="quiet"]:hover { background: var(--color-sunken); }
+.workspace-sync[data-sync-tone="quiet"]:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.workspace-sync[data-sync-tone="quiet"] .workspace-sync-message { gap: 0; }
+.workspace-sync[data-sync-tone="quiet"] [role="status"],
+.workspace-sync[data-sync-tone="quiet"] .workspace-sync-detail {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
-
-/* Quiet chip */
-.workspace-sync[data-sync-tone="quiet"] {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
-  min-height: 32px; padding: 4px 12px 4px 10px; border-radius: var(--radius-pill);
-  background: var(--color-sunken); white-space: nowrap;
+.workspace-sync-tooltip {
+  position: absolute; z-index: var(--z-sticky); top: calc(100% + 6px); right: 0;
+  display: grid; gap: 2px; width: max-content; max-width: min(280px, calc(100vw - 32px));
+  padding: 8px 12px; border-radius: var(--radius-md);
+  background: var(--color-ink); color: var(--color-surface); box-shadow: var(--shadow-2);
+  font-size: var(--text-caption); line-height: 1.35; text-align: start; white-space: normal;
+  opacity: 0; visibility: hidden; transform: translateY(-2px); pointer-events: none;
 }
-.workspace-sync[data-sync-tone="quiet"] .workspace-sync-message { gap: 6px; color: var(--color-ink); font-weight: var(--weight-medium); }
-.workspace-sync[data-sync-tone="quiet"] .workspace-sync-time:not(:empty)::before { content: "·"; margin-inline-end: 6px; color: var(--color-ink-muted); }
-.workspace-sync[data-sync-tone="quiet"] .workspace-sync-time { font-variant-numeric: tabular-nums; }
+.workspace-sync-tooltip strong { font-weight: var(--weight-semibold); }
+/* Fades in after a short delay, as any tooltip, so passing over the icon does
+   not flash it; it disappears at once. */
+.workspace-sync[data-sync-tone="quiet"]:is(:hover, :focus) .workspace-sync-tooltip {
+  opacity: 1; visibility: visible; transform: none;
+  transition: opacity var(--duration-fast) var(--ease-out) 250ms, transform var(--duration-fast) var(--ease-out) 250ms, visibility 0s 250ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-sync[data-sync-tone="quiet"]:is(:hover, :focus) .workspace-sync-tooltip { transform: none; transition: visibility 0s 250ms; }
+}
 .workspace-sync[data-sync-state="confirmed"] .workspace-sync-icon { color: var(--color-success); }
 .workspace-sync[data-sync-state="unknown"] .workspace-sync-icon,
 .workspace-sync[data-sync-state="syncing"] .workspace-sync-icon { color: var(--color-ink-muted); animation: ui-spin 1.2s linear infinite; }
@@ -157,16 +176,7 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 @media (prefers-reduced-motion: reduce) {
   .workspace-sync .workspace-sync-icon { animation: none; }
 }
-/* Tablet: the header nav already fills the row, so the chip keeps only its
-   icon and time (the full status stays in the live region and the title). */
-@media (min-width: 600px) and (max-width: 860px) {
-  .workspace-sync[data-sync-tone="quiet"] [role="status"] {
-    position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
-  }
-  .workspace-sync[data-sync-tone="quiet"] .workspace-sync-time:not(:empty)::before { content: none; }
-}
 @media (max-width: 599px) {
-  .workspace-sync[data-sync-tone="quiet"] { padding-inline: 8px 10px; }
   .workspace-sync[data-sync-tone="notice"] { padding: 10px 10px 10px 12px; }
   .workspace-sync[data-sync-tone="notice"] .workspace-sync-detail { width: 100%; padding-inline-start: 26px; justify-content: space-between; }
   .workspace-sync[data-sync-tone="notice"] .workspace-sync-time { flex: 1 1 120px; }
