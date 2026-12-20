@@ -1,4 +1,4 @@
-import { customerMatches } from '../domain/customer';
+import { customerMatches, customerDescriptor } from '../domain/customer';
 import '../styles/registry.css';
 import React from 'react';
 import { Client } from '../../types';
@@ -66,10 +66,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
       <button onClick={() => onOpenQuote(q.id,info.id)}>
         <span><strong>{q.subject || 'Preventivo ' + quoteLabel(q)}</strong><small>{info.name} · {quoteLabel(q)} · {q.date}</small></span>
         <b>{money(q.totalCost)}</b><ChevronRight size={17}/>
-      </button></div>) : filteredClients.map(({info,quotes}) => <div className="entry" key={info.id}>
-      <button onClick={() => onOpenClient(info.id)}>
+      </button></div>) : filteredClients.map(({info,quotes}) => <div className="entry" key={info.id} data-client-id={info.id}>
+      <button onClick={() => onOpenClient(info.id)} aria-label={'Apri cliente ' + info.name + ', ' + customerDescriptor(info)}>
         <i aria-hidden>{info.name.slice(0,1)}</i>
-        <span><strong>{info.name}</strong><small>{[info.city,info.phone].filter(Boolean).join(' · ')}</small></span>
+        <span><strong>{info.name}</strong><small>{customerDescriptor(info)}</small></span>
         <small>{quotes.length} {quotes.length === 1 ? 'preventivo' : 'preventivi'}</small><ChevronRight size={17}/>
       </button>
       <button className="remove" aria-label={'Elimina cliente ' + info.name} onClick={() => onDeleteClient(info.id)}><Trash2 size={16}/></button>

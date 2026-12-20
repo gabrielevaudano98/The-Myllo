@@ -1,4 +1,5 @@
 import '../styles/registry.css';
+import { customerDescriptor } from '../domain/customer';
 import { money, quoteLabel } from '../domain/quote';
 import React, { useRef, useState } from 'react';
 import { Client } from '../../types';
@@ -68,7 +69,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({
         <button className="quiet" onClick={onEditClient}>Modifica contatti</button>
       </div>
       <div className="flex flex-wrap gap-4 text-sm">
-        {client.info.city}
+        <span data-testid="client-summary">{customerDescriptor(client.info)}</span>
         {client.info.phone && <a className="underline" href={'tel:'+client.info.phone}>{client.info.phone}</a>}
         {client.info.email && <a className="underline break-all" href={'mailto:'+client.info.email}>{client.info.email}</a>}
       </div>

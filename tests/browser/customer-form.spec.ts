@@ -140,3 +140,18 @@ test('a failed creation retains intended ID and ignores repeated submit while sa
   expect(results[0]).toEqual(results[1]);
   expect(results[0].id).toBeTruthy();
 });
+
+test('double tap during 3 s latency sends one command; timeout retry reuses the same ID', async ({ page }) => {
+  await page.goto(fixture + '?failFirst&slow');
+  await nameInput(page).fill('Mario Rossi');
+  const submit = page.getByRole('button', { name: 'Crea cliente' });
+  await submit.dblclick();
+  await expect(page.getByRole('button', { name: 'Salvataggio…' })).toBeDisabled();
+  await expect(page.getByRole('alert')).toContainText('Non è stato possibile salvare', { timeout: 6000 });
+  expect(await attempts(page)).toHaveLength(1);
+  await page.getByRole('button', { name: 'Crea cliente' }).click();
+  await expect(saved(page)).toBeVisible();
+  const results = await attempts(page);
+  expect(results).toHaveLength(2);
+  expect(results[1].id).toBe(results[0].id);
+});

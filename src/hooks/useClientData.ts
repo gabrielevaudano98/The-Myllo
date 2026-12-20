@@ -236,10 +236,14 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     if (!validCustomerName(info.name)) throw new Error('Nome cliente obbligatorio');
     info = { ...info, name: normalizeCustomerName(info.name) };
     revision.current++;
-    const id = crypto.randomUUID();
-    const client: ClientInfo = { ...info, id, createdAt: new Date().toISOString(), pdfLanguage: info.pdfLanguage || 'it' };
+    // Reuse the attempt identity so a retry replaces the staged command instead of
+    // creating a second customer; homonyms keep different IDs.
+    const id = info.id || crypto.randomUUID();
+    const client: ClientInfo = { ...info, id, createdAt: info.createdAt || new Date().toISOString(), pdfLanguage: info.pdfLanguage || 'it' };
     await offline.stageClient(client, 'createClient', userId);
-    setClients(prev => [{ info: client, quotes: [] }, ...prev]);
+    setClients(prev => prev.some(c => c.info.id === id)
+      ? prev.map(c => c.info.id === id ? { ...c, info: client } : c)
+      : [{ info: client, quotes: [] }, ...prev]);
     if (navigator.onLine) offline.scheduleSync(userId);
     return client;
   }, [isAuthenticated, userId]);

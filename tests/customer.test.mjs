@@ -20,3 +20,14 @@ test('shared phone suffix returns both clients; prefix narrows results', () => {
   assert.deepEqual(clients.filter(c => customerMatches(c, '123 4567')).map(c => c.name), ['A', 'B']);
   assert.deepEqual(clients.filter(c => customerMatches(c, '+39 011 1234567')).map(c => c.name), ['A']);
 });
+
+import { customerDescriptor, homonymIds } from '../src/domain/customer.ts';
+test('homonyms stay distinguishable by city and contact, contact-less ones say so', () => {
+  const a = { id: 'a', name: 'Mario Rossi', city: 'Torino', phone: '011 1' };
+  const b = { id: 'b', name: ' mario  rossi ', city: 'Milano' };
+  const c = { id: 'c', name: 'Luisa' };
+  assert.equal(customerDescriptor(a), 'Torino · 011 1');
+  assert.equal(customerDescriptor(b), 'Milano · nessun contatto');
+  assert.equal(customerDescriptor({ id: 'd', name: 'X', email: 'x@example.invalid' }), 'x@example.invalid');
+  assert.deepEqual([...homonymIds([a, b, c])].sort(), ['a', 'b']);
+});

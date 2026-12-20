@@ -25,7 +25,7 @@ function Fixture() {
       onCancel={() => setCanceled(true)}
       onSave={async info => {
         setAttempts(previous => [...previous, info]);
-        await new Promise(resolve => setTimeout(resolve, 300));
+        await new Promise(resolve => setTimeout(resolve, options.has('slow') && attempts.length === 0 ? 3000 : 300));
         if (options.has('failFirst') && attempts.length === 0) throw new Error('Errore sintetico');
         setSaved(info);
       }}
