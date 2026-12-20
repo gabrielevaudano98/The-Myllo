@@ -102,6 +102,37 @@ test('a queued quote receives a number without replacing later local edits', asy
   assert.equal(record.quotes[0].subject, 'Edited locally');
   assert.equal(await offline.pendingCount('number-case'), 0);
 });
+test('#74 acknowledged numbers are readable for reconciliation and win over a stale editor copy', async () => {
+  await offline.setUserScope('number-sync');
+  await offline.stageClient({ id: 'c', name: 'Customer' }, 'createClient', 'number-sync');
+  await offline.stageNewQuote('c', { id: 'q1', subject: 'First' }, 'number-sync');
+  await offline.stageNewQuote('c', { id: 'q2', subject: 'Second' }, 'number-sync');
+  assert.deepEqual([...await offline.getQuoteNumbers('number-sync', ['q1', 'q2'])], []);
+  let next = 100;
+  globalThis.__mylloTestRemote = (...args) => {
+    calls.push(args);
+    return Promise.resolve(args[0] === 'createQuote' ? { quote_number: next++ } : undefined);
+  };
+  const events = [];
+  const listener = event => events.push(event.detail);
+  window.addEventListener('myllo:quote-number', listener);
+  // Two replays requested at once (e.g. two lifecycle events) share one pass.
+  await Promise.all([offline.processQueue('number-sync'), offline.processQueue('number-sync')]);
+  window.removeEventListener('myllo:quote-number', listener);
+  assert.equal(calls.filter(c => c[0] === 'createQuote' && ['q1', 'q2'].includes(c[2].id)).length, 2);
+  const numbers = await offline.getQuoteNumbers('number-sync', ['q1', 'q2', 'missing']);
+  assert.deepEqual([...numbers].sort(), [['q1', '100'], ['q2', '101']]);
+  assert.deepEqual(events.map(e => [e.quoteId, e.quoteNumber]), [['q1', '100'], ['q2', '101']]);
+  // An editor that opened before the acknowledgement saves without (or with a
+  // stale) number: the stored server number is kept, never duplicated/replaced.
+  await offline.stageQuote('c', { id: 'q1', subject: 'Edited' }, 'number-sync');
+  await offline.stageQuote('c', { id: 'q2', subject: 'Edited', quoteNumber: '100' }, 'number-sync');
+  const [record] = await offline.getAllClientsWithQuotes('number-sync');
+  assert.deepEqual(record.quotes.map(q => [q.id, q.quoteNumber]).sort(), [['q1', '100'], ['q2', '101']]);
+  const queued = (await offline.peekQueue('number-sync')).map(e => e.value.payload.quote);
+  assert.deepEqual(queued.map(q => [q.id, q.quoteNumber]).sort(), [['q1', '100'], ['q2', '101']]);
+  await assert.rejects(offline.getQuoteNumbers('other-user', ['q1']), /OFFLINE_SCOPE_CHANGED/);
+});
 test('deletions and settings are staged with their queue entries', async () => {
   await offline.setUserScope('staging-test');
   const token = await offline.getSnapshotToken('staging-test');
@@ -599,4 +630,13 @@ test('#110 an interrupted paged read deletes nothing; a complete resume honours 
   assert.equal(local.length, 100);
   assert.ok(!local.some(client => client.info.id === 'c042'));
   await offline.setUserScope(undefined);
+});
+
+test('an offline-created English customer keeps its PDF language after reading back (#33)', async () => {
+  await offline.setUserScope('lang-case');
+  await offline.stageClient({ id: 'en', name: 'Synthetic', pdfLanguage: 'en' }, 'createClient', 'lang-case');
+  const [record] = await offline.getAllClientsWithQuotes('lang-case');
+  assert.equal(record.info.pdfLanguage, 'en');
+  const [entry] = await offline.peekQueue('lang-case');
+  assert.equal(entry.value.payload.client.pdfLanguage, 'en');
 });

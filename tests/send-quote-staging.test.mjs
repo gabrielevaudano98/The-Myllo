@@ -24,7 +24,7 @@ async function run(env, email = 'qa@staging.example.invalid') {
   };
   let status, response;
   const res = { status(c) { status = c; return this; }, json(v) { response = v; } };
-  try { await handler({ method: 'POST', headers: { authorization: 'Bearer x' }, body }, res); }
+  try { await handler({ method: 'POST', headers: { authorization: 'Bearer x' }, body: { ...body, expectedEmail: email, expectedQuoteNumber: '7' } }, res); }
   finally {
     globalThis.fetch = prevFetch; console.error = prevErr; console.log = prevLog;
     for (const k of KEYS) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];

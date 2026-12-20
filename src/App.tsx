@@ -12,16 +12,19 @@ import { useClientData } from './hooks/useClientData';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { ClientDetails } from './pages/ClientDetails';
-import { QuoteEditor } from './pages/QuoteEditor';
-import { SettingsScreen } from './pages/SettingsScreen';
 import { Loader2 } from 'lucide-react';
 import { ClientForm } from '../components/ClientForm';
 import { useMobileEnhancements } from './hooks/useMobileEnhancements';
 import * as offline from './services/offline';
-import { ModulesSettings } from './pages/ModulesSettings';
+import { ChunkErrorBoundary } from './components/ChunkErrorBoundary';
+import { importWithRetry } from './services/chunkRecovery';
 import { DEFAULT_SETTINGS } from './constants/defaults';
 import toast from 'react-hot-toast';
 import { readTheme, persistTheme, applyTheme } from './utils/theme';
+
+const QuoteEditor = React.lazy(() => importWithRetry(() => import('./pages/QuoteEditor')).then(m => ({ default: m.QuoteEditor })));
+const SettingsScreen = React.lazy(() => importWithRetry(() => import('./pages/SettingsScreen')).then(m => ({ default: m.SettingsScreen })));
+const ModulesSettings = React.lazy(() => importWithRetry(() => import('./pages/ModulesSettings')).then(m => ({ default: m.ModulesSettings })));
 
 enum Screen {
   DASHBOARD = 'DASHBOARD',
@@ -261,6 +264,8 @@ const Workspace: React.FC = () => {
   return (
     <AppLayout section={section} onNavigate={screen === Screen.DASHBOARD || screen === Screen.CLIENT_DETAILS ? navigate : undefined}>
       <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main">
+        <ChunkErrorBoundary key={screen === Screen.ADD_ROOM_MODAL ? Screen.QUOTE_EDITOR : screen}>
+        <React.Suspense fallback={<Waiting label="Caricamento…" />}>
         {storageUpdateRequired && <div className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <p role="alert">Un’altra scheda sta aggiornando l’archivio locale. I nuovi salvataggi non sono disponibili fino alla ricarica. Verifica prima le modifiche non salvate.</p>
           <button type="button" className="mt-2 underline font-semibold" onClick={() => {
@@ -338,6 +343,8 @@ const Workspace: React.FC = () => {
             onBack={() => setScreen(Screen.SETTINGS)}
           />
         )}
+        </React.Suspense>
+        </ChunkErrorBoundary>
       </main>
 
       <ConfirmationModal

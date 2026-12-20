@@ -7,7 +7,7 @@ import { Quote, ClientInfo, CompanySettings, QuoteType } from "../types";
 import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
 import { publicRoomNote } from '../domain/roomNotes';
-import { translateHtmlViaGemini } from './translation';
+import { translateHtmlRemote, isAbortError, TranslationAbortError } from './translation';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable/es';
 import QRCode from 'qrcode';
@@ -36,7 +36,23 @@ export class PdfFontError extends Error {
   }
 }
 
-export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean, excludeQr?: boolean, imageSelection?: PdfImageSelection }): Promise<jsPDF> => {
+export interface UntranslatedBlock { text: string; lang: string; reason: string }
+export interface PdfProgress { completed: number; total: number }
+export interface PdfGenerationOptions {
+  /** Cancels generation; pending translation requests are aborted and late responses discarded. */
+  signal?: AbortSignal;
+  /** Per translation request timeout (ms). */
+  translationTimeoutMs?: number;
+  /** Called whenever a distinct text/language translation request starts or completes. */
+  onProgress?: (progress: PdfProgress) => void;
+  /** Successful translations by text, reused on a selective retry so only failed blocks are requested again. */
+  translationCache?: Map<string, string>;
+}
+
+export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean, excludeQr?: boolean, imageSelection?: PdfImageSelection } & PdfGenerationOptions): Promise<jsPDF> => {
+  const signal = options?.signal;
+  const throwIfAborted = () => { if (signal?.aborted) throw new TranslationAbortError(); };
+  throwIfAborted();
   const invalidDiscount = discountError(quote);
   if (invalidDiscount) throw new Error(invalidDiscount);
   const pricingIssue = quotePricingIssue(quote);
@@ -87,26 +103,38 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     return v === 'it' || v === 'italiano' || v.startsWith('it');
   };
 
+  const untranslated = new Map<string, UntranslatedBlock>();
+  const cache = options?.translationCache;
+  let requested = 0;
+  let completed = 0;
+  const report = () => options?.onProgress?.({ completed, total: requested });
+
   const translate = async (text: string | undefined): Promise<string> => {
     if (!text) return '';
     if (isItalian(lang)) return text;
     const looksLikeHtml = /<[^>]+>/g.test(text);
+    const cached = cache?.get(`${lang}\u0000${text}`);
+    if (cached !== undefined) return cached;
+    requested++; report();
+    const finish = () => { completed++; report(); };
+    const plain = (html: string) => {
+      try {
+        if (typeof DOMParser !== 'undefined') return (new DOMParser().parseFromString(html, 'text/html').body.textContent || '').trim();
+      } catch { /* fall through */ }
+      return html.replace(/<\/?[^>]+(>|$)/g, "").trim();
+    };
     try {
-      const translated = await translateHtmlViaGemini(looksLikeHtml ? text : `<p>${text}</p>`, lang);
-      if (!looksLikeHtml) {
-        try {
-          if (typeof DOMParser !== 'undefined') {
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(translated, 'text/html');
-            return (doc.body.textContent || '').trim();
-          }
-          return translated.replace(/<\/?[^>]+(>|$)/g, "").trim();
-        } catch {
-          return translated.replace(/<\/?[^>]+(>|$)/g, "").trim();
-        }
-      }
-      return translated;
+      const translated = await translateHtmlRemote(looksLikeHtml ? text : `<p>${text}</p>`, lang, { signal, timeoutMs: options?.translationTimeoutMs });
+      throwIfAborted();
+      const result = looksLikeHtml ? translated : plain(translated);
+      cache?.set(`${lang}\u0000${text}`, result);
+      finish();
+      return result;
     } catch (e) {
+      if (isAbortError(e) || signal?.aborted) throw new TranslationAbortError();
+      untranslated.set(text, { text, lang, reason: e instanceof Error ? e.message : String(e) });
+      finish();
+      // Remote translation failed: keep the block usable with the local dictionary and flag it for review/retry.
       try { return translateHtml(text, lang); } catch { return text; }
     }
   };
@@ -402,9 +430,15 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     }
   }
 
+  throwIfAborted();
   skippedPdfImages.set(doc, skippedImages);
+  untranslatedBlocks.set(doc, [...untranslated.values()]);
   return doc;
 }
+
+const untranslatedBlocks = new WeakMap<object, UntranslatedBlock[]>();
+/** Blocks whose remote translation failed (timeout, network, bad response): shown untranslated or with local fallback. */
+export const getUntranslatedBlocks = (doc: object): UntranslatedBlock[] => untranslatedBlocks.get(doc) ?? [];
 
 const skippedPdfImages = new WeakMap<object, SkippedPdfImage[]>();
 /** Photos that could not be embedded in the given PDF (empty when all were inserted). */

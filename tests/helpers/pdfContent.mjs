@@ -34,10 +34,13 @@ export async function disposePdfHarness() {
   if (loaded) { await rm(loaded.dir, { recursive: true, force: true }); loaded = undefined; }
 }
 
-function mockFonts() {
+function mockFonts(translateFetch) {
   const previous = { fetch: globalThis.fetch, FileReader: globalThis.FileReader };
-  globalThis.fetch = async url => {
-    if (String(url) === '/api/translate') throw new Error('translation unavailable in tests');
+  globalThis.fetch = async (url, init) => {
+    if (String(url) === '/api/translate') {
+      if (translateFetch) return translateFetch(url, init);
+      throw new Error('translation unavailable in tests');
+    }
     return new Response(await readFile(new URL(String(url).split('/').at(-1), fontDir)));
   };
   globalThis.FileReader = class {
@@ -53,6 +56,12 @@ function mockFonts() {
  * Generate a PDF and extract its content.
  * @returns {{ pageCount, pages: string[], text, fonts: string[], words: {page,xMin,yMin,xMax,yMax,text}[][], bytes, file, dispose }}
  */
+export async function generateRaw({ quote, client = {}, settings = {}, options, translateFetch } = {}) {
+  const { service } = await loadService();
+  const restore = mockFonts(translateFetch);
+  try { return { service, doc: await service.generatePDF(quote, client, settings, options) }; } finally { restore(); }
+}
+
 export async function renderPdf({ quote, client = {}, settings = {}, options } = {}) {
   const { service } = await loadService();
   const restore = mockFonts();

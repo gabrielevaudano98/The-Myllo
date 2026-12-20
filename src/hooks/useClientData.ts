@@ -43,6 +43,12 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
   }, [allowArchiveRefresh]);
   const [clients, setClients] = useState<Client[]>([]);
   const [isDataLoading, setIsDataLoading] = useState(true);
+  const clientsRef = useRef(clients);
+  clientsRef.current = clients;
+  // A send refused because the server copy differs (#73) asks for a fresh
+  // archive. It is applied only once no editor/form holds the screen.
+  const staleArchive = useRef(false);
+  const resumeRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const onVersionChange = () => setStorageUpdateRequired(true);
@@ -190,6 +196,16 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
         });
       }, 100);
     };
+    resumeRef.current = handleResume;
+    const onStale = () => {
+      if (!mounted || !userId) return;
+      if (navigator.onLine) offline.scheduleSync(userId);
+      staleArchive.current = true;
+      if (refreshGate.current.allowed) {
+        staleArchive.current = false;
+        handleResume();
+      }
+    };
     const onSuspended = () => { suspensionEpoch++; };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') handleResume();
@@ -197,6 +213,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     };
     void initialized.catch(fail);
     window.addEventListener('offline', onSuspended);
+    window.addEventListener('myllo:archive-stale', onStale);
     window.addEventListener('online', handleResume);
     window.addEventListener('pageshow', handleResume);
     window.addEventListener('focus', handleResume);
@@ -207,6 +224,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       clearTimeout(timeout);
       clearTimeout(resumeTimer);
       window.removeEventListener('offline', onSuspended);
+      window.removeEventListener('myllo:archive-stale', onStale);
+      if (resumeRef.current === handleResume) resumeRef.current = null;
       window.removeEventListener('online', handleResume);
       window.removeEventListener('pageshow', handleResume);
       window.removeEventListener('focus', handleResume);
@@ -216,6 +235,12 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       void offline.releaseUserScope(ownership.generation).catch(() => undefined);
     };
   }, [isAuthenticated, userId, onSettingsLoaded, attempt]);
+
+  useEffect(() => {
+    if (!allowArchiveRefresh || !staleArchive.current) return;
+    staleArchive.current = false;
+    resumeRef.current?.();
+  }, [allowArchiveRefresh]);
 
   // Server numbering is asynchronous: apply only the acknowledged number,
   // never a stale copy of the complete quote.
@@ -230,16 +255,50 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     return () => window.removeEventListener('myllo:quote-number', onNumber);
   }, [userId]);
 
+  // The number event is dispatched only in the tab that replayed the creation.
+  // Every queue change (including the cross-tab invalidation) reconciles quotes
+  // still shown without a number with the acknowledged local copy, so list,
+  // editor and PDF show the same server-assigned number in every tab (#74).
+  useEffect(() => {
+    if (!isAuthenticated || !userId) return;
+    let active = true;
+    let running = false;
+    let again = false;
+    const reconcile = async () => {
+      if (running) { again = true; return; }
+      running = true;
+      try {
+        do {
+          again = false;
+          const missing = clientsRef.current.flatMap(c => c.quotes.filter(q => !q.quoteNumber).map(q => q.id));
+          if (!missing.length) break;
+          const numbers = await offline.getQuoteNumbers(userId, missing).catch(() => new Map<string, string>());
+          if (!active) return;
+          if (numbers.size) setClients(prev => prev.map(client => client.quotes.some(q => !q.quoteNumber && numbers.has(q.id))
+            ? { ...client, quotes: client.quotes.map(q => !q.quoteNumber && numbers.has(q.id) ? { ...q, quoteNumber: numbers.get(q.id) } : q) }
+            : client));
+        } while (again && active);
+      } finally { running = false; }
+    };
+    const onQueue = () => { void reconcile(); };
+    window.addEventListener('myllo:queue', onQueue);
+    return () => { active = false; window.removeEventListener('myllo:queue', onQueue); };
+  }, [isAuthenticated, userId]);
+
   // Keep the customer and its pending mutation durable before navigating.
   const handleCreateClient = useCallback(async (info: ClientInfo) => {
     if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
     if (!validCustomerName(info.name)) throw new Error('Nome cliente obbligatorio');
     info = { ...info, name: normalizeCustomerName(info.name) };
     revision.current++;
-    const id = crypto.randomUUID();
-    const client: ClientInfo = { ...info, id, createdAt: new Date().toISOString(), pdfLanguage: info.pdfLanguage || 'it' };
+    // Reuse the attempt identity so a retry replaces the staged command instead of
+    // creating a second customer; homonyms keep different IDs.
+    const id = info.id || crypto.randomUUID();
+    const client: ClientInfo = { ...info, id, createdAt: info.createdAt || new Date().toISOString(), pdfLanguage: info.pdfLanguage || 'it' };
     await offline.stageClient(client, 'createClient', userId);
-    setClients(prev => [{ info: client, quotes: [] }, ...prev]);
+    setClients(prev => prev.some(c => c.info.id === id)
+      ? prev.map(c => c.info.id === id ? { ...c, info: client } : c)
+      : [{ info: client, quotes: [] }, ...prev]);
     if (navigator.onLine) offline.scheduleSync(userId);
     return client;
   }, [isAuthenticated, userId]);
@@ -305,7 +364,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       return false;
     }
     setClients(prev => prev.map(c => c.info.id === clientId
-      ? { ...c, quotes: c.quotes.map(q => q.id === updatedQuote.id ? { ...updatedQuote, quoteNumber: updatedQuote.quoteNumber ?? q.quoteNumber } : q) } : c));
+      ? { ...c, quotes: c.quotes.map(q => q.id === updatedQuote.id ? { ...updatedQuote, quoteNumber: q.quoteNumber ?? updatedQuote.quoteNumber } : q) } : c));
     if (navigator.onLine) offline.scheduleSync(userId);
     return true;
   }, [isAuthenticated, userId]);

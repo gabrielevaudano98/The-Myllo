@@ -198,6 +198,8 @@ test('wake without online event replays pending saves once and keeps the open ed
   const saved = await localSnapshot(page);
   expect(saved.clients[0].quotes[0].subject).toBe(updatedSubject);
   expect(saved.clients[0].quotes[0].quoteNumber).toBe('42');
+  // #74: the open editor shows the acknowledged server number.
+  await expect(page.getByRole('heading', { name: 'Preventivo 42', exact: true })).toBeVisible();
   expect(saved.clients[0].quotes[0].rooms[0].referencePhotos).toHaveLength(1);
   expect(remote.quotes.get(draftId)?.quote_data.subject).toBe(updatedSubject);
   expect(remote.freshChecks).toBe(1);
@@ -207,6 +209,29 @@ test('wake without online event replays pending saves once and keeps the open ed
   expect(remote.archiveReads).toBe(0);
   expect(await page.evaluate(() => window.syncResumeProbe.onlineEvents)).toBe(0);
   await page.screenshot({ path: test.info().outputPath('resumed-editor.png') });
+});
+
+test('#74 a quote numbered by another tab\u2019s replay shows the same number in the open editor and list', async ({ context, page }) => {
+  const remote = await installSyntheticEndpoints(context);
+  await seedArchive(context);
+  await openWorkspace(page);
+  await openQuote(page);
+  await expect(page.getByRole('heading', { name: 'Preventivo #FIXTUR', exact: true })).toBeVisible();
+  const other = await context.newPage();
+  await openWorkspace(other);
+  // Only the second tab comes back online and replays the creation.
+  await suspend(other);
+  await resume(other);
+  await expect.poll(async () => (await localSnapshot(other)).queue.length).toBe(0);
+  expect(remote.quotePosts).toBe(1);
+  // The first tab never replayed, yet its editor adopts the number.
+  await expect(page.getByRole('heading', { name: 'Preventivo 42', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.syncResumeProbe.online)).toBe(false);
+  await page.getByRole('textbox', { name: 'Oggetto del preventivo' }).fill('Modifica dopo la numerazione');
+  await expect.poll(async () => (await localSnapshot(page)).clients[0].quotes[0].subject).toBe('Modifica dopo la numerazione');
+  expect((await localSnapshot(page)).clients[0].quotes[0].quoteNumber).toBe('42');
+  await other.getByText(customerName, { exact: true }).click();
+  await expect(other.getByText(/42/).first()).toBeVisible();
 });
 
 test('expired fresh session refuses replay and archive refresh, preserving the local queue', async ({ context, page }) => {

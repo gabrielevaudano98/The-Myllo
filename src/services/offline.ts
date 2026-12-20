@@ -7,7 +7,7 @@ import * as remoteDb from './db';
 import { isCompleteArchive, type CompleteArchive } from './archiveContract';
 
 const DB_NAME_PREFIX = 'the_myllo_offline_';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 let activeUserScope = 'guest';
 let scopeGeneration = 0;
 let queueChannel: BroadcastChannel | null = null;
@@ -40,6 +40,10 @@ async function openDb(userId?: string | null): Promise<IDBDatabase> {
         }
         if (!idb.objectStoreNames.contains('queue')) {
           idb.createObjectStore('queue', { autoIncrement: true });
+        }
+        // Photo bytes live apart from quote metadata (#123), keyed by content hash.
+        if (!idb.objectStoreNames.contains('blobs')) {
+          idb.createObjectStore('blobs', { keyPath: 'hash' });
         }
       };
       req.onsuccess = () => {
@@ -177,7 +181,137 @@ export const setUserScope = (userId?: string) => changeUserScope(userId);
 
 export const initDB = async (userId?: string | null) => {
   await openDb(userId);
+  // Reclaim blobs left unreferenced by an interrupted session; never fatal.
+  await sweepBlobs(userId).catch(() => {});
 };
+
+// ---- Photo blobs (#123) -------------------------------------------------
+// Quote records keep photo metadata plus `blobRef` (content hash); the image
+// bytes are stored once in the 'blobs' store. Records holding inline dataUrl
+// (written by earlier builds) are read as they are and migrated on next write.
+type PhotoLike = { id?: string; dataUrl?: string; blobRef?: string; [key: string]: any };
+const hashCache = new Map<string, string>();
+
+async function hashDataUrl(dataUrl: string): Promise<string> {
+  const cached = hashCache.get(dataUrl);
+  if (cached) return cached;
+  let hash: string;
+  const subtle = globalThis.crypto?.subtle;
+  if (subtle) {
+    const digest = new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(dataUrl)));
+    hash = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+  } else {
+    let h1 = 0x811c9dc5, h2 = 0x1b873593;
+    for (let i = 0; i < dataUrl.length; i++) {
+      const c = dataUrl.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+      h2 = Math.imul(h2 + c, 2246822519) >>> 0;
+    }
+    hash = h1.toString(16) + h2.toString(16);
+  }
+  hash = `${dataUrl.length}-${hash}`;
+  if (hashCache.size >= 64) hashCache.delete(hashCache.keys().next().value as string);
+  hashCache.set(dataUrl, hash);
+  return hash;
+}
+
+function photoLists(quote: any): PhotoLike[][] {
+  const lists: PhotoLike[][] = [];
+  for (const room of Array.isArray(quote?.rooms) ? quote.rooms : []) if (Array.isArray(room?.referencePhotos)) lists.push(room.referencePhotos);
+  if (Array.isArray(quote?.renderingPhotos)) lists.push(quote.renderingPhotos);
+  return lists;
+}
+
+/** Copy of the quote with photo bytes replaced by references, plus the bytes to store. */
+async function externalizeQuote(quote: any): Promise<{ stored: any; blobs: Map<string, string> }> {
+  const blobs = new Map<string, string>();
+  if (!quote || typeof quote !== 'object') return { stored: quote, blobs };
+  const convert = async (photos: any): Promise<any> => {
+    if (!Array.isArray(photos)) return photos;
+    return Promise.all(photos.map(async (photo: PhotoLike) => {
+      if (!photo || typeof photo.dataUrl !== 'string' || !photo.dataUrl) return photo;
+      const { dataUrl, ...rest } = photo;
+      const hash = await hashDataUrl(dataUrl);
+      blobs.set(hash, dataUrl);
+      return { ...rest, blobRef: hash };
+    }));
+  };
+  const stored: any = { ...quote };
+  if (Array.isArray(quote.rooms)) {
+    stored.rooms = await Promise.all(quote.rooms.map(async (room: any) =>
+      room && Array.isArray(room.referencePhotos) ? { ...room, referencePhotos: await convert(room.referencePhotos) } : room));
+  }
+  if (Array.isArray(quote.renderingPhotos)) stored.renderingPhotos = await convert(quote.renderingPhotos);
+  return { stored, blobs };
+}
+
+function referencedHashes(value: unknown, into = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) value.forEach(item => referencedHashes(item, into));
+  else if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      if (key === 'blobRef' && typeof item === 'string') into.add(item);
+      else if (item && typeof item === 'object') referencedHashes(item, into);
+    }
+  }
+  return into;
+}
+
+/** Store missing blobs inside the caller's transaction (existing content is not rewritten). */
+function putBlobs(tx: IDBTransaction, blobs: Map<string, string>) {
+  if (!blobs.size) return;
+  const store = tx.objectStore('blobs');
+  blobs.forEach((dataUrl, hash) => {
+    const exists = store.count(hash);
+    exists.onsuccess = () => { if (!exists.result) store.put({ hash, dataUrl, size: dataUrl.length }); };
+  });
+}
+
+/** Fill photo dataUrl from the blob store; a missing blob leaves the reference and an empty dataUrl. */
+function hydrateInTx(tx: IDBTransaction, quotes: any[], done: () => void) {
+  const refs = new Map<string, PhotoLike[]>();
+  for (const quote of quotes) for (const list of photoLists(quote)) for (const photo of list) {
+    if (photo && typeof photo.blobRef === 'string' && !photo.dataUrl) (refs.get(photo.blobRef) ?? refs.set(photo.blobRef, []).get(photo.blobRef)!).push(photo);
+  }
+  if (!refs.size) return done();
+  const store = tx.objectStore('blobs');
+  let pending = refs.size;
+  refs.forEach((photos, hash) => {
+    const read = store.get(hash);
+    read.onsuccess = () => {
+      for (const photo of photos) {
+        if (read.result?.dataUrl) { photo.dataUrl = read.result.dataUrl; delete photo.blobRef; }
+        else photo.dataUrl = '';
+      }
+      if (--pending === 0) done();
+    };
+  });
+}
+
+/** Delete blobs no quote or queued operation references; skipped if the queue holds an entry this build cannot read. */
+function sweepInTx(tx: IDBTransaction, candidates?: Set<string>) {
+  if (candidates && !candidates.size) return;
+  const blobs = tx.objectStore('blobs');
+  const quotes = tx.objectStore('quotes').getAll();
+  const queue = tx.objectStore('queue').getAll();
+  const keys = candidates ? null : blobs.getAllKeys();
+  // Requests complete in issue order, so the last one sees all three results.
+  (keys ?? queue).onsuccess = () => {
+    if ((queue.result as QueueEntry[]).some(entry => !interpretable(entry))) return;
+    const used = referencedHashes(quotes.result.map((row: any) => row.quote_data));
+    referencedHashes((queue.result as QueueEntry[]).map(entry => entry.payload), used);
+    for (const hash of candidates ?? keys!.result) if (!used.has(String(hash))) blobs.delete(hash);
+  };
+}
+
+export async function sweepBlobs(userId?: string | null) {
+  const idb = await openDb(userId);
+  return new Promise<void>((resolve, reject) => {
+    const tx = idb.transaction(['blobs', 'quotes', 'queue'], 'readwrite');
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+    sweepInTx(tx);
+  });
+}
 
 
 // A durable per-account revision lives alongside (not inside) company settings.
@@ -234,7 +368,7 @@ function commitSnapshotToken(tx: IDBTransaction, expected: number) {
 export const getAllClientsWithQuotes = async (userId?: string | null): Promise<any[]> => {
   const idb = await openDb(userId);
   return new Promise<any[]>((resolve, reject) => {
-    const tx = idb.transaction(['clients', 'quotes'], 'readonly');
+    const tx = idb.transaction(['clients', 'quotes', 'blobs'], 'readonly');
     const clientsStore = tx.objectStore('clients');
     const quotesStore = tx.objectStore('quotes');
 
@@ -255,7 +389,7 @@ export const getAllClientsWithQuotes = async (userId?: string | null): Promise<a
           byClient[cid].push(q.quote_data);
         });
 
-        const result = clients.map((c: any) => ({
+        const finish = () => { const result = clients.map((c: any) => ({
           info: {
             id: c.id,
             name: c.name || '',
@@ -271,7 +405,8 @@ export const getAllClientsWithQuotes = async (userId?: string | null): Promise<a
           },
           quotes: (byClient[c.id] || []).map((q: any) => q || { id: undefined, date: '', rooms: [], discount: 0, totalCost: 0 })
         }));
-        resolve(result);
+        resolve(result); };
+        hydrateInTx(tx, quotes.map((q: any) => q.quote_data), finish);
       };
     };
   });
@@ -308,7 +443,7 @@ export async function stageClient(client: import('../../types').ClientInfo, oper
   });
 }
 
-export const deleteClient = async (clientId: string, userId?: string | null) => {
+const deleteClientRecords = async (clientId: string, userId?: string | null) => {
   const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction(['clients', 'quotes', 'settings'], 'readwrite');
@@ -343,7 +478,7 @@ export const deleteClient = async (clientId: string, userId?: string | null) => 
 };
 
 // Delete the local snapshot and enqueue the remote deletion atomically.
-export async function stageDeleteClient(clientId: string, userId: string) {
+async function stageDeleteClientRecords(clientId: string, userId: string) {
   const db = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction(['clients', 'quotes', 'queue', 'settings'], 'readwrite');
@@ -369,17 +504,18 @@ export async function stageDeleteClient(clientId: string, userId: string) {
 }
 
 export const saveQuote = async (clientId: string, quote: any, userId?: string | null) => {
+  const { stored, blobs } = await externalizeQuote(quote);
   const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
-    const tx = idb.transaction(['quotes', 'settings'], 'readwrite');
+    const tx = idb.transaction(['quotes', 'settings', 'blobs', 'queue'], 'readwrite');
     advanceToken(tx);
     const store = tx.objectStore('quotes');
-    const payload = {
-      id: quote.id,
-      client_id: clientId,
-      quote_data: quote
+    putBlobs(tx, blobs);
+    const previous = store.get(quote.id);
+    previous.onsuccess = () => {
+      store.put({ id: quote.id, client_id: clientId, quote_data: stored });
+      sweepInTx(tx, referencedHashes(previous.result?.quote_data));
     };
-    store.put(payload);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
@@ -387,15 +523,17 @@ export const saveQuote = async (clientId: string, quote: any, userId?: string | 
 };
 
 export async function stageNewQuote(clientId: string, quote: Quote, userId: string) {
+  const { stored, blobs } = await externalizeQuote(quote);
   const db = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(['quotes', 'queue', 'settings'], 'readwrite');
+    const tx = db.transaction(['quotes', 'queue', 'settings', 'blobs'], 'readwrite');
     advanceToken(tx);
     tx.oncomplete = () => { notifyQueue(); resolve(); };
     tx.onabort = () => reject(tx.error);
     try {
-      tx.objectStore('quotes').put({ id: quote.id, client_id: clientId, quote_data: quote });
-      tx.objectStore('queue').add(queueEntry('createQuote', { clientId, quote }));
+      putBlobs(tx, blobs);
+      tx.objectStore('quotes').put({ id: quote.id, client_id: clientId, quote_data: stored });
+      tx.objectStore('queue').add(queueEntry('createQuote', { clientId, quote: stored }));
     } catch (error) {
       tx.abort();
       reject(error);
@@ -403,7 +541,7 @@ export async function stageNewQuote(clientId: string, quote: Quote, userId: stri
   });
 }
 
-export const deleteQuote = async (quoteId: string, userId?: string | null) => {
+const deleteQuoteRecord = async (quoteId: string, userId?: string | null) => {
   const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction(['quotes', 'settings'], 'readwrite');
@@ -416,7 +554,7 @@ export const deleteQuote = async (quoteId: string, userId?: string | null) => {
   });
 };
 
-export async function stageDeleteQuote(quoteId: string, userId: string) {
+async function stageDeleteQuoteRecord(quoteId: string, userId: string) {
   const db = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction(['quotes', 'queue', 'settings'], 'readwrite');
@@ -501,7 +639,7 @@ export async function cacheSettingsIfQueueEmpty(settings: import('../../types').
 // manifest is checkpointed in the same atomic transaction as the replacement.
 // Keep local-only photo data for matching references.
 export const ARCHIVE_CHECKPOINT_ID = '__myllo_archive_checkpoint';
-export const replaceClientsAndQuotes = async (archive: CompleteArchive, userId: string, isCurrent: () => boolean, expectedToken: number) => {
+const replaceRecords = async (archive: CompleteArchive, userId: string, isCurrent: () => boolean, expectedToken: number) => {
   if (!isCompleteArchive(archive)) throw new Error('OFFLINE_SNAPSHOT_INCOMPLETE');
   const remoteClients: Client[] = archive.clients;
   const idb = await openDb(userId);
@@ -528,8 +666,9 @@ export const replaceClientsAndQuotes = async (archive: CompleteArchive, userId: 
                 if (!room.referencePhotos?.length) continue;
                 const saved = previous?.rooms?.find(r => r.id === room.id)?.referencePhotos;
                 for (const photo of room.referencePhotos) {
-                  const url = saved?.find(p => p.id === photo.id)?.dataUrl;
-                  if (!photo.dataUrl && url) photo.dataUrl = url;
+                  const local = saved?.find(p => p.id === photo.id) as any;
+                  if (!photo.dataUrl && local?.dataUrl) photo.dataUrl = local.dataUrl;
+                  else if (!photo.dataUrl && local?.blobRef) (photo as any).blobRef = local.blobRef;
                 }
               }
               quotes.put({id: q.id, client_id: info.id, quote_data: q});
@@ -545,6 +684,18 @@ export const replaceClientsAndQuotes = async (archive: CompleteArchive, userId: 
       };
     });
   });
+};
+
+// Deleting records may orphan photo blobs; collect them once the delete committed.
+export const deleteClient = async (clientId: string, userId?: string | null) => { await deleteClientRecords(clientId, userId); await sweepBlobs(userId).catch(() => {}); };
+export const deleteQuote = async (quoteId: string, userId?: string | null) => { await deleteQuoteRecord(quoteId, userId); await sweepBlobs(userId).catch(() => {}); };
+export async function stageDeleteClient(clientId: string, userId: string) { await stageDeleteClientRecords(clientId, userId); await sweepBlobs(userId).catch(() => {}); }
+export async function stageDeleteQuote(quoteId: string, userId: string) { await stageDeleteQuoteRecord(quoteId, userId); await sweepBlobs(userId).catch(() => {}); }
+
+export const replaceClientsAndQuotes = async (archive: CompleteArchive, userId: string, isCurrent: () => boolean, expectedToken: number) => {
+  const replaced = await replaceRecords(archive, userId, isCurrent, expectedToken);
+  if (replaced) await sweepBlobs(userId).catch(() => {});
+  return replaced;
 };
 
 function notifyQueue(broadcast = true) {
@@ -582,16 +733,20 @@ export const enqueueOperation = async (op: { type: string; payload: any; ts?: nu
 };
 
 // Return array of queue entries including their keys (safe to use outside a long-lived transaction)
-export const peekQueue = async (userId?: string | null): Promise<{ key: IDBValidKey; value: any }[]> => {
+export const peekQueue = async (userId?: string | null, hydrate = true): Promise<{ key: IDBValidKey; value: any }[]> => {
   const idb = await openDb(userId);
   return new Promise<any[]>((resolve, reject) => {
-    const tx = idb.transaction('queue', 'readonly');
+    const tx = idb.transaction(['queue', 'blobs'], 'readonly');
     const store = tx.objectStore('queue');
     const entries: { key: IDBValidKey; value: any }[] = [];
     const req = store.openCursor();
     req.onsuccess = () => {
       const cursor = req.result;
-      if (!cursor) return;
+      if (!cursor) {
+        // Replay needs the real bytes: resolve references inside this transaction.
+        if (hydrate) hydrateInTx(tx, entries.map(entry => entry.value?.payload?.quote), () => {});
+        return;
+      }
       entries.push({ key: cursor.primaryKey, value: cursor.value });
       cursor.continue();
     };
@@ -639,7 +794,7 @@ function planReplay<T extends { value: any }>(entries: T[]) {
 }
 
 export async function queueStatus(userId?: string | null) {
-  const entries = await peekQueue(userId);
+  const entries = await peekQueue(userId, false);
   const { quarantined, held } = planReplay(entries);
   return { count: entries.length, quarantined, held, hasUnsupportedOperation: quarantined > 0 };
 }
@@ -679,21 +834,55 @@ async function acknowledgeCreatedQuote(key: IDBValidKey, quoteId: string, quoteN
   }
 }
 
+/**
+ * Server-assigned numbers already stored on this device for the given quotes.
+ * Another tab may have acknowledged the creation (it only broadcasts a queue
+ * invalidation), so screens reconcile their in-memory copy from here (#74).
+ */
+export async function getQuoteNumbers(userId: string, quoteIds: string[]): Promise<Map<string, string>> {
+  const numbers = new Map<string, string>();
+  if (!quoteIds.length) return numbers;
+  const db = await openDb(userId);
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('quotes', 'readonly');
+    const store = tx.objectStore('quotes');
+    for (const id of new Set(quoteIds)) {
+      const request = store.get(id);
+      request.onsuccess = () => {
+        const number = request.result?.quote_data?.quoteNumber;
+        if (number != null && number !== '') numbers.set(id, String(number));
+      };
+    }
+    tx.oncomplete = () => resolve(numbers);
+    tx.onabort = () => reject(tx.error ?? new Error('OFFLINE_QUOTE_NUMBERS_UNREADABLE'));
+  });
+}
+
 // Local snapshot and its pending upload must commit together.
 export async function stageQuote(clientId: string, quote: Quote, userId?: string | null) {
+  const { stored, blobs } = await externalizeQuote(quote);
   const db = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(['quotes','queue', 'settings'], 'readwrite');
+    const tx = db.transaction(['quotes','queue', 'settings', 'blobs'], 'readwrite');
     advanceToken(tx);
     tx.oncomplete = () => { notifyQueue(); resolve(); };
     tx.onabort = () => reject(tx.error);
     try {
       const quotes = tx.objectStore('quotes');
+      putBlobs(tx, blobs);
       const current = quotes.get(quote.id);
+      let released = new Set<string>();
+      // Requests of one transaction complete in order: the upload below
+      // carries the same (server-numbered) copy as the local snapshot.
+      let staged = stored;
       current.onsuccess = () => {
         const number = current.result?.quote_data?.quoteNumber;
-        const next = number && !quote.quoteNumber ? { ...quote, quoteNumber: number } : quote;
+        // The stored number comes only from a server acknowledgement or the
+        // archive: it wins over any copy the editor may hold (#74).
+        const next = number ? { ...stored, quoteNumber: number } : stored;
+        staged = next;
         quotes.put({ id: quote.id, client_id: clientId, quote_data: next });
+        released = referencedHashes(current.result?.quote_data);
       };
       const queue = tx.objectStore('queue');
       const last = queue.openCursor(null, 'prev');
@@ -705,7 +894,9 @@ export async function stageQuote(clientId: string, quote: Quote, userId?: string
         if (interpretable(previous?.value) && previous!.value.type === 'updateQuote' && previous!.value.payload.quote.id === quote.id) {
           previous!.delete();
         }
-        queue.add(queueEntry('updateQuote', {quote}, [`client:${clientId}`]));
+        queue.add(queueEntry('updateQuote', {quote: staged}, [`client:${clientId}`]));
+        // Blobs of photos this edit removed: delete only if nothing else references them.
+        sweepInTx(tx, released);
       };
     } catch (error) {
       tx.abort();

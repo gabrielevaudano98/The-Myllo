@@ -24,3 +24,7 @@ Incremento della milestone, non chiusura della release completa.
 `npm run typecheck`, `npm test`, `npm run build`. I test unitari includono cancellazioni atomiche, settings stale-fetch, identità moduli e annullamento della bozza, oltre alle regressioni esistenti. Il fixture `/tests/visual/` su Vite dev usa solo dati sintetici e non fa parte del bundle di produzione.
 
 Da verificare su browser reale prima della chiusura della milestone: viewport 320, 390, 768 e 1440, focus/tastiera e screen reader, tema scuro, aggiornamento e disconnessione, workflow PDF e autenticazione. Il browser dell'ambiente non era disponibile durante questo incremento. Le issue di accettazione visuale/E2E rimangono aperte. Nessuna modifica alle configurazioni Neon, Resend o OAuth.
+
+## Lingua PDF (#33)
+
+Risoluzione unica in `src/domain/pdfLanguage.ts`: lingua del documento, poi del cliente, poi italiano. Un documento senza preferenza non riceve più `it` dal passo 1 del wizard, quindi eredita la lingua del cliente. Le opzioni PDF si ripristinano a ogni apertura: annullare una scelta temporanea non modifica il documento, e il PDF usa solo la lingua confermata. `pdf_language` è nei payload di creazione/aggiornamento cliente e nelle letture (db, archivio, offline). Test: `tests/pdf-language.test.mjs`, `archive-snapshot`, `offline`.
