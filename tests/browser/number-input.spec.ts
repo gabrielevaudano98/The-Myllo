@@ -11,7 +11,12 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 
 const qty = (page: Page, row: number) => page.getByRole('textbox', { name: `Quantità voce ${row}` });
-const unit = (page: Page, row: number) => page.getByRole('combobox', { name: `Unità di addebito voce ${row}` });
+const UNIT_LABEL = { per_sqm: 'm²', fixed: 'Pezzi', per_hour: 'Ore' } as const;
+// The unit is a SegmentedControl (radiogroup) since #43.
+const unit = (page: Page, row: number) => ({
+  selectOption: (value: keyof typeof UNIT_LABEL) => page.getByRole('radiogroup', { name: `Unità di addebito voce ${row}` })
+    .getByRole('radio', { name: UNIT_LABEL[value], exact: true }).click(),
+});
 
 async function openExternal(page: Page) {
   await page.goto('/tests/visual/quote.html?rows=empty&type=external');
@@ -40,7 +45,7 @@ test.describe('NumberInput and external editor', () => {
     await unit(page, 1).selectOption('fixed');
     await qty(page, 1).fill('3');
     await unit(page, 1).selectOption('per_sqm');
-    const dialog = page.getByRole('alertdialog', { name: 'Cambiare unità?' });
+    const dialog = page.getByRole('alertdialog', { name: /^Cambiare unità/ });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Annulla' }).click();
     await expect(qty(page, 1)).toHaveValue('3');

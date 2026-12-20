@@ -1,14 +1,14 @@
 import { SurfaceType } from "./types";
 
 export const ROOM_PRESETS = [
-  "Camera da Letto",
+  "Camera da letto",
   "Cucina",
   "Salotto",
   "Bagno",
   "Corridoio",
   "Ingresso",
   "Studio",
-  "Sala da Pranzo",
+  "Sala da pranzo",
   "Ripostiglio",
   "Lavanderia",
   "Garage",
@@ -30,9 +30,9 @@ export const PAINT_TYPES = [
 ];
 
 export const SURFACE_LABELS: Record<SurfaceType, string> = {
-  [SurfaceType.WALLS]: 'Solo Pareti',
-  [SurfaceType.CEILING]: 'Solo Soffitto',
-  [SurfaceType.ALL]: 'Pareti + Soffitto'
+  [SurfaceType.WALLS]: 'Solo pareti',
+  [SurfaceType.CEILING]: 'Solo soffitto',
+  [SurfaceType.ALL]: 'Pareti e soffitto'
 };
 
 export const COMMON_EXTRAS = [
@@ -47,8 +47,8 @@ export const COMMON_EXTRAS = [
   { name: "Trattamento antimuffa", defaultPrice: 8.00, type: 'per_sqm' },
   { name: "Pittura anticondensa", defaultPrice: 16.00, type: 'per_sqm' },
   { name: "Raschiatura", defaultPrice: 6.00, type: 'per_sqm' },
-  { name: "Mano di Isolante", defaultPrice: 4.00, type: 'per_sqm' },
-  { name: "Rasatura a Gesso", defaultPrice: 18.00, type: 'per_sqm' },
+  { name: "Mano di isolante", defaultPrice: 4.00, type: 'per_sqm' },
+  { name: "Rasatura a gesso", defaultPrice: 18.00, type: 'per_sqm' },
   { name: "Stuccatura", defaultPrice: 40.00, type: 'fixed' },
-  { name: "Copertura Mobili", defaultPrice: 50.00, type: 'fixed' },
+  { name: "Copertura mobili", defaultPrice: 50.00, type: 'fixed' },
 ];
