@@ -194,3 +194,22 @@ test('signed in, editing a room keeps the form open and its draft can be resumed
   await expect(draft).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('a draft without all its measures resumes in measured mode with what was typed', async ({ page }) => {
+  const openRoom = async () => {
+    await page.goto('/tests/visual/quote.html?rooms=1&account=1');
+    await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
+    await page.getByRole('button', { name: 'Aggiungi ambiente' }).click();
+  };
+  await openRoom();
+  await page.getByRole('button', { name: 'Seleziona stanza Salotto' }).click();
+  await field(page, /^Larghezza in metri/).first().fill('3,5');
+  await page.getByRole('button', { name: 'Aggiungi finestra' }).click();
+  await page.getByRole('button', { name: 'Chiudi', exact: true }).click();
+  await openRoom();
+  await page.getByRole('region', { name: 'Bozza stanza' }).getByRole('button', { name: 'Riprendi' }).click();
+  await expect(page.getByRole('radio', { name: 'Misure stanza' })).toBeChecked();
+  await expect(field(page, /^Lunghezza/)).toHaveValue('');
+  await expect(field(page, /^Larghezza in metri/).first()).toHaveValue('3,5');
+  await expect(page.getByRole('button', { name: 'Rimuovi finestra 1' })).toBeVisible();
+});
