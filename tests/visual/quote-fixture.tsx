@@ -34,7 +34,7 @@ const room: CalculatedRoom = {
 } as CalculatedRoom;
 // Without an account room drafts stay disabled and nothing reaches IndexedDB. ?account=1 signs in a
 // synthetic user, so the room form also runs its draft writer as it does in production.
-const session = { session: null, isLoading: false, userId: new URLSearchParams(location.search).has('account') ? 'fixture-user' : null, refreshSession: async () => false, signOut: async () => {}, sessionError: false };
+const session = { session: null, isLoading: false, userId: new URLSearchParams(location.search).has('account') ? 'fixture-user' : null, refreshSession: async () => false, signOut: async () => {}, sessionError: false, workspaceId: null, lostWorkspaceId: null };
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 interface RoomControl {

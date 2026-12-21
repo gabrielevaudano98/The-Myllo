@@ -40,7 +40,7 @@ const refuse = (res: VercelResponse, status: number, code: string, error: string
 // shown from the client record. Failure to record never turns a sent email into an error.
 async function recordDelivery(
   dataApiUrl: string, token: string,
-  row: { user_id?: string; quote_id: string; client_id: string; provider: string; provider_message_id: string | null; idempotency_key: string; document_sha256: string; document_bytes: number },
+  row: { user_id?: string; workspace_id?: string; quote_id: string; client_id: string; provider: string; provider_message_id: string | null; idempotency_key: string; document_sha256: string; document_bytes: number },
   log: ReturnType<typeof createLogger>,
 ): Promise<'saved' | 'failed'> {
   try {
@@ -169,13 +169,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const quoteUrl = new URL(`${dataApiUrl.replace(/\/$/, '')}/quotes`);
     quoteUrl.searchParams.set('id', `eq.${quoteId}`);
     quoteUrl.searchParams.set('client_id', `eq.${clientId}`);
-    quoteUrl.searchParams.set('select', 'id,user_id,quote_number,quote_data');
+    // Every column: `workspace_id` exists only after migration 0004 (#55).
+    quoteUrl.searchParams.set('select', '*');
     const quoteResponse = await fetchWithTimeout(quoteUrl, { headers }, DATA_API_TIMEOUT_MS);
     if (!quoteResponse.ok) {
       res.status(401).json({ error: 'Sessione non valida o non autorizzata.' });
       return;
     }
-    const quotes = await quoteResponse.json() as Array<{ id: string; user_id?: string; quote_number: number; quote_data?: unknown }>;
+    const quotes = await quoteResponse.json() as Array<{ id: string; user_id?: string; workspace_id?: string | null; quote_number: number; quote_data?: unknown }>;
     const quote = quotes[0];
     if (!quote) {
       res.status(404).json({ error: 'Preventivo non trovato per questo cliente.' });
@@ -229,6 +230,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
     claimedKey = dedupeKey;
+    // The record belongs to whoever sends (not to the quote's author) and to the
+    // quote's workspace. The Data API has already verified this token.
+    const senderId = rateLimitKey(token);
+    const owner = {
+      user_id: senderId !== 'session' ? senderId : quote.workspace_id ? undefined : quote.user_id,
+      ...(quote.workspace_id ? { workspace_id: quote.workspace_id } : {}),
+    };
     const sender = process.env.RESEND_FROM_EMAIL?.replace(/^The Myllo\s*</i, 'Myllo <') || 'Myllo <preventivi@mail.tyave.com>';
     const number = quote.quote_number ? `#${quote.quote_number}` : '';
     const subject = `Il tuo preventivo ${number}`.trim();
@@ -251,7 +259,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         else refuse(res, 502, 'EMAIL_REJECTED', 'Il servizio email non ha accettato il messaggio. Nessun messaggio è stato inviato.', 'safe');
         return;
       }
-      const record = await recordDelivery(dataApiUrl, token, { user_id: quote.user_id, quote_id: quote.id, client_id: clientId, provider: 'simulator', provider_message_id: null, idempotency_key: idempotencyKey, document_sha256: reference.document.sha256, document_bytes: reference.document.bytes }, log);
+      const record = await recordDelivery(dataApiUrl, token, { ...owner, quote_id: quote.id, client_id: clientId, provider: 'simulator', provider_message_id: null, idempotency_key: idempotencyKey, document_sha256: reference.document.sha256, document_bytes: reference.document.bytes }, log);
       const result = { sent: true, status: 'accepted', deliveryStatus: 'accepted', record, simulated: true, recipient, ...reference };
       complete(dedupeKey, result);
       res.status(200).json(result);
@@ -300,7 +308,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const accepted = await resendResponse.json().catch(() => null) as { id?: unknown } | null;
     const messageId = typeof accepted?.id === 'string' && /^[\w-]{1,100}$/.test(accepted.id) ? accepted.id : undefined;
-    const record = await recordDelivery(dataApiUrl, token, { user_id: quote.user_id, quote_id: quote.id, client_id: clientId, provider: 'resend', provider_message_id: messageId ?? null, idempotency_key: idempotencyKey, document_sha256: reference.document.sha256, document_bytes: reference.document.bytes }, log);
+    const record = await recordDelivery(dataApiUrl, token, { ...owner, quote_id: quote.id, client_id: clientId, provider: 'resend', provider_message_id: messageId ?? null, idempotency_key: idempotencyKey, document_sha256: reference.document.sha256, document_bytes: reference.document.bytes }, log);
     const result = { sent: true, status: 'accepted', deliveryStatus: 'accepted', record, recipient, ...reference, ...(messageId ? { messageId } : {}) };
     complete(dedupeKey, result);
     res.status(200).json(result);
