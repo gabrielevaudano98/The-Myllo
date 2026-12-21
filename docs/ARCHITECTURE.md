@@ -1,9 +1,235 @@
 # Myllo · Architettura e revisione
 
-## Percorso di un preventivo
-SessionProvider → Workspace per identità → useClientData → IndexedDB e Neon Data API con RLS. Il browser usa la sessione Neon. Il server Vercel controlla la visibilità di cliente e preventivo con lo stesso token e ricava il destinatario dal cliente. La chiave Resend è solo server.
+## Ambito e stato
 
-- App gestisce navigazione e conferme. Il cambio di utente ricrea il workspace. La cache aziendale condivisa è stata rimossa.
+Decisioni e rilevazione del codice su `main` `9def36d172b44a4bbcbc589ea6b504abd48387d3` (dopo #159). I diagrammi descrivono il percorso **attuale**, non il collaudo di servizi esterni; le decisioni target e le tappe residue sono distinte sotto. #27 definisce l'architettura, non certifica automaticamente i ticket di implementazione, la 0.0.2 o la 0.0.3. GitHub resta la fonte dello stato delle issue.
+
+Myllo è un monolite modulare React/TypeScript/Vite, con poche funzioni Vercel sullo stesso prodotto. SessionProvider → Workspace per identità → useClientData → IndexedDB e Neon Data API. Il browser usa la sessione Neon. Il server Vercel controlla la visibilità di cliente e preventivo con lo stesso token e ricava il destinatario dal cliente. La chiave Resend è solo server.
+
+### Contesto (C4, livello 1)
+
+```mermaid
+flowchart LR
+  P["Professionista / impresa"] -->|Web o app Capacitor| M["Myllo"]
+  M -->|"Accesso, sessione"| A["Neon Auth"]
+  M -->|"Archivio aziendale, RLS"| D["Neon Data API / PostgreSQL"]
+  M -->|"Invio server-side"| R["Resend"]
+  R -->|"Consegna email (esito distinto dall'accettazione)"| C["Cliente destinatario"]
+  M -->|"PDF scaricato o condiviso"| C
+  M -->|"Testi da tradurre, quando richiesto"| T["Servizio traduzione tramite API Vercel"]
+```
+
+Trust boundary: il cliente destinatario non accede al workspace del professionista. Il browser è un chiamante non fidato per le API; autorizzazione e segreti dei provider non dipendono da controlli React. Nessun nuovo provider di accesso viene introdotto qui.
+
+### Container (C4, livello 2)
+
+```mermaid
+flowchart TD
+  subgraph Device["Dispositivo / origine web"]
+    UI["React: App, Workspace, feature UI"]
+    State["SessionContext, useClientData, writer, router"]
+    Domain["Domain puro e contratti dati"]
+    Service["Services / adapter Neon"]
+    IDB[("IndexedDB per identità: clienti, preventivi, impostazioni, foto, outbox")]
+    PDF["Generatore locale PDF lazy-loaded"]
+    UI --> State
+    UI --> Domain
+    State --> Domain
+    State --> Service
+    Service --> IDB
+    UI --> PDF
+    PDF --> Domain
+  end
+  subgraph Vercel["Vercel / myllo.tyave.com"]
+    Static["Asset statici Vite"]
+    Priv["API send-quote / translate / auth-email"]
+  end
+  subgraph Neon["Neon"]
+    Auth["Auth"]
+    Data["Data API"]
+    DB[("PostgreSQL: schema e policy RLS")]
+    Data --> DB
+  end
+  Static --> UI
+  Service --> Auth
+  Service --> Data
+  State -->|Bearer utente, richiesta invio| Priv
+  Service -->|Richiesta traduzione| Priv
+  Priv -->|Stesso Bearer, scope RLS| Data
+  Priv -->|Credenziale server| Resend["Resend"]
+```
+
+I servizi mantengono gli effetti fuori da `src/domain`. La UI chiama API applicative o servizi, non importa client concreti Neon. Le dipendenze in codice sono controllate dal lint; il diagramma non pretende che il dominio sia un container di deploy autonomo. La persistenza IndexedDB è distinta dalle cache in memoria e dal database remoto.
+
+### Sequenza 1 — accesso e cambio identità (0.0.2)
+
+```mermaid
+sequenceDiagram
+  actor P as Professionista
+  participant L as Login
+  participant S as SessionProvider
+  participant A as services/auth + Neon Auth
+  participant W as Workspace
+  participant O as Offline per identità
+  P->>L: Accesso o ritorno da callback autorizzato
+  L->>A: Flusso di accesso
+  L->>S: refreshSession()
+  S->>A: getSession() (timeout e generazione)
+  alt Identità verificata dal risultato SDK
+    A-->>S: sessione con user.id
+    S->>W: monta Workspace key=userId
+    W->>O: acquireUserScope + initDB
+  else Nessuna sessione / errore
+    A-->>S: assente o errore
+    S-->>P: Login oppure banner di riprova
+  end
+  Note over S,W: Cambio identità smonta il workspace precedente
+  P->>S: Esci
+  S->>A: signOut()
+  A-->>S: conferma
+  S->>W: rimuove workspace e ricarica app
+  Note over W,O: Bozze durevoli non cancellate al logout
+```
+
+`src/contexts/SessionContext.tsx` ignora risposte di generazioni superate e riprova alla ripresa; il controllo sessione fresco del replay è **separato** da questo ripristino UI. I flussi/provider e le verifiche account reali restano nel programma 0.0.2 e nei relativi rami, non vengono duplicati qui.
+
+### Sequenza 2 — creazione cliente e preventivo
+
+```mermaid
+sequenceDiagram
+  actor P as Professionista
+  participant UI as NewQuoteDialog / ClientForm
+  participant APP as App / useClientData
+  participant IDB as IndexedDB + outbox
+  P->>UI: cliente esistente o nuovo, tipo ed oggetto
+  opt Nuovo cliente
+    UI->>APP: handleCreateClient(info con id del tentativo)
+    APP->>APP: valida nome e normalizza
+    APP->>IDB: stageClient(createClient) atomico
+    IDB-->>APP: commit
+  end
+  UI->>APP: handleCreateQuote(clientId, tipo, oggetto)
+  APP->>IDB: stageNewQuote (UUID, bozza + outbox)
+  alt Commit riuscito
+    IDB-->>APP: commit
+    APP->>UI: bozza in archivio e navigazione editor
+    Note over APP,IDB: Replay pianificato se online, numero definitivo da Neon
+  else Commit fallito
+    IDB-->>APP: errore
+    APP-->>UI: non confermare creazione del preventivo
+  end
+```
+
+La creazione inline di cliente e poi preventivo è una **sequenza di due commit**, non un'unica transazione composita. Il cliente può quindi esistere se il preventivo fallisce; il retry del cliente conserva l'identità del tentativo, non confonde gli omonimi.
+
+### Sequenza 3 — modifica e salvataggio locale
+
+```mermaid
+sequenceDiagram
+  actor P as Professionista
+  participant E as QuoteEditor
+  participant DM as domain / createLatestWriter
+  participant H as useClientData
+  participant O as IndexedDB / stageQuote
+  P->>E: modifica stanza, lavoro, sconto o condizioni
+  E->>DM: calcola e accoda ultima versione
+  DM->>H: persisti documento intero
+  H->>O: snapshot + comando in una transazione
+  alt Commit locale
+    O-->>H: completato
+    H-->>DM: true e aggiorna archivio in memoria
+    DM-->>E: ready (salvato localmente)
+    opt Online
+      H->>O: pianifica replay
+    end
+  else Errore locale
+    O-->>H: rifiuto
+    H-->>DM: false
+    DM-->>E: failed, input mantenuto finché nell'editor
+  end
+  Note over E,DM: Reconcile incoming mantiene edit locale non scritto e riconcilia numero server
+```
+
+La versione del writer è **locale**, non una revisione DB. `stageSettings`, `stageClient` e cancellazioni adottano lo stesso principio transazionale, con outcome distinti (ADR 0006).
+
+### Sequenza 4 — replay, errori e refresh archivio
+
+```mermaid
+sequenceDiagram
+  participant H as useClientData / Header / resume
+  participant R as offline.processQueue
+  participant L as Web Locks per utente
+  participant DB as services/db + Neon Data API
+  participant I as IndexedDB
+  H->>R: avvio, ritorno online, retry o timer
+  R->>L: lock esclusivo origine + userId
+  opt Lock acquisito
+    R->>DB: verifica sessione fresca per quella identità
+    DB-->>R: autorizzata, non autorizzata o incerta
+  end
+  alt Sessione non verificata o lock assente
+    R-->>H: coda conservata, nessuna conferma
+  else Lock e sessione verificata
+    loop Passi limitati, ordine per chiavi di dipendenza
+      R->>I: leggi coda commessa / planReplay
+      R->>DB: invia comando ammesso
+      alt Confermato
+        DB-->>R: risposta (numero per nuova quote)
+        R->>I: ack chiave originale + eventuale numero
+      else Rifiuto definitivo / transitorio
+        R->>I: marca blocco o backoff, trattieni dipendenti
+        Note over R,I: Operazioni indipendenti possono proseguire
+      else Sessione scaduta
+        R-->>H: interrompe, lascia entry intatta
+      end
+    end
+    R-->>H: outcome distinto da confermato se resta lavoro
+    opt Confermato e schermata consente refresh
+      H->>I: leggi snapshot token se coda vuota
+      H->>DB: fetchCompleteArchive (tutte le pagine)
+      H->>I: replaceClientsAndQuotes solo se token e scope correnti
+      I-->>H: commit o rifiuto senza eliminare dati locali
+    end
+  end
+```
+
+Non esiste un lock tra dispositivi diversi: Web Locks coordina schede della stessa origine. Le revisioni server per modifiche concorrenti sono ancora #30. L'assenza del lock non autorizza replay rischiosi.
+
+### Sequenza 5 — generazione e invio PDF
+
+```mermaid
+sequenceDiagram
+  actor P as Professionista
+  participant E as QuoteEditor
+  participant G as pdfLoader / pdfService
+  participant V as useQuoteEmail / anteprima
+  participant F as Vercel send-quote
+  participant N as Neon Data API
+  participant R as Resend
+  P->>E: crea PDF (opzioni e lingua)
+  E->>E: controlla stato writer, sconto e prezzi
+  E->>G: snapshot quote, cliente, impostazioni
+  G-->>E: PDF (oppure errore / annullamento)
+  E->>E: verifica versione writer invariata
+  E-->>V: anteprima della copia prodotta
+  P->>V: conferma destinatario e allegato
+  V->>F: Bearer, ID, numero/email attesi, PDF, chiave idempotenza
+  F->>N: lettura cliente e quote con token utente, relazione e numero
+  alt Dati non corrispondenti o non visibili
+    F-->>V: nessun invio, correggere e riconfermare
+  else Dati corrispondenti e trasporto autorizzato
+    F->>F: verifica allegato e claim idempotenza
+    alt Trasporto reale autorizzato
+      F->>R: invio con chiave idempotenza
+      R-->>F: accettazione o errore/incertezza
+    else Preview / sviluppo in simulazione
+      F->>F: simulateSend senza contattare provider
+    end
+    F-->>V: esito con riferimento documento / retry appropriato
+  end
+```
+
+Negli ambienti riconosciuti come non-production il trasporto è simulato in assenza di allowlist, bloccato per indirizzi fuori lista, reale per quelli esplicitamente ammessi quando il simulatore non è attivo (ADR 0007); la configurazione effettiva non è verificata da questo diagramma. L'accettazione del provider non prova la consegna nella casella; il PDF è generato dal browser, non da una revisione persistita e ricalcolata dal server. Il client oggi non prova che tutti i contenuti del documento coincidano con l'ultima versione remota: i controlli server riguardano identità, relazione cliente/quote, destinatario, numero e formato/limiti del binario.
 
 ## Navigazione e home (#41, #42)
 - Route hash senza dipendenze (`src/navigation/routes.ts`, puro e testato in `tests/navigation.test.mjs`; `useWorkspaceRouter.ts` per la cronologia): `#/`, `#/clienti`, `#/clienti/<id>`, `#/clienti/<id>/modifica`, `#/clienti/nuovo`, `#/preventivi`, `#/preventivi/<id>`, `#/preventivi/<id>/stanze/<id|nuova>`, `#/impostazioni`, `#/impostazioni/moduli`. L’URL contiene solo ID opachi, mai nomi o contatti.
@@ -32,25 +258,50 @@ Un solo albero per livello, nessun alias di re-export, nessun modulo senza impor
 | `src/constants/` | `defaults.ts` (impostazioni) e `rooms.ts` (preset stanze e pitture, ex `constants.ts` alla radice) |
 | `types.ts` (radice) | contratto dati unico (Quote, Client, CompanySettings…); l'alias `src/types.ts` e le dichiarazioni ambient `*.d.ts` duplicate sono stati rimossi. Resta alla radice perché lo importano ~80 file e i test Node (`../types.ts`): spostarlo è un codemod a parte quando i rami aperti sono integrati |
 
-## Rischi e prossime modifiche
-1. Sincronizzazione. Al caricamento e al ritorno online si tenta prima di svuotare la coda. Se restano operazioni, la copia locale viene conservata. Una prima operazione bloccata richiede diagnosi prima che le successive possano proseguire. Prima di aumentare gli utenti, serializzare per documento, introdurre revisioni lato DB e impedire che il refresh sovrascriva modifiche pendenti. Simulare due schede e una disconnessione durante il salvataggio.
-2. Scalabilità. getClientsWithQuotes carica anche i dettagli. Separare indice paginato (cliente, numero, oggetto, totale, data) e dettaglio, poi spostare foto in storage privato con URL temporanei. Misurare i byte trasferiti prima della migrazione.
-3. Sicurezza. Il controllo del prefisso PDF filtra errori di formato. Il contenuto resta generato dal browser. Prima di aprire registrazioni su larga scala, introdurre quote di invio per utente, idempotenza, PDF generato da dati validati sul server e sanificazione centralizzata del rich text.
-4. Compatibilità. Mantenere gli identificatori di pacchetto nativi fino alla decisione sulla distribuzione. Verificare icone e splash su binari separati.
+## Roadmap incrementale e rischi aperti
 
-## Controlli prima del rilascio
-Accesso e cambio utente con due aziende, ricerca da telefono, creazione dei tre tipi, aggiunta e rimozione stanza, quantità zero, sconto oltre il totale, riapertura offline, confronto PDF e riepilogo, invio a casella controllata. Verificare contrasto e tastiera anche in tema scuro. Rollback tramite deploy precedente, senza migrazioni DB.
+Ordine logico dei confini, non un nuovo elenco di prenotazioni. Le parti già integrate **non vanno rifatte**: i residui sono distinti dai checkpoint. Vedi anche ADR 0005, 0006–0008.
 
-## Integrazione
+| Tappa | Integrato nel codice rilevato | Residuo / criterio prima della tappa successiva |
+|---|---|---|
+| 1 · Dominio prezzi e contratti (#28, #27) | `domain/quote.ts`, righe, centesimi/sconto; fixture golden/generative; contratti runtime `src/services/contracts` (ADR 0009) con fixture legacy/annidate/future in `tests/fixtures/quote-payloads.json` | Preservare i campi sconosciuti dei record leggibili anche in scrittura (#29/#30); non trasformare dati incompatibili in bozza editable; ricalcolo autorevole server dove richiesto |
+| 2 · Comandi e repository (#29, #104/#105, #72) | stage atomico per entità, ID tentativo, settings command, Web Locks, dipendenze, quarantena, snapshot token e paginazione | Esito remoto incerto e riconciliazione verificata anche su staging; verifica contenuto/identità dell'operazione; completare repository tipizzati e policy retry (incluso limite server quando disponibile) |
+| 3 · Revisioni (#30) e schema (#32) | Revisione writer per editor e token di sostituzione cache locale | Revisioni remote con controllo concorrente, migrazioni SQL versionate e restore verificati su PostgreSQL isolato (`scripts/verify-migrations.sh`); da ripetere su branch Neon prima di ogni migrazione di produzione. Compatibilità lettori/scrittori prima di attivare |
+| 4 · Proiezioni UI/PDF (#71, #46) | stessi totali di dominio, snapshot PDF e rifiuto versione writer cambiata; test golden | Revisione immutabile end-to-end legata al contenuto remoto e verificabile da API, non solo il numero di preventivo; tenere storico e prezzi originali |
+| 5 · Confine privilegiato (#31, #34, #50) | bearer, RLS da schema, controllo destinatario/numero, validazione formato, idempotenza client/provider e memoria istanza | autorizzazione verificata su due identità; rate limit, invio/tracciamento durevole, revisione/hash autorevoli, soft delete/restore. Non eseguire migrazioni o attivare provider senza autorizzazione esplicita |
+| 6 · Consolidamento (#37, #35, #47, #49) | lint confini, rimozione duplicati, qualità CI, error classifier e boundary, log redatti | tipizzazione/contratti rimanenti, dipendenze vulnerabili e gate obbligatori, sync/error view e prove reali, osservabilità; nessun refactor cosmetico che cambi dati o comportamento |
 
-- stageQuote salva documento e operazione nello stesso commit IndexedDB. Aggiornamenti consecutivi dello stesso preventivo sostituiscono la coda più recente con una nuova chiave. Il replay è serializzato nella singola scheda e parte dopo 400 ms di inattività. La barra di stato consente di riprovare.
-- La sostituzione di clienti e preventivi usa una sola transazione. Le foto di riferimento sono locali e vengono riassociate per ID. Le immagini di rendering e le note vengono lette da quote_data.
-- useQuoteEmail serve tutte le anteprime. Controlla sessione e dimensione prima dell'invio. Il destinatario effettivo viene letto dal server. I dati della scheda devono essere sincronizzati.
-- Per le anteprime usare l'alias di ramo autorizzato in Neon. Le URL temporanee delle singole build non sono autorizzate automaticamente.
+Scalabilità: `fetchCompleteArchive` pagina le righe (clienti e preventivi), ma carica anche i dettagli JSON, non ancora un indice paginato a richiesta. Separare indice/dettaglio solo con misurazioni; valutare storage privato per foto con controllo di proprietà e URL temporanei. Capacitor: mantenere gli identificatori di pacchetto nativi fino alla decisione sulla distribuzione; binari hanno verifica/rollback distinti.
+
+### Integrazione e compatibilità
+
+- Le operazioni stage scrivono record e outbox nello stesso commit; coalescenza sul documento e riconciliazione dei numeri conservano la versione in corso. Il replay pianificato parte normalmente dopo 400 ms, serializzato anche tra schede tramite Web Locks. Un rifiuto definitivo tiene i dipendenti, non tutte le operazioni indipendenti. La barra di stato espone riprova e blocchi.
+- Prima della sostituzione del cache locale, il refresh verifica la sessione e lo svuotamento confermato della coda, lo scope, il token persistito e la completezza di tutte le pagine. Le foto di riferimento sono locali e riassociate per ID; rendering e note sono in `quote_data`.
+- Versioni incompatibili o forme non valide riconosciute dal guard restano come `UnreadableQuote.raw`; l'utente può copiarle dalla scheda cliente senza aprire l'editor. Il guard è parziale (non valida ogni elemento annidato o ogni record locale); il contratto di archivio attesta completezza delle pagine, non uno schema JSON completo (ADR 0008).
+- `useQuoteEmail` controlla sessione/numero/allegato; se la copia server differisce per destinatario o numero chiede riconferma e refresh. Non basta per attestare l'uguaglianza di tutta la revisione del PDF.
+- Per le anteprime usare l'alias di ramo autorizzato in Neon; le URL temporanee delle build non sono autorizzate automaticamente. Un ambiente di anteprima non equivale a un DB isolato verificato.
+
+### Controlli prima del rilascio e rollback
+
+Per ogni passo: fixture sintetica di lettura pre/post, test dominio e servizio interessato, regressione browser, review indipendente, CI exact head, preview e verifiche sulla distribuzione se applicabili. La matrice funzionale include accesso/cambio utente con due aziende sintetiche autorizzate, ricerca da telefono, i tre tipi, aggiunta/rimozione stanza, quantità zero, sconto oltre il totale, riapertura offline, confronto PDF/riepilogo, invio a casella controllata, contrasto e tastiera anche in tema scuro. Non confondere fixture con test account/dispositivi reali.
+
+Nessuna migrazione o modifica distruttiva in produzione senza backup verificato; preparare in ambiente isolato: schema iniziale, fixture e regressioni di lettura/scrittura, controllo RLS, ripristino provato e compatibilità con build precedente. App rollback tramite deploy/revert, **non** rollback automatico dei dati; seguire [ROLLBACK.md](ROLLBACK.md) e ADR 0008. Non cancellare cache/outbox come rimedio.
+
+### Mappa delle evidenze automatiche da verificare
+
+| Confine | Test già presenti nel baseline | Evidenza ancora da ottenere |
+|---|---|---|
+| Confini / input | `architecture.test.mjs`, `navigation.test.mjs`, `customer.test.mjs`, `browser/customer-form.spec.ts` | non valida provider/sessione reale |
+| Dominio e snapshot | `price-generative.test.mjs`, `pricing-consistency.test.mjs`, `quote-editor-state.test.mjs`, `browser/quote-save-race.spec.ts`, `pdf-golden.test.mjs`, `pdf-totals.test.mjs` | revisione server/PDF autorevole |
+| Persistenza/replay | `offline.test.mjs`, `offline-photos.test.mjs`, `db-retry.test.mjs`, `archive-snapshot.test.mjs`, `browser/offline-recovery.spec.ts`, `browser/sync-resume.spec.ts`, `browser/sync-status.spec.ts` | esito incerto e isolamento su backend reale autorizzato |
+| Compatibilità | fixture future-version e invalid-shape in `db-retry.test.mjs`; rollback coda e schema change sintetici in `offline.test.mjs` e `browser/offline-recovery.spec.ts` | `tests/quote-payload-fixtures.test.mjs` (legacy/incomplete/annidate/future sui lettori) e `scripts/verify-migrations.sh` (migrazioni, RLS a due account, down, restore); residuo: campi sconosciuti in scrittura |
+| API/errore/qualità | `send-quote.test.mjs`, `send-quote-staging.test.mjs`, `quote-email-outcome.test.mjs`, `errors.test.mjs`, `browser/error-boundary.spec.ts`, `browser/pdf-delivery.spec.ts` | invio/delivery provider isolato, ACL reale, audit dipendenze e alert |
+
+I nomi indicano test disponibili, non il loro esito in una nuova esecuzione. Verifiche e chiusure sono registrate nelle rispettive issue e PR.
 
 ## Qualità automatica e confini (#35, #27)
 
 - Gate CI «checks» (`.github/workflows/quality.yml`): `npm run lint` (ESLint flat config), typecheck, scansione segreti (`scripts/secret-scan.mjs`, testata in `tests/secret-scan.test.mjs`), `npm audit --audit-level=high --omit=dev` (informativo finché restano advisory runtime, vedi ADR 0005), test, build con manifest, `check-bundle`, Playwright. Il job `visual` è separato.
 - I confini tra livelli sono errori ESLint (`no-restricted-imports`): il dominio non importa React, UI, hook o servizi; `components/ui` non importa pagine, servizi o adapter; i servizi non importano UI; pagine, componenti, hook e contesti non importano `integrations/*` (solo tramite `src/services`). `react-hooks/rules-of-hooks` è errore ovunque (#37: `QuoteEditor` diviso in guardia + editor). Il debito noto resta in `warn` e non deve crescere.
-- Decisioni: [0001 livelli](adr/0001-layered-architecture.md), [0002 offline/outbox](adr/0002-offline-outbox.md), [0003 design system](adr/0003-design-system.md), [0004 routing](adr/0004-routing.md), [0005 inventario e piano di migrazione](adr/0005-dependency-inventory.md). Rollback: [ROLLBACK.md](ROLLBACK.md).
+- Decisioni: [0001 livelli](adr/0001-layered-architecture.md), [0002 offline/outbox](adr/0002-offline-outbox.md), [0003 design system](adr/0003-design-system.md), [0004 routing](adr/0004-routing.md), [0005 inventario e piano di migrazione](adr/0005-dependency-inventory.md), [0006 stato ed errori](adr/0006-state-and-errors.md), [0007 sicurezza e consegna](adr/0007-security-and-delivery.md), [0008 contratti dati e compatibilità](adr/0008-data-compatibility.md). Rollback: [ROLLBACK.md](ROLLBACK.md).
 - Protezione del ramo `main` (check obbligatori) e DB di test per le anteprime Vercel sono impostazioni esterne al repository: non ancora configurate da qui.
