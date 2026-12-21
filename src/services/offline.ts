@@ -6,7 +6,7 @@ import type { Client, Quote } from '../../types';
 import * as remoteDb from './db';
 import { classifyBlobs, cleanupPlan, isQuotaError, QUOTA_MESSAGE, type CleanupCategory, type StorageClassification } from '../domain/storageUsage';
 import { isCompleteArchive, type CompleteArchive } from './archiveContract';
-import { backoffDelay, classifyRemoteError, validRetryDeadline, type BlockReason, type RemoteFailure } from '../domain/syncRetry';
+import { backoffDelay, classifyRemoteError, validRetryDeadline, withDeadline, type BlockReason, type RemoteFailure } from '../domain/syncRetry';
 import { checkRevision, quoteRevision } from '../domain/quoteRevision';
 export { classifyRemoteError, backoffDelay } from '../domain/syncRetry';
 
@@ -1410,7 +1410,7 @@ async function replay(userId: string, generation: number, manual = false): Promi
           stopped = interruption(userId, generation);
           if (stopped) return stopped;
         }
-        quoteNumber = (await operationHandlers[type](payload, userId))?.quoteNumber;
+        quoteNumber = (await withDeadline(operationHandlers[type](payload, userId)))?.quoteNumber;
       } catch (error) {
         stopped = interruption(userId, generation);
         if (stopped?.outcome === 'unauthorized') return stopped;

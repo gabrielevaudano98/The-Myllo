@@ -52,3 +52,14 @@ CREATE INDEX quotes_user_live_idx  ON public.quotes  (user_id, created_at DESC) 
 - Cestino persistente e ripristino dopo la finestra di 8 s: richiede la migrazione sopra.
 - Eliminazione definitiva controllata e allineamento al modello privacy: richiede lo stesso schema.
 - La finestra di annullamento è per sessione di pagina: non sopravvive a un ricaricamento (vedi sopra, comportamento fail-safe).
+
+## Verifica (#50)
+
+| Criterio | Copertura |
+| --- | --- |
+| Cliente con preventivi, nessun figlio orfano | `tests/deletion.test.mjs` (transazione unica, replay con cliente per ultimo) |
+| Ripristino entro la finestra | `tests/deletion.test.mjs` (undo), `tests/browser/deletion.spec.ts` |
+| Eliminazione offline e conflitto | `tests/deletion.test.mjs` (offline + modifica bloccata, altra scheda) |
+| Nessuna eliminazione per swipe | `tests/browser/deletion.spec.ts` (swipe) |
+| Conferma con oggetto, impatto, alternative | `tests/deletion.test.mjs`, `deletion.spec.ts` |
+| Cestino persistente, ripristino dopo la finestra, eliminazione definitiva controllata | NON implementato: richiede la migrazione `deleted_at` descritta sopra (proprietà di `database/`). |

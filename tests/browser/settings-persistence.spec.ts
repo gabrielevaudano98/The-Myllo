@@ -6,11 +6,11 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 const scope = 'synthetic-settings';
 const pkgVersion = (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version;
 
-interface Remote { settings: Record<string, unknown> | null; upserts: number; failUpserts: number; lastStatus: number }
+interface Remote { settings: Record<string, unknown> | null; upserts: number; failUpserts: number; failStatus: number; lastStatus: number }
 
 async function installBackend(context: BrowserContext, online: boolean) {
   const origin = new URL(test.info().project.use.baseURL!).origin;
-  const remote: Remote = { settings: null, upserts: 0, failUpserts: 0, lastStatus: 0 };
+  const remote: Remote = { settings: null, upserts: 0, failUpserts: 0, failStatus: 503, lastStatus: 0 };
   await context.addInitScript(isOnline => {
     const w = window as unknown as { settingsProbe: { online: boolean } };
     // The flag survives reloads of the same tab so that a reload while offline stays offline.
@@ -43,7 +43,7 @@ async function installBackend(context: BrowserContext, online: boolean) {
     if (!data) return route.abort();
     const table = url.pathname.split('/').at(-1);
     if (table === 'company_settings' && method === 'POST') {
-      if (remote.failUpserts > 0) { remote.failUpserts--; return respond({ code: 'XX000', message: 'synthetic server failure' }, 503); }
+      if (remote.failUpserts > 0) { remote.failUpserts--; return respond({ code: 'XX000', message: 'synthetic server failure' }, remote.failStatus); }
       remote.upserts++;
       const row = request.postDataJSON() as { settings: Record<string, unknown> };
       remote.settings = row.settings;
@@ -136,3 +136,36 @@ test('the version shown in Informazioni is the package.json version', async ({ c
   await openSettings(page);
   await expect(page.getByTestId('app-version')).toContainText(`v${pkgVersion}`);
 });
+
+for (const status of [503, 401, 422]) {
+  test(`#47 remote ${status} on sync: local save is kept, never shown as synced, input intact`, async ({ context, page }) => {
+    const remote = await installBackend(context, true);
+    remote.failUpserts = 1000;
+    remote.failStatus = status;
+    await openSettings(page);
+    const company = page.getByRole('form', { name: 'Dati aziendali' });
+    const name = company.getByRole('textbox', { name: /Ragione sociale/ });
+    await name.fill('Bottega con errore remoto');
+    await company.getByRole('button', { name: 'Salva dati aziendali' }).click();
+    await expect(company.getByRole('status').filter({ hasText: /Salvato/ })).toBeVisible();
+    const sync = page.locator('[data-sync-state]');
+    // Never "confirmed" while the server refuses; the state leaves "syncing" (no endless spinner).
+    await expect(sync).not.toHaveAttribute('data-sync-state', /^(syncing|unknown)$/, { timeout: 20_000 });
+    await expect(sync).not.toHaveAttribute('data-sync-state', 'confirmed');
+    expect(remote.upserts).toBe(0);
+    await expect(name).toHaveValue('Bottega con errore remoto');
+    await page.reload();
+    await expect(name).toHaveValue('Bottega con errore remoto');
+    if (status === 422) {
+      // A permanent rejection is parked as blocked until a manual retry, never retried blindly.
+      await expect(sync).toHaveAttribute('data-sync-state', 'blocked');
+      return;
+    }
+    // Server recovers: the queued change reaches it exactly once.
+    remote.failUpserts = 0;
+    await setOnline(page, false);
+    await setOnline(page, true);
+    await expect.poll(() => remote.upserts, { timeout: 30_000 }).toBe(1);
+    expect(remote.settings).toMatchObject({ name: 'Bottega con errore remoto' });
+  });
+}
