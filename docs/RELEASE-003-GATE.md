@@ -51,9 +51,11 @@ Ogni riga va eseguita sul build candidato, annotando commit, dispositivo, browse
 | Smoke auth 0.0.2: login, recupero, logout, sessione scaduta | #19 | ☐ | ☐ |
 | Gate design: #36 chiusa, screenshot prima/dopo su tutte le schermate, Work Sans su ogni controllo, nessuna UI legacy | #36 | ☐ | ☐ |
 
-## 3. Test di usabilità con 5 utenti ICP
+## 3. Test di usabilità con 5 utenti ICP (spostato alla 1.0.0)
 
-Protocollo: `docs/USABILITY-ICP-003.md` (preparato con #42/#75). Compiti: cliente, tre preventivi, correzione, PDF e offline. Superamento: 0 difetti bloccanti, nessuna perdita dati, almeno 4 partecipanti su 5 completano i compiti principali. Risultati e decisioni vanno registrati nel controllo `usability-icp-5`.
+Decisione di Gabriele del 21 dicembre 2026: il test con 5 artigiani non blocca la 0.0.3 e si esegue per la 1.0.0. Il controllo `usability-icp-5` è stato tolto dal gate 0.0.3. Il protocollo resta valido per la 1.0.0.
+
+Protocollo: `docs/USABILITY-ICP-003.md` (preparato con #42/#75). Compiti: cliente, tre preventivi, correzione, PDF e offline. Superamento: 0 difetti bloccanti, nessuna perdita dati, almeno 4 partecipanti su 5 completano i compiti principali. Risultati e decisioni andranno registrati nel gate della 1.0.0.
 
 ## 4. Chiusura
 

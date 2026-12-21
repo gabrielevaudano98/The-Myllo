@@ -8,12 +8,12 @@ const evidencePath = new URL('../docs/release-evidence/0.0.3.json', import.meta.
 const packagePath = new URL('../package.json', import.meta.url);
 
 // Checks that must be passed (with evidence) before the release gate opens.
+// The 5-user ICP usability test (docs/USABILITY-ICP-003.md) moved to 1.0.0 by decision of 21 Dec 2026.
 export const REQUIRED_CHECKS = [
   { id: 'automated-suite', kind: 'automated', description: 'Suite automatica (test, lint, build) verde' },
   { id: 'regression-matrix-staging', kind: 'staging', description: 'Matrice di regressione eseguita su staging' },
   { id: 'mobile-desktop-36-41-51', kind: 'staging', description: 'Verifica mobile e desktop (#36, #41, #51)' },
   { id: 'auth-smoke-002', kind: 'staging', description: 'Smoke test di autenticazione (AUTH-002)' },
-  { id: 'usability-icp-5', kind: 'usability', description: 'Test di usabilita con 5 utenti ICP' },
   { id: 'design-gate-36', kind: 'staging', description: 'Design gate approvato (#36)' },
   { id: 'release-notes', kind: 'automated', description: 'Note di rilascio pubblicate' },
   { id: 'rollback-plan', kind: 'automated', description: 'Piano di rollback documentato' },
