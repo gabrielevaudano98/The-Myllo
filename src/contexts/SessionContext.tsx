@@ -106,19 +106,22 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     let active = true;
     const restore = (policy: 'fresh' | 'resume') => {
       if (!active) return;
-      const request = generation.current + 1;
-      // Right after a magic-link or social callback the first read can fail
-      // while the one-time verifier is being exchanged; a reload then works.
-      // Retry the bootstrap read automatically instead of showing the banner.
-      const attempt = (retries: number): Promise<boolean> =>
-        readSession(undefined, policy).catch(async error => {
-          if (retries <= 0 || !active || generation.current !== request || !navigator.onLine) throw error;
+      // Each attempt bumps `generation`; a retry is superseded only if something
+      // else bumped it after our last attempt started.
+      let latest = generation.current;
+      const attempt = (retries: number): Promise<boolean> => {
+        const read = readSession(undefined, policy);
+        latest = generation.current;
+        return read.catch(async error => {
+          const settled = latest;
+          if (retries <= 0 || !active || generation.current !== settled || !navigator.onLine) throw error;
           await new Promise(resolve => setTimeout(resolve, retries === 2 ? 400 : 1200));
-          if (!active || generation.current !== request) throw error;
+          if (!active || generation.current !== settled) throw error;
           return attempt(retries - 1);
         });
+      };
       void attempt(policy === 'fresh' ? 2 : 0).catch(() => {
-        if (active && generation.current === request) setSessionError(true);
+        if (active && generation.current === latest) setSessionError(true);
       });
     };
     const { data: { subscription } } = onAuthStateChange(event => {
