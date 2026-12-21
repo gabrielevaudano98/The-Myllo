@@ -101,6 +101,12 @@ for f in $(ls "$ROOT"/database/tests/*.sql | sort); do
   P -c "BEGIN" -f "$f" -c "ROLLBACK" >/dev/null || { echo "FAIL: $(basename "$f")"; exit 1; }
   ok "sql test: $(basename "$f")"
 done
+# 3d. Concurrency tests (many sessions at once): database/tests/*.sh, run with psql in $PSQL as the owner.
+#     They commit their own synthetic rows and must remove them before exiting.
+for f in $(ls "$ROOT"/database/tests/*.sh 2>/dev/null | sort); do
+  PSQL="$BIN/psql" bash "$f" || { echo "FAIL: $(basename "$f")"; exit 1; }
+  ok "concurrency test: $(basename "$f")"
+done
 [ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: sql tests changed data"; exit 1; }
 
 # 4. RLS with two accounts.
@@ -130,11 +136,12 @@ ok "company_settings isolated per account"
 if P -c "SET ROLE authenticated; SET app.uid='userA'; BEGIN; INSERT INTO clients(id,user_id,name) VALUES('c-atom','userA','x'); INSERT INTO quotes(id,client_id,user_id,quote_data) VALUES('q-atom','c-missing','userA','{}'); COMMIT" >/dev/null 2>&1; then echo "FAIL: transaction with a dangling FK committed"; exit 1; fi
 [ "$(P -c "SELECT count(*) FROM clients WHERE id='c-atom'")" = 0 ] || { echo "FAIL: partial write survived"; exit 1; }
 ok "failed transaction leaves no partial write"
-# Document numbers: unique, never reused after a rollback or delete.
-N1="$(P -c "SELECT last_value FROM quotes_quote_number_seq")"
-P -c "SET ROLE authenticated; SET app.uid='userA'; INSERT INTO quotes(id,client_id,user_id) VALUES('q-n1','c1','userA'); DELETE FROM quotes WHERE id='q-n1'; INSERT INTO quotes(id,client_id,user_id) VALUES('q-n2','c1','userA')" >/dev/null
+# Document numbers: unique (globally before 0005, per workspace after it), never reused after a delete.
+P -c "SET ROLE authenticated; SET app.uid='userA'; INSERT INTO quotes(id,client_id,user_id) VALUES('q-n1','c1','userA')" >/dev/null
+N1="$(P -c "SELECT quote_number FROM quotes WHERE id='q-n1'")"
+P -c "SET ROLE authenticated; SET app.uid='userA'; DELETE FROM quotes WHERE id='q-n1'; INSERT INTO quotes(id,client_id,user_id) VALUES('q-n2','c1','userA')" >/dev/null
 [ "$(P -c "SELECT quote_number > $N1 FROM quotes WHERE id='q-n2'")" = t ] || { echo "FAIL: quote number reused"; exit 1; }
-[ "$(P -c "SELECT count(*) - count(DISTINCT quote_number) FROM quotes")" = 0 ] || { echo "FAIL: duplicate quote numbers"; exit 1; }
+[ "$(P -c "SELECT count(*) - count(DISTINCT (coalesce(to_jsonb(q) ->> 'workspace_id', ''), quote_number)) FROM quotes q")" = 0 ] || { echo "FAIL: duplicate quote numbers"; exit 1; }
 P -c "DELETE FROM quotes WHERE id='q-n2'; DELETE FROM company_settings" >/dev/null
 [ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: cleanup changed data"; exit 1; }
 ok "quote numbers stay unique and are never reused"

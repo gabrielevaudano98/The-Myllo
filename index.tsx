@@ -4,6 +4,8 @@ import './src/index.css';
 import { App } from './src/App';
 import { SessionProvider } from './src/contexts/SessionContext';
 import { readTheme, applyTheme } from './src/utils/theme';
+// 0.0.4 outbox operations (P1-C): finalizeQuote / transitionQuote, registered before any replay.
+import './src/services/outbox/revisionOps';
 
 applyTheme(readTheme());
 
