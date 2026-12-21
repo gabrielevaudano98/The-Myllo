@@ -42,6 +42,14 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 .session-banner { padding: var(--space-3) var(--space-4); background: var(--color-canvas); }
 .session-banner .ui-status { max-width: var(--width-workspace); margin: auto; }
 
+/* Header order: brand, work sections next to it, then the utilities (settings, sync) at the end.
+   The list stays one <nav> in the same reading order; only the free space moves. */
+@media (min-width: 600px) {
+  .workspace-header .workspace-header-inner { padding-block: 10px; }
+  .workspace--nav .app-nav { flex: 1 1 auto; min-width: 0; }
+  .workspace--nav .app-nav li:last-child { margin-inline-start: auto; }
+  .workspace--nav .workspace-sync { margin-inline-start: calc(var(--space-3) * -1); }
+}
 @media (max-width: 740px) {
   .workspace-header .workspace-header-inner { padding: 10px 16px; gap: 8px; }
   .workspace-header .brand img { width: 30px; height: 30px; }
@@ -89,6 +97,7 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 /* 320–359px: four labels of up to 12 characters must fit without truncation. */
 @media (max-width: 359px) {
   .workspace--nav .app-nav { padding-inline: var(--safe-left) var(--safe-right); }
+  .workspace--nav .app-nav li { flex: 1 1 auto; }
   .workspace--nav .app-nav a { padding-inline: 0; letter-spacing: -.01em; }
   .workspace--nav .app-nav__icon { width: 48px; }
 }
