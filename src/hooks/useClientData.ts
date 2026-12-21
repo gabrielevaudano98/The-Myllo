@@ -447,7 +447,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     showUndoToast(key, deletedClientNotice(client.info.name), () => {
       if (deferred.undo(key)) { revision.current++; setHiddenKey(key, false); }
       else toast.error(UNDO_TOO_LATE, { id: `${key}-late`, duration: 6000 });
-    }, UNDO_WINDOW_MS);
+    }, UNDO_WINDOW_MS, 'Altre azioni per ' + client.info.name);
   }, [deferred, isAuthenticated, setHiddenKey, userId]);
 
   // Create quote
@@ -542,7 +542,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     showUndoToast(key, deletedQuoteNotice(quoteLabel(quote)), () => {
       if (deferred.undo(key)) { revision.current++; setHiddenKey(key, false); }
       else toast.error(UNDO_TOO_LATE, { id: `${key}-late`, duration: 6000 });
-    }, UNDO_WINDOW_MS);
+    }, UNDO_WINDOW_MS, 'Altre azioni per ' + (quote.subject?.trim() || 'Preventivo ' + quoteLabel(quote)));
   }, [deferred, isAuthenticated, setHiddenKey, userId]);
 
   return {

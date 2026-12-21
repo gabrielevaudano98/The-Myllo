@@ -47,9 +47,10 @@ function Fixture() {
     const key = `client:${id}`;
     if (!deferred.schedule(key, async () => { setOutbox(o => [...o, `deleteClient:${id}`]); setRemoved(r => [...r, id]); setHidden(h => h.filter(x => x !== id)); })) return;
     setHidden(h => [...h, id]);
-    showUndoToast(key, deletedClientNotice(seed.find(c => c.info.id === id)!.info.name), () => { if (deferred.undo(key)) setHidden(h => h.filter(x => x !== id)); }, windowMs);
+    showUndoToast(key, deletedClientNotice(seed.find(c => c.info.id === id)!.info.name), () => { if (deferred.undo(key)) setHidden(h => h.filter(x => x !== id)); }, windowMs,
+      'Altre azioni per ' + seed.find(c => c.info.id === id)!.info.name);
   };
-  return <main id="workspace-main" className="studio workspace workspace-main">
+  return <main id="workspace-main" tabIndex={-1} className="studio workspace workspace-main">
     <Dashboard documents={false} setDocuments={() => {}} onOpenQuote={() => {}} clients={clients} filteredClients={sortClients(clients, sort)}
       preferenceScope="fixture" searchTerm="" setSearchTerm={() => {}} sortOption={sort} setSortOption={() => {}}
       onCreateClient={() => {}} onOpenClient={id => setSheet(id)} onDeleteClient={id => setConfirm(id)} onCreateQuote={() => {}} />
