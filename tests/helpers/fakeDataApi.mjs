@@ -7,12 +7,11 @@
 //   - true: revision bumped on every write, server trash stamp, customer -> quotes trash cascade,
 //     quote restore refused while its customer is in the trash, FK cascade on hard delete.
 const MIGRATION_COLUMNS = new Set(['revision', 'deleted_at', 'deleted_with_client']);
-const NOW = '2026-06-01T00:00:00.000Z';
 class Op { constructor(op, value) { this.op = op; this.value = value; } }
 
 export function createFakeDataApi(seed = {}, options = {}) {
   const migrated = !!options.migrated;
-  const now = () => options.now?.() ?? NOW;
+  const now = () => options.now?.() ?? new Date().toISOString();
   const tables = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map(row => structuredClone(row))]));
   const calls = [];
   const failures = new Map(); // `${table}.${op}` -> { error, status }
