@@ -33,7 +33,7 @@ test('client round trip keeps account isolation and maps columns both ways', asy
   assert.deepEqual(mine.map(c => c.info.id), ['c1']);
   assert.equal(mine[0].info.taxId, 'X');
   assert.equal(fake.tables.clients[0].tax_id, 'X');
-  assert.ok(fake.calls.filter(c => c.op === 'select').every(c => c.filters.some(([k, v]) => k === 'user_id' && v === 'alice')), 'reads are scoped to the owner');
+  assert.ok(fake.calls.filter(c => c.op === 'select' && c.table !== 'workspace_members').every(c => c.filters.some(([k, v]) => k === 'user_id' && v === 'alice')), 'reads are scoped to the owner');
 });
 
 test('a client row with missing optional columns still loads with historical defaults', async () => {

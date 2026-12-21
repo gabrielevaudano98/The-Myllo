@@ -1,5 +1,6 @@
 import { customerMatches } from './domain/customer';
 import { useSession } from './contexts/SessionContext';
+import { WorkspaceLostNotice } from './components/WorkspaceLostNotice';
 import { deleteClientConfirmation, deleteQuoteConfirmation } from './domain/deleteConfirmation';
 import { matchKey, quoteKey, quoteLabel } from './domain/quote';
 import { persistSort, readSort, sortClients, type SortOption } from './domain/clientSort';
@@ -43,7 +44,7 @@ const InviteScreen = React.lazy(() => importWithRetry(() => import('./pages/Invi
 const ImportExportScreen = React.lazy(() => importWithRetry(() => import('./pages/ImportExportScreen')).then(m => ({ default: m.ImportExportScreen })));
 
 export const App: React.FC = () => {
-  const { userId, isLoading, sessionError, refreshSession } = useSession();
+  const { userId, workspaceId, lostWorkspaceId, isLoading, sessionError, refreshSession } = useSession();
   const reset = new URLSearchParams(location.search).get('auth') === 'reset';
   if (reset) return <Login />;
   if (isLoading) return <Waiting label="Verifica dell’accesso…" />;
@@ -55,7 +56,9 @@ export const App: React.FC = () => {
         Non riesco a verificare la sessione. Controlla la connessione.
       </InlineStatus>
     </div>}
-    {userId && <Workspace key={userId} />}
+    {userId && (lostWorkspaceId
+      ? <WorkspaceLostNotice key={lostWorkspaceId} userId={userId} workspaceId={lostWorkspaceId} />
+      : <Workspace key={`${userId}:${workspaceId}`} />)}
   </>;
 };
 

@@ -9,6 +9,7 @@ import { isCompleteArchive, type CompleteArchive } from './archiveContract';
 import { backoffDelay, classifyRemoteError, CREATE_CONTENT_CONFLICT, REVISION_CONFLICT, validRetryDeadline, withDeadline, type BlockReason, type RemoteFailure } from '../domain/syncRetry';
 import { checkRevision, checkRevisionWith, clientRevision, quoteRevision, settingsRevision as settingsContentRevision } from '../domain/quoteRevision';
 export { classifyRemoteError, backoffDelay } from '../domain/syncRetry';
+import { userScope } from './workspaceScope';
 import { getOperation, operationKeys, registerOperation, supportsPayloadVersion, type OutboxOperation, type OutboxRunContext } from './outbox/registry';
 
 const DB_NAME_PREFIX = 'the_myllo_offline_';
@@ -116,7 +117,7 @@ function openRequest(name: string): Promise<{ db: IDBDatabase; abandoned: () => 
 
 async function openDb(userId?: string | null): Promise<IDBDatabase> {
   const generation = scopeGeneration;
-  const scope = userId ? encodeURIComponent(userId) : activeUserScope;
+  const scope = userId ? userScope(userId) : activeUserScope;
   if (scope !== activeUserScope) throw new Error('OFFLINE_SCOPE_CHANGED');
   if (changedScopes.has(scope)) throw new Error('OFFLINE_DB_VERSION_CHANGED');
   let opening = dbPromise;
@@ -255,7 +256,7 @@ function interpretable(entry: QueueEntry | undefined): entry is QueueEntry {
 
 // Basic helpers
 async function changeUserScope(userId?: string, renew = false) {
-  const nextScope = userId ? encodeURIComponent(userId) : 'guest';
+  const nextScope = userId ? userScope(userId) : 'guest';
   if (nextScope === activeUserScope) {
     if (renew) {
       scopeGeneration++;
@@ -1218,6 +1219,60 @@ export const replaceClientsAndQuotes = async (archive: CompleteArchive, userId: 
 };
 
 // ---------------------------------------------------------------------------
+// Another workspace's database (#55): only for the cleanup after access is lost
+// (workspaceCleanup.ts). Invited scopes only (`userId~workspaceId`): the
+// personal database, which is today's, can never be targeted.
+// ---------------------------------------------------------------------------
+function lostScopeName(scope: string) {
+  if (!scope.includes('~')) throw new Error('OFFLINE_SCOPE_PROTECTED');
+  return `${DB_NAME_PREFIX}${scope}`;
+}
+
+export interface ScopeWork { pending: number; quotes: { id: string; roomIds: string[] }[] }
+
+/** Unsent work and stored quotes of a workspace database, without switching to it or creating it. */
+export async function countScopeWork(scope: string): Promise<ScopeWork> {
+  const name = lostScopeName(scope);
+  const db = await new Promise<IDBDatabase | null>((resolve, reject) => {
+    const request = indexedDB.open(name);
+    let absent = false;
+    request.onupgradeneeded = () => { absent = true; request.transaction!.abort(); };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = event => { if (absent) { event.preventDefault(); resolve(null); } else reject(request.error); };
+  });
+  if (!db) return { pending: 0, quotes: [] };
+  try {
+    const stores = ['queue', 'uploads', 'quotes'].filter(store => db.objectStoreNames.contains(store));
+    if (!stores.length) return { pending: 0, quotes: [] };
+    return await new Promise<ScopeWork>((resolve, reject) => {
+      const tx = db.transaction(stores, 'readonly');
+      const queue = stores.includes('queue') ? tx.objectStore('queue').count() : null;
+      const uploads = stores.includes('uploads') ? tx.objectStore('uploads').getAll() : null;
+      const quotes = stores.includes('quotes') ? tx.objectStore('quotes').getAll() : null;
+      tx.oncomplete = () => resolve({
+        pending: (queue?.result ?? 0) + (uploads?.result ?? []).filter((row: any) => row?.status !== 'done').length,
+        quotes: (quotes?.result ?? []).map((row: any) => ({ id: row.id, roomIds: (row.quote_data?.rooms ?? []).map((room: any) => room?.id).filter(Boolean) })),
+      });
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+/** Delete a workspace database, releasing this tab's connection first. */
+export async function deleteScopeDatabase(scope: string): Promise<void> {
+  const name = lostScopeName(scope);
+  if (scope === activeUserScope) await changeUserScope(undefined, true);
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(name);
+    // Other tabs close on `versionchange`; success then follows.
+    const timer = setTimeout(() => reject(new Error('OFFLINE_DB_BLOCKED')), 10_000);
+    request.onsuccess = () => { clearTimeout(timer); resolve(); };
+    request.onerror = () => { clearTimeout(timer); reject(request.error); };
+  });
+  changedScopes.delete(scope);
+}
+
+// ---------------------------------------------------------------------------
 // Platform hooks for src/services/localStore.ts (0.0.4). Not for UI code.
 // ---------------------------------------------------------------------------
 export class UnknownOperationError extends Error {
@@ -1774,7 +1829,7 @@ export interface ReplayStatus {
 
 let replayStatus: ReplayStatus = { state: 'idle', lastConfirmedAt: null };
 export function getReplayStatus(userId?: string | null): ReplayStatus {
-  if (!userId || encodeURIComponent(userId) !== activeUserScope) return { state: 'idle', lastConfirmedAt: null };
+  if (!userId || userScope(userId) !== activeUserScope) return { state: 'idle', lastConfirmedAt: null };
   return { ...replayStatus };
 }
 
@@ -1784,7 +1839,7 @@ const MAX_PASSES = 4;
 const LOCK_WAIT_MS = 5000;
 const SYNC_DEBOUNCE_MS = 400;
 function currentScope(userId: string, generation: number) {
-  return generation === scopeGeneration && encodeURIComponent(userId) === activeUserScope;
+  return generation === scopeGeneration && userScope(userId) === activeUserScope;
 }
 
 function setReplayStatus(generation: number, state: ReplayStatus['state'], reason?: ReplayReason, confirmed = false) {
@@ -1863,7 +1918,7 @@ async function replayWithLock(userId: string, generation: number, manual: boolea
   try {
     if (!navigator.locks?.request) return finish({ outcome: 'error', reason: 'lock-unavailable' });
     setReplayStatus(generation, 'syncing');
-    const result = await navigator.locks.request(`myllo:replay:${encodeURIComponent(userId)}`, {
+    const result = await navigator.locks.request(`myllo:replay:${userScope(userId)}`, {
       mode: 'exclusive', signal: controller.signal,
     }, async () => {
       clearTimeout(timer); // Only lock acquisition has this timeout.

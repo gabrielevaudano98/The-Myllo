@@ -3,6 +3,9 @@ import { Client, ClientInfo, Quote } from '../../types';
 import { classifyRemoteError, CREATE_CONTENT_CONFLICT, REVISION_CONFLICT } from '../domain/syncRetry';
 import { mapClientRows, SUPPORTED_QUOTE_SCHEMA_VERSION } from './contracts/records';
 import { TRASH_RETENTION_DAYS } from '../domain/trash';
+import { activeRole, insertWorkspace, rowScope, type RowScope } from './workspace';
+
+export { rowScope };
 
 // Neon/PostgREST returns status alongside error, not inside it. In particular,
 // a 429/503 without a PostgreSQL error code must still be a transient failure.
@@ -10,6 +13,8 @@ import { TRASH_RETENTION_DAYS } from '../domain/trash';
 // SDK drops response headers, so no Retry-After value can be invented here.
 function dataApiError(result: { error: unknown; status?: number }) {
   const { error, status } = result;
+  // #55: a refusal may mean the access to a workspace was withdrawn: recheck it.
+  if (status === 403) globalThis.dispatchEvent?.(new Event('myllo:access-denied'));
   if (typeof status !== 'number' || status < 100 || status > 599) return error;
   return { ...(error && typeof error === 'object' ? error : { message: String(error) }), status };
 }
@@ -134,9 +139,18 @@ const validRevision = (value: unknown): value is number => typeof value === 'num
 const notFound = () => ({ status: 406, code: 'PGRST116', message: 'Record no longer exists' });
 const revisionConflict = () => ({ status: 409, code: REVISION_CONFLICT, message: 'Record changed on the server' });
 
+// #55: every row read or write is limited to the active workspace (to the
+// account before migration 0004). `rowScope` is called first in each operation.
+const own = ([column, value]: RowScope) => ({ [column]: value });
+
+/** Role actions the server refuses to a collaborator (ADR 0011 §5), refused here before any request. */
+function requireOwner(userId: string) {
+  if (activeRole(userId) !== 'owner') throw { status: 403, code: '42501', message: 'Solo il Titolare dell’impresa può farlo.' };
+}
+
 /** Current state of a row on the migrated schema, live or in the trash; null when it does not exist. */
-async function rowState(table: 'clients' | 'quotes', id: string, userId: string) {
-  const result = await dataApi.from(table).select('id, revision, deleted_at').match({ id, user_id: userId }).maybeSingle();
+async function rowState(table: 'clients' | 'quotes', id: string, scope: RowScope) {
+  const result = await dataApi.from(table).select('id, revision, deleted_at').match({ id, ...own(scope) }).maybeSingle();
   if (result.error) throw dataApiError(result);
   return result.data as { id: string; revision: number; deleted_at: string | null } | null;
 }
@@ -146,9 +160,9 @@ async function rowState(table: 'clients' | 'quotes', id: string, userId: string)
  * gone (or in the trash): not found. With one, re-read to tell "gone" from
  * "changed by someone else": the stale write becomes an explicit conflict.
  */
-async function zeroRows(table: 'clients' | 'quotes', id: string, userId: string, expected?: number) {
+async function zeroRows(table: 'clients' | 'quotes', id: string, scope: RowScope, expected?: number) {
   if (!validRevision(expected)) return notFound();
-  const row = await rowState(table, id, userId);
+  const row = await rowState(table, id, scope);
   return !row || row.deleted_at ? notFound() : revisionConflict();
 }
 
@@ -260,12 +274,13 @@ const sanitizeQuoteForDb = (quote: Quote): Quote & { schemaVersion: number } => 
 export { inspectQuoteRecord, SUPPORTED_QUOTE_SCHEMA_VERSION } from './contracts/records';
 
 export const getClientsWithQuotes = async (userId: string): Promise<Client[]> => {
+  const [column, value] = await rowScope(userId);
   // Trashed rows (#50) are listed only by the trash view.
   const trash = (await getServerFeatures(userId)).trash;
   let clientsQuery = dataApi
     .from('clients')
     .select('id, name, address, city, zip, province, tax_id, email, phone, created_at, pdf_language')
-    .eq('user_id', userId);
+    .eq(column, value);
   if (trash) clientsQuery = clientsQuery.is('deleted_at', null);
   const clientsResult = await clientsQuery.order('created_at', { ascending: false });
 
@@ -275,7 +290,7 @@ export const getClientsWithQuotes = async (userId: string): Promise<Client[]> =>
   let quotesQuery = dataApi
     .from('quotes')
     .select('id, client_id, quote_data, quote_number, created_at')
-    .eq('user_id', userId);
+    .eq(column, value);
   if (trash) quotesQuery = quotesQuery.is('deleted_at', null);
   const quotesResult = await quotesQuery.order('created_at', { ascending: false });
 
@@ -295,9 +310,11 @@ export const getClientsWithQuotes = async (userId: string): Promise<Client[]> =>
 export interface CreateOptions { overwrite?: boolean }
 
 export const createClient = async (client: ClientInfo, userId: string, options: CreateOptions = {}) => {
+  const scope = await rowScope(userId);
   const payload = {
     id: client.id,
     user_id: userId,
+    ...insertWorkspace(userId, scope),
     name: client.name,
     address: client.address,
     city: client.city,
@@ -316,7 +333,7 @@ export const createClient = async (client: ClientInfo, userId: string, options: 
   // Content is verified too: only an identical earlier commit is acknowledged.
   if (result.error?.code === '23505') {
     const existing = await dataApi.from('clients').select('id, name, address, city, zip, province, tax_id, email, phone, pdf_language')
-      .match({ id: client.id, user_id: userId }).single();
+      .match({ id: client.id, ...own(scope) }).single();
     if (!existing.error && existing.data?.id === client.id) {
       if (sameCreatedPayload(clientContent(payload), clientContent(existing.data))) return existing.data;
       if (options.overwrite) return updateClient(client, userId);
@@ -329,6 +346,7 @@ export const createClient = async (client: ClientInfo, userId: string, options: 
 };
 
 export const updateClient = async (client: ClientInfo, userId: string, options: WriteOptions = {}) => {
+  const scope = await rowScope(userId);
   const payload = {
     name: client.name,
     address: client.address,
@@ -345,17 +363,17 @@ export const updateClient = async (client: ClientInfo, userId: string, options: 
   return write(async () => {
     // Never edits a customer in the trash; conditioned on the revision the
     // replay validated, so a write that lost the race affects no row (#30).
-    let query = dataApi.from('clients').update(payload).match({ id: client.id, user_id: userId }).is('deleted_at', null);
+    let query = dataApi.from('clients').update(payload).match({ id: client.id, ...own(scope) }).is('deleted_at', null);
     if (validRevision(options.expectedRevision)) query = query.eq('revision', options.expectedRevision);
     const result = await query.select();
     if (result.error) throw dataApiError(result);
-    if (!result.data?.length) throw await zeroRows('clients', client.id, userId, options.expectedRevision);
+    if (!result.data?.length) throw await zeroRows('clients', client.id, scope, options.expectedRevision);
     return result.data[0];
   }, async () => {
     const result = await dataApi
       .from('clients')
       .update(payload)
-      .match({ id: client.id, user_id: userId })
+      .match({ id: client.id, ...own(scope) })
       .select()
       .single();
 
@@ -369,39 +387,42 @@ export const updateClient = async (client: ClientInfo, userId: string, options: 
  * trash; the database moves its quotes in the same statement. Baseline: hard
  * delete, as before. An already deleted/trashed customer is confirmed.
  */
-export const deleteClient = async (clientId: string, userId: string, options: WriteOptions = {}) =>
-  migratedOr(userId, () => trashRow('clients', clientId, userId, options), () => hardDeleteClient(clientId, userId));
+export const deleteClient = async (clientId: string, userId: string, options: WriteOptions = {}) => {
+  const scope = await rowScope(userId);
+  return migratedOr(userId, () => trashRow('clients', clientId, scope, options), () => hardDeleteClient(clientId, scope));
+};
 
-async function trashRow(table: 'clients' | 'quotes', id: string, userId: string, options: WriteOptions) {
-  let query = dataApi.from(table).update({ deleted_at: new Date().toISOString() }).match({ id, user_id: userId }).is('deleted_at', null);
+async function trashRow(table: 'clients' | 'quotes', id: string, scope: RowScope, options: WriteOptions) {
+  let query = dataApi.from(table).update({ deleted_at: new Date().toISOString() }).match({ id, ...own(scope) }).is('deleted_at', null);
   if (validRevision(options.expectedRevision)) query = query.eq('revision', options.expectedRevision);
   const result = await query.select('id');
   if (result.error) throw dataApiError(result);
   if (result.data?.length) return result.data[0];
   if (!validRevision(options.expectedRevision)) return null;
-  const row = await rowState(table, id, userId);
+  const row = await rowState(table, id, scope);
   if (!row || row.deleted_at) return null; // already deleted elsewhere: what the deletion wants
   throw revisionConflict();
 }
 
-async function hardDeleteClient(clientId: string, userId: string) {
+async function hardDeleteClient(clientId: string, scope: RowScope) {
   // Related-quote deletion remains best effort for a definite rejection (the
   // database may cascade). But an uncertain/auth/throttled request must not be
   // followed by another write before its retry; the operation remains queued.
-  const related = await dataApi.from('quotes').delete().match({ client_id: clientId, user_id: userId });
+  const related = await dataApi.from('quotes').delete().match({ client_id: clientId, ...own(scope) });
   throwIfRemoteUncertain(related);
 
-  const result = await dataApi.from('clients').delete().match({ id: clientId, user_id: userId }).select();
+  const result = await dataApi.from('clients').delete().match({ id: clientId, ...own(scope) }).select();
   if (result.error) throw dataApiError(result);
   return result.data && result.data.length > 0 ? result.data[0] : null;
 }
 
 export const createQuote = async (clientId: string, quote: Quote, userId: string, options: CreateOptions = {}) => {
+  const scope = await rowScope(userId);
   let clientQuery = dataApi
     .from('clients')
     .select('id')
     .eq('id', clientId)
-    .eq('user_id', userId);
+    .eq(...scope);
   // A customer in the trash (#50) does not accept new quotes: they would be hidden orphans.
   if (knownServerFeatures()?.trash) clientQuery = clientQuery.is('deleted_at', null);
   const clientResult = await clientQuery.single();
@@ -415,6 +436,7 @@ export const createQuote = async (clientId: string, quote: Quote, userId: string
     id: sanitizedQuote.id,
     client_id: clientId,
     user_id: userId,
+    ...insertWorkspace(userId, scope),
     quote_data: sanitizedQuote
     // quote_number gestito dal trigger DB
   };
@@ -426,14 +448,14 @@ export const createQuote = async (clientId: string, quote: Quote, userId: string
   // server's quote_number: a replay must never cause a second numbering.
   if (result.error?.code === '23505') {
     const existing = await dataApi.from('quotes').select('id, quote_number, quote_data')
-      .match({ id: quote.id, user_id: userId, client_id: clientId }).single();
+      .match({ id: quote.id, client_id: clientId, ...own(scope) }).single();
     if (!existing.error && existing.data?.id === quote.id) {
       if (!sameCreatedPayload(sanitizedQuote, existing.data.quote_data)) {
         if (!options.overwrite) throw createContentConflict(result);
         // Explicit overwrite: same id, owner and client; the number stays the
         // one the server assigned at the first commit (no second numbering).
         const updated = await dataApi.from('quotes').update({ quote_data: sanitizedQuote })
-          .match({ id: quote.id, user_id: userId, client_id: clientId }).select('id, quote_number').single();
+          .match({ id: quote.id, client_id: clientId, ...own(scope) }).select('id, quote_number').single();
         if (updated.error) throw dataApiError(updated);
         return { id: updated.data.id, quote_number: updated.data.quote_number ?? existing.data.quote_number };
       }
@@ -446,6 +468,7 @@ export const createQuote = async (clientId: string, quote: Quote, userId: string
 };
 
 export const updateQuote = async (quote: Quote, userId: string, options: WriteOptions = {}) => {
+  const scope = await rowScope(userId);
   const sanitizedQuote = sanitizeQuoteForDb(quote);
 
   const payload = {
@@ -453,14 +476,14 @@ export const updateQuote = async (quote: Quote, userId: string, options: WriteOp
   };
   const write = validRevision(options.expectedRevision) ? (a: () => Promise<any>, b: () => Promise<any>) => migratedOr(userId, a, b) : migratedIfKnown;
   return write(async () => {
-    let query = dataApi.from('quotes').update(payload).match({ id: quote.id, user_id: userId }).is('deleted_at', null);
+    let query = dataApi.from('quotes').update(payload).match({ id: quote.id, ...own(scope) }).is('deleted_at', null);
     if (validRevision(options.expectedRevision)) query = query.eq('revision', options.expectedRevision);
     const result = await query.select();
     if (result.error) throw dataApiError(result);
-    if (!result.data?.length) throw await zeroRows('quotes', quote.id, userId, options.expectedRevision);
+    if (!result.data?.length) throw await zeroRows('quotes', quote.id, scope, options.expectedRevision);
     return result.data[0];
   }, async () => {
-    const result = await dataApi.from('quotes').update(payload).match({ id: quote.id, user_id: userId }).select().single();
+    const result = await dataApi.from('quotes').update(payload).match({ id: quote.id, ...own(scope) }).select().single();
     if (result.error) throw dataApiError(result);
     return result.data;
   });
@@ -489,14 +512,15 @@ export const getQuoteForRevisionCheck = async (quoteId: string, userId: string, 
  * read-then-write race) and treats a row in the trash as gone.
  */
 async function readForCheck<T>(table: 'clients' | 'quotes', columns: string, id: string, userId: string, meta?: RevisionMeta): Promise<T | null> {
+  const scope = await rowScope(userId);
   const baseline = async () => {
-    const result = await dataApi.from(table).select(columns).match({ id, user_id: userId }).maybeSingle();
+    const result = await dataApi.from(table).select(columns).match({ id, ...own(scope) }).maybeSingle();
     if (result.error) throw dataApiError(result);
     return result.data as T | null;
   };
   if (!meta) return baseline();
   return migratedOr(userId, async () => {
-    const result = await dataApi.from(table).select(`${columns}, revision, deleted_at`).match({ id, user_id: userId }).maybeSingle();
+    const result = await dataApi.from(table).select(`${columns}, revision, deleted_at`).match({ id, ...own(scope) }).maybeSingle();
     if (result.error) throw dataApiError(result);
     const row = result.data as (Record<string, unknown> & { revision?: unknown; deleted_at?: unknown }) | null;
     if (!row || row.deleted_at) return null;
@@ -516,12 +540,14 @@ export const getClientForRevisionCheck = async (clientId: string, userId: string
   } as ClientInfo;
 };
 
-export const deleteQuote = async (quoteId: string, userId: string, options: WriteOptions = {}) =>
-  migratedOr(userId, () => trashRow('quotes', quoteId, userId, options), async () => {
-    const result = await dataApi.from('quotes').delete().match({ id: quoteId, user_id: userId }).select();
+export const deleteQuote = async (quoteId: string, userId: string, options: WriteOptions = {}) => {
+  const scope = await rowScope(userId);
+  return migratedOr(userId, () => trashRow('quotes', quoteId, scope, options), async () => {
+    const result = await dataApi.from('quotes').delete().match({ id: quoteId, ...own(scope) }).select();
     if (result.error) throw dataApiError(result);
     return result.data && result.data.length > 0 ? result.data[0] : null;
   });
+};
 
 /**
  * Restore from the trash (#50). Idempotent: an already live row is confirmed.
@@ -530,14 +556,15 @@ export const deleteQuote = async (quoteId: string, userId: string, options: Writ
  * a deletion that never reached the server can be undone: the row must exist.
  */
 async function restoreRow(table: 'clients' | 'quotes', id: string, userId: string) {
+  const scope = await rowScope(userId);
   return migratedOr(userId, async () => {
-    const result = await dataApi.from(table).update({ deleted_at: null }).match({ id, user_id: userId }).not('deleted_at', 'is', null).select('id');
+    const result = await dataApi.from(table).update({ deleted_at: null }).match({ id, ...own(scope) }).not('deleted_at', 'is', null).select('id');
     if (result.error) throw dataApiError(result);
     if (result.data?.length) return result.data[0];
-    if (!(await rowState(table, id, userId))) throw notFound();
+    if (!(await rowState(table, id, scope))) throw notFound();
     return null;
   }, async () => {
-    const result = await dataApi.from(table).select('id').match({ id, user_id: userId }).maybeSingle();
+    const result = await dataApi.from(table).select('id').match({ id, ...own(scope) }).maybeSingle();
     if (result.error) throw dataApiError(result);
     if (!result.data) throw notFound();
     return null;
@@ -555,16 +582,18 @@ export interface PurgeOptions { force?: boolean }
  * deleted silently. Quotes of a customer go with it (FK ON DELETE CASCADE).
  */
 async function purgeRow(table: 'clients' | 'quotes', id: string, userId: string, options: PurgeOptions) {
+  const scope = await rowScope(userId);
+  requireOwner(userId);
   return migratedOr(userId, async () => {
-    let query = dataApi.from(table).delete().match({ id, user_id: userId });
+    let query = dataApi.from(table).delete().match({ id, ...own(scope) });
     if (!options.force) query = query.not('deleted_at', 'is', null);
     const result = await query.select('id');
     if (result.error) throw dataApiError(result);
     if (result.data?.length) return result.data[0];
-    if (await rowState(table, id, userId)) throw revisionConflict();
+    if (await rowState(table, id, scope)) throw revisionConflict();
     return null;
-  }, () => table === 'clients' ? hardDeleteClient(id, userId) : (async () => {
-    const result = await dataApi.from('quotes').delete().match({ id, user_id: userId }).select();
+  }, () => table === 'clients' ? hardDeleteClient(id, scope) : (async () => {
+    const result = await dataApi.from('quotes').delete().match({ id, ...own(scope) }).select();
     if (result.error) throw dataApiError(result);
     return result.data?.[0] ?? null;
   })());
@@ -576,18 +605,21 @@ export { TRASH_RETENTION_DAYS };
 
 /** Delete trash items past the retention (migrated schema only; no-op otherwise). */
 export async function purgeExpiredTrash(userId: string, now = Date.now()) {
+  const scope = await rowScope(userId);
+  if (activeRole(userId) !== 'owner') return; // permanent deletion is the owner's (ADR 0011 §5)
   if (!(await getServerFeatures(userId)).trash) return;
   const cutoff = new Date(now - TRASH_RETENTION_DAYS * 86_400_000).toISOString();
   for (const table of ['quotes', 'clients'] as const) {
-    const result = await dataApi.from(table).delete().eq('user_id', userId).lt('deleted_at', cutoff);
+    const result = await dataApi.from(table).delete().eq(...scope).lt('deleted_at', cutoff);
     if (result.error && !isSchemaMissing(result.error)) throw dataApiError(result);
   }
 }
 
 export const getCompanySettings = async (userId: string, meta?: RevisionMeta): Promise<any> => {
+  const scope = await rowScope(userId);
   if (meta) {
     const settings: { value: unknown } = await migratedOr(userId, async () => {
-      const result = await dataApi.from('company_settings').select('settings, revision').eq('user_id', userId).maybeSingle();
+      const result = await dataApi.from('company_settings').select('settings, revision').eq(...scope).maybeSingle();
       if (result.error) throw dataApiError(result);
       const row = result.data as { settings?: unknown; revision?: unknown } | null;
       if (row && validRevision(row.revision)) meta.revision = row.revision;
@@ -598,7 +630,7 @@ export const getCompanySettings = async (userId: string, meta?: RevisionMeta): P
   const result = await dataApi
     .from('company_settings')
     .select('settings')
-    .eq('user_id', userId)
+    .eq(...scope)
     .single();
 
   if (result.error && result.error.code !== 'PGRST116') throw dataApiError(result);
@@ -606,18 +638,29 @@ export const getCompanySettings = async (userId: string, meta?: RevisionMeta): P
 };
 
 export const upsertCompanySettings = async (userId: string, settings: any, options: WriteOptions = {}) => {
+  const scope = await rowScope(userId);
+  requireOwner(userId);
+  // Another account's workspace: its settings row belongs to whoever created it
+  // (primary key user_id), so it is only updated, never upserted as ours.
+  const shared = Object.keys(insertWorkspace(userId, scope)).length > 0;
   if (validRevision(options.expectedRevision)) {
     const conditioned = await migratedOr(userId, async () => {
       const result = await dataApi.from('company_settings').update({ settings })
-        .eq('user_id', userId).eq('revision', options.expectedRevision).select();
+        .eq(...scope).eq('revision', options.expectedRevision).select();
       if (result.error) throw dataApiError(result);
       if (result.data?.length) return { row: result.data[0] };
-      const current = await dataApi.from('company_settings').select('user_id').eq('user_id', userId).maybeSingle();
+      const current = await dataApi.from('company_settings').select('user_id').eq(...scope).maybeSingle();
       if (current.error) throw dataApiError(current);
       if (current.data) throw revisionConflict();
       return null; // no row any more: nothing to overwrite, insert below
     }, async () => null);
     if (conditioned) return conditioned.row;
+  }
+  if (shared) {
+    const updated = await dataApi.from('company_settings').update({ settings }).eq(...scope).select();
+    if (updated.error) throw dataApiError(updated);
+    if (!updated.data?.length) throw notFound();
+    return updated.data[0];
   }
   const payload = {
     user_id: userId,

@@ -1,11 +1,17 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { authClient as neonAuth, onAuthStateChange } from '../services/auth';
+import { activeWorkspaceId, readWorkspaces, refreshWorkspaces, subscribeWorkspaces } from '../services/workspace';
+import { logger } from '../services/logger';
 
 type Session = NonNullable<Awaited<ReturnType<typeof neonAuth.getSession>>['data']>;
 interface SessionContextType {
   session: Session | null;
   isLoading: boolean;
   userId: string | null;
+  /** Active workspace (#55); the screens are remounted when it changes. */
+  workspaceId: string | null;
+  /** A workspace this account was removed from, whose local data awaits the warning. */
+  lostWorkspaceId: string | null;
   refreshSession: (signal?: AbortSignal) => Promise<boolean>;
   signOut: () => Promise<void>;
   sessionError: boolean;
@@ -164,8 +170,32 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     return () => clearInterval(interval);
   }, [session, readSession]);
 
+  const userId: string | null = session?.user.id ?? null;
+  const workspaceId = useSyncExternalStore(subscribeWorkspaces, () => userId ? activeWorkspaceId(userId) : null);
+  const lostWorkspaceId = useSyncExternalStore(subscribeWorkspaces, () => userId ? readWorkspaces(userId).lost[0] ?? null : null);
+
+  // Membership can change on the server at any time: read it on start, on wake,
+  // periodically and after a refused request. Never blocks the screens.
+  useEffect(() => {
+    if (!userId) return;
+    const check = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      void refreshWorkspaces(userId).catch(error => logger.warn('session.workspaces_failed', { error }));
+    };
+    check();
+    const interval = setInterval(check, 5 * 60_000);
+    const events = ['online', 'pageshow', 'myllo:access-denied'];
+    events.forEach(name => window.addEventListener(name, check));
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(interval);
+      events.forEach(name => window.removeEventListener(name, check));
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [userId]);
+
   return (
-    <SessionContext.Provider value={{ session, isLoading, userId: session?.user.id ?? null, refreshSession, signOut, sessionError }}>
+    <SessionContext.Provider value={{ session, isLoading, userId, workspaceId, lostWorkspaceId, refreshSession, signOut, sessionError }}>
       {children}
     </SessionContext.Provider>
   );

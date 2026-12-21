@@ -213,9 +213,11 @@ test('#29 a durable server wait is actionable without offering an early retry', 
       'Access-Control-Allow-Origin': 'http://127.0.0.1:4179',
       'Access-Control-Allow-Credentials': 'true',
       'Access-Control-Allow-Headers': request.headers()['access-control-request-headers'] ?? 'authorization,content-type,prefer,x-client-info,x-neon-client-info,accept,accept-profile,content-profile',
-      'Access-Control-Allow-Methods': 'PATCH, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, PATCH, OPTIONS',
     };
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    // Schema before migration 0004 (#55): there are no workspaces.
+    if (new URL(request.url()).pathname.endsWith('/workspace_members')) return route.fulfill({ status: 404, headers, json: { code: 'PGRST205' } });
     if (request.method() === 'PATCH' && new URL(request.url()).pathname.endsWith('/clients')) {
       writes++;
       return route.fulfill({ status: 200, headers, json: { id: 'fixture-customer' } });

@@ -1,6 +1,7 @@
 import { dataApi } from '../integrations/neon/client';
 import { Client, ClientInfo, Quote, QuoteType, UnreadableQuote } from '../../types';
-import { getServerFeatures, inspectQuoteRecord, isSchemaMissing, purgeExpiredTrash } from './db';
+import { getServerFeatures, inspectQuoteRecord, isSchemaMissing, purgeExpiredTrash, rowScope } from './db';
+import { insertWorkspace, refreshWorkspaces } from './workspace';
 import { ARCHIVE_PAGE_SIZE, readCompleteList, type ArchivePage, type CompleteArchive } from './archiveContract';
 
 export * from './archiveContract';
@@ -72,23 +73,31 @@ export function mapArchiveRows(clientsData: ClientRow[], quotesData: QuoteRow[])
 
 /** Read every page of the account's archive or throw; never returns a partial list. */
 export async function fetchCompleteArchive(userId: string, pageSize = ARCHIVE_PAGE_SIZE): Promise<CompleteArchive> {
+  const scope = await rowScope(userId);
   // Migrated schema (#50): rows in the trash are not part of the archive.
   const trash = (await getServerFeatures(userId)).trash;
   const live = <Q extends { is: (column: string, value: null) => Q }>(query: Q) => trash ? query.is('deleted_at', null) : query;
   const clients = await readCompleteList<ClientRow>((from, to) => live(dataApi
     .from('clients')
     .select('id, name, address, city, zip, province, tax_id, email, phone, created_at, pdf_language', { count: 'exact' })
-    .eq('user_id', userId))
+    .eq(...scope))
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .range(from, to) as PromiseLike<ArchivePage<ClientRow>>, pageSize);
   const quotes = await readCompleteList<QuoteRow>((from, to) => live(dataApi
     .from('quotes')
     .select('id, client_id, quote_data, quote_number, created_at', { count: 'exact' })
-    .eq('user_id', userId))
+    .eq(...scope))
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .range(from, to) as PromiseLike<ArchivePage<QuoteRow>>, pageSize);
+  // Another account's workspace: after the access is withdrawn the server
+  // answers with empty lists, which must not replace the local copy (and its
+  // unsent work) before the user has been warned.
+  if (insertWorkspace(userId, scope).workspace_id) {
+    const { memberships } = await refreshWorkspaces(userId);
+    if (!memberships.some(m => m.workspaceId === scope[1])) throw new Error('WORKSPACE_ACCESS_LOST');
+  }
   return mapArchiveRows(clients, quotes);
 }
 
@@ -103,20 +112,21 @@ export interface ServerTrash { clients: TrashedClient[]; quotes: TrashedQuote[] 
  * retention. null when the schema has no trash (migration 0003 not applied).
  */
 export async function fetchServerTrash(userId: string, pageSize = ARCHIVE_PAGE_SIZE): Promise<ServerTrash | null> {
+  const scope = await rowScope(userId);
   if (!(await getServerFeatures(userId)).trash) return null;
   try {
     await purgeExpiredTrash(userId);
     const clientRows = await readCompleteList<ClientRow>((from, to) => dataApi
       .from('clients')
       .select('id, name, address, city, zip, province, tax_id, email, phone, created_at, pdf_language, deleted_at', { count: 'exact' })
-      .eq('user_id', userId).not('deleted_at', 'is', null)
+      .eq(...scope).not('deleted_at', 'is', null)
       .order('deleted_at', { ascending: false })
       .order('id', { ascending: false })
       .range(from, to) as PromiseLike<ArchivePage<ClientRow>>, pageSize);
     const quoteRows = await readCompleteList<QuoteRow & { deleted_at: string; deleted_with_client?: boolean }>((from, to) => dataApi
       .from('quotes')
       .select('id, client_id, quote_data, quote_number, created_at, deleted_at, deleted_with_client', { count: 'exact' })
-      .eq('user_id', userId).not('deleted_at', 'is', null)
+      .eq(...scope).not('deleted_at', 'is', null)
       .order('deleted_at', { ascending: false })
       .order('id', { ascending: false })
       .range(from, to) as PromiseLike<ArchivePage<QuoteRow & { deleted_at: string; deleted_with_client?: boolean }>>, pageSize);
