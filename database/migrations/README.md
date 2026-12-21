@@ -1,0 +1,51 @@
+# Migrazioni del database
+
+Base: `database/schema.sql`. Sopra, le migrazioni di questa cartella in ordine numerico.
+In produzione si applicano seguendo [docs/MIGRATION-RUNBOOK-004.md](../../docs/MIGRATION-RUNBOOK-004.md).
+
+## Numerazione
+
+| N. | Nome | Contenuto | Onda | Stato |
+| --- | --- | --- | --- | --- |
+| 0002 | `0002_quote_deliveries` | registro invii | - | esistente |
+| 0003 | `0003_trash_and_revisions` | cestino e revisioni tecniche | - | esistente |
+| 0004 | `0004_workspaces` | imprese, membri, inviti, `workspace_id` con backfill, policy sostituite | 1 | da fare |
+| 0005 | `0005_revisions_status` | numerazione per impresa, stato del preventivo, revisioni immutabili | 1 | da fare |
+| 0006 | `0006_attachments` | allegati | 1 | da fare |
+| 0007 | `0007_catalog_templates` | listino e modelli | 2 | da fare |
+| 0008 | `0008_client_area_delivery` | area cliente pubblica e invii | 2 | da fare |
+| 0009 | `0009_quote_index` | colonne e indici per liste e ricerca | 2 | da fare |
+| 0010 | `0010_follow_up` | promemoria, export, eliminazione impresa | 3 | da fare |
+
+Un numero non si riusa e non si salta avanti senza aggiornare questa tabella. Non esiste una 0013 "contract":
+la 0004 sostituisce subito le policy.
+
+## Convenzioni
+
+- File: `NNNN_nome.sql` e `NNNN_nome.down.sql` (obbligatorio, il test fallisce se manca).
+- **Idempotente**: il test applica ogni migrazione due volte. Usare `IF NOT EXISTS`, `CREATE OR REPLACE`,
+  `DROP ... IF EXISTS` prima di `CREATE POLICY`/`TRIGGER`. Una transazione sola (`BEGIN; ... COMMIT;`).
+- Non modifica i dati esistenti dei documenti (il test confronta `quote_data` e `quote_number`).
+- **Distruttivo**: un file (di solito il `.down.sql`) che elimina dati scritti dagli utenti inizia con
+  `-- DISTRUTTIVO: <cosa si perde>`. Dopo che la funzione ha scritto dati si va solo avanti (roll-forward).
+- Applicabile da un proprietario **non superuser** (`neondb_owner`).
+- Ogni tabella di `public` ha RLS abilitata; le viste usano `security_invoker = true`.
+- Funzioni `SECURITY DEFINER`: `SET search_path = pg_catalog, public`, nomi qualificati,
+  `REVOKE EXECUTE ... FROM PUBLIC`, `GRANT` solo ai ruoli necessari, controllo esplicito del chiamante.
+- Ogni migrazione ha i suoi test in `database/tests/`.
+
+## Test
+
+`npm run test:migrations` usa un PostgreSQL locale usa-e-getta (versione 16 o superiore; binari `initdb`, `pg_ctl`, `psql`, `pg_dump`;
+`PG_BIN` per indicarli; da root passa all'utente `postgres`). Exit 3 se PostgreSQL manca: non è un successo.
+Emula di Neon: proprietario `neondb_owner` non superuser, ruoli `authenticated` e `anonymous`,
+`auth.user_id()` (legge `app.uid`). Non emula il Data API né JWT: per quelli
+`scripts/neon-branch-check.mjs` su un branch Neon.
+
+Controlli che fanno fallire il test: funzione `SECURITY DEFINER` eseguibile da `PUBLIC` o `anonymous`,
+tabella di `public` senza RLS, vista senza `security_invoker`.
+
+File `database/tests/NNNN_nome.sql` (`000_baseline.sql` copre lo stato attuale): SQL con `DO`/`ASSERT`,
+eseguito da `neondb_owner` sul database già migrato, in una transazione annullata dal runner (non scrivere
+`COMMIT`). Il database contiene altri dati sintetici: usare id propri (es. `t004-...`) e filtrare su quelli.
+Per i controlli RLS: `SET ROLE authenticated; SET app.uid = '...';`.
