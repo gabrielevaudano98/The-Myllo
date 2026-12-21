@@ -81,9 +81,8 @@ test('baseline LCP, CLS and INP-proxy with 100 and 1000 synthetic clients', asyn
   for (const clients of SIZES) {
     const r = results[String(clients)] as { lcpMs: number; inpMs: number; cls: number };
     expect(r.lcpMs, `LCP with ${clients} clients`).toBeLessThanOrEqual(TARGETS.lcp);
-    // Known gap (docs/PERFORMANCE-BASELINE.md): the archive renders every row, so INP at 1000 clients exceeds the
-    // target under 4x CPU throttling. It is recorded, and enforced for 1000 only with PERF_STRICT=1.
-    if (clients < 1000 || process.env.PERF_STRICT) expect(r.inpMs, `INP-proxy with ${clients} clients`).toBeLessThanOrEqual(TARGETS.inp);
+    // The archive mounts 50 rows at a time (docs/PERFORMANCE-BASELINE.md), so INP is enforced at every size.
+    expect(r.inpMs, `INP-proxy with ${clients} clients`).toBeLessThanOrEqual(TARGETS.inp);
     expect(r.cls, `CLS with ${clients} clients`).toBeLessThanOrEqual(TARGETS.cls);
   }
 });

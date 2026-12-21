@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FilePlus2, Mail, Phone, Plus, SearchX, Trash2, Users } from 'lucide-react';
 import { Button, EmptyState, type MenuItem } from '../../components/ui';
 import type { Client, QuoteType } from '../../types';
@@ -38,6 +38,32 @@ const SORT_LABELS: Record<Sort, string> = {
 
 const latest = (c: Client) => c.quotes.reduce<Client['quotes'][number] | null>((best, q) => !best || quoteDay(q) > quoteDay(best) ? q : best, null);
 
+const CLIENT_PAGE = 50;
+
+interface ClientRowProps {
+  client: Client;
+  onQuote?: (id: string, name: string) => void;
+  onOpenClient: (clientId: string) => void;
+  onDeleteClient: (clientId: string) => void;
+}
+
+/** Memoized: typing in the search keeps the rows that stay visible untouched. */
+const ClientRow = memo<ClientRowProps>(({ client, onQuote, onOpenClient, onDeleteClient }) => {
+  const { info, quotes } = client;
+  const last = latest(client);
+  const items: MenuItem[] = [
+    ...(onQuote ? [{ id: 'quote', label: 'Nuovo preventivo', icon: <FilePlus2 size={18} />, onSelect: () => onQuote(info.id, info.name) }] : []),
+    ...(info.phone?.trim() ? [{ id: 'call', label: 'Chiama', icon: <Phone size={18} />, onSelect: () => { window.location.href = 'tel:' + info.phone.replace(/[^\d+]/g, ''); } }] : []),
+    ...(info.email?.trim() ? [{ id: 'mail', label: 'Scrivi email', icon: <Mail size={18} />, onSelect: () => { window.location.href = 'mailto:' + info.email.trim(); } }] : []),
+    { id: 'delete', label: 'Elimina cliente', icon: <Trash2 size={18} />, tone: 'danger' as const, separated: true, onSelect: () => onDeleteClient(info.id) },
+  ];
+  return <ArchiveRow data={{ 'data-client-id': info.id }} leading={info.name} title={info.name}
+    meta={customerDescriptor(info)}
+    detail={quotes.length ? plural(quotes.length, 'preventivo', 'preventivi') + (last ? ' · ultimo ' + displayDate(last) : '') : 'Nessun preventivo'}
+    onOpen={() => onOpenClient(info.id)} menuLabel={'Altre azioni per ' + info.name} menuItems={items} />;
+});
+ClientRow.displayName = 'ClientRow';
+
 export const Dashboard: React.FC<DashboardProps> = props => {
   if (props.documents) {
     return <QuotesArchive clients={props.clients ?? props.filteredClients} searchTerm={props.searchTerm} setSearchTerm={props.setSearchTerm}
@@ -66,20 +92,23 @@ const ClientArchive: React.FC<DashboardProps> = ({
   const empty = total === 0 && !term;
   const status = term ? `${count} di ${plural(total, 'cliente', 'clienti')}` : plural(count, 'cliente', 'clienti');
 
-  const rows = useMemo(() => filteredClients.map(client => {
-    const { info, quotes } = client;
-    const last = latest(client);
-    const items: MenuItem[] = [
-      ...(onCreateQuote ? [{ id: 'quote', label: 'Nuovo preventivo', icon: <FilePlus2 size={18} />, onSelect: () => setQuoteFor({ id: info.id, name: info.name }) }] : []),
-      ...(info.phone?.trim() ? [{ id: 'call', label: 'Chiama', icon: <Phone size={18} />, onSelect: () => { window.location.href = 'tel:' + info.phone.replace(/[^\d+]/g, ''); } }] : []),
-      ...(info.email?.trim() ? [{ id: 'mail', label: 'Scrivi email', icon: <Mail size={18} />, onSelect: () => { window.location.href = 'mailto:' + info.email.trim(); } }] : []),
-      { id: 'delete', label: 'Elimina cliente', icon: <Trash2 size={18} />, tone: 'danger' as const, separated: true, onSelect: () => onDeleteClient(info.id) },
-    ];
-    return <ArchiveRow key={info.id} data={{ 'data-client-id': info.id }} leading={info.name} title={info.name}
-      meta={customerDescriptor(info)}
-      detail={quotes.length ? plural(quotes.length, 'preventivo', 'preventivi') + (last ? ' · ultimo ' + displayDate(last) : '') : 'Nessun preventivo'}
-      onOpen={() => onOpenClient(info.id)} menuLabel={'Altre azioni per ' + info.name} menuItems={items} />;
-  }), [filteredClients, onCreateQuote, onDeleteClient, onOpenClient]);
+  // Only the first PAGE matching rows are mounted (#49); search still filters every client.
+  const [shown, setShown] = useState(CLIENT_PAGE);
+  const [focusFrom, setFocusFrom] = useState<number | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { setShown(CLIENT_PAGE); setFocusFrom(null); }, [term, sortOption]);
+  useEffect(() => {
+    if (focusFrom === null) return;
+    listRef.current?.querySelectorAll<HTMLElement>('.arch-row__main')[focusFrom]?.focus();
+    setFocusFrom(null);
+  }, [focusFrom]);
+  const visible = useMemo(() => filteredClients.slice(0, shown), [filteredClients, shown]);
+  const hidden = Math.max(0, count - visible.length);
+  const showMore = () => { setFocusFrom(visible.length); setShown(n => n + CLIENT_PAGE); };
+  const onCreateQuoteFor = useMemo(() => onCreateQuote ? (id: string, name: string) => setQuoteFor({ id, name }) : undefined, [onCreateQuote]);
+  const rows = visible.map(client => <ClientRow key={client.info.id} client={client} onQuote={onCreateQuoteFor}
+    onOpenClient={onOpenClient} onDeleteClient={onDeleteClient} />);
+  const announce = hidden ? `Mostrati ${visible.length} di ${plural(count, 'cliente', 'clienti')}` : '';
 
   return (
     <section className="archive" aria-labelledby="clients-archive-title">
@@ -102,7 +131,13 @@ const ClientArchive: React.FC<DashboardProps> = ({
           <CompactSelect label="Ordina elenco" prefix="Ordina" value={sortOption as Sort} onChange={setSortOption}
             options={SORT_OPTIONS.map(value => ({ value, label: SORT_LABELS[value] }))} />
         </div>
-        {count ? <ArchiveList label="Elenco clienti">{rows}</ArchiveList> : (
+        {count ? <div ref={listRef}>
+          <ArchiveList label="Elenco clienti">{rows}</ArchiveList>
+          <p className="sr-only" aria-live="polite">{announce}</p>
+          {hidden > 0 && <div className="archive__more">
+            <Button id="show-more-clients" variant="outline" onClick={showMore}>{`Mostra altri (${Math.min(hidden, CLIENT_PAGE)} di ${hidden})`}</Button>
+          </div>}
+        </div> : (
           <EmptyState icon={<SearchX size={28} />} title={`Nessun cliente corrisponde a “${term}”`}
             description="Cerca per nome, città, telefono, email o numero di preventivo. Accenti e maiuscole non contano."
             action={<Button variant="outline" onClick={() => setSearchTerm('')}>Cancella ricerca</Button>} />

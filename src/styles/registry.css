@@ -205,3 +205,6 @@ td.arch-table__num { color: var(--color-ink); font-weight: var(--weight-semibold
 .new-quote__type { display: grid; gap: var(--space-2); }
 .new-quote__type .ui-segmented-field { display: grid; gap: var(--space-2); }
 .new-quote__back { justify-self: start; margin-inline-start: -12px; }
+
+/* "Mostra altri" under a long archive list (#49). */
+.archive__more { display: flex; justify-content: center; padding-block: var(--space-4); }

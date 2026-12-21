@@ -188,13 +188,14 @@ const Workspace: React.FC = () => {
   const backLabel = target ? destinationLabel(target.route, lookup) : null;
   const rootBackLabel = target && !isSectionRoot(target.route) ? backLabel : null;
 
+  // Sort once per list/order change and only filter while typing: filtering keeps the order (#49).
+  const sortedClients = useMemo(() => sortClients(clients, sortOption), [clients, sortOption]);
   const filteredClients = useMemo(() => {
     const term = matchKey(searchTerm);
-    const result = clients.filter(({ info, quotes }) =>
+    return sortedClients.filter(({ info, quotes }) =>
       customerMatches(info, searchTerm) ||
       quotes.some(q => quoteKey(q).includes(term)));
-    return sortClients(result, sortOption);
-  }, [clients, searchTerm, sortOption]);
+  }, [sortedClients, searchTerm]);
 
   const modalTrigger = useRef<HTMLElement | null>(null);
   const closeModal = () => setModalConfig(p => ({ ...p, isOpen: false }));

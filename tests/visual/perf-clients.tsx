@@ -28,15 +28,18 @@ export function syntheticClients(n: number): Client[] {
   })) as unknown as Client[];
 }
 
+const noop = () => {};
+
 function Fixture() {
   const clients = useMemo(() => syntheticClients(count), []);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortOption>('newest');
-  const filtered = useMemo(() => sortClients(clients.filter(c => !search || customerMatches(c.info, search)), sort), [clients, search, sort]);
+  const sorted = useMemo(() => sortClients(clients, sort), [clients, sort]);
+  const filtered = useMemo(() => sorted.filter(c => !search || customerMatches(c.info, search)), [sorted, search]);
   return <main id="workspace-main" className="workspace-main safe-main">
-    <Dashboard documents={false} setDocuments={() => {}} onOpenQuote={() => {}} clients={clients} preferenceScope="perf"
+    <Dashboard documents={false} setDocuments={noop} onOpenQuote={noop} clients={clients} preferenceScope="perf"
       filteredClients={filtered} searchTerm={search} setSearchTerm={setSearch} sortOption={sort} setSortOption={setSort}
-      onCreateClient={() => {}} onOpenClient={() => {}} onDeleteClient={() => {}} />
+      onCreateClient={noop} onOpenClient={noop} onDeleteClient={noop} />
   </main>;
 }
 createRoot(document.getElementById('root')!).render(<Fixture />);

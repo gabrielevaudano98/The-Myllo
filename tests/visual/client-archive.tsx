@@ -29,6 +29,10 @@ const seed: Client[] = params.get('view') === 'empty' ? [] : [
     params.get('view') === 'quotes-empty' ? [] : [quote('q4', 'Tinteggiatura appartamento 70 m²', QuoteType.INTERNI, 2380, 1, '2026/12-15'), quote('q5', 'Ringhiera e cancello', QuoteType.GENERICA, 910, 45, '2026/11-3')]),
 ];
 
+// ?many=N appends N synthetic clients (oldest first-created last), the very last one named "Ultimo Nascosto".
+const many = Math.min(2000, Number(params.get('many')) || 0);
+for (let i = 0; i < many; i++) seed.push(mk(`m${i}`, i === many - 1 ? 'Ultimo Nascosto' : `Prova Sintetica ${i}`, new Date(Date.UTC(2024, 0, 1) - i * 86400000).toISOString()));
+
 function Fixture() {
   const [clients, setClients] = useState(seed);
   const [sort, setSort] = useState<SortOption>(() => readSort('fixture'));
