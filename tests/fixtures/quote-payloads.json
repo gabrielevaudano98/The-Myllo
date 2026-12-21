@@ -1,0 +1,13 @@
+{
+  "_note": "Synthetic quote_data payloads (no real customer data). Used by tests/quote-payload-fixtures.test.mjs and scripts/verify-migrations.sh.",
+  "cases": [
+    { "id": "q-legacy-empty", "payload": {}, "kind": "quote", "note": "oldest rows: empty object, historical defaults" },
+    { "id": "q-v1-complete", "kind": "quote", "payload": { "schemaVersion": 1, "id": "q-v1-complete", "type": "INTERNI", "discount": 5, "totalCost": 1234.5, "pdfLanguage": "it", "rooms": [{ "name": "Salotto", "walls": [{ "w": 4, "h": 2.7 }], "extras": [{ "label": "Stucco", "price": 0 }] }], "customModules": [{ "id": "m1", "items": [{ "label": "Zero", "qty": 0, "price": 0 }] }] } },
+    { "id": "q-incomplete", "kind": "quote", "payload": { "schemaVersion": 1, "id": "q-incomplete", "rooms": [{ "name": "Camera" }] }, "note": "missing discount/totalCost/type" },
+    { "id": "q-unknown-ext", "kind": "quote", "payload": { "schemaVersion": 1, "id": "q-unknown-ext", "rooms": [], "futureExtension": { "a": [1, { "b": null }] } }, "note": "readable, with an unknown top-level field" },
+    { "id": "q-future", "kind": "unreadable", "reason": "future-version", "payload": { "schemaVersion": 9, "id": "q-future", "rooms": { "nested": { "shape": "new" } }, "unknownFuture": [1, 2, { "x": null }] } },
+    { "id": "q-bad-rooms", "kind": "unreadable", "reason": "invalid-shape", "payload": { "schemaVersion": 1, "id": "q-bad-rooms", "rooms": { "0": "not a list" } } },
+    { "id": "q-bad-number", "kind": "unreadable", "reason": "invalid-shape", "payload": { "schemaVersion": 1, "id": "q-bad-number", "discount": "5" } },
+    { "id": "q-not-object", "kind": "unreadable", "reason": "invalid-shape", "payload": [1, 2, 3] }
+  ]
+}

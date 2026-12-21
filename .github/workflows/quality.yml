@@ -23,6 +23,7 @@ jobs:
         run: npm audit --audit-level=high --omit=dev
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: npm test
+      - run: npm run test:migrations
       - run: npm run build -- --manifest
       - run: node scripts/check-bundle.mjs
       - run: npx playwright install --with-deps chromium --only-shell
