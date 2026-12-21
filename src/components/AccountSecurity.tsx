@@ -75,10 +75,17 @@ function lastSeen(value?: Date | string) {
   return Number.isNaN(date.getTime()) ? 'Ultima attività non disponibile' : 'Ultima attività: ' + dateFormat.format(date);
 }
 
+/** Neon Auth returns its own hosted init URL (which then redirects to the provider) when disableRedirect is set. */
+const neonSocialInit = (url: URL) => {
+  try {
+    const auth = new URL(import.meta.env.VITE_NEON_AUTH_URL as string);
+    return url.origin === auth.origin && url.pathname === auth.pathname.replace(/\/$/, '') + '/sign-in/social/init';
+  } catch { return false; }
+};
 function googleAuthorizationUrl(value: string): URL | null {
   try {
     const url = new URL(value);
-    return url.origin === 'https://accounts.google.com' && !url.username && !url.password ? url : null;
+    return !url.username && !url.password && (url.origin === 'https://accounts.google.com' || (url.protocol === 'https:' && neonSocialInit(url))) ? url : null;
   } catch { return null; }
 }
 

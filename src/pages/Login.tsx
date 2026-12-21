@@ -29,11 +29,19 @@ const providerOrigins: Record<Provider, string> = {
   apple: 'https://appleid.apple.com',
   microsoft: 'https://login.microsoftonline.com',
 };
+/** Neon Auth returns its own hosted init URL (which then redirects to the provider) when disableRedirect is set. */
+const neonSocialInit = (url: URL) => {
+  try {
+    const auth = new URL(import.meta.env.VITE_NEON_AUTH_URL as string);
+    return url.origin === auth.origin && url.pathname === auth.pathname.replace(/\/$/, '') + '/sign-in/social/init';
+  } catch { return false; }
+};
 function isProviderRedirect(provider: Provider, value?: string) {
   if (!value) return false;
   try {
     const url = new URL(value);
-    return url.origin === providerOrigins[provider] && !url.username && !url.password;
+    if (url.username || url.password) return false;
+    return url.origin === providerOrigins[provider] || (url.protocol === 'https:' && neonSocialInit(url));
   } catch { return false; }
 }
 type AuthError = { code?: string; status?: number } | null | undefined;
