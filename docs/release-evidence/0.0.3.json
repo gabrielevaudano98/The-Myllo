@@ -7,7 +7,6 @@
     { "id": "regression-matrix-staging", "kind": "staging", "status": "planned", "evidence": null, "date": null },
     { "id": "mobile-desktop-36-41-51", "kind": "staging", "status": "planned", "evidence": null, "date": null },
     { "id": "auth-smoke-002", "kind": "staging", "status": "planned", "evidence": null, "date": null },
-    { "id": "usability-icp-5", "kind": "usability", "status": "planned", "evidence": null, "date": null },
     { "id": "design-gate-36", "kind": "staging", "status": "planned", "evidence": null, "date": null },
     { "id": "release-notes", "kind": "automated", "status": "planned", "evidence": null, "date": null },
     { "id": "rollback-plan", "kind": "automated", "status": "planned", "evidence": null, "date": null }

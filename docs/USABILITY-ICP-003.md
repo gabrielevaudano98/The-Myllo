@@ -1,6 +1,6 @@
 # Protocollo di test di usabilità con utenti ICP (USABILITY-ICP-003)
 
-Stato: protocollo pronto. Le sessioni non sono ancora state eseguite: questo documento non contiene risultati.
+Stato: protocollo pronto. Il test è spostato alla versione 1.0.0 (decisione del 21 dicembre 2026) e non è più richiesto dal gate 0.0.3. Le sessioni non sono ancora state eseguite: questo documento non contiene risultati.
 Riferimenti: issue #42 (Home operativa, onboarding e primo preventivo, criterio "test con 5 utenti target") e issue #48 (gate di rilascio che esegue questo test). Contesto di diagnosi: [UX-CLIENT-QUOTE-AUDIT.md](UX-CLIENT-QUOTE-AUDIT.md).
 
 Percorso UX da verificare: Home → Nuovo preventivo → cliente/dati essenziali → misure/lavorazioni → prezzi/condizioni → anteprima → invio.

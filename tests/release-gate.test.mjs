@@ -47,7 +47,7 @@ test('evaluateEvidence distinguishes planned, missing evidence, missing build an
   assert.equal(reasonOf(patch('auth-smoke-002', { status: 'planned', evidence: null, date: null }), 'auth-smoke-002'), 'previsto, non eseguito');
   assert.equal(reasonOf(patch('auth-smoke-002', { status: 'failed' }), 'auth-smoke-002'), 'fallito');
   assert.equal(reasonOf(patch('automated-suite', { evidence: '' }), 'automated-suite'), 'manca evidenza');
-  assert.equal(reasonOf({ ...base, testedBuild: null }, 'usability-icp-5') !== undefined, true);
+  assert.equal(reasonOf({ ...base, testedBuild: null }, 'regression-matrix-staging') !== undefined, true);
   // automated checks do not need a tested build
   assert.equal(reasonOf({ ...base, testedBuild: null }, 'release-notes'), undefined);
 
