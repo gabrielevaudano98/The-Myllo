@@ -108,7 +108,7 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 }
 .workspace-sync-trigger:hover, .workspace-sync[data-open="true"] .workspace-sync-trigger { background: var(--color-sunken); }
 .workspace-sync-trigger:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
-.workspace-sync-badge { position: absolute; top: 9px; inset-inline-end: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--color-warning); box-shadow: 0 0 0 2px var(--color-surface); }
+.workspace-sync-badge { position: absolute; top: 7px; inset-inline-end: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-warning); border: 2px solid var(--color-surface); box-sizing: content-box; }
 .workspace-sync-live {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
