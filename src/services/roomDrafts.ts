@@ -74,7 +74,8 @@ export interface DraftWriter { schedule(room: CalculatedRoom): void; flush(): Pr
 export function createDraftWriter(
   storage: DraftStorage, userId: string, quoteId: string, roomId: string | null | undefined,
   delay = DRAFT_DEBOUNCE_MS,
-  timers: { set: (fn: () => void, ms: number) => unknown; clear: (t: unknown) => void } = { set: setTimeout, clear: t => clearTimeout(t as ReturnType<typeof setTimeout>) },
+  // Wrapped, never `set: setTimeout`: called as timers.set() browsers throw «Illegal invocation».
+  timers: { set: (fn: () => void, ms: number) => unknown; clear: (t: unknown) => void } = { set: (fn, ms) => setTimeout(fn, ms), clear: t => clearTimeout(t as ReturnType<typeof setTimeout>) },
 ): DraftWriter {
   let timer: unknown = null;
   let pending: CalculatedRoom | null = null;
