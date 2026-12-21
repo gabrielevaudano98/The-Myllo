@@ -1,5 +1,5 @@
 import type { PaymentPlan, Pricing, PricingDiscount, VatSetting } from '../../types.ts';
-import { translateLabel } from '../i18n/pdf.ts';
+import { pricingLabel as translateLabel } from '../i18n/pricingLabels.ts';
 
 /**
  * Prices and VAT (#59): the single implementation used by the editor, the archive, the PDF and the
@@ -313,3 +313,61 @@ export function initialPricing(legacyDiscount: number | undefined, defaults?: Pa
     ...(defaults?.payment ? { payment: defaults.payment } : {}),
   };
 }
+
+/** View of a breakdown for the editor panel and the total bar (docs/UI-SLOTS-004.md, `quote-pricing`). */
+export interface PricingTotals {
+  explicit: boolean;
+  vatMode: VatMode;
+  subtotalCents: number;
+  optionalCents: number;
+  discountCents: number;
+  roundingCents: number;
+  netCents: number;
+  vatCents: number | null;
+  grossCents: number;
+  depositCents: number | null;
+  balanceCents: number | null;
+  validUntil: string | null;
+  /** «Totale IVA inclusa», «Totale netto», «Totale». */
+  totalLabel: string;
+  /** «IVA 10%», or null. */
+  vatRowLabel: string | null;
+  /** «IVA 10% inclusa», «IVA esclusa», «Senza IVA (regime forfettario)». */
+  vatLabel: string;
+  /** «Importi IVA esclusa» or the forfettario wording, or null. */
+  vatNote: string | null;
+  depositLabel: string;
+  balanceLabel: string;
+}
+
+/** Italian view used by the editor: same labels as the Italian PDF (pricingLabels). */
+export function pricingTotals(breakdown: PricingBreakdown, pricing?: Pricing): PricingTotals {
+  const labels = pricingLabels(breakdown, 'it', pricing);
+  const pct = breakdown.depositPct;
+  return {
+    explicit: breakdown.explicit,
+    vatMode: breakdown.vatMode,
+    subtotalCents: breakdown.subtotalCents,
+    optionalCents: breakdown.optionalCents,
+    discountCents: breakdown.discountCents,
+    roundingCents: breakdown.roundingCents,
+    netCents: breakdown.netCents,
+    vatCents: breakdown.vatCents,
+    grossCents: breakdown.grossCents,
+    depositCents: breakdown.depositCents,
+    balanceCents: breakdown.balanceCents,
+    validUntil: breakdown.validUntil,
+    totalLabel: labels.total,
+    vatRowLabel: labels.vat,
+    vatLabel: labels.vatShort,
+    vatNote: labels.vatNote,
+    depositLabel: pricing?.payment?.depositLabel?.trim()
+      || (pct !== null ? translateLabel('it', 'DEPOSIT_PCT', { pct: formatPct(pct, 'it') }) : translateLabel('it', 'DEPOSIT')),
+    balanceLabel: pricing?.payment?.balanceLabel?.trim() || translateLabel('it', 'BALANCE'),
+  };
+}
+
+/** «19 gen 2027» style date of an ISO day, for the editor. */
+export const formatValidUntil = (iso: string | null) => iso
+  ? new Date(`${iso}T00:00:00Z`).toLocaleDateString('it-IT', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' })
+  : '';
