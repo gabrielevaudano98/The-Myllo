@@ -27,7 +27,10 @@ export function mapArchiveRows(clientsData: ClientRow[], quotesData: QuoteRow[])
       });
       return;
     }
+    // Unknown fields (newer build) are kept so a later save writes them back (#27).
+    const { schemaVersion: _version, ...unknownFields } = quoteData ?? {};
     const mapped: Quote = {
+      ...unknownFields,
       id: quoteData?.id || q.id,
       quoteNumber: q.quote_number == null ? undefined : String(q.quote_number),
       createdAt: quoteData?.createdAt || q.created_at || undefined,

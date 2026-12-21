@@ -20,6 +20,7 @@ export function createFakeDataApi(seed = {}) {
       order(column, options = {}) { state.order = [column, options.ascending !== false]; return builder; },
       range(from, to) { state.range = [from, to]; return builder; },
       single() { state.single = true; return builder; },
+      maybeSingle() { state.single = 'maybe'; return builder; },
       then(resolve, reject) { return Promise.resolve().then(run).then(resolve, reject); },
     };
     const matches = row => state.filters.every(([column, value]) => row[column] === value);
@@ -31,6 +32,7 @@ export function createFakeDataApi(seed = {}) {
       return structuredClone(row);
     }
     function finish(data, count) {
+      if (state.single === 'maybe' && data.length === 0) return { data: null, error: null, status: 200, count };
       if (state.single) {
         if (data.length === 1) return { data: data[0], error: null, status: 200, count };
         return { data: null, error: { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' }, status: 406 };

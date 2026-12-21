@@ -91,7 +91,10 @@ export function parseQuoteRow(row: unknown): QuoteRowResult {
   }
   const d = quoteData as PlainObject;
   const stored = (key: string) => d[key] as never;
+  // Unknown fields (newer build) are kept so a later save writes them back (#27).
+  const { schemaVersion: _version, ...unknownFields } = d;
   const quote: Quote = {
+    ...(unknownFields as Partial<Quote>),
     id: innerId || rowId,
     quoteNumber,
     createdAt: (d.createdAt as string) || createdAt || undefined,

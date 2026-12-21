@@ -51,6 +51,23 @@ const blockReasonLabels: Record<string, string> = {
   'not-found': 'elemento non più presente sul server', conflict: 'in conflitto con i dati sul server',
   rejected: 'rifiutata dal server',
 };
+// Conflicts are explicit choices, never a plain retry (#29, #30).
+type BlockedOp = { type: string; revisionConflict?: true; contentConflict?: true };
+export function conflictChoice(op: BlockedOp): { text: string; mine: string; theirs: string } | null {
+  if (op.contentConflict) return {
+    text: 'un salvataggio precedente è arrivato sul server senza conferma e lì il contenuto ora è diverso',
+    mine: 'Sovrascrivi con la mia versione', theirs: 'Usa la versione del server',
+  };
+  if (!op.revisionConflict) return null;
+  if (op.type.startsWith('delete')) return {
+    text: 'modificato su un altro dispositivo dopo l’ultima sincronizzazione',
+    mine: 'Elimina comunque', theirs: 'Mantieni la versione del server',
+  };
+  return {
+    text: 'modificato anche su un altro dispositivo dopo l’ultima sincronizzazione',
+    mine: 'Sovrascrivi con la mia versione', theirs: 'Usa la versione del server',
+  };
+}
 const syncErrorLabel = (reason?: string) => {
   if (reason === 'blocked') return 'Alcune modifiche sono state rifiutate dal server. Restano sul dispositivo.';
   if (reason === 'unauthorized' || reason === 'session') return 'Sessione non verificata. Le modifiche restano sul dispositivo.';
@@ -258,13 +275,16 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
         {action && <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={onAction}>{action}</button>}
       </div>
       {state === 'blocked' && view.read.kind === 'known' && <ul className="workspace-sync-blocked" aria-label="Modifiche rifiutate dal server">
-        {view.read.blockedOperations.map(op => <li key={String(op.key)}>
-          <span>{operationLabels[op.type] ?? 'Modifica'}{op.label ? `: ${op.label}` : ''} — {op.revisionConflict ? 'modificato anche su un altro dispositivo dopo l’ultima sincronizzazione' : blockReasonLabels[op.reason] ?? blockReasonLabels.rejected}</span>
-          {op.revisionConflict ? <>
-            <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Sovrascrivi con la mia versione</button>
-            <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={() => discardEntryAction.current(op.key)}>Usa la versione del server</button>
-          </> : <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Riprova</button>}
-        </li>)}
+        {view.read.blockedOperations.map(op => {
+          const choice = conflictChoice(op);
+          return <li key={String(op.key)}>
+            <span>{operationLabels[op.type] ?? 'Modifica'}{op.label ? `: ${op.label}` : ''} — {choice?.text ?? blockReasonLabels[op.reason] ?? blockReasonLabels.rejected}</span>
+            {choice ? <>
+              <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>{choice.mine}</button>
+              <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={() => discardEntryAction.current(op.key)}>{choice.theirs}</button>
+            </> : <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Riprova</button>}
+          </li>;
+        })}
       </ul>}
     </div>
   </div>

@@ -38,10 +38,11 @@ test('nested values survive in readable quotes (rooms, modules, zero values)', (
   assert.equal(quote.discount, 5);
 });
 
-test('known gap (documented in ADR 0008): unknown top-level fields of a readable record are not mapped into Quote', () => {
+test('unknown top-level fields of a readable record are kept in Quote so a save writes them back (#27)', () => {
   const k = cases.find(x => x.id === 'q-unknown-ext');
   const { quote } = c.parseQuoteRow(row(k));
-  assert.equal('futureExtension' in quote, false);
-  // The stored JSON is untouched by a read; preserving it on write is the open work of #29/#30.
-  assert.deepEqual(k.payload.futureExtension, { a: [1, { b: null }] });
+  assert.deepEqual(quote.futureExtension, { a: [1, { b: null }] });
+  assert.equal('schemaVersion' in quote, false, 'the storage version is re-stamped on write, not carried in memory');
+  assert.deepEqual(k.payload.futureExtension, { a: [1, { b: null }] }, 'the stored JSON is untouched by a read');
+  // Write-side proof (Data API payloads and the offline replay): tests/unknown-fields-write.test.mjs.
 });

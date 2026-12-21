@@ -87,7 +87,40 @@ export function quoteRevision(quote: unknown): string | null {
   return projection ? hash(JSON.stringify(canonical(projection))) : null;
 }
 
+// Customer and company settings revisions (#30): same fingerprint scheme.
+// A customer is compared on the columns the Data API stores, with the
+// defaults the archive mapping applies; createdAt is fixed at creation.
+const CLIENT_FIELDS = ['name', 'address', 'city', 'zip', 'province', 'taxId', 'email', 'phone'] as const;
+export function clientRevision(client: unknown): string | null {
+  if (!client || typeof client !== 'object' || Array.isArray(client)) return null;
+  const c = client as Record<string, unknown>;
+  const projection: Record<string, unknown> = { id: c.id, pdfLanguage: c.pdfLanguage || 'it' };
+  for (const key of CLIENT_FIELDS) projection[key] = c[key] ?? '';
+  return hash(JSON.stringify(canonical(projection)));
+}
+
+/** Company settings are stored as one JSON document; the schema version is re-stamped on write. */
+export function settingsRevision(settings: unknown): string | null {
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return null;
+  const { schemaVersion: _version, ...rest } = settings as Record<string, unknown>;
+  return hash(JSON.stringify(canonical(rest)));
+}
+
 export type RevisionCheck = 'ok' | 'conflict' | 'missing';
+
+/**
+ * Generic form of checkRevision for any revision function. `next` null is a
+ * deletion: a copy already gone is what the deletion wants ('ok').
+ */
+export function checkRevisionWith(revision: (value: unknown) => string | null, base: string | null | undefined,
+  current: unknown, next: unknown, exists = true): RevisionCheck {
+  if (typeof base !== 'string' || !base) return 'ok';
+  if (!exists) return next === null ? 'ok' : 'missing';
+  const actual = revision(current);
+  if (actual === base) return 'ok';
+  if (actual !== null && next !== null && actual === revision(next)) return 'ok';
+  return 'conflict';
+}
 
 /**
  * Decision before writing `next` over a document that was based on `base`.

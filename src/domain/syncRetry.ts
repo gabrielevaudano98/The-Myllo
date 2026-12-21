@@ -9,6 +9,14 @@
 // - permanent: the server rejected the request (validation, permission,
 //   missing record, conflict); the entry is blocked until a manual retry.
 
+/**
+ * Code of a create whose replay found the same id, for the same owner, already
+ * on the server with different content (#29): typically an earlier attempt
+ * committed without its response reaching the device and the record was then
+ * changed elsewhere. Blocked as a conflict; the user chooses which copy wins.
+ */
+export const CREATE_CONTENT_CONFLICT = 'MYLLO_CREATE_CONTENT_CONFLICT';
+
 export type BlockReason = 'validation' | 'forbidden' | 'not-found' | 'conflict' | 'rejected';
 export type RemoteFailure =
   | { kind: 'auth'; code?: string }

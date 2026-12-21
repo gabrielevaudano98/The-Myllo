@@ -6,8 +6,8 @@ import type { Client, Quote } from '../../types';
 import * as remoteDb from './db';
 import { classifyBlobs, cleanupPlan, isQuotaError, QUOTA_MESSAGE, type CleanupCategory, type StorageClassification } from '../domain/storageUsage';
 import { isCompleteArchive, type CompleteArchive } from './archiveContract';
-import { backoffDelay, classifyRemoteError, validRetryDeadline, type BlockReason, type RemoteFailure } from '../domain/syncRetry';
-import { checkRevision, quoteRevision } from '../domain/quoteRevision';
+import { backoffDelay, classifyRemoteError, CREATE_CONTENT_CONFLICT, validRetryDeadline, type BlockReason, type RemoteFailure } from '../domain/syncRetry';
+import { checkRevision, checkRevisionWith, clientRevision, quoteRevision, settingsRevision as settingsContentRevision } from '../domain/quoteRevision';
 export { classifyRemoteError, backoffDelay } from '../domain/syncRetry';
 
 const DB_NAME_PREFIX = 'the_myllo_offline_';
@@ -106,12 +106,33 @@ type QueueEntry = {
   v?: number; type: string; payload: any; keys?: string[]; ts: number;
   attempts?: number; nextAttemptAt?: number; retryAfterAt?: number; lastError?: string;
   blocked?: { reason: BlockReason; at: number; code?: string };
-  // #30: revision of the server copy this edit was derived from (updateQuote
-  // only). Replay refuses to overwrite a server copy that changed meanwhile.
+  // #30: revision of the server copy this edit or deletion was derived from
+  // (quotes, customers, company settings). Replay refuses to overwrite or
+  // delete a server copy that changed meanwhile.
   base?: string;
+  // #29: explicit choice to overwrite a server record created by an earlier,
+  // unconfirmed attempt whose content now differs (create entries only).
+  overwrite?: true;
 };
 /** Code stored on an entry blocked because the server copy changed after it was based (#30). */
 export const REVISION_CONFLICT = 'MYLLO_REVISION_CONFLICT';
+export { CREATE_CONTENT_CONFLICT };
+
+// The record an operation writes, for revision checks and rebasing (#30).
+type RecordKind = 'quote' | 'client' | 'settings';
+type RecordRef = { kind: RecordKind; id: string; value: unknown };
+function recordOf(type: string, payload: any): RecordRef | null {
+  switch (type) {
+    case 'createQuote': case 'updateQuote': return { kind: 'quote', id: payload.quote.id, value: payload.quote };
+    case 'deleteQuote': return { kind: 'quote', id: payload.quoteId, value: null };
+    case 'createClient': case 'updateClient': return { kind: 'client', id: payload.client.id, value: payload.client };
+    case 'deleteClient': return { kind: 'client', id: payload.clientId, value: null };
+    case 'upsertCompanySettings': return { kind: 'settings', id: 'main', value: payload.settings };
+    default: return null;
+  }
+}
+const revisionFor: Record<RecordKind, (value: unknown) => string | null> = { quote: quoteRevision, client: clientRevision, settings: settingsContentRevision };
+const sameRecord = (a: RecordRef | null, b: RecordRef | null) => !!a && !!b && a.kind === b.kind && a.id === b.id;
 
 function derivedKeys(type: string, payload: any): string[] | null {
   if (!payload || typeof payload !== 'object') return null;
@@ -180,6 +201,10 @@ async function changeUserScope(userId?: string, renew = false) {
         // #30: another tab of this account changed local documents; screens
         // reload their copy from this scope's IDB (never from the message).
         if (event?.data && typeof event.data === 'object' && event.data.kind === 'records') window.dispatchEvent(new Event('myllo:records-changed'));
+        // #29: another tab changed the shared queue (e.g. a selective retry or
+        // a conflict choice). A replay error shown here may be outdated: run a
+        // fresh replay so this tab reports the queue as it is now.
+        if (replayStatus.state === 'error' && (replayStatus.reason === 'blocked' || replayStatus.reason === 'remote')) scheduleSync(userId);
         notifyQueue(false);
       };
     } catch { /* Replay still uses the mandatory origin-wide lock. */ }
@@ -511,8 +536,17 @@ export async function stageClient(client: import('../../types').ClientInfo, oper
     tx.oncomplete = () => { notifyQueue(true, true); resolve(); };
     tx.onabort = () => reject(saveError(tx.error));
     try {
-      tx.objectStore('clients').put(client);
-      tx.objectStore('queue').add(queueEntry(operation, { client }));
+      // Keep the revision of the last server copy beside the record (#30);
+      // an update records it as the base it was derived from.
+      const clients = tx.objectStore('clients');
+      const previous = clients.get(client.id);
+      previous.onsuccess = () => {
+        const synced = syncedOf(previous.result).synced;
+        clients.put(synced ? { ...client, synced } : client);
+        const entry = queueEntry(operation, { client });
+        if (synced && operation === 'updateClient') entry.base = synced;
+        tx.objectStore('queue').add(entry);
+      };
     } catch (error) {
       tx.abort();
       reject(saveError(error));
@@ -563,7 +597,15 @@ async function stageDeleteClientRecords(clientId: string, userId: string) {
     tx.oncomplete = () => { notifyQueue(true, true); resolve(); };
     tx.onabort = () => reject(tx.error ?? new Error('Eliminazione annullata'));
     try {
-      tx.objectStore('clients').delete(clientId);
+      const clients = tx.objectStore('clients');
+      const previous = clients.get(clientId);
+      previous.onsuccess = () => {
+        const entry = queueEntry('deleteClient', { clientId });
+        const synced = syncedOf(previous.result).synced;
+        if (synced) entry.base = synced;
+        clients.delete(clientId);
+        tx.objectStore('queue').add(entry);
+      };
       const quotes = tx.objectStore('quotes');
       const request = quotes.openCursor();
       request.onsuccess = () => {
@@ -572,7 +614,6 @@ async function stageDeleteClientRecords(clientId: string, userId: string) {
         if (cursor.value.client_id === clientId) cursor.delete();
         cursor.continue();
       };
-      tx.objectStore('queue').add(queueEntry('deleteClient', { clientId }));
     } catch (error) {
       tx.abort();
       reject(saveError(error));
@@ -682,8 +723,16 @@ async function stageDeleteQuoteRecord(quoteId: string, userId: string) {
     tx.oncomplete = () => { notifyQueue(true, true); resolve(); };
     tx.onabort = () => reject(tx.error ?? new Error('Eliminazione annullata'));
     try {
-      tx.objectStore('quotes').delete(quoteId);
-      tx.objectStore('queue').add(queueEntry('deleteQuote', { quoteId }));
+      const quotes = tx.objectStore('quotes');
+      const previous = quotes.get(quoteId);
+      previous.onsuccess = () => {
+        // #30: a deletion based on a copy changed elsewhere is not replayed blindly.
+        const entry = queueEntry('deleteQuote', { quoteId });
+        const synced = syncedOf(previous.result).synced;
+        if (synced) entry.base = synced;
+        quotes.delete(quoteId);
+        tx.objectStore('queue').add(entry);
+      };
     } catch (error) {
       tx.abort();
       reject(saveError(error));
@@ -727,8 +776,15 @@ export async function stageSettings(settings: import('../../types').CompanySetti
     tx.oncomplete = () => { notifyQueue(); resolve(); };
     tx.onabort = () => reject(tx.error ?? new Error('Salvataggio annullato'));
     try {
-      tx.objectStore('settings').put({ id: 'main', data: settings });
-      tx.objectStore('queue').add(queueEntry('upsertCompanySettings', { settings }));
+      const store = tx.objectStore('settings');
+      const previous = store.get('main');
+      previous.onsuccess = () => {
+        const synced = syncedOf(previous.result).synced;
+        store.put({ id: 'main', data: settings, ...(synced ? { synced } : {}) });
+        const entry = queueEntry('upsertCompanySettings', { settings });
+        if (synced) entry.base = synced;
+        tx.objectStore('queue').add(entry);
+      };
     } catch (error) {
       tx.abort();
       reject(saveError(error));
@@ -743,7 +799,9 @@ export async function cacheSettingsIfQueueEmpty(settings: import('../../types').
     const tx = db.transaction(['settings', 'queue'], 'readwrite');
     let saved = false;
     checkSnapshotToken(tx, expectedToken, () => isCurrent() && revision === settingsRevision, () => {
-      tx.objectStore('settings').put({ id: 'main', data: settings });
+      // The server's copy: remember its revision (#30).
+      const synced = settingsContentRevision(settings);
+      tx.objectStore('settings').put({ id: 'main', data: settings, ...(synced ? { synced } : {}) });
       commitSnapshotToken(tx, expectedToken);
       saved = true;
     });
@@ -779,7 +837,8 @@ const replaceRecords = async (archive: CompleteArchive, userId: string, isCurren
           clients.clear();
           quotes.clear();
           for (const {info, quotes: documents} of remoteClients) {
-            clients.put(info);
+            const clientSynced = clientRevision(info);
+            clients.put(clientSynced ? { ...info, synced: clientSynced } : info);
             for (const q of documents) {
               const previous = cache.get(q.id);
               for (const room of q.rooms ?? []) {
@@ -880,14 +939,14 @@ export const peekQueue = async (userId?: string | null, hydrate = true): Promise
   });
 };
 
-type OperationHandler = (payload: any, userId: string) => Promise<{ quoteNumber?: string | number } | void>;
+type OperationHandler = (payload: any, userId: string, entry: QueueEntry) => Promise<{ quoteNumber?: string | number } | void>;
 // The replayable operations of this build. A type missing here, or an entry
 // written by a newer format, is quarantined and never deleted.
 const operationHandlers: Record<string, OperationHandler> = {
-  createClient: async (payload, userId) => { await remoteDb.createClient(payload.client, userId); },
+  createClient: async (payload, userId, entry) => { await remoteDb.createClient(payload.client, userId, entry.overwrite ? { overwrite: true } : undefined); },
   updateClient: async (payload, userId) => { await remoteDb.updateClient(payload.client, userId); },
   deleteClient: async (payload, userId) => { await remoteDb.deleteClient(payload.clientId, userId); },
-  createQuote: async (payload, userId) => ({ quoteNumber: (await remoteDb.createQuote(payload.clientId, payload.quote, userId))?.quote_number }),
+  createQuote: async (payload, userId, entry) => ({ quoteNumber: (await remoteDb.createQuote(payload.clientId, payload.quote, userId, entry.overwrite ? { overwrite: true } : undefined))?.quote_number }),
   updateQuote: async (payload, userId) => { await remoteDb.updateQuote(payload.quote, userId); },
   deleteQuote: async (payload, userId) => { await remoteDb.deleteQuote(payload.quoteId, userId); },
   upsertCompanySettings: async (payload, userId) => { await remoteDb.upsertCompanySettings(userId, payload.settings); },
@@ -944,7 +1003,7 @@ function planReplay<T extends { key?: IDBValidKey; value: any }>(entries: T[], o
   return { sendable, rejected, quarantined, held, waiting, retryAt, serverWaiting, serverRetryAt };
 }
 
-export interface BlockedOperation { key: IDBValidKey; type: string; reason: BlockReason; at: number; label?: string; revisionConflict?: true }
+export interface BlockedOperation { key: IDBValidKey; type: string; reason: BlockReason; at: number; label?: string; revisionConflict?: true; contentConflict?: true }
 export async function queueStatus(userId?: string | null) {
   const entries = await peekQueue(userId, false);
   const { quarantined, held, waiting, rejected, serverWaiting, serverRetryAt } = planReplay(entries);
@@ -952,7 +1011,8 @@ export async function queueStatus(userId?: string | null) {
   const blockedOperations: BlockedOperation[] = rejected.map(({ key, value }) => {
     const label = value.payload?.client?.name ?? value.payload?.quote?.subject;
     return { key: key!, type: value.type, reason: value.blocked.reason, at: value.blocked.at, ...(typeof label === 'string' && label ? { label } : {}),
-      ...(value.blocked.code === REVISION_CONFLICT ? { revisionConflict: true as const } : {}) };
+      ...(value.blocked.code === REVISION_CONFLICT ? { revisionConflict: true as const } : {}),
+      ...(value.blocked.code === CREATE_CONTENT_CONFLICT ? { contentConflict: true as const } : {}) };
   });
   return { count: entries.length, quarantined, held, blocked: rejected.length, waiting, blockedOperations, hasUnsupportedOperation: quarantined > 0, manualSendable, serverWaiting, serverRetryAt };
 }
@@ -1024,6 +1084,10 @@ export async function retryQueueEntry(key: IDBValidKey, userId: string): Promise
       // Retrying an edit blocked by a revision conflict is the user's explicit
       // choice to overwrite the server copy (#30): drop the base check.
       if (current.blocked?.code === REVISION_CONFLICT) delete rest.base;
+      // Retrying a create whose earlier commit holds other content is the
+      // explicit choice to overwrite that record (#29); identity and owner
+      // are still verified and no second record or number is created.
+      if (current.blocked?.code === CREATE_CONTENT_CONFLICT && /^create(Quote|Client)$/.test(current.type)) rest.overwrite = true;
       store.put(rest, key);
       changed = true;
     };
@@ -1031,11 +1095,12 @@ export async function retryQueueEntry(key: IDBValidKey, userId: string): Promise
 }
 
 /**
- * The user's explicit choice to keep the server copy of a quote whose queued
- * edit conflicted (#30): remove that edit and every later queued edit of the
- * same quote. The local copy is replaced by the next archive refresh, which
- * runs once the queue is empty. Only an entry blocked by a revision conflict
- * can be discarded; returns false otherwise.
+ * The user's explicit choice to keep the server copy of a record whose queued
+ * operation conflicted (#29, #30): remove that operation and every later
+ * queued operation of the same record (quote, customer or company settings).
+ * The local copy is replaced by the next archive/settings refresh, which runs
+ * once the queue is empty. Only an entry blocked by a revision conflict or by
+ * a create content conflict can be discarded; returns false otherwise.
  */
 export async function discardConflictingEdit(key: IDBValidKey, userId: string): Promise<boolean> {
   const db = await openDb(userId);
@@ -1048,8 +1113,10 @@ export async function discardConflictingEdit(key: IDBValidKey, userId: string): 
     const read = store.get(key);
     read.onsuccess = () => {
       const current = read.result as QueueEntry | undefined;
-      if (!interpretable(current) || current.type !== 'updateQuote' || current.blocked?.code !== REVISION_CONFLICT) return;
-      const quoteId = current.payload.quote.id;
+      const code = current?.blocked?.code;
+      if (!interpretable(current) || (code !== REVISION_CONFLICT && code !== CREATE_CONTENT_CONFLICT)) return;
+      const record = recordOf(current.type, current.payload);
+      if (!record) return;
       advanceToken(tx);
       changed = true;
       const cursor = store.openCursor(IDBKeyRange.lowerBound(key));
@@ -1057,7 +1124,7 @@ export async function discardConflictingEdit(key: IDBValidKey, userId: string): 
         const item = cursor.result;
         if (!item) return;
         const entry = item.value as QueueEntry;
-        if (interpretable(entry) && entry.type === 'updateQuote' && entry.payload.quote.id === quoteId) item.delete();
+        if (interpretable(entry) && sameRecord(recordOf(entry.type, entry.payload), record)) item.delete();
         item.continue();
       };
     };
@@ -1078,14 +1145,15 @@ export const clearQueueItem = async (key: IDBValidKey, userId?: string | null) =
 };
 
 /**
- * After the server accepted a quote upload its copy is exactly that payload:
- * record its revision on the local row and rebase later queued edits of the
- * same quote (staged while the upload was in flight) onto it (#30). Entries
+ * After the server accepted an upload its copy is exactly that payload: record
+ * its revision on the local row and rebase later queued operations of the same
+ * record (staged while the upload was in flight) onto it (#30). Entries
  * without a base (legacy, or an explicit overwrite) are left as they are.
  */
-function markSyncedInTx(tx: IDBTransaction, key: IDBValidKey, quoteId: string, revision: string | null, number?: string) {
-  const store = tx.objectStore('quotes');
-  const request = store.get(quoteId);
+const STORE_OF: Record<RecordKind, 'quotes' | 'clients' | 'settings'> = { quote: 'quotes', client: 'clients', settings: 'settings' };
+function markRecordSyncedInTx(tx: IDBTransaction, key: IDBValidKey, record: RecordRef, revision: string | null, number?: string) {
+  const store = tx.objectStore(STORE_OF[record.kind]);
+  const request = store.get(record.id);
   request.onsuccess = () => {
     if (!request.result) return;
     store.put({
@@ -1100,10 +1168,26 @@ function markSyncedInTx(tx: IDBTransaction, key: IDBValidKey, quoteId: string, r
     const cursor = later.result;
     if (!cursor) return;
     const entry = cursor.value as QueueEntry;
-    if (interpretable(entry) && entry.type === 'updateQuote' && entry.payload.quote.id === quoteId &&
+    if (interpretable(entry) && sameRecord(recordOf(entry.type, entry.payload), record) &&
       typeof entry.base === 'string' && entry.base && entry.base !== revision) cursor.update({ ...entry, base: revision });
     cursor.continue();
   };
+}
+function markSyncedInTx(tx: IDBTransaction, key: IDBValidKey, quoteId: string, revision: string | null, number?: string) {
+  markRecordSyncedInTx(tx, key, { kind: 'quote', id: quoteId, value: null }, revision, number);
+}
+
+/** Acknowledge a customer or settings upload: the server copy is now this payload (#30). */
+async function acknowledgeRecord(key: IDBValidKey, record: RecordRef, userId: string) {
+  const db = await openDb(userId);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['clients', 'quotes', 'queue', 'settings'], 'readwrite');
+    advanceToken(tx);
+    tx.oncomplete = () => { notifyQueue(); resolve(); };
+    tx.onabort = () => reject(saveError(tx.error));
+    markRecordSyncedInTx(tx, key, record, record.value === null ? null : revisionFor[record.kind](record.value));
+    tx.objectStore('queue').delete(key);
+  });
 }
 
 async function acknowledgeCreatedQuote(key: IDBValidKey, quote: Quote, quoteNumber: string | number | undefined, userId: string) {
@@ -1355,6 +1439,27 @@ function settle(plan: ReturnType<typeof planReplay>): ReplayResult {
   return { outcome: 'pending', reason: 'pending' };
 }
 
+/**
+ * Read the server copy of a record and compare it with the revision the queued
+ * operation was based on (#30). Read-then-write narrows, but cannot close, the
+ * race window until the server enforces a revision (docs/CONCURRENCY.md).
+ */
+async function checkRemoteRevision(record: RecordRef, base: string, userId: string) {
+  if (record.kind === 'quote') {
+    const remote = await remoteDb.getQuoteForRevisionCheck(record.id, userId);
+    return record.value === null
+      ? checkRevisionWith(quoteRevision, base, remote, null, remote !== null)
+      : checkRevision(base, remote, record.value, remote !== null);
+  }
+  if (record.kind === 'client') {
+    const remote = await remoteDb.getClientForRevisionCheck(record.id, userId);
+    return checkRevisionWith(clientRevision, base, remote, record.value, remote !== null);
+  }
+  const remote = await remoteDb.getCompanySettings(userId);
+  // No settings row: nothing on the server can be overwritten.
+  return remote == null ? 'ok' : checkRevisionWith(settingsContentRevision, base, remote, record.value);
+}
+
 async function replay(userId: string, generation: number, manual = false): Promise<ReplayResult> {
   let stopped = interruption(userId, generation);
   if (stopped) return stopped;
@@ -1389,6 +1494,10 @@ async function replay(userId: string, generation: number, manual = false): Promi
 
     // Keys of operations that failed in this pass: later work sharing one waits.
     const failedKeys = new Set<string>();
+    // Revisions acknowledged in this pass. The snapshot above predates the
+    // rebase each acknowledgement writes, so later entries of the same record
+    // compare against the copy just uploaded, not their stale base (#30).
+    const acknowledged = new Map<string, string>();
     for (const { key, value } of plan.sendable) {
       stopped = interruption(userId, generation);
       if (stopped) return stopped;
@@ -1397,20 +1506,21 @@ async function replay(userId: string, generation: number, manual = false): Promi
       if (keys.some(k => failedKeys.has(k))) { keys.forEach(k => failedKeys.add(k)); continue; }
       let quoteNumber: string | number | undefined;
       try {
-        // #30: never overwrite a server copy changed by another device after
-        // this edit was based on it. Read-then-write narrows, but cannot
-        // close, the race window until the server enforces a revision
-        // (docs/CONCURRENCY.md); an explicit overwrite drops the base.
-        const base = (value as QueueEntry).base;
-        if (type === 'updateQuote' && typeof base === 'string' && base) {
-          const remote = await remoteDb.getQuoteForRevisionCheck(payload.quote.id, userId);
-          const verdict = checkRevision(base, remote, payload.quote, remote !== null);
-          if (verdict === 'missing') throw { status: 404, code: 'PGRST116', message: 'Quote no longer exists' };
-          if (verdict === 'conflict') throw { status: 409, code: REVISION_CONFLICT, message: 'Quote changed on the server' };
+        // #30: never overwrite or delete a server copy changed by another
+        // device after this operation was based on it. Read-then-write
+        // narrows, but cannot close, the race window until the server enforces
+        // a revision (docs/CONCURRENCY.md); an explicit overwrite drops the base.
+        const record = recordOf(type, payload);
+        const stored = (value as QueueEntry).base;
+        const base = record && typeof stored === 'string' && stored ? acknowledged.get(`${record.kind}:${record.id}`) ?? stored : stored;
+        if (record && !type.startsWith('create') && typeof base === 'string' && base) {
+          const verdict = await checkRemoteRevision(record, base, userId);
+          if (verdict === 'missing') throw { status: 404, code: 'PGRST116', message: 'Record no longer exists' };
+          if (verdict === 'conflict') throw { status: 409, code: REVISION_CONFLICT, message: 'Record changed on the server' };
           stopped = interruption(userId, generation);
           if (stopped) return stopped;
         }
-        quoteNumber = (await operationHandlers[type](payload, userId))?.quoteNumber;
+        quoteNumber = (await operationHandlers[type](payload, userId, value as QueueEntry))?.quoteNumber;
       } catch (error) {
         stopped = interruption(userId, generation);
         if (stopped?.outcome === 'unauthorized') return stopped;
@@ -1435,7 +1545,11 @@ async function replay(userId: string, generation: number, manual = false): Promi
         if (!currentScope(userId, generation)) return { outcome: 'unauthorized', reason: 'unauthorized' };
         if (type === 'createQuote') await acknowledgeCreatedQuote(key, payload.quote, quoteNumber, userId);
         else if (type === 'updateQuote') await acknowledgeUpdatedQuote(key, payload.quote, userId);
+        else if (type === 'createClient' || type === 'updateClient' || type === 'upsertCompanySettings') await acknowledgeRecord(key, recordOf(type, payload)!, userId);
         else await clearQueueItem(key, userId);
+        const record = recordOf(type, payload);
+        const revision = record && record.value !== null ? revisionFor[record.kind](record.value) : null;
+        if (record && revision) acknowledged.set(`${record.kind}:${record.id}`, revision);
       } catch {
         // The local acknowledgement failed: stop, the entry is kept as it was.
         return interruption(userId, generation) ?? { outcome: 'error', reason: 'remote' };

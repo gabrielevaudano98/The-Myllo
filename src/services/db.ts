@@ -1,6 +1,6 @@
 import { neonAuth, dataApi } from '../integrations/neon/client';
 import { Client, ClientInfo, Quote, QuoteType, UnreadableQuote } from '../../types';
-import { classifyRemoteError } from '../domain/syncRetry';
+import { classifyRemoteError, CREATE_CONTENT_CONFLICT } from '../domain/syncRetry';
 
 // Neon/PostgREST returns status alongside error, not inside it. In particular,
 // a 429/503 without a PostgreSQL error code must still be a transient failure.
@@ -50,13 +50,13 @@ export function sameCreatedPayload(attempted: unknown, existing: unknown): boole
 
 // The id exists for this owner with different content: another device or a
 // genuine collision. Classified as a permanent conflict, so the queue keeps the
-// entry blocked and visible (manual retry) instead of acknowledging or
-// overwriting it.
+// entry blocked and visible instead of acknowledging or overwriting it; the
+// dedicated code lets the UI explain it and offer an explicit choice.
 function createContentConflict(original: unknown) {
   const status = (original as { status?: unknown } | null)?.status;
   return {
-    code: '23505',
-    status: typeof status === 'number' ? status : 409,
+    code: CREATE_CONTENT_CONFLICT,
+    status: typeof status === 'number' && status >= 400 && status < 500 ? status : 409,
     reason: 'content-mismatch',
     message: 'Esiste già un elemento con lo stesso identificativo ma con contenuto diverso.',
   };
@@ -104,10 +104,13 @@ export async function verifyReplaySession(userId: string): Promise<boolean> {
 
 const sanitizeQuoteForDb = (quote: Quote): Quote & { schemaVersion: number } => {
   const sanitizedRooms = (quote.rooms || []).map((room: any) => {
-    const sanitizedPhotos = (room.referencePhotos || []).map((p: any) => ({
-      id: p.id,
-      name: p.name,
-    }));
+    // Photo bytes stay on the device; every other field, including ones a
+    // newer build added, is written back unchanged (#27).
+    const sanitizedPhotos = (room.referencePhotos || []).map((p: any) => {
+      if (!p || typeof p !== 'object') return p;
+      const { dataUrl: _bytes, blobRef: _ref, ...rest } = p;
+      return { ...rest, id: p.id, name: p.name };
+    });
     return {
       ...room,
       referencePhotos: sanitizedPhotos.length > 0 ? sanitizedPhotos : undefined,
@@ -183,7 +186,11 @@ export const getClientsWithQuotes = async (userId: string): Promise<Client[]> =>
       });
       return;
     }
+    // Fields this build does not know (written by a newer build) are kept so
+    // that a later save writes them back instead of dropping them (#27).
+    const { schemaVersion: _version, ...unknownFields } = quoteData ?? {};
     const mapped: Quote = {
+      ...unknownFields,
       id: quoteData?.id || q.id,
       quoteNumber: q.quote_number == null ? undefined : String(q.quote_number),
       createdAt: quoteData?.createdAt || q.created_at || undefined,
@@ -226,7 +233,14 @@ export const getClientsWithQuotes = async (userId: string): Promise<Client[]> =>
   return clients;
 };
 
-export const createClient = async (client: ClientInfo, userId: string) => {
+/**
+ * `overwrite` is the user's explicit choice after a content conflict (#29):
+ * the existing row of this same owner is updated with this payload instead of
+ * blocking. Identity and owner are still verified; nothing is inserted twice.
+ */
+export interface CreateOptions { overwrite?: boolean }
+
+export const createClient = async (client: ClientInfo, userId: string, options: CreateOptions = {}) => {
   const payload = {
     id: client.id,
     user_id: userId,
@@ -251,6 +265,7 @@ export const createClient = async (client: ClientInfo, userId: string) => {
       .match({ id: client.id, user_id: userId }).single();
     if (!existing.error && existing.data?.id === client.id) {
       if (sameCreatedPayload(clientContent(payload), clientContent(existing.data))) return existing.data;
+      if (options.overwrite) return updateClient(client, userId);
       throw createContentConflict(result);
     }
     throwIfRemoteUncertain(existing);
@@ -295,7 +310,7 @@ export const deleteClient = async (clientId: string, userId: string) => {
   return result.data && result.data.length > 0 ? result.data[0] : null;
 };
 
-export const createQuote = async (clientId: string, quote: Quote, userId: string) => {
+export const createQuote = async (clientId: string, quote: Quote, userId: string, options: CreateOptions = {}) => {
   const clientResult = await dataApi
     .from('clients')
     .select('id')
@@ -325,7 +340,15 @@ export const createQuote = async (clientId: string, quote: Quote, userId: string
     const existing = await dataApi.from('quotes').select('id, quote_number, quote_data')
       .match({ id: quote.id, user_id: userId, client_id: clientId }).single();
     if (!existing.error && existing.data?.id === quote.id) {
-      if (!sameCreatedPayload(sanitizedQuote, existing.data.quote_data)) throw createContentConflict(result);
+      if (!sameCreatedPayload(sanitizedQuote, existing.data.quote_data)) {
+        if (!options.overwrite) throw createContentConflict(result);
+        // Explicit overwrite: same id, owner and client; the number stays the
+        // one the server assigned at the first commit (no second numbering).
+        const updated = await dataApi.from('quotes').update({ quote_data: sanitizedQuote })
+          .match({ id: quote.id, user_id: userId, client_id: clientId }).select('id, quote_number').single();
+        if (updated.error) throw dataApiError(updated);
+        return { id: updated.data.id, quote_number: updated.data.quote_number ?? existing.data.quote_number };
+      }
       return { id: existing.data.id, quote_number: existing.data.quote_number };
     }
     throwIfRemoteUncertain(existing);
@@ -363,6 +386,19 @@ export const getQuoteForRevisionCheck = async (quoteId: string, userId: string):
     createdAt: data.createdAt || row.created_at || undefined,
     date: data.date || (row.created_at ? new Date(row.created_at).toLocaleDateString('it-IT') : ''),
   };
+};
+
+/** Current server copy of one customer for the revision check (#30), mapped like the archive. null: gone. */
+export const getClientForRevisionCheck = async (clientId: string, userId: string): Promise<ClientInfo | null> => {
+  const result = await dataApi.from('clients').select('id, name, address, city, zip, province, tax_id, email, phone, pdf_language')
+    .match({ id: clientId, user_id: userId }).maybeSingle();
+  if (result.error) throw dataApiError(result);
+  const c = result.data as Record<string, string | null> | null;
+  if (!c) return null;
+  return {
+    id: c.id, name: c.name || '', address: c.address || '', city: c.city || '', zip: c.zip || '', province: c.province || '',
+    taxId: c.tax_id || '', email: c.email || '', phone: c.phone || '', pdfLanguage: (c.pdf_language || 'it') as ClientInfo['pdfLanguage'],
+  } as ClientInfo;
 };
 
 export const deleteQuote = async (quoteId: string, userId: string) => {
