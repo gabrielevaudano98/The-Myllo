@@ -119,7 +119,7 @@ body,.studio,.welcome {background:var(--sheet);color:var(--ink);font-variant-num
 .caption {margin:22px 0 10px}
 .entry,.blank {border-top:1px solid var(--rule)}
 .entry button:first-child {padding:17px 6px;text-align:left}
-.entry i {display:grid;place-items:center;background:var(--soft);width:40px;height:40px;border-radius:50%;font:21px Georgia;text-transform:uppercase}
+.entry i {display:grid;place-items:center;background:var(--soft);width:40px;height:40px;border-radius:50%;font:600 18px var(--ui-font)}
 .entry small,.entry strong {display:block;overflow-wrap:anywhere}
 .entry strong {font-size:17px;font-weight:600}
 .entry b {white-space:nowrap;font-weight:600}

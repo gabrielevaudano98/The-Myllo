@@ -105,6 +105,7 @@ const Workspace: React.FC = () => {
   } = useClientData(handleSettingsLoaded, ARCHIVE_ROUTES.has(route.name));
 
   // Archive filters live here, so they survive opening a document and coming back (#41).
+  const [reloadAsk, setReloadAsk] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<SortOption>(() => readSort(userId));
   const changeSort = useCallback((v: SortOption) => { setSortOption(v); persistSort(userId, v); }, [userId]);
@@ -425,9 +426,7 @@ const Workspace: React.FC = () => {
           onHome={() => navigate({ name: 'home' }, { replace: true, force: true })}>
         <React.Suspense fallback={<Waiting label="Caricamento…" />}>
         {storageUpdateRequired && <InlineStatus tone="warning" live="assertive" className="mb-4"
-          action={<Button variant="outline" onClick={() => {
-            if (window.confirm('Le modifiche non salvate andranno perse. Vuoi ricaricare Myllo?')) window.location.reload();
-          }}>Ricarica Myllo</Button>}>
+          action={<Button variant="outline" onClick={() => setReloadAsk(true)}>Ricarica Myllo</Button>}>
           Un’altra scheda sta aggiornando l’archivio locale. I nuovi salvataggi non sono disponibili fino alla ricarica. Verifica prima le modifiche non salvate.
         </InlineStatus>}
         {screen}
@@ -448,6 +447,16 @@ const Workspace: React.FC = () => {
         alternative={modalConfig.alternative}
         onConfirm={modalConfig.onConfirm}
         onCancel={cancelModal}
+      />
+
+      <ConfirmationModal
+        isOpen={reloadAsk}
+        title="Ricaricare Myllo?"
+        message="Le modifiche non salvate andranno perse."
+        confirmLabel="Ricarica Myllo"
+        isDanger
+        onConfirm={() => window.location.reload()}
+        onCancel={() => setReloadAsk(false)}
       />
 
       <ConfirmationModal
