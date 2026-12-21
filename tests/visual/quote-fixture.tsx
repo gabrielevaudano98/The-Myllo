@@ -32,8 +32,9 @@ const room: CalculatedRoom = {
   paintCostPerSqm: 8, dimensions: { length: 0, width: 0, height: 0 }, areaWalls: 28, areaCeiling: 12, totalArea: 40,
   extras: [{ id: 'p', name: 'Tinteggiatura', type: 'per_sqm', price: 8 }], roomTotalCost: 320,
 } as CalculatedRoom;
-// No account in the fixture: room drafts stay disabled and nothing reaches IndexedDB.
-const session = { session: null, isLoading: false, userId: null, refreshSession: async () => false, signOut: async () => {}, sessionError: false };
+// Without an account room drafts stay disabled and nothing reaches IndexedDB. ?account=1 signs in a
+// synthetic user, so the room form also runs its draft writer as it does in production.
+const session = { session: null, isLoading: false, userId: new URLSearchParams(location.search).has('account') ? 'fixture-user' : null, refreshSession: async () => false, signOut: async () => {}, sessionError: false };
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 interface RoomControl {

@@ -158,3 +158,39 @@ test('a room URL the quote cannot show opens the quote instead of a blank or new
   await page.goto('/tests/visual/quote.html?rooms=1&router=1#/preventivi/fixture-quote/stanze/room-1');
   await expect(page.getByRole('heading', { name: 'Modifica stanza' })).toBeVisible();
 });
+
+// Signed in, the first change schedules the local draft: a crash there replaced the whole
+// editor with «Preventivo non disponibile». The other tests have no account, so no drafts.
+test('signed in, editing a room keeps the form open and its draft can be resumed', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const openRoom = async () => {
+    await page.goto('/tests/visual/quote.html?rooms=1&account=1');
+    await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
+    await page.getByRole('button', { name: 'Aggiungi ambiente' }).click();
+    await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toBeVisible();
+  };
+  await openRoom();
+  await page.getByRole('button', { name: 'Seleziona stanza Cucina' }).click();
+  await expect(page.getByRole('textbox', { name: 'Nome stanza' })).toHaveValue('Cucina');
+  await field(page, /^Lunghezza/).fill('4');
+  await page.getByRole('button', { name: 'Aggiungi finestra' }).click();
+  await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toBeVisible();
+
+  // Closing without saving flushes the draft; reopening the form offers it.
+  await page.getByRole('button', { name: 'Chiudi', exact: true }).click();
+  await openRoom();
+  const draft = page.getByRole('region', { name: 'Bozza stanza' });
+  await expect(draft).toContainText('Cucina');
+  await draft.getByRole('button', { name: 'Riprendi' }).click();
+  await expect(page.getByRole('textbox', { name: 'Nome stanza' })).toHaveValue('Cucina');
+  await expect(field(page, /^Lunghezza/)).toHaveValue('4');
+
+  // Saving removes the draft.
+  await field(page, /^Larghezza in metri/).first().fill('3');
+  await page.getByRole('button', { name: 'Salva stanza' }).click();
+  await expect(page.getByTestId('stored-rooms')).toContainText('Cucina');
+  await openRoom();
+  await expect(draft).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
