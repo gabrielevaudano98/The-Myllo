@@ -92,7 +92,7 @@ const optionalSize = (value: unknown) => {
 };
 
 async function upload(context: Context, id: string, body: Record<string, unknown>) {
-  const { kind, mime, bytes, sha256, caption = '', visibility = 'private' } = body;
+  const { kind, mime, bytes, sha256, caption = '', visibility = 'internal' } = body;
   if (typeof kind !== 'string' || !KINDS.includes(kind)) throw invalid();
   if (typeof mime !== 'string' || !MIME_TYPES.includes(mime) || (kind === 'revision_pdf') !== (mime === 'application/pdf')) {
     throw new Refusal(415, 'TYPE_NOT_ALLOWED', 'Formato non ammesso: usa una foto JPEG, PNG o WebP.');
@@ -100,7 +100,7 @@ async function upload(context: Context, id: string, body: Record<string, unknown
   if (!Number.isInteger(bytes) || (bytes as number) < 1) throw invalid();
   if ((bytes as number) > MAX_ATTACHMENT_BYTES) throw new Refusal(413, 'TOO_LARGE', 'File troppo grande: il massimo è 10 MB.');
   if (typeof sha256 !== 'string' || !SHA256.test(sha256)) throw invalid();
-  if (typeof caption !== 'string' || caption.length > 500 || (visibility !== 'client' && visibility !== 'private')) throw invalid();
+  if (typeof caption !== 'string' || caption.length > 500 || (visibility !== 'client' && visibility !== 'internal')) throw invalid();
   // object_key, status and workspace ownership are decided by the database, never by this body.
   const inserted = await dataApi(context, `select=${SELECT}`, {
     method: 'POST',

@@ -127,7 +127,7 @@ BEGIN
   RETURN NEW;
 END
 $$;
-REVOKE ALL ON FUNCTION public.myllo_assign_quote_number() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.myllo_assign_quote_number() FROM PUBLIC, anonymous, authenticated;
 
 -- Il numero stampato non si cambia più dopo l'assegnazione.
 CREATE OR REPLACE FUNCTION public.myllo_quote_number_immutable() RETURNS trigger
@@ -267,15 +267,9 @@ CREATE TRIGGER myllo_quote_events_immutable BEFORE UPDATE OR DELETE ON public.qu
 
 -- ---------------------------------------------------------------------------
 -- Membership. Funzioni interne: nessun EXECUTE per PUBLIC/authenticated (chiamate solo dalle RPC).
--- myllo_rev_workspaces è letta dalle policy (initplan, una volta per query). Se la 0004 espone un
--- helper equivalente (myllo_my_workspaces) le policy possono passare a quello senza altri cambi.
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.myllo_rev_workspaces() RETURNS SETOF text
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-  SELECT wm.workspace_id FROM public.workspace_members wm WHERE wm.user_id = auth.user_id()::text
-$$;
-REVOKE ALL ON FUNCTION public.myllo_rev_workspaces() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.myllo_rev_workspaces() TO authenticated;
+-- Le policy usano l'helper della 0004 (myllo_my_workspaces, initplan una volta per query).
+DROP FUNCTION IF EXISTS public.myllo_rev_workspaces();
 
 CREATE OR REPLACE FUNCTION public.myllo_rev_require_role(p_workspace_id text, p_roles text[]) RETURNS text
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
@@ -292,17 +286,17 @@ BEGIN
   RETURN uid;
 END
 $$;
-REVOKE ALL ON FUNCTION public.myllo_rev_require_role(text, text[]) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.myllo_rev_require_role(text, text[]) FROM PUBLIC, anonymous, authenticated;
 
 DROP POLICY IF EXISTS quote_status_member_select ON public.quote_status;
 CREATE POLICY quote_status_member_select ON public.quote_status FOR SELECT TO authenticated
-  USING (workspace_id IN (SELECT public.myllo_rev_workspaces()));
+  USING (workspace_id = ANY ((SELECT public.myllo_my_workspaces('viewer'))::text[]));
 DROP POLICY IF EXISTS quote_revisions_member_select ON public.quote_revisions;
 CREATE POLICY quote_revisions_member_select ON public.quote_revisions FOR SELECT TO authenticated
-  USING (workspace_id IN (SELECT public.myllo_rev_workspaces()));
+  USING (workspace_id = ANY ((SELECT public.myllo_my_workspaces('viewer'))::text[]));
 DROP POLICY IF EXISTS quote_events_member_select ON public.quote_events;
 CREATE POLICY quote_events_member_select ON public.quote_events FOR SELECT TO authenticated
-  USING (workspace_id IN (SELECT public.myllo_rev_workspaces()));
+  USING (workspace_id = ANY ((SELECT public.myllo_my_workspaces('viewer'))::text[]));
 
 REVOKE ALL ON public.quote_status, public.quote_revisions, public.quote_events FROM PUBLIC, authenticated, anonymous;
 GRANT SELECT ON public.quote_status, public.quote_revisions, public.quote_events TO authenticated;
@@ -407,7 +401,7 @@ BEGIN
     'quote_number', q.quote_number, 'status', 'sent', 'sent_at', sent, 'replayed', false);
 END
 $$;
-REVOKE ALL ON FUNCTION public.myllo_record_revision(uuid, text, text, text, jsonb, jsonb, text, jsonb, jsonb, timestamptz, date, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.myllo_record_revision(uuid, text, text, text, jsonb, jsonb, text, jsonb, jsonb, timestamptz, date, text, text) FROM PUBLIC, anonymous;
 GRANT EXECUTE ON FUNCTION public.myllo_record_revision(uuid, text, text, text, jsonb, jsonb, text, jsonb, jsonb, timestamptz, date, text, text) TO authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -474,7 +468,7 @@ BEGIN
     'replayed', replayed);
 END
 $$;
-REVOKE ALL ON FUNCTION public.myllo_apply_transition(text, text, text, uuid, text, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.myllo_apply_transition(text, text, text, uuid, text, uuid) FROM PUBLIC, anonymous, authenticated;
 
 CREATE OR REPLACE FUNCTION public.myllo_transition_quote(
   p_quote_id text, p_action text, p_revision_id uuid DEFAULT NULL, p_reason text DEFAULT NULL, p_event_id uuid DEFAULT NULL
@@ -492,7 +486,7 @@ BEGIN
   RETURN public.myllo_apply_transition(p_quote_id, p_action, uid, p_revision_id, p_reason, p_event_id);
 END
 $$;
-REVOKE ALL ON FUNCTION public.myllo_transition_quote(text, text, uuid, text, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.myllo_transition_quote(text, text, uuid, text, uuid) FROM PUBLIC, anonymous;
 GRANT EXECUTE ON FUNCTION public.myllo_transition_quote(text, text, uuid, text, uuid) TO authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -522,7 +516,7 @@ BEGIN
   RETURN true;
 END
 $$;
-REVOKE ALL ON FUNCTION public.myllo_purge_quote(text, boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.myllo_purge_quote(text, boolean) FROM PUBLIC, anonymous;
 GRANT EXECUTE ON FUNCTION public.myllo_purge_quote(text, boolean) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.myllo_purge_client(p_client_id text, p_force boolean DEFAULT false) RETURNS boolean
@@ -547,7 +541,7 @@ BEGIN
   RETURN true;
 END
 $$;
-REVOKE ALL ON FUNCTION public.myllo_purge_client(text, boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.myllo_purge_client(text, boolean) FROM PUBLIC, anonymous;
 GRANT EXECUTE ON FUNCTION public.myllo_purge_client(text, boolean) TO authenticated;
 
 -- Svuota gli elementi del cestino oltre i 30 giorni (TRASH_RETENTION_DAYS) nelle imprese di cui il chiamante
@@ -580,7 +574,9 @@ BEGIN
   RETURN n_quotes + n_clients;
 END
 $$;
-REVOKE ALL ON FUNCTION public.myllo_purge_expired_trash(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.myllo_purge_expired_trash(text) FROM PUBLIC, anonymous;
 GRANT EXECUTE ON FUNCTION public.myllo_purge_expired_trash(text) TO authenticated;
+
+INSERT INTO public.myllo_migrations (version, name) VALUES ('0005', 'revisions_status') ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

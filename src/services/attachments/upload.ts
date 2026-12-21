@@ -114,7 +114,7 @@ export interface UploadRequest {
   clientId?: string;
   workspaceId?: string;
   caption?: string;
-  visibility?: 'client' | 'private';
+  visibility?: 'client' | 'internal';
 }
 
 /** One full attempt: sign, PUT the whole object, confirm. Safe to repeat with the same id. */

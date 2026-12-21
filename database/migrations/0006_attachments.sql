@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS public.attachments (
   width integer CHECK (width BETWEEN 1 AND 20000),
   height integer CHECK (height BETWEEN 1 AND 20000),
   caption text NOT NULL DEFAULT '' CHECK (char_length(caption) <= 500),
-  visibility text NOT NULL DEFAULT 'private' CHECK (visibility IN ('client', 'private')),
+  visibility text NOT NULL DEFAULT 'internal' CHECK (visibility IN ('client', 'internal')),
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ready')),
   pinned boolean NOT NULL DEFAULT false, -- referenced by a sent revision: never purged
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -132,16 +132,16 @@ CREATE TRIGGER myllo_attachments_update BEFORE UPDATE ON public.attachments
 ALTER TABLE public.attachments ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS attachments_select ON public.attachments;
 CREATE POLICY attachments_select ON public.attachments FOR SELECT TO authenticated
-  USING (workspace_id IN (SELECT public.myllo_my_workspaces('viewer')));
+  USING (workspace_id = ANY ((SELECT public.myllo_my_workspaces('viewer'))::text[]));
 DROP POLICY IF EXISTS attachments_insert ON public.attachments;
 CREATE POLICY attachments_insert ON public.attachments FOR INSERT TO authenticated
-  WITH CHECK (workspace_id IN (SELECT public.myllo_my_workspaces('member'))
-    AND (kind <> 'logo' OR workspace_id IN (SELECT public.myllo_my_workspaces('owner'))));
+  WITH CHECK (workspace_id = ANY ((SELECT public.myllo_my_workspaces('member'))::text[])
+    AND (kind <> 'logo' OR workspace_id = ANY ((SELECT public.myllo_my_workspaces('owner'))::text[])));
 DROP POLICY IF EXISTS attachments_update ON public.attachments;
 CREATE POLICY attachments_update ON public.attachments FOR UPDATE TO authenticated
-  USING (workspace_id IN (SELECT public.myllo_my_workspaces('member'))
-    AND (kind <> 'logo' OR workspace_id IN (SELECT public.myllo_my_workspaces('owner'))))
-  WITH CHECK (workspace_id IN (SELECT public.myllo_my_workspaces('member')));
+  USING (workspace_id = ANY ((SELECT public.myllo_my_workspaces('member'))::text[])
+    AND (kind <> 'logo' OR workspace_id = ANY ((SELECT public.myllo_my_workspaces('owner'))::text[])))
+  WITH CHECK (workspace_id = ANY ((SELECT public.myllo_my_workspaces('member'))::text[]));
 
 -- Revoke first: default privileges may have granted everything on new tables.
 REVOKE ALL ON public.attachments FROM PUBLIC, authenticated, anonymous;
@@ -165,5 +165,7 @@ $$;
 REVOKE ALL ON FUNCTION public.myllo_attachment_ready(uuid, bigint, text) FROM PUBLIC, authenticated, anonymous;
 GRANT USAGE ON SCHEMA public TO myllo_maintenance;
 GRANT EXECUTE ON FUNCTION public.myllo_attachment_ready(uuid, bigint, text) TO myllo_maintenance;
+
+INSERT INTO public.myllo_migrations (version, name) VALUES ('0006', 'attachments') ON CONFLICT (version) DO NOTHING;
 
 COMMIT;

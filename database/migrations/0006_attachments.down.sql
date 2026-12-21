@@ -1,6 +1,7 @@
 -- DISTRUTTIVO: elimina l'elenco di tutti gli allegati (didascalie, legami con preventivi e clienti).
 -- I file restano nel bucket ma l'app non li ritrova più. Dopo che gli utenti hanno caricato foto si va solo avanti.
 BEGIN;
+DELETE FROM public.myllo_migrations WHERE version = '0006';
 DROP TABLE IF EXISTS public.attachments;
 DROP FUNCTION IF EXISTS public.myllo_attachments_insert();
 DROP FUNCTION IF EXISTS public.myllo_attachments_update();

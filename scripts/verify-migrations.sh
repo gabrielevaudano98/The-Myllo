@@ -34,6 +34,9 @@ CREATE SCHEMA auth;
 CREATE FUNCTION auth.user_id() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('app.uid', true), '') $$;
 GRANT USAGE ON SCHEMA auth TO neondb_owner, authenticated, anonymous;
 SQL
+# Worst case of the provider's defaults: every new function in public executable by the Data API
+# roles. Each migration must revoke explicitly what is internal (checked by the gates below).
+P -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO authenticated, anonymous" >/dev/null
 [ "$(P -c "SELECT rolsuper FROM pg_roles WHERE rolname = current_user")" = f ] || { echo "FAIL: migration owner is a superuser"; exit 1; }
 
 # 1. Baseline schema, applied twice (idempotent).
@@ -57,8 +60,6 @@ ok "fixture loaded ($N quotes, 2 accounts)"
 for f in $(ls "$ROOT"/database/migrations/*.sql | grep -v '\.down\.sql$' | sort); do
   [ -f "${f%.sql}.down.sql" ] || { echo "FAIL: $(basename "$f") has no .down.sql"; exit 1; }
 done
-# 0006 needs 0004: until that file exists, a test-only stand-in provides what it uses.
-ls "$ROOT"/database/migrations/0004_*.sql >/dev/null 2>&1 || P -f "$ROOT/database/tests/stubs/0004_workspaces_stub.sql" >/dev/null
 for f in $(ls "$ROOT"/database/migrations/*.sql | grep -v '\.down\.sql$' | sort); do P -f "$f" >/dev/null; P -f "$f" >/dev/null; ok "applied twice: $(basename "$f")"; done
 [ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: migration changed existing quote data"; exit 1; }
 ok "existing quote data unchanged after migrations"
@@ -97,6 +98,16 @@ SQL
 FOUND="$(P -c "$GATE_SQL")"
 [ -z "$FOUND" ] || { printf 'FAIL: security gate\n%s\n' "$FOUND"; exit 1; }
 ok "security gates: no PUBLIC SECURITY DEFINER, RLS on every public table, no owner-rights views"
+# SECURITY DEFINER callable by authenticated: only the RPCs meant for the app (allow-list).
+DEFINER_RPC="myllo_my_workspaces myllo_ensure_workspace myllo_list_my_workspaces myllo_schema_info myllo_create_invite
+myllo_invite_preview myllo_accept_invite myllo_revoke_invite myllo_remove_member myllo_leave_workspace myllo_change_role
+myllo_rename_workspace myllo_record_export myllo_record_revision myllo_transition_quote myllo_purge_quote myllo_purge_client
+myllo_purge_expired_trash"
+EXTRA="$(P -c "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE p.prosecdef AND n.nspname = 'public' AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+    AND NOT p.proname = ANY (string_to_array(regexp_replace('$(echo $DEFINER_RPC)', '\\s+', ' ', 'g'), ' '))")"
+[ -z "$EXTRA" ] || { printf 'FAIL: SECURITY DEFINER interna eseguibile da authenticated\n%s\n' "$EXTRA"; exit 1; }
+ok "security gates: authenticated executes only the allow-listed SECURITY DEFINER RPCs"
 
 # 3c. SQL assertion tests, one session each, always rolled back.
 for f in $(ls "$ROOT"/database/tests/*.sql | sort); do

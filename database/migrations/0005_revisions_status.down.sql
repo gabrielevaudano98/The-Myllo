@@ -12,6 +12,8 @@ BEGIN
   END IF;
 END $$;
 
+DELETE FROM public.myllo_migrations WHERE version = '0005';
+
 DROP TRIGGER IF EXISTS myllo_zz_quotes_number ON public.quotes;
 DROP TRIGGER IF EXISTS myllo_quotes_number_immutable ON public.quotes;
 DROP TRIGGER IF EXISTS myllo_quotes_schema_guard ON public.quotes;

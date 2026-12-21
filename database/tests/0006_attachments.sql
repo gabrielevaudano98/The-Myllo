@@ -21,7 +21,7 @@ BEGIN
   SELECT * INTO r FROM public.attachments WHERE id = '00000000-0000-4000-8000-000000006001';
   ASSERT r.workspace_id = 'ws_t006-A' AND r.client_id = 't006-ca' AND r.created_by = 't006-A', 'derived from parent';
   ASSERT r.object_key LIKE 'o/%' AND position('t006' in r.object_key) = 0, 'opaque key';
-  ASSERT r.status = 'pending' AND r.visibility = 'private' AND NOT r.pinned, 'defaults';
+  ASSERT r.status = 'pending' AND r.visibility = 'internal' AND NOT r.pinned, 'defaults';
 
   -- Server-owned columns, hard delete and the ready RPC are not available.
   BEGIN
