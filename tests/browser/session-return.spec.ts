@@ -8,7 +8,7 @@ const subjects = { alfa: 'Tinteggiatura Alfa', beta: 'Tinteggiatura Beta' } as c
 const quoteHash = '#/preventivi/quote-alfa';
 const timestamp = '2025-01-01T00:00:00.000Z';
 
-declare global { interface Window { sessionProbe: { online: boolean; visible: boolean }; releaseArchive?: () => void } }
+declare global { interface Window { sessionProbe: { online: boolean; visible: boolean }; releaseArchive?: () => void; releaseDrafts?: () => void } }
 
 async function install(context: BrowserContext) {
   const origin = new URL(test.info().project.use.baseURL!).origin;
@@ -155,6 +155,36 @@ const storedSubjects = (page: Page, account: Account) => page.evaluate(async acc
   return all.map(row => row.quote_data.subject);
 }, account);
 
+/** Holds the kept drafts, so that a screen is already in use when they are read. */
+const holdDrafts = (page: Page) => page.evaluate(async () => {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const open = indexedDB.open('the_myllo_room_drafts');
+    open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error);
+  });
+  let held = true;
+  window.releaseDrafts = () => { held = false; };
+  const store = db.transaction('drafts', 'readwrite').objectStore('drafts');
+  store.transaction.oncomplete = () => db.close();
+  await new Promise<void>(started => {
+    const spin = () => { const request = store.count(); request.onsuccess = () => { started(); if (held) spin(); }; };
+    spin();
+  });
+});
+
+/** How many copies of open work are kept on this device. */
+const keptDrafts = (page: Page) => page.evaluate(async () => {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const open = indexedDB.open('the_myllo_room_drafts');
+    open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error);
+  });
+  const count = await new Promise<number>((resolve, reject) => {
+    const read = db.transaction('drafts').objectStore('drafts').count();
+    read.onsuccess = () => resolve(read.result); read.onerror = () => reject(read.error);
+  });
+  db.close();
+  return count;
+});
+
 async function openAlfaQuote(page: Page, state: { account: Account | null }) {
   state.account = 'alfa';
   await page.goto('/' + quoteHash);
@@ -197,12 +227,21 @@ test('expiry found when back online: an open module comes back unconfirmed and c
   await expectNothingOf(page, 'alfa');
   await signIn(page, 'alfa');
   await expect(title).toHaveValue('Modifica in corso: garanzia');
+  await expect(title).toBeFocused();
   await page.getByRole('button', { name: 'Conferma modulo' }).click();
   await expect(page.locator('.quote-module__title')).toHaveText('Modifica in corso: garanzia');
   await expect.poll(() => JSON.stringify(state.data.alfa.quotes[0].quote_data)).toContain('Modifica in corso: garanzia');
   await page.reload();
   await expect(page.locator('.quote-module__title')).toHaveText('Modifica in corso: garanzia');
   await expect(title).toHaveCount(0);
+  // A module already in the quote reopens from the heading of its step.
+  await page.getByRole('button', { name: /^Modifica.*garanzia/ }).first().click();
+  const editedTitle = page.getByRole('textbox', { name: 'Titolo modulo' });
+  await editedTitle.fill('Modifica in corso: garanzia estesa');
+  await expireAndReturn(page, state, 'tab');
+  await signIn(page, 'alfa');
+  await expect(editedTitle).toHaveValue('Modifica in corso: garanzia estesa');
+  await expect(page.locator('#quote-step-title')).toBeFocused();
 });
 
 test('expiry while measuring a room: the room form reopens and offers the draft', async ({ context, page }) => {
@@ -340,4 +379,43 @@ test('a customer being written when the session ends comes back to the same acco
   await signIn(page, 'alfa');
   await expect(name).toHaveValue('Modifica in corso Rossi');
   await expect(page.getByText('Abbiamo recuperato quello che stavi scrivendo.')).toBeVisible();
+});
+
+test('edits typed before the kept copy is read win, and the older copy does not come back later', async ({ context, page }) => {
+  const state = await install(context);
+  await openAlfaQuote(page, state);
+  await holdArchive(page, 'alfa');
+  await subject(page).fill('Modifica in corso, superata');
+  await expireAndReturn(page, state, 'tab');
+  await expect.poll(() => keptDrafts(page)).toBe(1);
+  await page.evaluate(() => window.releaseArchive!());
+  await holdDrafts(page);
+  await signIn(page, 'alfa');
+  await subject(page).fill('Scritto dopo il rientro');
+  await page.evaluate(() => window.releaseDrafts!());
+  await expect.poll(() => keptDrafts(page)).toBe(0);
+  await expect(subject(page)).toHaveValue('Scritto dopo il rientro');
+  await expect.poll(() => storedSubjects(page, 'alfa')).toEqual(['Scritto dopo il rientro']);
+  await page.reload();
+  await expect(subject(page)).toHaveValue('Scritto dopo il rientro');
+  await expect(page.getByRole('alert').filter({ hasText: 'Preventivo modificato altrove.' })).toHaveCount(0);
+});
+
+test('a customer typed before the kept one is read does not delete it: it is offered next time', async ({ context, page }) => {
+  const state = await install(context);
+  state.account = 'alfa';
+  await page.goto('/#/clienti/nuovo');
+  const name = page.getByRole('textbox', { name: /Nome e cognome/ });
+  await name.fill('Modifica in corso Rossi');
+  await expireAndReturn(page, state, 'tab');
+  await expect.poll(() => keptDrafts(page)).toBe(1);
+  await holdDrafts(page);
+  await signIn(page, 'alfa');
+  await name.fill('Altro cliente');
+  await page.evaluate(() => window.releaseDrafts!());
+  expect(await keptDrafts(page)).toBe(1);
+  await expect(name).toHaveValue('Altro cliente');
+  page.on('dialog', dialog => void dialog.accept());
+  await page.reload();
+  await expect(name).toHaveValue('Modifica in corso Rossi');
 });

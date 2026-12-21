@@ -376,6 +376,7 @@ export function Login() {
     if (pending.current || !validate(['email'])) return;
     change('verify');
     setVerifyFrom('register');
+    setFocusRequest({ field: 'otp' });
   };
   const passwordMode = mode === 'login' || mode === 'register' || mode === 'reset';
   const emailMode = mode !== 'reset' && mode !== 'verify';

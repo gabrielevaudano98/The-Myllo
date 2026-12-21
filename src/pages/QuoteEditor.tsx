@@ -295,8 +295,10 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     if (parseDiscountText(discountTextRef.current) === null) kept.discountText = discountTextRef.current;
     return Object.keys(kept).length ? kept : null;
   }, kept => {
-    // Amounts under review need their own confirmation first; new edits already typed here win.
-    if (needsPricingReview || writer.version > 0) return;
+    // Amounts under review need their own confirmation first: the copy waits for the next opening.
+    if (needsPricingReview) return;
+    // New edits already typed here win: the older copy must not come back over them later.
+    if (writer.version > 0) { void discardRecovery(); return; }
     const verdict = recoveryVerdict(kept, selectedQuote);
     const quote = verdict === 'apply' || verdict === 'conflict' ? kept.quote : undefined;
     if (!quote && !kept.module && kept.discountText === undefined) { void discardRecovery(); return; }
@@ -307,6 +309,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     const text = kept.discountText ?? (quote ? formatDiscountText(quote.discount) : null);
     if (text !== null) { discountTextRef.current = text; setDiscountText(text); }
     if (kept.module) {
+      // A new module puts the focus in its own title.
+      if (!kept.module.isNew) { pendingFocus.current = 'quote-step-title'; if (step === 3) focusPending(); }
       setStep(3);
       setModuleStatus({ editing: true, dirty: true, canSave: Boolean(kept.module.title.trim()) });
     }

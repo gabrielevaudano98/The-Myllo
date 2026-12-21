@@ -51,7 +51,8 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
   const isEditing = !!initialData;
   const [initialFields, setInitialFields] = useState(() => readFields(initialData));
   const [info, setInfo] = useState(() => readFields(initialData));
-  const [kind, setKind] = useState<CustomerKind>(() => inferCustomerKind(initialData || {}));
+  const [initialKind] = useState<CustomerKind>(() => inferCustomerKind(initialData || {}));
+  const [kind, setKind] = useState(initialKind);
   const [detailsOpen, setDetailsOpen] = useState(() => DETAIL_FIELDS.some(key => Boolean(initialData?.[key as keyof ClientInfo])));
   const [touched, setTouched] = useState<Partial<Record<ValidatedField, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -89,10 +90,11 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
   // #4: what was being written when the session ended comes back to the same account only.
   const [recovered, setRecovered] = useState(false);
   const discardRecovery = useSessionDraft<{ info: Fields; kind: CustomerKind; identity: Identity | null }>('client', initialData?.id ?? 'new',
-    () => dirty ? { info, kind, identity: identity.current } : null,
+    () => dirty || kind !== initialKind ? { info, kind, identity: identity.current } : null,
     kept => {
-      void discardRecovery();
+      // Something is already being typed here: the copy stays for the next opening.
       if (dirty) return;
+      void discardRecovery();
       identity.current = kept.identity;
       setInfo(kept.info); setKind(kept.kind);
       if (DETAIL_FIELDS.some(key => Boolean(kept.info[key]))) setDetailsOpen(true);
@@ -142,6 +144,8 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
     try {
       await onSave(clientData);
       setInitialFields(info);
+      // An older copy left aside must not come back over what was just saved for this customer.
+      if (initialData?.id) void discardRecovery();
     } catch {
       setSaveError('Non è stato possibile salvare il cliente. Quello che hai scritto è ancora qui: riprova.');
     } finally {

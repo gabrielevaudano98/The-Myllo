@@ -286,6 +286,7 @@ test('a code already received can be entered without requesting another', async 
   await expect(page.getByLabel('Email')).toHaveAttribute('aria-invalid', 'true');
   await page.getByLabel('Email').fill('fresh@example.invalid');
   await page.getByRole('button', { name: 'Ho già un codice' }).click();
+  await expect(page.getByLabel('Codice di verifica')).toBeFocused();
   await page.getByLabel('Codice di verifica').fill('123456');
   await expect(root(page)).not.toHaveAttribute('data-code-requests', /.+/);
   await page.getByRole('button', { name: 'Verifica codice' }).click();
