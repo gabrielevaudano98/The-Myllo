@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "test": "node --experimental-transform-types --test tests/*.test.mjs",
+    "test:migrations": "bash scripts/verify-migrations.sh",
     "test:browser": "playwright test",
     "test:visual": "playwright test -c playwright.visual.config.ts",
     "release:gate": "node scripts/release-gate.mjs"
