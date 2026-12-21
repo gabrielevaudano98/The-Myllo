@@ -6,7 +6,7 @@ interface SessionContextType {
   session: Session | null;
   isLoading: boolean;
   userId: string | null;
-  refreshSession: () => Promise<boolean>;
+  refreshSession: (signal?: AbortSignal) => Promise<boolean>;
   signOut: () => Promise<void>;
   sessionError: boolean;
 }
@@ -19,21 +19,42 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   const [sessionError, setSessionError] = useState(false);
   const generation = useRef(0);
   const signingOut = useRef(false);
+  const interactiveRead = useRef<AbortSignal | null>(null);
+  const activeRead = useRef<{ controller: AbortController; policy: 'fresh' | 'resume' } | null>(null);
 
   // The SDK may return a successful sign-in without an auth-state event.
   // Read the actual session after each interactive flow and on the first load.
-  const refreshSession = useCallback(async () => {
-    if (signingOut.current) return false;
+  const readSession = useCallback(async (signal: AbortSignal | undefined, policy: 'fresh' | 'resume') => {
+    if (signingOut.current || signal?.aborted) return false;
+    // A background resume must not supersede an interactive sign-in read.
+    if (!signal && interactiveRead.current && !interactiveRead.current.aborted) return false;
+    // SDK deduplicates identical GETs. A second routine event must not abort
+    // the in-flight request only to inherit its cancelled promise. Also give
+    // online bootstrap/interactive reads priority over incidental wake events.
+    if (policy === 'resume' && activeRead.current && !activeRead.current.controller.signal.aborted) return false;
+    if (signal) interactiveRead.current = signal;
     const current = ++generation.current;
+    activeRead.current?.controller.abort();
+    const request = new AbortController();
+    activeRead.current = { controller: request, policy };
+    const cancel = () => request.abort();
+    signal?.addEventListener('abort', cancel, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const result = await Promise.race([
-        neonAuth.getSession(),
+        // An online bootstrap or explicit login must not trust the previous
+        // SDK/server cookie caches. Routine resume retains the local workspace
+        // policy; remote replay/archive checks independently force verification
+        // via verifyReplaySession before any remote data operation.
+        neonAuth.getSession(policy === 'fresh' ? {
+          query: { disableCookieCache: true },
+          fetchOptions: { signal: request.signal, cache: 'no-store', headers: { 'X-Force-Fetch': 'true' } },
+        } : { fetchOptions: { signal: request.signal } }),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('SESSION_TIMEOUT')), 12000);
+          timer = setTimeout(() => { request.abort(); reject(new Error('SESSION_TIMEOUT')); }, 12000);
         }),
       ]);
-      if (current !== generation.current) return false;
+      if (request.signal.aborted || current !== generation.current) return false;
       if (result.error && result.error.status !== 401) throw result.error;
       const next = result.data?.user?.id ? result.data : null;
       if (next && new URLSearchParams(location.search).get('auth') === 'callback') {
@@ -44,15 +65,21 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       return Boolean(next);
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+      if (activeRead.current?.controller === request) activeRead.current = null;
+      if (interactiveRead.current === signal) interactiveRead.current = null;
       if (current === generation.current) setIsLoading(false);
     }
   }, []);
+
+  const refreshSession = useCallback((signal?: AbortSignal) => readSession(signal, 'fresh'), [readSession]);
 
   // Use the same native auth API as sign-in; never depend on an adapter event.
   const signOut = useCallback(async () => {
     if (signingOut.current) return;
     signingOut.current = true;
     generation.current++;
+    activeRead.current?.controller.abort();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const result = await Promise.race([
@@ -77,9 +104,9 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   useEffect(() => {
     let active = true;
-    const restore = () => {
+    const restore = (policy: 'fresh' | 'resume') => {
       if (!active) return;
-      const read = refreshSession();
+      const read = readSession(undefined, policy);
       const request = generation.current;
       void read.catch(() => {
         if (active && generation.current === request) setSessionError(true);
@@ -89,37 +116,41 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (!active) return;
       if (event === 'SIGNED_OUT') {
         generation.current++;
+        activeRead.current?.controller.abort();
         setSession(null);
         setSessionError(false);
         setIsLoading(false);
       }
     });
     const resume = () => {
-      if (document.visibilityState === 'visible' && navigator.onLine) restore();
+      if (document.visibilityState === 'visible' && navigator.onLine) restore('resume');
     };
-    restore();
+    restore(navigator.onLine ? 'fresh' : 'resume');
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('online', resume);
     window.addEventListener('pageshow', resume);
     return () => {
       active = false;
       generation.current++;
+      activeRead.current?.controller.abort();
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('online', resume);
       window.removeEventListener('pageshow', resume);
       subscription.unsubscribe();
     };
-  }, [refreshSession]);
+  }, [readSession]);
 
   useEffect(() => {
     if (!session) return;
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
-        void refreshSession().catch(() => setSessionError(true));
+        const read = readSession(undefined, 'resume');
+        const request = generation.current;
+        void read.catch(() => { if (generation.current === request) setSessionError(true); });
       }
     }, 5 * 60_000);
     return () => clearInterval(interval);
-  }, [session, refreshSession]);
+  }, [session, readSession]);
 
   return (
     <SessionContext.Provider value={{ session, isLoading, userId: session?.user.id ?? null, refreshSession, signOut, sessionError }}>
