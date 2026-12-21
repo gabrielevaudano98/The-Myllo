@@ -26,8 +26,15 @@ test('choosing a section moves scroll and focus, keeps the route and survives a 
   await expect(nav.getByRole('link', { name: 'Aspetto' })).toHaveAttribute('aria-current', 'location');
   await expect(nav.locator('[aria-current]')).toHaveCount(1);
   await expect(page).toHaveURL(/#\/impostazioni$/);
+  await expect(heading).toHaveCSS('outline-style', 'solid'); // keyboard users see where focus landed
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Impostazioni', level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(/#\/impostazioni$/);
+  // Sicurezza is titled by its disclosure button: focus goes there and it still opens.
+  await nav.getByRole('link', { name: 'Sicurezza' }).press('Enter');
+  const security = page.getByRole('button', { name: /Sicurezza dell’account/ });
+  await expect(security).toBeFocused();
+  await expect(security).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('the navigation stays on screen, follows the page and scrolls on its own', async ({ page }) => {

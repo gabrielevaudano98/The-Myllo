@@ -70,8 +70,9 @@ export const SettingsNav: React.FC<{ groups: SettingsNavGroup[] }> = ({ groups }
     chosen.current = true;
     setActive(id);
     section.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    const target = section.querySelector<HTMLElement>('h2') ?? section;
-    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    // The heading, or the disclosure button of a section titled by it (Sicurezza).
+    const target = section.querySelector<HTMLElement>('h2, button') ?? section;
+    if (target.tabIndex < 0) target.tabIndex = -1;
     target.focus({ preventScroll: true });
   }, []);
 
