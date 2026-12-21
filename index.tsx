@@ -6,8 +6,11 @@ import { SessionProvider } from './src/contexts/SessionContext';
 import { readTheme, applyTheme } from './src/utils/theme';
 // 0.0.4 outbox operations (P1-C): finalizeQuote / transitionQuote, registered before any replay.
 import './src/services/outbox/revisionOps';
+import { registerPwa } from './src/services/pwa';
 
 applyTheme(readTheme());
+// Offline shell and install prompt (#70): production builds only, never in the native app.
+if (import.meta.env.PROD) registerPwa();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

@@ -24,7 +24,7 @@
     },
     "shared": {
       "owner": "Astra (integrazione)",
-      "files": ["^src/components/(AppLayout|AppNav|BackLink|ChunkErrorBoundary|ConfirmationModal|ErrorBoundary|Header|UndoToast)", "^src/pages/NotFound", "^src/navigation/", "^src/domain/(format|focusReturn|syncRetry)\\.ts$", "^src/hooks/useMobileEnhancements", "^src/services/(offline|db|errors|helpers|logger|chunkRecovery)\\.ts$", "^src/services/(localStore\\.ts$|outbox/)"]
+      "files": ["^src/components/(InstallGuide|UpdateBanner|AppLayout|AppNav|BackLink|ChunkErrorBoundary|ConfirmationModal|ErrorBoundary|Header|UndoToast)", "^src/pages/NotFound", "^src/navigation/", "^src/domain/(format|focusReturn|syncRetry)\\.ts$", "^src/services/pwa\\.ts$", "^src/hooks/useMobileEnhancements", "^src/services/(offline|db|errors|helpers|logger|chunkRecovery)\\.ts$", "^src/services/(localStore\\.ts$|outbox/)"]
     }
   }
 }

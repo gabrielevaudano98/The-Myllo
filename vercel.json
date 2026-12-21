@@ -1,6 +1,14 @@
 {
   "headers": [
     {
+      "source": "/sw.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    },
+    {
+      "source": "/sw-flag.json",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         { "key": "Content-Security-Policy-Report-Only", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.storage.c-9.eu-central-1.aws.neon.tech https://*.storage.c-10.eu-central-1.aws.neon.tech; font-src 'self'; connect-src 'self' https://*.neon.tech; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; manifest-src 'self'; media-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" },
