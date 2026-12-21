@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { bearerToken } from './_lib/session.ts';
 import { isValidIdempotencyKey, isDeliverableAddress, providerKey, claim, complete, release } from './_lib/idempotency.ts';
 import { selectTransport, simulateSend, isNonProduction } from './_lib/mailTransport.ts';
+import { recomputeStoredQuote, verifyClientTotal } from './_lib/quoteTotals.ts';
 import { createLogger, newRequestId } from '../src/services/logger.ts';
 
 const safeFileName = (value: string) => value.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
@@ -73,8 +74,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  const body = req.body as { clientId?: string; quoteId?: string; pdfBase64?: string; fileName?: string; expectedEmail?: string; expectedQuoteNumber?: string | null; idempotencyKey?: string } | undefined;
-  const { clientId, quoteId, pdfBase64, fileName, expectedEmail, expectedQuoteNumber, idempotencyKey } = body || {};
+  const body = req.body as { clientId?: string; quoteId?: string; pdfBase64?: string; fileName?: string; expectedEmail?: string; expectedQuoteNumber?: string | null; expectedTotalCents?: unknown; idempotencyKey?: string } | undefined;
+  const { clientId, quoteId, pdfBase64, fileName, expectedEmail, expectedQuoteNumber, expectedTotalCents, idempotencyKey } = body || {};
   if (typeof clientId !== 'string' || typeof quoteId !== 'string' ||
       typeof pdfBase64 !== 'string' || typeof fileName !== 'string' || !fileName.trim()) {
     res.status(400).json({ error: 'Mancano i dati del preventivo.' });
@@ -149,13 +150,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const quoteUrl = new URL(`${dataApiUrl.replace(/\/$/, '')}/quotes`);
     quoteUrl.searchParams.set('id', `eq.${quoteId}`);
     quoteUrl.searchParams.set('client_id', `eq.${clientId}`);
-    quoteUrl.searchParams.set('select', 'id,user_id,quote_number');
+    quoteUrl.searchParams.set('select', 'id,user_id,quote_number,quote_data');
     const quoteResponse = await fetch(quoteUrl, { headers });
     if (!quoteResponse.ok) {
       res.status(401).json({ error: 'Sessione non valida o non autorizzata.' });
       return;
     }
-    const quotes = await quoteResponse.json() as Array<{ id: string; user_id?: string; quote_number: number }>;
+    const quotes = await quoteResponse.json() as Array<{ id: string; user_id?: string; quote_number: number; quote_data?: unknown }>;
     const quote = quotes[0];
     if (!quote) {
       res.status(404).json({ error: 'Preventivo non trovato per questo cliente.' });
@@ -166,6 +167,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       refuse(res, 409, 'QUOTE_NUMBER_CHANGED', 'Il numero del preventivo non è ancora aggiornato. Attendi la sincronizzazione e rigenera il PDF.', 'after-review');
       return;
     }
+    // Authoritative totals (#28): the synchronized quote is priced again with the shared domain
+    // and must match the total printed on the PDF. A client built before this check does not send
+    // expectedTotalCents: its stored quote is still validated, without the comparison.
+    const totalsCheck = expectedTotalCents === undefined
+      ? recomputeStoredQuote(quote.quote_data)
+      : verifyClientTotal(quote.quote_data, expectedTotalCents);
+    if (!totalsCheck.ok) {
+      log.warn('quote_totals_refused', { code: totalsCheck.code, reason: totalsCheck.reason });
+      refuse(res, totalsCheck.status, totalsCheck.code, totalsCheck.error, totalsCheck.retry);
+      return;
+    }
+    if (expectedTotalCents === undefined) log.warn('expected_total_missing');
     const recipient = client.email.trim();
     if (!isDeliverableAddress(recipient)) {
       refuse(res, 409, 'RECIPIENT_INVALID', 'L’indirizzo email del cliente non è valido. Correggilo nella scheda cliente: nessun messaggio è stato inviato.', 'after-review');

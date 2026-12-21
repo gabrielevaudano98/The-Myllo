@@ -10,9 +10,12 @@ const body = {
   clientId: 'fixture-client', quoteId: 'fixture-quote', fileName: 'preventivo.pdf',
   pdfBase64: Buffer.from('%PDF-1.4\n%%EOF').toString('base64'),
   expectedEmail: 'fixture@example.com', expectedQuoteNumber: '42',
-  idempotencyKey: 'send-0123456789abcdef0123',
+  idempotencyKey: 'send-0123456789abcdef0123', expectedTotalCents: 10000,
 };
-async function simulate(overrides = {}, { email = 'fixture@example.com', number = 42, accept = true, recordStatus = 201, providerStatus, unreachable = false, providerBody = '{"id":"msg_synthetic-1"}' } = {}) {
+// Synthetic synchronized quote: one fixed row of 100,00 € (10000 cents), no discount.
+const storedQuote = { id: 'fixture-quote', type: 'GENERICA', date: '20/12/2026', discount: 0, totalCost: 100, schemaVersion: 1,
+  workItems: [{ id: 'w1', name: 'Tinteggiatura', price: 100, qty: 1, billing: 'fixed' }] };
+async function simulate(overrides = {}, { email = 'fixture@example.com', number = 42, accept = true, recordStatus = 201, providerStatus, unreachable = false, providerBody = '{"id":"msg_synthetic-1"}', quoteData = storedQuote } = {}) {
   const calls = [];
   const previous = globalThis.fetch;
   const oldDataUrl = process.env.VITE_NEON_DATA_API_URL;
@@ -23,7 +26,7 @@ async function simulate(overrides = {}, { email = 'fixture@example.com', number 
     const value = String(url);
     calls.push({ url: value, opts });
     if (value.startsWith('https://neon.example.invalid/clients')) return new Response(JSON.stringify([{ id: 'fixture-client', name: 'Cliente test', email }]));
-    if (value.startsWith('https://neon.example.invalid/quotes')) return new Response(JSON.stringify([{ id: 'fixture-quote', user_id: 'user-1', quote_number: number }]));
+    if (value.startsWith('https://neon.example.invalid/quotes')) return new Response(JSON.stringify([{ id: 'fixture-quote', user_id: 'user-1', quote_number: number, quote_data: quoteData }]));
     if (value === 'https://neon.example.invalid/quote_deliveries') return new Response(null, { status: recordStatus });
     if (value === 'https://api.resend.com/emails') {
       if (unreachable) throw new TypeError('synthetic network failure');
@@ -42,7 +45,7 @@ async function simulate(overrides = {}, { email = 'fixture@example.com', number 
     if (oldDataUrl === undefined) delete process.env.VITE_NEON_DATA_API_URL; else process.env.VITE_NEON_DATA_API_URL = oldDataUrl;
     if (oldResend === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = oldResend;
   }
-  return { status, response, sends: calls.filter(c => c.url === 'https://api.resend.com/emails'), records: calls.filter(c => c.url.endsWith('/quote_deliveries')) };
+  return { status, response, calls, sends: calls.filter(c => c.url === 'https://api.resend.com/emails'), records: calls.filter(c => c.url.endsWith('/quote_deliveries')) };
 }
 test('changed or unsynchronized preview recipient stops delivery', async () => {
   const result = await simulate({}, { email: 'different@example.com' });
@@ -219,4 +222,51 @@ test('record failure keeps the sent email a success and says so', async () => {
 test('provider rejection records nothing', async () => {
   const result = await simulate({}, { accept: false });
   assert.equal(result.records.length, 0);
+});
+
+test('server recomputes the synchronized total and refuses a PDF with a different one (#28)', async () => {
+  const result = await simulate({ expectedTotalCents: 9999 });
+  assert.equal(result.status, 409);
+  assert.equal(result.response.code, 'QUOTE_TOTAL_MISMATCH');
+  assert.equal(result.response.sent, false);
+  assert.equal(result.response.retry, 'after-review');
+  assert.equal(result.sends.length, 0);
+  assert.equal(result.records.length, 0);
+});
+test('a stored edit the PDF does not reflect stops the send (#28)', async () => {
+  const edited = { ...storedQuote, discount: 10 };
+  const result = await simulate({}, { quoteData: edited });
+  assert.equal(result.response.code, 'QUOTE_TOTAL_MISMATCH');
+  assert.equal(result.sends.length, 0);
+  const regenerated = await simulate({ expectedTotalCents: 9000, idempotencyKey: 'send-0123456789abcdef9999' }, { quoteData: edited });
+  assert.equal(regenerated.status, 200);
+  assert.equal(regenerated.sends.length, 1);
+});
+test('invalid declared total is refused before contacting the provider (#28)', async () => {
+  for (const value of [null, -1, 100.5, '10000', Number.MAX_SAFE_INTEGER + 2]) {
+    const result = await simulate({ expectedTotalCents: value });
+    assert.equal(result.status, 400);
+    assert.equal(result.response.code, 'QUOTE_TOTAL_INVALID');
+    assert.equal(result.sends.length, 0);
+  }
+});
+test('unreadable or non-finalizable stored quote stops the send (#28)', async () => {
+  for (const [quoteData, code] of [[null, 'QUOTE_DATA_INVALID'], ['testo', 'QUOTE_DATA_INVALID'], [{ ...storedQuote, type: 'ALTRO' }, 'QUOTE_DATA_INVALID'], [{ ...storedQuote, workItems: [] }, 'QUOTE_NOT_FINALIZABLE']]) {
+    const result = await simulate({}, { quoteData });
+    assert.equal(result.status, 409);
+    assert.equal(result.response.code, code);
+    assert.equal(result.sends.length, 0);
+  }
+});
+test('a client without expectedTotalCents still has its stored quote validated (#28)', async () => {
+  const ok = await simulate({ expectedTotalCents: undefined });
+  assert.equal(ok.status, 200);
+  const broken = await simulate({ expectedTotalCents: undefined, idempotencyKey: 'send-0123456789abcdef7777' }, { quoteData: { ...storedQuote, workItems: [] } });
+  assert.equal(broken.response.code, 'QUOTE_NOT_FINALIZABLE');
+  assert.equal(broken.sends.length, 0);
+});
+test('the stored quote is requested with its data', async () => {
+  const result = await simulate();
+  const quoteCall = result.calls.find(c => c.url.startsWith('https://neon.example.invalid/quotes'));
+  assert.equal(new URL(quoteCall.url).searchParams.get('select'), 'id,user_id,quote_number,quote_data');
 });
