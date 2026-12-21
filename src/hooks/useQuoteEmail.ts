@@ -3,7 +3,7 @@ import type { jsPDF } from 'jspdf';
 import type { Quote, ClientInfo } from '../../types';
 import { getAccessToken } from '../services/auth';
 import toast from 'react-hot-toast';
-import { discountError } from '../domain/quote';
+import { cents, discountError, totals } from '../domain/quote';
 import { quotePricingIssue } from '../domain/roomLines';
 import { EMAIL_BASE64_LIMIT, LIGHT_TIERS, canSend, mb, planEmailAttachment, type LightAttempt } from '../domain/emailAttachment';
 import { sendIdempotencyKey } from '../domain/sendIdempotency';
@@ -135,6 +135,8 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
             fileName: pdfFileName,
             expectedEmail: recipient,
             expectedQuoteNumber: expected.quoteNumber,
+            // Total printed on the PDF, same domain function: the server recomputes and compares it.
+            expectedTotalCents: cents(totals(quote).totalCost),
             idempotencyKey,
           }),
         });

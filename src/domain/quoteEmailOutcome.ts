@@ -11,7 +11,7 @@ export type SendOutcome =
 export interface SendExpectation { recipient: string; quoteNumber: string; quoteId: string }
 
 /** Refusals caused by a server copy differing from what the professional confirmed. */
-const STALE_CODES = new Set(['RECIPIENT_CHANGED', 'RECIPIENT_MISSING', 'QUOTE_NUMBER_CHANGED']);
+const STALE_CODES = new Set(['RECIPIENT_CHANGED', 'RECIPIENT_MISSING', 'QUOTE_NUMBER_CHANGED', 'QUOTE_TOTAL_MISMATCH']);
 const UNKNOWN = 'Invio non confermato: l’esito non è noto. Verifica con il cliente o nella posta inviata prima di riprovare.';
 
 const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

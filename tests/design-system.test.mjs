@@ -127,3 +127,18 @@ test('token pairs meet WCAG 2.2 AA contrast in both themes', () => {
     for (const [fg, bg] of nonText) assert.ok(ratio(t[`color-${fg}`], t[`color-${bg}`]) >= 3, `${selector} ${fg}/${bg} < 3`);
   }
 });
+
+test('control borders are soft at rest and strong on hover (#167)', () => {
+  const ui = read('src/styles/ui.css');
+  const rule = selector => ui.match(new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[2] ?? '';
+  assert.match(rule('.ui-input'), /border:\s*1px solid var\(--color-line-control\)/);
+  assert.match(rule('.ui-input:hover:not(:disabled):not(:focus):not([readonly])'), /var\(--color-line-strong\)/);
+  assert.match(rule('.ui-input:focus'), /var\(--color-primary\)/);
+  assert.match(rule('.myllo-button.myllo-button--outline'), /var\(--color-line-control\)/);
+  for (const selector of [':root', 'html.dark']) {
+    const t = { ...hexTokens(':root'), ...hexTokens(selector) };
+    const soft = ratio(t['color-line-control'], t['color-surface']);
+    assert.ok(soft > ratio(t['color-line'], t['color-surface']) && soft < ratio(t['color-line-strong'], t['color-surface']),
+      `${selector} line-control must sit between line and line-strong`);
+  }
+});

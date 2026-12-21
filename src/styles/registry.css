@@ -28,7 +28,7 @@
 }
 .archive__types .ui-segmented { min-inline-size: 0; }
 @media (max-width: 719px) { .archive__types .ui-segmented__option { padding-inline: 4px; } }
-@media (max-width: 479px) { .arch-select__prefix { display: none; } .archive .arch-select > select.arch-select__control:not([multiple]), .ui-dialog .arch-select > select.arch-select__control:not([multiple]) { padding-inline-start: 14px; } }
+@media (max-width: 479px) { .arch-select__prefix { display: none; } }
 .archive__selects { display: flex; gap: var(--space-2); min-width: 0; }
 .archive__selects > * { flex: 1 1 0; }
 .archive__status > .arch-select { flex: 0 1 auto; }
@@ -36,7 +36,9 @@
 .arch-search { position: relative; min-width: 0; }
 .arch-search > svg { position: absolute; inset-inline-start: 14px; top: 50%; translate: 0 -50%; color: var(--color-ink-muted); pointer-events: none; }
 .archive .arch-search > input.ui-input:not(:focus):not([aria-invalid="true"]),
-.ui-dialog.new-quote input.ui-input:not(:focus):not([aria-invalid="true"]) { border-color: var(--color-line-strong); }
+.ui-dialog.new-quote input.ui-input:not(:focus):not([aria-invalid="true"]) { border-color: var(--color-line-control); }
+.archive .arch-search > input.ui-input:hover:not(:focus):not([aria-invalid="true"]),
+.ui-dialog.new-quote input.ui-input:hover:not(:focus):not([aria-invalid="true"]) { border-color: var(--color-line-strong); }
 .arch-search > .ui-input { padding-inline: 46px 48px; appearance: none; -webkit-appearance: none; }
 .arch-search > .ui-input::-webkit-search-cancel-button { display: none; }
 .arch-search > .ui-input::placeholder { color: var(--color-ink-muted); opacity: 1; }
@@ -50,10 +52,10 @@
 
 .arch-select {
   position: relative; display: flex; align-items: center; min-width: 0; min-height: var(--size-control);
-  border: 1px solid var(--color-line-strong); border-radius: var(--radius-md); background: var(--color-surface);
+  border: 1px solid var(--color-line-control); border-radius: var(--radius-md); background: var(--color-surface);
   transition: border-color var(--duration-fast) var(--ease-out);
 }
-.arch-select:hover { border-color: var(--color-ink-muted); }
+.arch-select:hover { border-color: var(--color-line-strong); }
 .arch-select:focus-within { border-color: var(--color-primary); outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .arch-select__prefix { flex: none; padding-inline-start: 14px; font-size: var(--text-small); color: var(--color-ink-muted); white-space: nowrap; }
 .archive .arch-select > select.arch-select__control:not([multiple]), .ui-dialog .arch-select > select.arch-select__control:not([multiple]) {
@@ -61,6 +63,8 @@
   font: inherit; font-family: var(--ui-font); font-size: var(--text-body); font-weight: var(--weight-semibold); color: var(--color-ink); cursor: pointer;
   text-overflow: ellipsis; min-height: 0; border-radius: var(--radius-md); box-shadow: none;
 }
+/* Without the visible prefix the value needs the same inset as text fields (wins over the rule above). */
+@media (max-width: 479px) { .archive .arch-select > select.arch-select__control:not([multiple]), .ui-dialog .arch-select > select.arch-select__control:not([multiple]) { padding-inline-start: 14px; } }
 .arch-select > select:focus-visible { outline: none; }
 .arch-select > svg { position: absolute; inset-inline-end: 12px; pointer-events: none; color: var(--color-ink-muted); }
 .arch-select > select option { color: var(--color-ink); background: var(--color-surface); }
@@ -177,7 +181,7 @@ td.arch-table__num { color: var(--color-ink); font-weight: var(--weight-semibold
 .new-quote__client > legend { padding: 0; margin-block-end: var(--space-3); }
 .new-quote__options {
   display: flex; flex-direction: column; max-block-size: min(18rem, 40vh); overflow-y: auto; overscroll-behavior: contain;
-  border: 1px solid var(--color-line-strong); border-radius: var(--radius-md); background: var(--color-surface);
+  border: 1px solid var(--color-line-control); border-radius: var(--radius-md); background: var(--color-surface);
 }
 .new-quote__option {
   flex: none; display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-4);

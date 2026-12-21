@@ -66,7 +66,8 @@ Sorgente unica: `src/styles/tokens.css` (`:root` chiaro, `html.dark` scuro). Tai
 | `--color-ink` | `#132e2a` | `#eef2ea` | Testo principale |
 | `--color-ink-muted` | `#4d605b` | `#aec1bb` | Testo secondario, hint |
 | `--color-line` | `#d5dbd3` | `#304546` | Filetti decorativi (non per confini di controlli) |
-| `--color-line-strong` | `#7a8a85` | `#6f8884` | Bordo campi e controlli (≥ 3:1) |
+| `--color-line-control` | `#bac3bd` | `#43595a` | Bordo a riposo di campi, select, bottoni outline, chip (#167) |
+| `--color-line-strong` | `#7a8a85` | `#6f8884` | Hover dei controlli, checkbox/radio, enfasi (≥ 3:1) |
 | `--color-primary` / `-hover` | `#0f4a42` / `#0a3933` | `#a4d6c6` / `#bee4d7` | Azione primaria (petrolio) |
 | `--color-on-primary` | `#fffefa` | `#0a2925` | Testo su primaria |
 | `--color-brand` | `#0f4a42` | `#0e1c1d` | Chrome / `theme-color` |
@@ -80,6 +81,8 @@ Sorgente unica: `src/styles/tokens.css` (`:root` chiaro, `html.dark` scuro). Tai
 | `--color-info` / `-surface` | `#0f4a42` / `#e3eee9` | `#a4d6c6` / `#1c3734` | Informazioni |
 | `--color-overlay` | petrolio 56% | quasi nero 72% | Backdrop dialog |
 
+Bordi dei controlli (#167): a riposo i campi usano `line-control`, più morbido, perché il bordo nero-petrolio a 3.6:1 su tutta la pagina risultava pesante. Il confine del campo resta riconoscibile da etichetta, sfondo `surface` su `canvas` e altezza 48px; in interazione il contrasto sale: hover `line-strong` (≥ 3:1), focus bordo primario + anello `focus` 3px, errore bordo 2px `danger`. Checkbox e radio, che non hanno etichetta dentro il controllo, restano su `line-strong`.
+
 | Coppia | Chiaro | Rapporto | Scuro | Rapporto |
 |---|---|---|---|---|
 | `ink` su `canvas` | #132e2a / #f6f4ec | 13.1:1 | #eef2ea / #0e1c1d | 15.4:1 |
@@ -89,6 +92,7 @@ Sorgente unica: `src/styles/tokens.css` (`:root` chiaro, `html.dark` scuro). Tai
 | `ink-muted` su `surface` | #4d605b / #fffefa | 6.6:1 | #aec1bb / #152728 | 8.2:1 |
 | `ink-muted` su `sunken` | #4d605b / #eceee6 | 5.7:1 | #aec1bb / #1e3435 | 7.0:1 |
 | `line-strong` su `surface` (non testo) | #7a8a85 / #fffefa | 3.6:1 | #6f8884 / #152728 | 4.1:1 |
+| `line-control` su `surface` (bordo a riposo) | #bac3bd / #fffefa | 1.8:1 | #43595a / #152728 | 2.1:1 |
 | `line` su `surface` (decorativo) | #d5dbd3 / #fffefa | 1.4:1 | #304546 / #152728 | 1.5:1 |
 | `on-primary` su `primary` | #fffefa / #0f4a42 | 10.0:1 | #0a2925 / #a4d6c6 | 9.6:1 |
 | `on-primary` su `primary-hover` | #fffefa / #0a3933 | 12.6:1 | #0a2925 / #bee4d7 | 11.3:1 |
@@ -159,7 +163,7 @@ Import: `import { Button, Dialog, … } from '../../components/ui'` (da `src/com
 | **Button** | `variant: primary \| secondary \| outline \| ghost \| danger \| danger-solid`, `size: md (44) \| lg (52)`, `fullWidth`, `loading`, `iconStart`, `iconEnd`, + attributi `<button>`; `type="button"` di default | default / hover / focus-visible / active / disabled (opacità .5) / loading (spinner, `aria-busy`, disabilitato, etichetta visibile). Una sola `primary` per vista. `danger-solid` solo dentro un dialog di conferma. |
 | **IconButton** | `label` (obbligatorio → `aria-label`), `icon`, `variant: ghost \| outline \| secondary \| primary \| danger`, `size` | 44×44 (48 con `lg`); icona decorativa. |
 | **Field** | `label`, `hint`, `error`, `required`, `optional`, `id`, `children` (elemento o render‑prop che riceve `{id, aria-describedby, aria-invalid, required}`) | collega label/hint/errore; errore con icona e testo (non solo colore), `aria-invalid`. |
-| **TextField** / **TextAreaField** | come Field + attributi input; `numeric` → `inputMode="decimal"`, allineamento a destra, cifre tabulari | input 48px, bordo `line-strong`, focus bordo primario + anello, errore bordo 2px danger, readonly/disabled su `sunken`. Mai `type="number"`; parsing con `src/domain/numberInput` / `NumberInput`. |
+| **TextField** / **TextAreaField** | come Field + attributi input; `numeric` → `inputMode="decimal"`, allineamento a destra, cifre tabulari | input 48px, bordo `line-control` a riposo e `line-strong` in hover, focus bordo primario + anello, errore bordo 2px danger, readonly/disabled su `sunken`. Mai `type="number"`; parsing con `src/domain/numberInput` / `NumberInput`. |
 | **Select** | come Field + `options: {value,label,disabled?}[]` o `children` | `<select>` nativo (picker di sistema su mobile) con chevron Lucide. |
 | **SegmentedControl** | `label`, `hideLabel`, `options: {value,label,icon?,disabled?}[]`, `value`, `onChange` | `role=radiogroup`, un solo tab stop, frecce/Home/End; per 2–4 opzioni brevi (tema, persona/azienda, unità). Oltre 4 → Select. |
 | **Card** | `as`, `tone: surface \| sunken`, `padding: none \| md \| lg`, `title`, `headingLevel`, `description`, `actions` | pannello piatto con filetto. **Vietato annidare Card**: dentro si usano divisori e titoli. |

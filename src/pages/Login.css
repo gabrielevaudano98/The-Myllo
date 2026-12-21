@@ -4,7 +4,7 @@
   --auth-card: var(--color-surface);
   --auth-ink: var(--color-ink);
   --auth-muted: var(--color-ink-muted);
-  --auth-border: var(--color-line-strong);
+  --auth-border: var(--color-line-control);
   --auth-green: var(--color-primary);
   --auth-link: var(--color-primary);
   --auth-hover: var(--color-sunken);
@@ -86,6 +86,7 @@
   transition: border-color .16s, box-shadow .16s;
 }
 .auth-field input::placeholder { color: var(--auth-muted); opacity: .8; }
+.auth-field input:hover:not(:focus) { border-color: var(--color-line-strong); }
 .auth-field input:focus { border-color: var(--color-primary); }
 .auth-password-wrap { position: relative; }
 .auth-password-wrap input { padding-right: 56px; }
@@ -138,3 +139,5 @@
   .auth-shell * { transition: none !important; }
   .auth-spin { animation: none !important; }
 }
+/* The mark's petrol tile sits on the petrol intro panel: outline it so it keeps its shape. */
+.auth-intro > .brand img { border-radius: 25%; outline: 1px solid color-mix(in srgb, var(--color-on-brand) 22%, transparent); }

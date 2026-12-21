@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" role="img" aria-labelledby="name">
   <title id="name">Myllo</title>
-  <rect width="64" height="64" rx="15" fill="#103f39"/>
-  <path fill="#fcf7e9" d="M9 49V30a13.5 13.5 0 0 1 23-9.59A13.5 13.5 0 0 1 55 30v1l-9 5.2V30a4.75 4.75 0 0 0-9.5 0v19h-9V30a4.75 4.75 0 0 0-9.5 0v19Z"/>
-  <path fill="#f3b364" d="M46 39.7 55 34.5V49h-9Z"/>
+  <rect width="64" height="64" rx="16" fill="#0c3e38"/>
+  <path fill="none" stroke="#fffefa" stroke-width="8" d="M14 44V27a9 9 0 0 1 18 0v17m0-17a9 9 0 0 1 18 0"/>
+  <path fill="#e7ae62" d="M46 27h8v20.5a4 4 0 0 1-8 0Z"/>
 </svg>
