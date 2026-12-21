@@ -4,6 +4,7 @@ import './Login.css';
 import { Brand } from '../components/Header';
 import { useSession } from '../contexts/SessionContext';
 import { authClient as neonAuth } from '../services/auth';
+import { withReturn } from '../navigation/returnTo';
 
 type Mode = 'login' | 'register' | 'verify' | 'forgot' | 'magic' | 'reset';
 const titles: Record<Mode, string> = {
@@ -21,7 +22,8 @@ const enabledProviders = (Object.keys(providers) as Provider[]).filter(provider 
 );
 const magicEnabled = import.meta.env.VITE_AUTH_MAGIC_LINK === 'true';
 const settings = () => new URLSearchParams(location.search);
-const callback = (mode = 'callback') => new URL('/?auth=' + mode, location.origin).href;
+// The open screen travels with the callback: a provider or an emailed link may land in another tab (#4).
+const callback = (mode = 'callback') => withReturn(new URL('/?auth=' + mode, location.origin).href, location.hash);
 // Follow only the expected HTTPS authorization origin; reject userinfo,
 // lookalike domains and non-default ports. Provider activation is separate.
 const providerOrigins: Record<Provider, string> = {

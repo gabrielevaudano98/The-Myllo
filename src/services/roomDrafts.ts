@@ -12,11 +12,12 @@ export interface RoomDraft {
   room: CalculatedRoom;
 }
 
-export interface DraftStorage {
-  get(key: string): Promise<RoomDraft | undefined>;
-  put(draft: RoomDraft): Promise<void>;
+export interface KeyedStorage<T extends { key: string }> {
+  get(key: string): Promise<T | undefined>;
+  put(draft: T): Promise<void>;
   delete(key: string): Promise<void>;
 }
+export type DraftStorage = KeyedStorage<RoomDraft>;
 
 export const DRAFT_DEBOUNCE_MS = 800;
 
@@ -48,11 +49,13 @@ const run = async <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBR
   });
 };
 
-export const idbDraftStorage: DraftStorage = {
-  get: key => run<RoomDraft | undefined>('readonly', s => s.get(key)),
+/** Shared by room drafts and by work kept when the session ends (sessionDrafts.ts). */
+export const idbStorage: KeyedStorage<{ key: string }> = {
+  get: key => run<{ key: string } | undefined>('readonly', s => s.get(key)),
   put: draft => run('readwrite', s => s.put(draft)).then(() => undefined),
   delete: key => run('readwrite', s => s.delete(key)).then(() => undefined),
 };
+export const idbDraftStorage = idbStorage as DraftStorage;
 
 export async function loadRoomDraft(storage: DraftStorage, userId: string, quoteId: string, roomId?: string | null): Promise<RoomDraft | null> {
   const key = roomDraftKey(userId, quoteId, roomId);

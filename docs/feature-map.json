@@ -4,7 +4,7 @@
   "features": {
     "auth": {
       "owner": "Sol (architettura/backend)",
-      "files": ["^src/services/auth\\.ts$", "^src/contexts/SessionContext", "^src/hooks/useAuth\\.ts$", "^src/pages/Login", "^src/components/AccountSecurity", "^src/integrations/neon/"]
+      "files": ["^src/services/auth\\.ts$", "^src/contexts/SessionContext", "^src/hooks/(useAuth|useSessionDraft)\\.ts$", "^src/services/sessionDrafts\\.ts$", "^src/pages/Login", "^src/components/AccountSecurity", "^src/integrations/neon/"]
     },
     "clients": {
       "owner": "Terra (UX) + Sol",
