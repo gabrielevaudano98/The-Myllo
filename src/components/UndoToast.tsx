@@ -41,6 +41,7 @@ function UndoToastBody({ id, message, visible, onUndo, returnFocusLabel }: UndoT
     let tries = 0;
     let frame = 0;
     const land = () => {
+      if (!focusIsFree(button.current)) return; // the user moved on while we waited
       const row = Array.from(document.querySelectorAll<HTMLElement>('[aria-label]')).find(el => el.getAttribute('aria-label') === returnFocusLabel);
       if (row) row.focus({ preventScroll: true });
       else if (++tries < 15) frame = requestAnimationFrame(land);
