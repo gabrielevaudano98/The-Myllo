@@ -1,5 +1,6 @@
 import { createAuthClient } from '@neon/neon-js/auth';
 import { createClient as createDataApiClient } from '@neon/neon-js/supabase';
+import { returningErrors } from './answers';
 
 const authUrl = import.meta.env.VITE_NEON_AUTH_URL as string | undefined;
 const dataApiUrl = import.meta.env.VITE_NEON_DATA_API_URL as string | undefined;
@@ -18,4 +19,4 @@ export const dataApi = createDataApiClient({
 
 // Use the native API for email OTP, magic links and social callbacks.
 // Both adapters use the same Neon endpoint and SDK session cache.
-export const neonAuth = createAuthClient(authUrl);
+export const neonAuth = returningErrors(createAuthClient(authUrl));
