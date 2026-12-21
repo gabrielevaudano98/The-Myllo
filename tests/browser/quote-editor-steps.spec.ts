@@ -189,3 +189,25 @@ test('offline editor commit and an incomplete discount remain distinguishable', 
   await expect(status).not.toContainText('Salvato offline');
   await noHorizontalOverflow(page);
 });
+
+test('the header names client, subject, type and date, and step 1 opens the client sheet', async ({ page }) => {
+  await page.goto('/tests/visual/quote.html');
+  const header = page.locator('.quote-editor-header');
+  await expect(header).toContainText('Cliente Sintetico · Restauro pareti e porte');
+  await expect(header).toContainText('Generico · altri lavori · 18/12/2026');
+  await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
+  await expect(header).toContainText('Cliente Sintetico');
+  await phase(page, /Dati/).click();
+  await page.getByRole('button', { name: 'Apri scheda cliente' }).click();
+  await expect(page.getByTestId('opened-client')).toHaveText('fixture-client');
+});
+
+test('opening the client sheet with an invalid discount asks first', async ({ page }) => {
+  await page.goto('/tests/visual/quote.html');
+  await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
+  await page.getByRole('textbox', { name: /Sconto/ }).fill('-');
+  await phase(page, /Dati/).click();
+  await page.getByRole('button', { name: 'Apri scheda cliente' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Uscire senza salvare lo sconto?' })).toBeVisible();
+  await expect(page.getByTestId('opened-client')).toHaveCount(0);
+});

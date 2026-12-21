@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { SessionContext } from '../../src/contexts/SessionContext';
 import { Login } from '../../src/pages/Login';
 import { Dashboard } from '../../src/pages/Dashboard';
+import { ClientDetails } from '../../src/pages/ClientDetails';
 import { QuoteEditor } from '../../src/pages/QuoteEditor';
 import { SettingsScreen } from '../../src/pages/SettingsScreen';
 import { RoomForm } from '../../src/components/RoomForm';
@@ -18,7 +19,7 @@ import '../../src/index.css';
 import '../../src/styles/workspace.css';
 
 // Deterministic, synthetic-only screens for the pixel regression suite (npm run test:visual).
-// ?view=login|archive|quotes|room|quote|dialog|settings, &theme=dark, &long (stress text), &error.
+// ?view=login|archive|quotes|room|quote|client|dialog|settings, &theme=dark, &long (stress text), &error.
 const params = new URLSearchParams(location.search);
 const view = params.get('view') || 'archive';
 const long = params.has('long');
@@ -95,7 +96,16 @@ function SettingsRouter() {
   </AppLayout>;
 }
 
+/** ?view=client: the client sheet inside the workspace header; &empty has no quotes. */
+function ClientFixture() {
+  const sheet = params.has('empty') ? { ...client, info: { ...info, phone: '', email: '', address: '', zip: '', province: '' }, quotes: [] } : client;
+  return <AppLayout section="clients" onNavigate={noop}><main id="workspace-main" tabIndex={-1} className="workspace-main">
+    <ClientDetails client={sheet} onBack={noop} onEditClient={noop} onCreateQuote={noop} onOpenQuote={noop} onDeleteQuote={noop} />
+  </main></AppLayout>;
+}
+
 function Screen() {
+  if (view === 'client') return <ClientFixture />;
   switch (view) {
     case 'settings-router': return <SettingsRouter />;
     case 'login': return <Login />;

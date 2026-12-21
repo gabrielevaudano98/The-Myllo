@@ -39,8 +39,13 @@ test('four fixed destinations, current one marked, bottom bar on phones', async 
     }
   } else {
     expect(box!.y).toBeLessThan(120);
+    // Work sections next to the brand, settings at the end beside the sync icon.
+    const at = async (name: string) => (await nav(page).getByRole('link', { name }).boundingBox())!;
+    const [quotes, settings] = [await at('Preventivi'), await at('Impostazioni')];
+    expect(settings.x - (quotes.x + quotes.width)).toBeGreaterThan(100);
   }
   await assertNoHorizontalOverflow(page);
+  expect(await page.locator('.app-nav__label').evaluateAll(labels => labels.filter(l => l.scrollWidth > l.clientWidth).length)).toBe(0);
 
   await nav(page).getByRole('link', { name: 'Preventivi' }).click();
   await expect(page).toHaveURL(/#\/preventivi$/);

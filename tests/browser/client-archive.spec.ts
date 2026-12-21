@@ -73,6 +73,12 @@ test('client sheet: actionable contacts, registry data and quote rows with a del
   await expect(page.getByRole('link', { name: /Chiama/ })).toHaveAttribute('href', 'tel:+390141000000');
   await expect(page.getByRole('link', { name: /Scrivi a/ })).toHaveAttribute('href', 'mailto:alvaro@example.com');
   await expect(page.getByText('Via Esempio 1, 14100 Asti (AT)')).toBeVisible();
+  for (const link of await page.locator('.client-sheet__contact').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // Contacts beside the quotes on desktop, above them on phones.
+  const info = (await page.getByRole('region', { name: 'Contatti' }).boundingBox())!;
+  const quotes = (await page.getByRole('region', { name: 'Preventivi', exact: true }).boundingBox())!;
+  if (page.viewportSize()!.width >= 1100) expect(quotes.x).toBeGreaterThanOrEqual(info.x + info.width);
+  else expect(quotes.y).toBeGreaterThanOrEqual(info.y + info.height);
   await page.getByRole('button', { name: 'Altre azioni per Tinteggiatura appartamento 70 m²' }).click();
   await page.getByRole('menuitem', { name: 'Elimina preventivo' }).click();
   await expect(page.getByTestId('created')).toHaveText('delete:q4');
