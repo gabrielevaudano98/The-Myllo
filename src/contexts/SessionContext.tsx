@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { authClient as neonAuth, onAuthStateChange } from '../services/auth';
-import { activeWorkspaceId, readWorkspaces, refreshWorkspaces, subscribeWorkspaces } from '../services/workspace';
+import { activeWorkspaceId, readWorkspaces, refreshWorkspaces, subscribeWorkspaces, userScope } from '../services/workspace';
 import { logger } from '../services/logger';
 
 type Session = NonNullable<Awaited<ReturnType<typeof neonAuth.getSession>>['data']>;
@@ -17,12 +17,35 @@ interface SessionContextType {
   sessionError: boolean;
 }
 
+// Offline cold start (#70): the last identity the server verified on this device may open its own
+// local archive when the session cannot be verified (no network). Only the user id is kept, never
+// tokens or document data; it is replaced by every verified read and removed on sign-out or when
+// the server says there is no session. Remote work still checks the session (verifyReplaySession).
+const VERIFIED_IDENTITY_KEY = 'myllo.verifiedIdentity';
+const rememberIdentity = (id: string | null) => {
+  try { if (id) localStorage.setItem(VERIFIED_IDENTITY_KEY, id); else localStorage.removeItem(VERIFIED_IDENTITY_KEY); } catch { /* storage unavailable */ }
+};
+const knownIdentity = (): string | null => {
+  try { return localStorage.getItem(VERIFIED_IDENTITY_KEY) || null; } catch { return null; }
+};
+/** The known identity, only if this device holds its local archive. */
+async function offlineIdentity(): Promise<string | null> {
+  const id = knownIdentity();
+  if (!id) return null;
+  try {
+    if (typeof indexedDB.databases !== 'function') return id;
+    const names = new Set((await indexedDB.databases()).map(db => db.name));
+    return names.has(`the_myllo_offline_${userScope(id)}`) ? id : null;
+  } catch { return null; }
+}
+
 export const SessionContext = createContext<SessionContextType | undefined>(undefined);
 
 export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionError, setSessionError] = useState(false);
+  const [offlineUserId, setOfflineUserId] = useState<string | null>(null);
   const generation = useRef(0);
   const signingOut = useRef(false);
   const interactiveRead = useRef<AbortSignal | null>(null);
@@ -66,7 +89,9 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (next && new URLSearchParams(location.search).get('auth') === 'callback') {
         history.replaceState(null, '', location.pathname);
       }
+      rememberIdentity(next?.user.id ?? null);
       setSession(next);
+      setOfflineUserId(null);
       setSessionError(false);
       return Boolean(next);
     } finally {
@@ -96,6 +121,8 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       ]);
       if (result.error) throw result.error;
       generation.current++;
+      rememberIdentity(null);
+      setOfflineUserId(null);
       setSession(null);
       setSessionError(false);
       setIsLoading(false);
@@ -126,14 +153,20 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
           return attempt(retries - 1);
         });
       };
-      void attempt(policy === 'fresh' ? 2 : 0).catch(() => {
-        if (active && generation.current === latest) setSessionError(true);
+      void attempt(policy === 'fresh' ? 2 : 0).catch(async () => {
+        if (!active || generation.current !== latest) return;
+        setSessionError(true);
+        // Session not verifiable: open the local archive of the last verified identity, if any.
+        const id = await offlineIdentity();
+        if (active && generation.current === latest && id) setOfflineUserId(id);
       });
     };
     const { data: { subscription } } = onAuthStateChange(event => {
       if (!active) return;
       if (event === 'SIGNED_OUT') {
         generation.current++;
+        rememberIdentity(null);
+        setOfflineUserId(null);
         activeRead.current?.controller.abort();
         setSession(null);
         setSessionError(false);
@@ -170,7 +203,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     return () => clearInterval(interval);
   }, [session, readSession]);
 
-  const userId: string | null = session?.user.id ?? null;
+  const userId: string | null = session?.user.id ?? (sessionError ? offlineUserId : null);
   const workspaceId = useSyncExternalStore(subscribeWorkspaces, () => userId ? activeWorkspaceId(userId) : null);
   const lostWorkspaceId = useSyncExternalStore(subscribeWorkspaces, () => userId ? readWorkspaces(userId).lost[0] ?? null : null);
 

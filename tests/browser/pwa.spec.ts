@@ -124,12 +124,19 @@ test('the app reopens offline and nothing but the shell is cached', async ({ pag
   server.down = true;
   await page.reload();
   // The shell and the entry chunk come from the cache. The session cannot be verified without
-  // a network, so what shows is the app's own message for that, not the browser's error page.
+  // a network: the app says so, and the last verified identity still opens its local archive.
   await expect(page.locator('.session-banner')).toContainText('Non riesco a verificare la sessione');
+  await expect(page.getByRole('navigation').first()).toBeVisible();
+  await expect(page.getByText('Cliente sintetico').first()).toBeVisible();
   // Every lazy chunk is available offline too.
   const chunks = (await cachedUrls(page)).filter(url => url.endsWith('.js'));
   expect(await page.evaluate(urls => Promise.all(urls.map(url => fetch(url).then(response => response.status))), chunks)).toEqual(chunks.map(() => 200));
   expect(chunks.some(url => /QuoteEditor|pdfService/.test(url))).toBe(true);
+  // Another identity (or none verified on this device) never opens an archive offline.
+  await page.evaluate(() => localStorage.setItem('myllo.verifiedIdentity', 'someone-else'));
+  await page.reload();
+  await expect(page.locator('.session-banner')).toContainText('Non riesco a verificare la sessione');
+  await expect(page.getByRole('navigation')).toHaveCount(0);
   server.down = false;
   await page.getByRole('button', { name: 'Riprova' }).click();
   await expect(page.getByRole('navigation').first()).toBeVisible();

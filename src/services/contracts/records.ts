@@ -39,6 +39,21 @@ export function requiredQuoteSchemaVersion(quote: unknown): 1 | 2 {
     && room.extras.some(extra => usesV2Row(extra, 'type')))) return 2;
   return 1;
 }
+
+/**
+ * Stored version carried in memory only when above 1 (ADR 0012 §6): a write never lowers it, or the
+ * 0005 guard refuses the update (MY426) and the edit stays blocked. 0.0.3 documents carry nothing.
+ */
+export function storedSchemaVersion(quoteData: unknown): { schemaVersion?: number } {
+  const v = isPlainObject(quoteData) ? quoteData.schemaVersion : undefined;
+  return typeof v === 'number' && Number.isInteger(v) && v > 1 ? { schemaVersion: v } : {};
+}
+
+/** Version to store: the one the features need, never below the one already stored. */
+export function quoteSchemaVersionForWrite(quote: unknown): number {
+  const stored = storedSchemaVersion(quote).schemaVersion ?? 1;
+  return Math.max(stored, requiredQuoteSchemaVersion(quote));
+}
 export const SUPPORTED_SETTINGS_SCHEMA_VERSION = 1;
 
 export type RecordProblem = Pick<UnreadableQuote, 'reason' | 'detail'>;
@@ -125,6 +140,7 @@ export function parseQuoteRow(row: unknown): QuoteRowResult {
   const { schemaVersion: _version, ...unknownFields } = d;
   const quote: Quote = {
     ...(unknownFields as Partial<Quote>),
+    ...storedSchemaVersion(quoteData),
     id: innerId || rowId,
     quoteNumber,
     createdAt: (d.createdAt as string) || createdAt || undefined,

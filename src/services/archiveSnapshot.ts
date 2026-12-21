@@ -1,6 +1,7 @@
 import { dataApi } from '../integrations/neon/client';
 import { Client, ClientInfo, Quote, QuoteType, UnreadableQuote } from '../../types';
 import { getServerFeatures, inspectQuoteRecord, isSchemaMissing, purgeExpiredTrash, rowScope } from './db';
+import { storedSchemaVersion } from './contracts/records';
 import { insertWorkspace, refreshWorkspaces } from './workspace';
 import { ARCHIVE_PAGE_SIZE, readCompleteList, type ArchivePage, type CompleteArchive } from './archiveContract';
 
@@ -32,6 +33,7 @@ export function mapArchiveRows(clientsData: ClientRow[], quotesData: QuoteRow[])
     const { schemaVersion: _version, ...unknownFields } = quoteData ?? {};
     const mapped: Quote = {
       ...unknownFields,
+      ...storedSchemaVersion(quoteData),
       id: quoteData?.id || q.id,
       quoteNumber: q.quote_number == null ? undefined : String(q.quote_number),
       createdAt: quoteData?.createdAt || q.created_at || undefined,
