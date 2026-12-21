@@ -22,7 +22,8 @@ test('CSP is strict: no unsafe script sources and no wildcard fallback', () => {
 });
 test('CSP allows only what the app uses', () => {
   assert.deepEqual(csp['font-src'], ["'self'"]);
-  assert.deepEqual(csp['img-src'], ["'self'", 'data:', 'blob:']);
+  // Private attachments are shown from signed storage URLs (production and staging cells, docs/SPIKE-004-provider.md §6).
+  assert.deepEqual(csp['img-src'], ["'self'", 'data:', 'blob:', 'https://*.storage.c-9.eu-central-1.aws.neon.tech', 'https://*.storage.c-10.eu-central-1.aws.neon.tech']);
   assert.deepEqual(csp['connect-src'], ["'self'", 'https://*.neon.tech']);
   assert.ok(csp['frame-src'].includes('blob:'));
   assert.ok(csp['worker-src'].includes('blob:'));
