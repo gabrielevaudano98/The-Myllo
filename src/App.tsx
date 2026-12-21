@@ -38,6 +38,9 @@ const QuoteEditor = React.lazy(() => importWithRetry(() => import('./pages/Quote
 const SettingsScreen = React.lazy(() => importWithRetry(() => import('./pages/SettingsScreen')).then(m => ({ default: m.SettingsScreen })));
 const ModulesSettings = React.lazy(() => importWithRetry(() => import('./pages/ModulesSettings')).then(m => ({ default: m.ModulesSettings })));
 const TrashScreen = React.lazy(() => importWithRetry(() => import('./pages/TrashScreen')).then(m => ({ default: m.TrashScreen })));
+const CatalogScreen = React.lazy(() => importWithRetry(() => import('./pages/CatalogScreen')).then(m => ({ default: m.CatalogScreen })));
+const InviteScreen = React.lazy(() => importWithRetry(() => import('./pages/InviteScreen')).then(m => ({ default: m.InviteScreen })));
+const ImportExportScreen = React.lazy(() => importWithRetry(() => import('./pages/ImportExportScreen')).then(m => ({ default: m.ImportExportScreen })));
 
 export const App: React.FC = () => {
   const { userId, isLoading, sessionError, refreshSession } = useSession();
@@ -75,6 +78,7 @@ function ArchiveLoading() {
 const FEATURE_LABELS: Partial<Record<Route['name'], string>> = {
   home: 'Home', clients: 'Clienti', quotes: 'Preventivi', quote: 'Preventivo', room: 'Preventivo',
   client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Moduli', trash: 'Eliminati',
+  catalog: 'I miei prezzi', 'import-export': 'Importa ed esporta', invite: 'Invito',
 };
 const featureLabel = (name: Route['name']) => FEATURE_LABELS[name] ?? 'Questa schermata';
 
@@ -424,6 +428,12 @@ const Workspace: React.FC = () => {
           liveClients={clientInfos}
           onBack={() => back({ force: true })}
         />;
+      case 'catalog':
+        return <CatalogScreen onBack={() => back({ force: true })} />;
+      case 'import-export':
+        return <ImportExportScreen onBack={() => back({ force: true })} />;
+      case 'invite':
+        return <InviteScreen onBack={() => back({ force: true })} />;
       case 'not-found':
         return missing('page');
     }

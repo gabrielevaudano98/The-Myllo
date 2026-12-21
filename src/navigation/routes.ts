@@ -18,6 +18,10 @@ export type Route =
   | { name: 'settings' }
   | { name: 'modules' }
   | { name: 'trash' }
+  | { name: 'catalog' }
+  | { name: 'import-export' }
+  // The only route carrying a secret instead of an id: kept in the fragment, never sent to a server.
+  | { name: 'invite'; token: string }
   | { name: 'not-found' };
 
 export const HOME: Route = { name: 'home' };
@@ -55,7 +59,10 @@ export function parseHash(hash: string): Route | null {
     if (!b) return { name: 'settings' };
     if (b === 'moduli' && !c) return { name: 'modules' };
     if (b === 'eliminati' && !c) return { name: 'trash' };
+    if (b === 'catalogo' && !c) return { name: 'catalog' };
+    if (b === 'importa-esporta' && !c) return { name: 'import-export' };
   }
+  if (a === 'invito' && b && !c) return { name: 'invite', token: b };
   return { name: 'not-found' };
 }
 
@@ -74,6 +81,9 @@ export function formatRoute(route: Route): string {
     case 'settings': return '#/impostazioni';
     case 'modules': return '#/impostazioni/moduli';
     case 'trash': return '#/impostazioni/eliminati';
+    case 'catalog': return '#/impostazioni/catalogo';
+    case 'import-export': return '#/impostazioni/importa-esporta';
+    case 'invite': return `#/invito/${enc(route.token)}`;
     case 'not-found': return '#/non-trovata';
   }
 }
@@ -91,10 +101,10 @@ export const sectionRoot: Record<Section, Route> = {
 /** Section a route belongs to when nothing else is known (deep link, reload without state). */
 export function defaultSection(route: Route): Section {
   switch (route.name) {
-    case 'home': case 'not-found': return 'home';
+    case 'home': case 'invite': case 'not-found': return 'home';
     case 'clients': case 'client-new': case 'client': case 'client-edit': return 'clients';
     case 'quotes': case 'quote': case 'room': return 'quotes';
-    case 'settings': case 'modules': case 'trash': return 'settings';
+    case 'settings': case 'modules': case 'trash': case 'catalog': case 'import-export': return 'settings';
   }
 }
 
@@ -109,7 +119,7 @@ export const isSectionRoot = (route: Route) =>
  */
 export function nextSection(next: Route, currentSection: Section): Section {
   if (isSectionRoot(next)) return defaultSection(next);
-  if (next.name === 'modules' || next.name === 'trash') return 'settings';
+  if (defaultSection(next) === 'settings') return 'settings';
   if (currentSection === 'settings') return defaultSection(next);
   return currentSection;
 }
@@ -124,6 +134,9 @@ export function parentRoute(route: Route): Route | null {
     case 'room': return { name: 'quote', quoteId: route.quoteId };
     case 'modules': return { name: 'settings' };
     case 'trash': return { name: 'settings' };
+    case 'catalog': return { name: 'settings' };
+    case 'import-export': return { name: 'settings' };
+    case 'invite': return HOME;
     case 'not-found': return HOME;
     default: return null;
   }
@@ -156,6 +169,9 @@ export function destinationLabel(route: Route, lookup: LabelLookup = {}): string
     case 'settings': return 'Impostazioni';
     case 'modules': return 'Moduli';
     case 'trash': return 'Eliminati';
+    case 'catalog': return 'I miei prezzi';
+    case 'import-export': return 'Importa ed esporta';
+    case 'invite': return 'Invito';
     case 'client': case 'client-edit': return lookup.clientName?.(route.clientId) || 'Cliente';
     case 'quote': case 'room': return lookup.quoteLabel?.(route.quoteId) || 'Preventivo';
     case 'client-new': return 'Nuovo cliente';

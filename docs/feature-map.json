@@ -4,11 +4,11 @@
   "features": {
     "auth": {
       "owner": "Sol (architettura/backend)",
-      "files": ["^src/services/auth\\.ts$", "^src/contexts/SessionContext", "^src/hooks/useAuth\\.ts$", "^src/pages/Login", "^src/components/AccountSecurity", "^src/integrations/neon/"]
+      "files": ["^src/services/auth\\.ts$", "^src/contexts/SessionContext", "^src/hooks/useAuth\\.ts$", "^src/pages/Login", "^src/components/AccountSecurity", "^src/integrations/neon/", "^src/pages/InviteScreen\\.tsx$"]
     },
     "clients": {
       "owner": "Terra (UX) + Sol",
-      "files": ["^src/components/ClientForm", "^src/components/ArchiveRow", "^src/pages/(ClientDetails|Dashboard|TrashScreen)\\.tsx$", "^src/hooks/useClientData", "^src/domain/(clientSort|customer|deferredDeletion|deleteConfirmation|trash)\\.ts$", "^src/services/(archiveSnapshot|archiveContract)\\.ts$", "^src/services/contracts/"]
+      "files": ["^src/components/ClientForm", "^src/components/ArchiveRow", "^src/pages/(ClientDetails|Dashboard|TrashScreen)\\.tsx$", "^src/hooks/useClientData", "^src/domain/(clientSort|customer|deferredDeletion|deleteConfirmation|trash)\\.ts$", "^src/services/(archiveSnapshot|archiveContract)\\.ts$", "^src/services/contracts/", "^src/pages/ImportExportScreen\\.tsx$"]
     },
     "quotes": {
       "owner": "Terra (UX) + Luna (test)",
@@ -16,7 +16,7 @@
     },
     "catalog": {
       "owner": "Terra (UX)",
-      "files": ["^src/components/ModulesSettingsSection", "^src/pages/ModulesSettings\\.tsx$", "^src/domain/(modules|moduleEditor)\\.ts$"]
+      "files": ["^src/components/ModulesSettingsSection", "^src/pages/ModulesSettings\\.tsx$", "^src/domain/(modules|moduleEditor)\\.ts$", "^src/pages/CatalogScreen\\.tsx$"]
     },
     "settings": {
       "owner": "Terra (UX) + Sol",
