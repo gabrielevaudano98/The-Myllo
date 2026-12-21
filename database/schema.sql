@@ -64,3 +64,14 @@ GRANT SELECT, INSERT, UPDATE, DELETE
   ON public.clients, public.quotes, public.company_settings
   TO authenticated;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+
+-- Baseline only. Versioned changes on top of this file live in
+-- database/migrations/ and are applied in order (scripts/verify-migrations.sh):
+--   0002_quote_deliveries      send records (#34)
+--   0003_trash_and_revisions   clients/quotes/company_settings.revision (bigint,
+--                              bumped by trigger on every write, #30);
+--                              clients.deleted_at, quotes.deleted_at and
+--                              quotes.deleted_with_client: recoverable trash with
+--                              server-side cascade customer -> quotes (#50).
+-- The app detects whether 0003 is applied and falls back to the baseline
+-- behaviour when it is not (docs/DELETION.md, docs/CONCURRENCY.md).
