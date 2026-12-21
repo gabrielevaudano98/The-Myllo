@@ -1,14 +1,64 @@
 {
   "schemaVersion": 1,
   "version": "0.0.3",
-  "testedBuild": null,
+  "testedBuild": "a291d9f6cf6c08bf8ce5de401cf4addd340d81ec",
   "checks": [
-    { "id": "automated-suite", "kind": "automated", "status": "planned", "evidence": null, "date": null },
-    { "id": "regression-matrix-staging", "kind": "staging", "status": "planned", "evidence": null, "date": null },
-    { "id": "mobile-desktop-36-41-51", "kind": "staging", "status": "planned", "evidence": null, "date": null },
-    { "id": "auth-smoke-002", "kind": "staging", "status": "planned", "evidence": null, "date": null },
-    { "id": "design-gate-36", "kind": "staging", "status": "planned", "evidence": null, "date": null },
-    { "id": "release-notes", "kind": "automated", "status": "planned", "evidence": null, "date": null },
-    { "id": "rollback-plan", "kind": "automated", "status": "planned", "evidence": null, "date": null }
+    {
+      "id": "automated-suite",
+      "kind": "automated",
+      "status": "passed",
+      "evidence": "PR #183 (a291d9f): CI checks e visual verdi; locale npm test 589/589, typecheck, eslint 0 errori, build e bundle 193,4/250 KiB, Playwright 768 passati, test:migrations ALL OK",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "regression-matrix-staging",
+      "kind": "staging",
+      "status": "deferred",
+      "deferredTo": "#186",
+      "decision": "Decisione di Gabriele del 21/12/2026: verifiche manuali rimandate alla 0.0.4",
+      "evidence": null,
+      "date": "2026-12-21"
+    },
+    {
+      "id": "mobile-desktop-36-41-51",
+      "kind": "staging",
+      "status": "deferred",
+      "deferredTo": "#186",
+      "decision": "Decisione di Gabriele del 21/12/2026: verifiche manuali rimandate alla 0.0.4",
+      "evidence": null,
+      "date": "2026-12-21"
+    },
+    {
+      "id": "auth-smoke-002",
+      "kind": "staging",
+      "status": "deferred",
+      "deferredTo": "#186",
+      "decision": "Decisione di Gabriele del 21/12/2026: verifiche manuali rimandate alla 0.0.4",
+      "evidence": null,
+      "date": "2026-12-21"
+    },
+    {
+      "id": "design-gate-36",
+      "kind": "staging",
+      "status": "deferred",
+      "deferredTo": "#186",
+      "decision": "Decisione di Gabriele del 21/12/2026: verifiche manuali rimandate alla 0.0.4",
+      "evidence": null,
+      "date": "2026-12-21"
+    },
+    {
+      "id": "release-notes",
+      "kind": "automated",
+      "status": "passed",
+      "evidence": "docs/RELEASE-NOTES-0.0.3.md",
+      "date": "2026-12-21"
+    },
+    {
+      "id": "rollback-plan",
+      "kind": "automated",
+      "status": "passed",
+      "evidence": "docs/ROLLBACK.md, docs/CI-CD.md, docs/DELETION.md (rollback migrazione 0003; backup Neon pre-0003-20261221)",
+      "date": "2026-12-21"
+    }
   ]
 }
