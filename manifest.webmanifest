@@ -1,11 +1,14 @@
 {
+  "id": "/",
+  "lang": "it",
+  "categories": ["business", "productivity"],
   "name": "Myllo",
   "short_name": "Myllo",
   "description": "Preventivi per tinteggiature, decorazioni e ristrutturazioni.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#f6f4ec",
   "theme_color": "#0f4a42",
   "icons": [

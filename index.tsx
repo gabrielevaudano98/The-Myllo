@@ -4,8 +4,11 @@ import './src/index.css';
 import { App } from './src/App';
 import { SessionProvider } from './src/contexts/SessionContext';
 import { readTheme, applyTheme } from './src/utils/theme';
+import { registerPwa } from './src/services/pwa';
 
 applyTheme(readTheme());
+// Offline shell and install prompt (#70): production builds only, never in the native app.
+if (import.meta.env.PROD) registerPwa();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
