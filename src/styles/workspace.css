@@ -44,7 +44,7 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 
 @media (max-width: 740px) {
   .workspace-header .workspace-header-inner { padding: 10px 16px; gap: 8px; }
-  .workspace-header .brand img { width: 30px; height: 30px; }
+  .workspace-header .brand .brand-mark { width: 30px; height: 30px; }
   .workspace-header .brand { font-size: 22px; }
   .workspace .workspace-main { padding: 24px 16px 40px; }
   .app-nav a { padding: 10px; }

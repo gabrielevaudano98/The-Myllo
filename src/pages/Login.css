@@ -149,4 +149,4 @@
   .auth-spin { animation: none !important; }
 }
 /* The mark's petrol tile sits on the petrol intro panel: outline it so it keeps its shape. */
-.auth-intro > .brand img { border-radius: 25%; outline: 1px solid color-mix(in srgb, var(--color-on-brand) 22%, transparent); }
+.auth-intro > .brand .brand-mark { color: inherit; }

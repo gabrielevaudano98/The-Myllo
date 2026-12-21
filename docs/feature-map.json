@@ -20,7 +20,7 @@
     },
     "settings": {
       "owner": "Terra (UX) + Sol",
-      "files": ["^src/components/(SettingsPage|StoragePanel)", "^src/pages/SettingsScreen\\.tsx$", "^src/domain/(settings|company|storageUsage)", "^src/services/preferences\\.ts$"]
+      "files": ["^src/components/(SettingsNav|SettingsPage|StoragePanel)", "^src/pages/SettingsScreen\\.tsx$", "^src/domain/(settings|company|storageUsage)", "^src/services/preferences\\.ts$"]
     },
     "shared": {
       "owner": "Astra (integrazione)",

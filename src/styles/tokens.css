@@ -13,6 +13,7 @@
   /* Surfaces: ivory paper, warm white panels, petrol-tinted sunken wells. */
   --color-canvas: #f6f4ec;
   --color-surface: #fffefa;
+  --color-print: #ffffff;
   --color-sunken: #eceee6;
   --color-selected: #dce9e3;
   --color-overlay: rgb(10 41 37 / .56);
@@ -133,6 +134,7 @@ html.dark {
 
   --color-canvas: #0e1c1d;
   --color-surface: #152728;
+  --color-print: #ffffff;
   --color-sunken: #1e3435;
   --color-selected: #24433f;
   --color-overlay: rgb(4 12 12 / .72);
