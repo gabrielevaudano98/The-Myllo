@@ -1,6 +1,7 @@
 import { neonAuth, dataApi } from '../integrations/neon/client';
-import { Client, ClientInfo, Quote, QuoteType, UnreadableQuote } from '../../types';
+import { Client, ClientInfo, Quote } from '../../types';
 import { classifyRemoteError, CREATE_CONTENT_CONFLICT } from '../domain/syncRetry';
+import { mapClientRows, SUPPORTED_QUOTE_SCHEMA_VERSION } from './contracts/records';
 
 // Neon/PostgREST returns status alongside error, not inside it. In particular,
 // a 429/503 without a PostgreSQL error code must still be a transient failure.
@@ -124,30 +125,8 @@ const sanitizeQuoteForDb = (quote: Quote): Quote & { schemaVersion: number } => 
   };
 };
 
-export const SUPPORTED_QUOTE_SCHEMA_VERSION = 1;
-
-/** Per-record check: returns null when readable, otherwise why it must stay read-only. */
-export const inspectQuoteRecord = (quoteData: unknown): Pick<UnreadableQuote, 'reason' | 'detail'> | null => {
-  if (quoteData === null || typeof quoteData !== 'object' || Array.isArray(quoteData)) {
-    return { reason: 'invalid-shape', detail: 'quote_data non è un oggetto' };
-  }
-  const d = quoteData as Record<string, unknown>;
-  const v = d.schemaVersion;
-  if (v !== undefined && (typeof v !== 'number' || !Number.isFinite(v))) {
-    return { reason: 'invalid-shape', detail: 'versione documento non valida' };
-  }
-  if (typeof v === 'number' && v > SUPPORTED_QUOTE_SCHEMA_VERSION) {
-    return { reason: 'future-version', detail: `versione documento ${v} non supportata (massimo ${SUPPORTED_QUOTE_SCHEMA_VERSION})` };
-  }
-  if (d.rooms !== undefined && !Array.isArray(d.rooms)) return { reason: 'invalid-shape', detail: 'rooms non è un elenco' };
-  if (d.customModules !== undefined && !Array.isArray(d.customModules)) return { reason: 'invalid-shape', detail: 'customModules non è un elenco' };
-  for (const k of ['discount', 'totalCost'] as const) {
-    if (d[k] !== undefined && (typeof d[k] !== 'number' || !Number.isFinite(d[k] as number))) {
-      return { reason: 'invalid-shape', detail: `${k} non è un numero` };
-    }
-  }
-  return null;
-};
+// Runtime validation of rows and stored payloads lives in ./contracts (ADR 0009, #37).
+export { inspectQuoteRecord, SUPPORTED_QUOTE_SCHEMA_VERSION } from './contracts/records';
 
 export const getClientsWithQuotes = async (userId: string): Promise<Client[]> => {
   const clientsResult = await dataApi
@@ -168,69 +147,9 @@ export const getClientsWithQuotes = async (userId: string): Promise<Client[]> =>
   if (quotesResult.error) throw dataApiError(quotesResult);
   const quotesData = quotesResult.data;
 
-  const quotesByClient: Record<string, Quote[]> = {};
-  const unreadableByClient: Record<string, UnreadableQuote[]> = {};
-  (quotesData || []).forEach((q: any) => {
-    const clientId = q.client_id;
-    const quoteData = q.quote_data;
-    const problem = inspectQuoteRecord(quoteData);
-    if (problem) {
-      // Never map to an editable draft: keep the stored payload as-is, read-only.
-      (unreadableByClient[clientId] ||= []).push({
-        id: (quoteData && typeof quoteData === 'object' && typeof quoteData.id === 'string' && quoteData.id) || q.id,
-        clientId,
-        quoteNumber: q.quote_number == null ? undefined : String(q.quote_number),
-        createdAt: q.created_at ?? undefined,
-        ...problem,
-        raw: quoteData,
-      });
-      return;
-    }
-    // Fields this build does not know (written by a newer build) are kept so
-    // that a later save writes them back instead of dropping them (#27).
-    const { schemaVersion: _version, ...unknownFields } = quoteData ?? {};
-    const mapped: Quote = {
-      ...unknownFields,
-      id: quoteData?.id || q.id,
-      quoteNumber: q.quote_number == null ? undefined : String(q.quote_number),
-      createdAt: quoteData?.createdAt || q.created_at || undefined,
-      date: quoteData?.date || (q.created_at ? new Date(q.created_at).toLocaleDateString('it-IT') : ''),
-      type: quoteData?.type || QuoteType.INTERNI,
-      rooms: quoteData?.rooms || [],
-      discount: quoteData?.discount || 0,
-      totalCost: quoteData?.totalCost || 0,
-      subject: quoteData?.subject,
-      customModules: quoteData?.customModules || [],
-      externalArea: quoteData?.externalArea,
-      workItems: quoteData?.workItems,
-      notes: quoteData?.notes,
-      renderingPhotos: quoteData?.renderingPhotos,
-      showImages: quoteData?.showImages,
-      pdfLanguage: quoteData?.pdfLanguage
-    };
-    if (!quotesByClient[clientId]) quotesByClient[clientId] = [];
-    quotesByClient[clientId].push(mapped);
-  });
-
-  const clients: Client[] = (clientsData || []).map((c: any) => ({
-    info: {
-      id: c.id,
-      name: c.name || '',
-      address: c.address || '',
-      city: c.city || '',
-      zip: c.zip || '',
-      province: c.province || '',
-      taxId: c.tax_id || '',
-      email: c.email || '',
-      phone: c.phone || '',
-      pdfLanguage: c.pdf_language || 'it',
-      createdAt: c.created_at ? new Date(c.created_at).toISOString() : new Date().toISOString()
-    } as ClientInfo,
-    quotes: quotesByClient[c.id] || [],
-    unreadableQuotes: unreadableByClient[c.id] || []
-  }));
-
-  return clients;
+  // Rows are validated by the contract mappers: unreadable payloads stay read-only and untouched,
+  // rows without identity are returned as invalid/orphan instead of crashing the whole archive.
+  return mapClientRows(clientsData, quotesData).clients;
 };
 
 /**
