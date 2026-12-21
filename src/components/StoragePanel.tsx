@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '../../components/ui';
+import { Button, Card, InlineStatus } from '../../components/ui';
 import { cleanupPlan, formatBytes, summarizeEstimate, type CleanupCategory } from '../domain/storageUsage';
 import { cleanupStorage, getStorageReport, type StorageReport } from '../services/offline';
 
@@ -39,12 +39,8 @@ export const StoragePanel: React.FC<{ userId: string }> = ({ userId }) => {
     finally { setBusy(false); }
   };
 
-  const card = 'settings-section';
-  const heading = (
-    <h2 id="storage-title">Spazio sul dispositivo</h2>
-  );
-  if (failed) return <section className={card} data-testid="storage-panel" aria-labelledby="storage-title">{heading}<p className="settings-muted">Impossibile leggere lo spazio locale in questo momento.</p></section>;
-  if (!report) return <section className={card} data-testid="storage-panel" aria-labelledby="storage-title">{heading}<p className="settings-muted">Calcolo in corso…</p></section>;
+  if (failed || !report) return <Card title="Spazio sul dispositivo" data-testid="storage-panel"
+    description={failed ? 'Impossibile leggere lo spazio locale in questo momento.' : 'Calcolo in corso…'} />;
 
   const { classification: c } = report;
   const est = summarizeEstimate(report.estimate);
@@ -53,51 +49,51 @@ export const StoragePanel: React.FC<{ userId: string }> = ({ userId }) => {
     { key: 'orphan', label: 'Dati inutilizzati', hint: 'Foto non più collegate ad alcun preventivo.', count: c.orphan.count, bytes: c.orphan.bytes },
     { key: 'rebuildable', label: 'Cache ricostruibile', hint: 'Foto dei render di preventivi già sincronizzati: si riscaricano dal server.', count: c.rebuildable.count, bytes: c.rebuildable.bytes },
   ];
+  const percent = Math.round(est.ratio * 100);
   return (
-    <section className={card} data-testid="storage-panel" aria-labelledby="storage-title">
-      {heading}
-      {est.available ? (
-        <div>
-          <p className="settings-muted" data-testid="storage-estimate">
-            Usati {formatBytes(est.usage)} di {formatBytes(est.quota)} ({Math.round(est.ratio * 100)}%)
-          </p>
-          <div style={{ height: 8, marginTop: 8, borderRadius: 4, background: 'var(--soft)', overflow: 'hidden' }} role="progressbar" aria-label="Spazio usato" aria-valuenow={Math.round(est.ratio * 100)} aria-valuemin={0} aria-valuemax={100}>
-            <div style={{ height: '100%', background: est.level === 'ok' ? 'var(--ink)' : 'var(--accent)', width: `${Math.round(est.ratio * 100)}%` }} />
+    <Card title="Spazio sul dispositivo" data-testid="storage-panel">
+      <div className="settings-stack">
+        {est.available ? (
+          <div className="settings-storage">
+            <p className="settings-muted" data-testid="storage-estimate">
+              Usati {formatBytes(est.usage)} di {formatBytes(est.quota)} ({percent}%)
+            </p>
+            <div className="settings-meter" data-level={est.level} role="progressbar" aria-label="Spazio usato" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+              <div style={{ width: `${percent}%` }} />
+            </div>
+            {est.level !== 'ok' && <InlineStatus tone="warning">Spazio quasi esaurito: libera i dati recuperabili prima di aggiungere altre foto.</InlineStatus>}
           </div>
-          {est.level !== 'ok' && <p className="settings-error" role="status">Spazio quasi esaurito: libera i dati recuperabili prima di aggiungere altre foto.</p>}
-        </div>
-      ) : <p className="settings-muted" data-testid="storage-no-estimate">Il browser non fornisce una stima dello spazio disponibile. Qui sotto trovi comunque cosa occupano le foto salvate su questo dispositivo.</p>}
+        ) : <p className="settings-muted" data-testid="storage-no-estimate">Il browser non fornisce una stima dello spazio disponibile. Qui sotto trovi comunque cosa occupano le foto salvate su questo dispositivo.</p>}
 
-      <div className="settings-muted" style={{ border: '1px solid var(--rule)', borderRadius: 8, padding: 12 }} data-testid="storage-local-only">
-        <p style={{ fontWeight: 600 }}>Originali solo su questo dispositivo: {formatBytes(c.localOnly.bytes)} ({c.localOnly.count})</p>
-        <p className="settings-muted">Foto di riferimento e modifiche non ancora sincronizzate. Non vengono mai eliminate dalla pulizia.</p>
+        <div data-testid="storage-local-only">
+          <p className="settings-subtitle">Originali solo su questo dispositivo: {formatBytes(c.localOnly.bytes)} ({c.localOnly.count})</p>
+          <p className="settings-muted">Foto non ancora sincronizzate. La pulizia non le elimina mai.</p>
+        </div>
+        {c.blocked && <InlineStatus tone="warning">Alcune operazioni in coda non sono leggibili da questa versione: la pulizia è disattivata per proteggere i tuoi dati.</InlineStatus>}
+
+        <fieldset className="settings-checks" disabled={c.blocked || busy}>
+          <legend className="settings-subtitle">Dati liberabili</legend>
+          {rows.map(row => (
+            <label key={row.key} className="settings-check">
+              <input type="checkbox" checked={picked.includes(row.key)} disabled={row.count === 0} onChange={() => toggle(row.key)} />
+              <span><span className="settings-check__label">{row.label}: {formatBytes(row.bytes)} ({row.count})</span><span className="settings-muted">{row.hint}</span></span>
+            </label>
+          ))}
+        </fieldset>
+
+        {message && <InlineStatus tone={message.tone === 'error' ? 'danger' : 'success'} quiet={message.tone === 'ok'}>{message.text}</InlineStatus>}
+        {confirming ? (
+          <div role="group" aria-label="Conferma pulizia" className="settings-stack" data-testid="storage-preview">
+            <p ref={previewRef} tabIndex={-1}>Anteprima: verranno eliminati {plan.count} elementi per circa {formatBytes(plan.bytes)}. Nessun originale non sincronizzato sarà toccato.</p>
+            <div className="settings-logo__actions">
+              <Button onClick={run} disabled={busy || plan.count === 0}>Conferma pulizia</Button>
+              <Button variant="outline" onClick={() => { restoreFocus.current = true; setConfirming(false); }} disabled={busy}>Annulla</Button>
+            </div>
+          </div>
+        ) : (
+          <div ref={openerRef}><Button variant="outline" onClick={() => setConfirming(true)} disabled={c.blocked || plan.count === 0}>Anteprima pulizia</Button></div>
+        )}
       </div>
-      {c.blocked && <p className="settings-error" role="status">Alcune operazioni in coda non sono leggibili da questa versione: la pulizia è disattivata per proteggere i tuoi dati.</p>}
-
-      <fieldset className="settings-section" style={{ border: 0, padding: 0 }} disabled={c.blocked || busy}>
-        <legend>Dati liberabili</legend>
-        {rows.map(row => (
-          <label key={row.key} style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-            <input type="checkbox" style={{ width: 20, minHeight: 20, marginTop: 2, padding: 0 }} checked={picked.includes(row.key)} disabled={row.count === 0} onChange={() => toggle(row.key)} />
-            <span><span className="font-medium">{row.label}: {formatBytes(row.bytes)} ({row.count})</span><br /><span className="settings-muted">{row.hint}</span></span>
-          </label>
-        ))}
-      </fieldset>
-
-      {message && (message.tone === 'error'
-        ? <p role="alert" className="settings-error">{message.text}</p>
-        : <p role="status" className="settings-muted">{message.text}</p>)}
-      {confirming ? (
-        <div role="group" aria-label="Conferma pulizia" style={{ display: 'grid', gap: 12 }} data-testid="storage-preview">
-          <p ref={previewRef} tabIndex={-1}>Anteprima: verranno eliminati {plan.count} elementi per circa {formatBytes(plan.bytes)}. Nessun originale non sincronizzato sarà toccato.</p>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Button onClick={run} disabled={busy || plan.count === 0}>Conferma pulizia</Button>
-            <Button variant="outline" onClick={() => { restoreFocus.current = true; setConfirming(false); }} disabled={busy}>Annulla</Button>
-          </div>
-        </div>
-      ) : (
-        <div ref={openerRef}><Button variant="outline" onClick={() => setConfirming(true)} disabled={c.blocked || plan.count === 0}>Anteprima pulizia</Button></div>
-      )}
-    </section>
+    </Card>
   );
 };
