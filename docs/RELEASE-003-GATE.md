@@ -65,3 +65,7 @@ Protocollo: `docs/USABILITY-ICP-003.md` (preparato con #42/#75). Compiti: client
 4. Solo dopo: tag `v0.0.3`, deploy di produzione autorizzato, chiusura di #48 e #75.
 
 Indice delle evidenze dell'epica #75: `docs/RELEASE-003-EPIC-75.md`.
+
+## Controlli manuali su staging (#45, #47)
+
+Non automatizzabili qui (nessun account di staging): con un account di test autorizzato, (1) modificare i dati aziendali, ricaricare e verificare la persistenza dal server dopo aver svuotato IndexedDB; (2) salvare offline, tornare online e verificare la sincronizzazione; (3) far scadere la sessione e verificare che la coda resti intatta e compaia l'invito ad accedere; (4) limitare la rete (3G lento) e verificare che nessuno stato resti in «sincronizzazione» oltre 30 s. Le prove simulate sono in `tests/browser/settings-persistence.spec.ts` e `tests/save-failures.test.mjs`.

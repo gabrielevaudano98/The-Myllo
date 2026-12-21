@@ -83,9 +83,27 @@ P -c "DELETE FROM quotes WHERE id='q-n2'; DELETE FROM company_settings" >/dev/nu
 [ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: cleanup changed data"; exit 1; }
 ok "quote numbers stay unique and are never reused"
 
+# 4c. 0003 (#50, #30): backfill, server revision, trash cascade, restore guard, RLS on soft delete.
+[ "$(P -c "SELECT count(*) FROM quotes WHERE revision <> 1 OR deleted_at IS NOT NULL OR deleted_with_client")" = 0 ] || { echo "FAIL: 0003 backfill"; exit 1; }
+[ "$(P -c "SELECT count(*) FROM clients WHERE revision <> 1 OR deleted_at IS NOT NULL")" = 0 ] || { echo "FAIL: 0003 client backfill"; exit 1; }
+ok "0003 backfill: revision 1, nothing in the trash"
+[ "$(ROWS userA "WITH u AS (UPDATE quotes SET quote_data = quote_data, revision = 99 WHERE id='q-future' AND revision = 1 RETURNING revision) SELECT string_agg(revision::text, ',') FROM u")" = 2 ] || { echo "FAIL: revision not bumped by the server"; exit 1; }
+[ "$(ROWS userA "WITH u AS (UPDATE quotes SET quote_data = quote_data WHERE id='q-future' AND revision = 1 RETURNING 1) SELECT count(*) FROM u")" = 0 ] || { echo "FAIL: stale revision write touched a row"; exit 1; }
+ok "revision is server-managed; a write conditioned on a stale revision affects 0 rows"
+[ "$(ROWS userB "WITH u AS (UPDATE clients SET deleted_at = now() WHERE id='c1' RETURNING 1) SELECT count(*) FROM u")" = 0 ] || { echo "FAIL: cross-account soft delete"; exit 1; }
+AS userA "UPDATE clients SET deleted_at = '2000-01-01' WHERE id='c1'" >/dev/null
+[ "$(P -c "SELECT count(*) FROM quotes WHERE client_id='c1' AND (deleted_at IS NULL OR NOT deleted_with_client)")" = 0 ] || { echo "FAIL: trash cascade"; exit 1; }
+[ "$(P -c "SELECT bool_and(deleted_at > now() - interval '1 hour') FROM clients WHERE id='c1'")" = t ] || { echo "FAIL: trash date not stamped by the server"; exit 1; }
+DENIED "restore a quote while its customer is in the trash" userA "UPDATE quotes SET deleted_at = NULL WHERE id='q-future'"
+AS userA "UPDATE clients SET deleted_at = NULL WHERE id='c1'" >/dev/null
+[ "$(P -c "SELECT count(*) FROM quotes WHERE deleted_at IS NOT NULL OR deleted_with_client")" = 0 ] || { echo "FAIL: restore cascade"; exit 1; }
+[ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: trash round trip changed quote data"; exit 1; }
+ok "customer trash/restore cascades to its quotes atomically, server-stamped, owner-only, no data change"
+
 # 5. Down migrations in reverse order, schema returns to the pre-migration state, data intact.
 for f in $(ls "$ROOT"/database/migrations/*.down.sql | sort -r); do P -f "$f" >/dev/null; ok "reverted: $(basename "$f")"; done
 [ "$(P -c "SELECT to_regclass('public.quote_deliveries') IS NULL")" = t ] || { echo "FAIL: down left quote_deliveries"; exit 1; }
+[ "$(P -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND column_name IN ('revision','deleted_at','deleted_with_client')")" = 0 ] || { echo "FAIL: down left 0003 columns"; exit 1; }
 [ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: down changed quote data"; exit 1; }
 ok "down migrations restore the previous schema, data intact"
 

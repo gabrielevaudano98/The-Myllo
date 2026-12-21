@@ -193,7 +193,7 @@ sequenceDiagram
   end
 ```
 
-Non esiste un lock tra dispositivi diversi: Web Locks coordina schede della stessa origine. Le revisioni server per modifiche concorrenti sono ancora #30. L'assenza del lock non autorizza replay rischiosi.
+Non esiste un lock tra dispositivi diversi: Web Locks coordina schede della stessa origine. Le revisioni server per modifiche concorrenti (#30) sono nella migrazione 0003 (`revision` incrementata da trigger, scritture condizionate `revision=eq.N`); finché non è applicata vale il controllo lettura-poi-scrittura lato client (docs/CONCURRENCY.md). L'assenza del lock non autorizza replay rischiosi.
 
 ### Sequenza 5 — generazione e invio PDF
 
@@ -258,17 +258,31 @@ Un solo albero per livello, nessun alias di re-export, nessun modulo senza impor
 | `src/constants/` | `defaults.ts` (impostazioni) e `rooms.ts` (preset stanze e pitture, ex `constants.ts` alla radice) |
 | `types.ts` (radice) | contratto dati unico (Quote, Client, CompanySettings…); l'alias `src/types.ts` e le dichiarazioni ambient `*.d.ts` duplicate sono stati rimossi. Resta alla radice perché lo importano ~80 file e i test Node (`../types.ts`): spostarlo è un codemod a parte quando i rami aperti sono integrati |
 
+### Confini di feature e responsabilità (#37, ADR 0010)
+Il raggruppamento per feature è **logico**: nessun file viene spostato (evita conflitti con i rami aperti e con `types.ts`, usato da ~80 file). La mappa autorevole è `docs/feature-map.json`; `tests/architecture.test.mjs` fallisce se un file sotto `src/{components,pages,hooks,domain,services,navigation,contexts,integrations}` non appartiene esattamente a una feature, o se un pattern non corrisponde più a nulla.
+
+| Feature | Perimetro | Responsabile |
+|---|---|---|
+| auth | `services/auth.ts`, `SessionContext`, `useAuth`, `Login`, `AccountSecurity`, `integrations/neon` | Sol |
+| clients | `ClientForm`, `ClientDetails`, `Dashboard`, `useClientData`, `domain/{clientSort,customer,deferredDeletion,deleteConfirmation}`, `archiveSnapshot/archiveContract`, `services/contracts` | Terra + Sol |
+| quotes | wizard/editor/stanze/PDF/email, `QuoteEditor`, `QuotesArchive`, `Home`, domini di calcolo e invio, `pdfService`, `translation` | Terra + Luna |
+| catalog | `ModulesSettings*`, `domain/modules`, `domain/moduleEditor` | Terra |
+| settings | `SettingsPage`, `StoragePanel`, `SettingsScreen`, `domain/settings*`, `preferences` | Terra + Sol |
+| shared | layout, navigazione, errori, `offline`/`db` (adapter trasversali), `syncRetry`, formattazione | Astra |
+
+Regole di confine: (1) la UI raggiunge Neon solo tramite `src/services` (ESLint + test); (2) ogni dato che entra da Data API, IndexedDB o JSON salvato passa dai validatori di `src/services/contracts` (ADR 0009); (3) le richieste ai endpoint `api/` sono validate lato server (tipi, formato id/email/PDF, dimensioni, idempotenza: `tests/api-boundary-security.test.mjs`).
+
 ## Roadmap incrementale e rischi aperti
 
 Ordine logico dei confini, non un nuovo elenco di prenotazioni. Le parti già integrate **non vanno rifatte**: i residui sono distinti dai checkpoint. Vedi anche ADR 0005, 0006–0008.
 
 | Tappa | Integrato nel codice rilevato | Residuo / criterio prima della tappa successiva |
 |---|---|---|
-| 1 · Dominio prezzi e contratti (#28, #27) | `domain/quote.ts`, righe, centesimi/sconto; fixture golden/generative; contratti runtime `src/services/contracts` (ADR 0009) con fixture legacy/annidate/future in `tests/fixtures/quote-payloads.json` | Preservare i campi sconosciuti dei record leggibili anche in scrittura (#29/#30); non trasformare dati incompatibili in bozza editable; ricalcolo autorevole server dove richiesto |
+| 1 · Dominio prezzi e contratti (#28, #27) | `domain/quote.ts`, righe, centesimi/sconto; fixture golden/generative; contratti runtime `src/services/contracts` (ADR 0009) con fixture legacy/annidate/future in `tests/fixtures/quote-payloads.json` | Campi sconosciuti dei record leggibili conservati anche in scrittura (`tests/unknown-fields-write.test.mjs`); non trasformare dati incompatibili in bozza editable; ricalcolo autorevole server dove richiesto |
 | 2 · Comandi e repository (#29, #104/#105, #72) | stage atomico per entità, ID tentativo, settings command, Web Locks, dipendenze, quarantena, snapshot token e paginazione | Esito remoto incerto e riconciliazione verificata anche su staging; verifica contenuto/identità dell'operazione; completare repository tipizzati e policy retry (incluso limite server quando disponibile) |
 | 3 · Revisioni (#30) e schema (#32) | Revisione writer per editor e token di sostituzione cache locale | Revisioni remote con controllo concorrente, migrazioni SQL versionate e restore verificati su PostgreSQL isolato (`scripts/verify-migrations.sh`, include CRUD cross-account negativi, atomicità e numeri documento mai riusati); da ripetere su branch Neon prima di ogni migrazione di produzione. Compatibilità lettori/scrittori prima di attivare |
 | 4 · Proiezioni UI/PDF (#71, #46) | stessi totali di dominio, snapshot PDF e rifiuto versione writer cambiata; test golden | Revisione immutabile end-to-end legata al contenuto remoto e verificabile da API, non solo il numero di preventivo; tenere storico e prezzi originali |
-| 5 · Confine privilegiato (#31, #34, #50) | bearer, RLS da schema, controllo destinatario/numero, validazione formato, idempotenza client/provider e memoria istanza | autorizzazione verificata su due identità (`tests/api-boundary-security.test.mjs`: anonimo, token scaduto, account estraneo, payload invalido, rate limit 429, nessun dato sensibile nei log); limiti di costo/tempo in `api/_lib/limits.ts` (rate limit per utente su `send-quote` e `translate`, timeout su data API e provider); rate limit, invio/tracciamento durevole, revisione/hash autorevoli, soft delete/restore. Non eseguire migrazioni o attivare provider senza autorizzazione esplicita |
+| 5 · Confine privilegiato (#31, #34, #50) | bearer, RLS da schema, controllo destinatario/numero, validazione formato, idempotenza client/provider e memoria istanza | autorizzazione verificata su due identità (`tests/api-boundary-security.test.mjs`: anonimo, token scaduto, account estraneo, payload invalido, rate limit 429, nessun dato sensibile nei log); limiti di costo/tempo in `api/_lib/limits.ts` (rate limit per utente su `send-quote` e `translate`, timeout su data API e provider); rate limit, invio/tracciamento durevole, revisione/hash autorevoli; soft delete/restore e revisioni DB pronti in 0003 ma da applicare (docs/DELETION.md). Non eseguire migrazioni o attivare provider senza autorizzazione esplicita |
 | 6 · Consolidamento (#37, #35, #47, #49) | lint confini, rimozione duplicati, qualità CI, error classifier e boundary, log redatti | tipizzazione/contratti rimanenti, dipendenze vulnerabili e gate obbligatori, sync/error view e prove reali, osservabilità; nessun refactor cosmetico che cambi dati o comportamento |
 
 Scalabilità: `fetchCompleteArchive` pagina le righe (clienti e preventivi), ma carica anche i dettagli JSON, non ancora un indice paginato a richiesta. Separare indice/dettaglio solo con misurazioni; valutare storage privato per foto con controllo di proprietà e URL temporanei. Capacitor: mantenere gli identificatori di pacchetto nativi fino alla decisione sulla distribuzione; binari hanno verifica/rollback distinti.
@@ -294,7 +308,7 @@ Nessuna migrazione o modifica distruttiva in produzione senza backup verificato;
 | Confini / input | `architecture.test.mjs`, `navigation.test.mjs`, `customer.test.mjs`, `browser/customer-form.spec.ts` | non valida provider/sessione reale |
 | Dominio e snapshot | `price-generative.test.mjs`, `pricing-consistency.test.mjs`, `quote-editor-state.test.mjs`, `browser/quote-save-race.spec.ts`, `pdf-golden.test.mjs`, `pdf-totals.test.mjs` | revisione server/PDF autorevole |
 | Persistenza/replay | `offline.test.mjs`, `offline-photos.test.mjs`, `db-retry.test.mjs`, `archive-snapshot.test.mjs`, `browser/offline-recovery.spec.ts`, `browser/sync-resume.spec.ts`, `browser/sync-status.spec.ts` | esito incerto e isolamento su backend reale autorizzato |
-| Compatibilità | fixture future-version e invalid-shape in `db-retry.test.mjs`; rollback coda e schema change sintetici in `offline.test.mjs` e `browser/offline-recovery.spec.ts` | `tests/quote-payload-fixtures.test.mjs` (legacy/incomplete/annidate/future sui lettori) e `scripts/verify-migrations.sh` (migrazioni, RLS a due account, down, restore); residuo: campi sconosciuti in scrittura |
+| Compatibilità | fixture future-version e invalid-shape in `db-retry.test.mjs`; rollback coda e schema change sintetici in `offline.test.mjs` e `browser/offline-recovery.spec.ts` | `tests/quote-payload-fixtures.test.mjs` (legacy/incomplete/annidate/future sui lettori) e `scripts/verify-migrations.sh` (migrazioni, RLS a due account, down, restore); campi sconosciuti in scrittura: `unknown-fields-write.test.mjs` |
 | API/errore/qualità | `send-quote.test.mjs`, `send-quote-staging.test.mjs`, `quote-email-outcome.test.mjs`, `errors.test.mjs`, `browser/error-boundary.spec.ts`, `browser/pdf-delivery.spec.ts` | invio/delivery provider isolato, ACL reale, audit dipendenze e alert |
 
 I nomi indicano test disponibili, non il loro esito in una nuova esecuzione. Verifiche e chiusure sono registrate nelle rispettive issue e PR.

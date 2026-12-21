@@ -9,6 +9,17 @@
 // - permanent: the server rejected the request (validation, permission,
 //   missing record, conflict); the entry is blocked until a manual retry.
 
+/**
+ * Code of a create whose replay found the same id, for the same owner, already
+ * on the server with different content (#29): typically an earlier attempt
+ * committed without its response reaching the device and the record was then
+ * changed elsewhere. Blocked as a conflict; the user chooses which copy wins.
+ */
+export const CREATE_CONTENT_CONFLICT = 'MYLLO_CREATE_CONTENT_CONFLICT';
+
+/** Code of an operation refused because the server copy changed after it was based (#30). */
+export const REVISION_CONFLICT = 'MYLLO_REVISION_CONFLICT';
+
 export type BlockReason = 'validation' | 'forbidden' | 'not-found' | 'conflict' | 'rejected';
 export type RemoteFailure =
   | { kind: 'auth'; code?: string }
@@ -90,4 +101,20 @@ export function backoffDelay(attempts: number, random: () => number = Math.rando
   const exponent = Math.min(Math.max(attempts, 1) - 1, 20);
   const delay = Math.min(BACKOFF_BASE_MS * 2 ** exponent, BACKOFF_MAX_MS);
   return Math.round(delay / 2 + (delay / 2) * Math.min(Math.max(random(), 0), 1));
+}
+
+/** A remote call that never answers must not keep the replay "syncing" forever (#47). */
+export const REMOTE_CALL_TIMEOUT_MS = 30_000;
+
+/**
+ * Rejects with a `TimeoutError` (classified as transient: the entry stays queued and is retried with backoff)
+ * when `task` has not settled within `ms`. The underlying request is not cancelled; every replayed
+ * operation is idempotent by id, so a late success followed by a retry is reconciled, not duplicated.
+ */
+export function withDeadline<T>(task: Promise<T>, ms: number = REMOTE_CALL_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error('Remote request timed out'), { name: 'TimeoutError' })), ms);
+  });
+  return Promise.race([task, deadline]).finally(() => clearTimeout(timer));
 }

@@ -11,9 +11,20 @@ export function phoneMatches(phone: string | undefined, query: string): boolean 
   return digits.length > 0 && (phone || '').replace(/\D/g, '').includes(digits);
 }
 
+// The searchable text of a customer is normalised once per record, not once per keystroke (1000 clients, #49).
+const haystacks = new WeakMap<object, { text: string; key: string }>();
+function haystack(info: { name: string; city?: string; phone?: string; email?: string }): string {
+  const text = [info.name, info.city, info.phone, info.email].join(' ');
+  const hit = haystacks.get(info);
+  if (hit && hit.text === text) return hit.key;
+  const key = matchKey(text);
+  haystacks.set(info, { text, key });
+  return key;
+}
+
 export function customerMatches(info: { name: string; city?: string; phone?: string; email?: string }, query: string): boolean {
   const term = matchKey(query);
-  return matchKey([info.name, info.city, info.phone, info.email].join(' ')).includes(term) || phoneMatches(info.phone, query);
+  return haystack(info).includes(term) || phoneMatches(info.phone, query);
 }
 
 type ClientLike = { id?: string; name: string; city?: string; phone?: string; email?: string };

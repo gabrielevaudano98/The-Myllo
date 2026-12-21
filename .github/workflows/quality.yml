@@ -7,7 +7,9 @@ permissions:
   contents: read
 jobs:
   checks:
+    name: checks
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,9 +30,21 @@ jobs:
       - run: node scripts/check-bundle.mjs
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-reports
+          path: |
+            playwright-report/
+            test-results/
+            dist/.vite/manifest.json
+          if-no-files-found: ignore
+          retention-days: 14
   visual:
     # Pixel regression. Separate job so functional checks never depend on font rasterisation.
+    name: visual
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

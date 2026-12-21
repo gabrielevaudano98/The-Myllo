@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { build } from 'esbuild';
 import 'fake-indexeddb/auto';
-import { checkRevision, quoteRevision } from '../src/domain/quoteRevision.ts';
+import { checkRevision, clientRevision, quoteRevision, settingsRevision } from '../src/domain/quoteRevision.ts';
 
 const win = new EventTarget();
 win.BroadcastChannel = globalThis.BroadcastChannel;
@@ -28,6 +28,8 @@ let probes = [];
 globalThis.__mylloTestSession = async () => true;
 globalThis.__mylloTestRemote = async (type, ...args) => { sent.push([type, args[0]?.id ?? args[0]]); return type === 'createQuote' ? { quote_number: 7 } : undefined; };
 globalThis.__mylloTestProbe = async () => { throw new Error('UNEXPECTED_REVISION_PROBE'); };
+globalThis.__mylloTestClientProbe = async () => { throw new Error('UNEXPECTED_REVISION_PROBE'); };
+globalThis.__mylloTestSettingsProbe = async () => { throw new Error('UNEXPECTED_REVISION_PROBE'); };
 const output = await build({
   entryPoints: ['src/services/offline.ts'], bundle: true, write: false, format: 'esm',
   plugins: [{
@@ -37,6 +39,8 @@ const output = await build({
       b.onLoad({ filter: /.*/, namespace: 'test' }, () => ({
         contents: 'export const verifyReplaySession = (...a) => globalThis.__mylloTestSession(...a);\n' +
           'export const getQuoteForRevisionCheck = (...a) => { globalThis.__probes?.push(a[0]); return globalThis.__mylloTestProbe(...a); };\n' +
+          'export const getClientForRevisionCheck = (...a) => { globalThis.__probes?.push(a[0]); return globalThis.__mylloTestClientProbe(...a); };\n' +
+          'export const getCompanySettings = (...a) => { globalThis.__probes?.push("settings"); return globalThis.__mylloTestSettingsProbe(...a); };\n' +
           ['createClient', 'updateClient', 'deleteClient', 'createQuote', 'updateQuote', 'deleteQuote', 'upsertCompanySettings']
             .map(name => `export const ${name} = (...a) => globalThis.__mylloTestRemote(${JSON.stringify(name)}, ...a);`).join('\n'),
         loader: 'js',
@@ -262,4 +266,131 @@ test('offline and expired session keep the edit without probing or blocking it',
   assert.deepEqual(sent, []);
   globalThis.__mylloTestProbe = async () => { throw new Error('UNEXPECTED_REVISION_PROBE'); };
   await tabA.setUserScope(undefined);
+});
+
+const client = (patch = {}) => ({ id: 'c1', name: 'Cliente sintetico', address: '', city: '', zip: '', province: '', taxId: '', email: '', phone: '', pdfLanguage: 'it', ...patch });
+const noProbe = () => {
+  globalThis.__mylloTestProbe = async () => { throw new Error('UNEXPECTED_REVISION_PROBE'); };
+  globalThis.__mylloTestClientProbe = async () => { throw new Error('UNEXPECTED_REVISION_PROBE'); };
+  globalThis.__mylloTestSettingsProbe = async () => { throw new Error('UNEXPECTED_REVISION_PROBE'); };
+};
+
+test('two devices, customer: an edit based on an older server copy is blocked, then overwritten or discarded explicitly', async () => {
+  const scope = 'device-client';
+  reset();
+  await seedFromServer(tabA, scope);
+  await tabA.stageClient(client({ phone: '000 sintetico' }), 'updateClient', scope);
+  const [entry] = await tabA.peekQueue(scope);
+  assert.equal(entry.value.base, clientRevision(client()), 'the customer edit records the server revision it builds on');
+  globalThis.__mylloTestClientProbe = async () => client({ email: 'altro@example.invalid' });
+  try {
+    assert.equal(await tabA.processQueue(scope), 'error');
+    assert.deepEqual(sent, [], 'server customer not overwritten silently');
+    const [op] = (await tabA.queueStatus(scope)).blockedOperations;
+    assert.equal(op.type, 'updateClient');
+    assert.equal(op.revisionConflict, true);
+    // Explicit overwrite: base dropped, sent without a further check.
+    assert.equal(await tabA.retryQueueEntry(op.key, scope), true);
+    reset();
+    assert.equal(await tabA.processQueue(scope, { manual: true }), 'confirmed');
+    assert.deepEqual(sent, [['updateClient', 'c1']]);
+    assert.deepEqual(probes, []);
+    // Discard path on a second conflicting edit.
+    await tabA.stageClient(client({ phone: '111 sintetico' }), 'updateClient', scope);
+    globalThis.__mylloTestClientProbe = async () => client({ email: 'ancora@example.invalid' });
+    reset();
+    assert.equal(await tabA.processQueue(scope), 'error');
+    const [again] = await tabA.peekQueue(scope);
+    assert.equal(again.value.base, clientRevision(client({ phone: '000 sintetico' })), 'an acknowledged upload becomes the new base');
+    assert.equal(await tabA.discardConflictingEdit(again.key, scope), true);
+    assert.equal(await tabA.pendingCount(scope), 0);
+    assert.deepEqual(sent, []);
+  } finally { noProbe(); await tabA.setUserScope(undefined); }
+});
+
+test('customer edits staged during an upload are rebased: no false conflict; unchanged server copy passes', async () => {
+  const scope = 'device-client-rebase';
+  reset();
+  await seedFromServer(tabA, scope);
+  let server = client();
+  globalThis.__mylloTestClientProbe = async () => server;
+  const remote = globalThis.__mylloTestRemote;
+  globalThis.__mylloTestRemote = async (type, payload) => { sent.push([type, payload.phone]); server = structuredClone(payload); };
+  try {
+    await tabA.stageClient(client({ phone: '1' }), 'updateClient', scope);
+    await tabA.stageClient(client({ phone: '2' }), 'updateClient', scope);
+    // Both edits are in the same replay snapshot: the second must be compared
+    // with the copy the first just uploaded, not with its stored base.
+    assert.equal(await tabA.processQueue(scope), 'confirmed');
+    assert.deepEqual(sent, [['updateClient', '1'], ['updateClient', '2']]);
+  } finally { globalThis.__mylloTestRemote = remote; noProbe(); await tabA.setUserScope(undefined); }
+});
+
+test('two devices, company settings: last write does not win silently', async () => {
+  const scope = 'device-settings';
+  reset();
+  await tabA.setUserScope(scope);
+  const serverSettings = { name: 'Azienda sintetica', savedModules: [] };
+  assert.equal(await tabA.cacheSettingsIfQueueEmpty(serverSettings, scope, tabA.getSettingsRevision(), await tabA.getSnapshotToken(scope)), true);
+  await tabA.stageSettings({ ...serverSettings, phone: '000' }, scope);
+  const [entry] = await tabA.peekQueue(scope);
+  assert.equal(entry.value.base, settingsRevision(serverSettings));
+  globalThis.__mylloTestSettingsProbe = async () => ({ ...serverSettings, name: 'Cambiata altrove' });
+  try {
+    assert.equal(await tabA.processQueue(scope), 'error');
+    assert.deepEqual(sent, []);
+    const [op] = (await tabA.queueStatus(scope)).blockedOperations;
+    assert.equal(op.type, 'upsertCompanySettings');
+    assert.equal(op.revisionConflict, true);
+    // The server still holds the base (jsonb may reorder keys): allowed.
+    globalThis.__mylloTestSettingsProbe = async () => ({ savedModules: [], name: 'Azienda sintetica', schemaVersion: 1 });
+    assert.equal(await tabA.retryQueueEntry(op.key, scope), true);
+    reset();
+    assert.equal(await tabA.processQueue(scope, { manual: true }), 'confirmed');
+    assert.deepEqual(sent, [['upsertCompanySettings', scope]]);
+  } finally { noProbe(); await tabA.setUserScope(undefined); }
+});
+
+test('deleting a quote changed on another device is blocked; a quote already gone is acknowledged', async () => {
+  const scope = 'device-delete';
+  reset();
+  await seedFromServer(tabA, scope);
+  await tabA.stageDeleteQuote('q1', scope);
+  const [entry] = await tabA.peekQueue(scope);
+  assert.equal(entry.value.base, quoteRevision(quote()));
+  globalThis.__mylloTestProbe = async () => quote({ subject: 'Modificato altrove' });
+  try {
+    assert.equal(await tabA.processQueue(scope), 'error');
+    assert.deepEqual(sent, [], 'not deleted blindly');
+    const [op] = (await tabA.queueStatus(scope)).blockedOperations;
+    assert.equal(op.type, 'deleteQuote');
+    assert.equal(op.revisionConflict, true);
+    // "Keep the server version": the deletion is dropped.
+    assert.equal(await tabA.discardConflictingEdit(op.key, scope), true);
+    assert.equal(await tabA.pendingCount(scope), 0);
+    // Re-seed and delete again; this time the other device already deleted it.
+    await seedFromServer(tabA, scope);
+    await tabA.stageDeleteQuote('q1', scope);
+    globalThis.__mylloTestProbe = async () => null;
+    assert.equal(await tabA.processQueue(scope), 'confirmed');
+    assert.deepEqual(sent, [['deleteQuote', 'q1']]);
+  } finally { noProbe(); await tabA.setUserScope(undefined); }
+});
+
+test('deleting a customer changed on another device is blocked until the user decides', async () => {
+  const scope = 'device-delete-client';
+  reset();
+  await seedFromServer(tabA, scope);
+  await tabA.stageDeleteClient('c1', scope);
+  globalThis.__mylloTestClientProbe = async () => client({ name: 'Rinominato altrove' });
+  try {
+    assert.equal(await tabA.processQueue(scope), 'error');
+    assert.deepEqual(sent, []);
+    const [op] = (await tabA.queueStatus(scope)).blockedOperations;
+    assert.equal(op.type, 'deleteClient');
+    assert.equal(op.revisionConflict, true);
+    assert.equal(await tabA.retryQueueEntry(op.key, scope), true, 'explicit "delete anyway"');
+    assert.equal(await tabA.processQueue(scope, { manual: true }), 'confirmed');
+    assert.deepEqual(sent, [['deleteClient', 'c1']]);
+  } finally { noProbe(); await tabA.setUserScope(undefined); }
 });

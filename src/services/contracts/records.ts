@@ -91,7 +91,10 @@ export function parseQuoteRow(row: unknown): QuoteRowResult {
   }
   const d = quoteData as PlainObject;
   const stored = (key: string) => d[key] as never;
+  // Unknown fields (newer build) are kept so a later save writes them back (#27).
+  const { schemaVersion: _version, ...unknownFields } = d;
   const quote: Quote = {
+    ...(unknownFields as Partial<Quote>),
     id: innerId || rowId,
     quoteNumber,
     createdAt: (d.createdAt as string) || createdAt || undefined,
@@ -167,6 +170,8 @@ export const isSettingsWritable = (check: SettingsCheck): boolean => check.statu
 
 export const KNOWN_QUEUE_TYPES = [
   'createClient', 'updateClient', 'deleteClient', 'createQuote', 'updateQuote', 'deleteQuote', 'upsertCompanySettings',
+  // #50: recoverable trash (older builds quarantine these and keep them).
+  'restoreClient', 'restoreQuote', 'purgeClient', 'purgeQuote',
 ] as const;
 export type QueueOperationType = typeof KNOWN_QUEUE_TYPES[number];
 

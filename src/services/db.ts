@@ -1,6 +1,8 @@
 import { neonAuth, dataApi } from '../integrations/neon/client';
-import { Client, ClientInfo, Quote, QuoteType, UnreadableQuote } from '../../types';
-import { classifyRemoteError } from '../domain/syncRetry';
+import { Client, ClientInfo, Quote } from '../../types';
+import { classifyRemoteError, CREATE_CONTENT_CONFLICT, REVISION_CONFLICT } from '../domain/syncRetry';
+import { mapClientRows, SUPPORTED_QUOTE_SCHEMA_VERSION } from './contracts/records';
+import { TRASH_RETENTION_DAYS } from '../domain/trash';
 
 // Neon/PostgREST returns status alongside error, not inside it. In particular,
 // a 429/503 without a PostgreSQL error code must still be a transient failure.
@@ -18,6 +20,136 @@ function throwIfRemoteUncertain(result: { error: unknown; status?: number }) {
   if (!result.error) return;
   const failure = dataApiError(result);
   if (classifyRemoteError(failure).kind !== 'permanent') throw failure;
+}
+
+
+// ---------------------------------------------------------------------------
+// Server schema capabilities (#30, #50). Migration 0003 adds `revision` and the
+// trash columns. The code may be deployed before the migration is applied, so
+// every path that uses them first asks which schema the Data API serves and
+// falls back to the baseline behaviour (hard delete after the undo window,
+// client-side read-then-write revision check) when the columns are missing.
+// ---------------------------------------------------------------------------
+export interface ServerFeatures { trash: boolean; revision: boolean }
+const LEGACY_FEATURES: ServerFeatures = Object.freeze({ trash: false, revision: false });
+const MIGRATED_FEATURES: ServerFeatures = Object.freeze({ trash: true, revision: true });
+/** A baseline answer is probed again after this delay, so a later migration is picked up without a reload. */
+export const LEGACY_RECHECK_MS = 5 * 60_000;
+const FEATURE_HINT_KEY = 'myllo:server-schema';
+let featureCache: { value: ServerFeatures; at: number } | null = null;
+let featureProbe: Promise<ServerFeatures> | null = null;
+
+/** PostgREST/Postgres answer for a column this schema does not have (42703 in select/filter, PGRST204 in a payload). */
+export function isSchemaMissing(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code ?? (error as { error?: { code?: unknown } } | null)?.error?.code;
+  return code === '42703' || code === 'PGRST204';
+}
+
+function rememberFeatures(value: ServerFeatures): ServerFeatures {
+  featureCache = { value, at: Date.now() };
+  // A schema flag only (no document data): lets an offline reload know whether
+  // a deletion will land in the server trash.
+  try { globalThis.localStorage?.setItem(FEATURE_HINT_KEY, value.trash ? '0003' : 'baseline'); } catch { /* optional hint */ }
+  return value;
+}
+
+/** Last known answer without a request: the cache, else the hint of a previous session, else null (unknown). */
+export function knownServerFeatures(): ServerFeatures | null {
+  if (featureCache) return featureCache.value;
+  try {
+    const hint = globalThis.localStorage?.getItem(FEATURE_HINT_KEY);
+    if (hint === '0003') return MIGRATED_FEATURES;
+    if (hint === 'baseline') return LEGACY_FEATURES;
+  } catch { /* no storage */ }
+  return null;
+}
+
+/** Forget the cached answer (tests; or after an explicit schema change). */
+export function resetServerFeatures() { featureCache = null; featureProbe = null; }
+
+/** The migrated schema answered 42703/PGRST204 (rolled back): use the baseline from now on. */
+function markLegacy() { rememberFeatures(LEGACY_FEATURES); }
+
+/**
+ * Which schema the Data API serves. One owner-scoped read of the new columns:
+ * a missing column means the baseline schema; any other failure is thrown
+ * (transient: the caller retries later, never guesses a destructive fallback).
+ */
+export async function getServerFeatures(userId: string): Promise<ServerFeatures> {
+  if (featureCache && (featureCache.value.trash || Date.now() - featureCache.at < LEGACY_RECHECK_MS)) return featureCache.value;
+  featureProbe ??= (async () => {
+    let request: PromiseLike<{ error: unknown; status?: number }>;
+    // A Data API client without the query builder methods (an older adapter or
+    // a narrow test double) cannot use the new columns: baseline, not cached.
+    try { request = dataApi.from('clients').select('id, revision, deleted_at').eq('user_id', userId).limit(1) as never; }
+    catch { return LEGACY_FEATURES; }
+    let result: { error: unknown; status?: number };
+    try { result = await request; }
+    catch (error) {
+      if (error instanceof TypeError && /is not a function/.test(error.message)) return LEGACY_FEATURES;
+      throw error;
+    }
+    if (result?.error) {
+      if (isSchemaMissing(result.error)) return rememberFeatures(LEGACY_FEATURES);
+      throw dataApiError(result);
+    }
+    return rememberFeatures(MIGRATED_FEATURES);
+  })().finally(() => { featureProbe = null; });
+  return featureProbe;
+}
+
+/** Run the migrated variant when the schema has it, else (or after a 42703/PGRST204) the baseline one. */
+async function migratedOr<T>(userId: string, migrated: () => Promise<T>, baseline: () => Promise<T>): Promise<T> {
+  if (!(await getServerFeatures(userId)).trash) return baseline();
+  try { return await migrated(); }
+  catch (error) {
+    if (!isSchemaMissing(error)) throw error;
+    markLegacy();
+    return baseline();
+  }
+}
+
+/**
+ * For writes that do not depend on the schema to be correct (an update without
+ * an expected revision): no extra request. The migrated variant (which also
+ * refuses to edit a row in the trash) runs only when the schema is already
+ * known; otherwise the baseline write, which is valid on both schemas.
+ */
+async function migratedIfKnown<T>(migrated: () => Promise<T>, baseline: () => Promise<T>): Promise<T> {
+  if (!knownServerFeatures()?.trash) return baseline();
+  try { return await migrated(); }
+  catch (error) {
+    if (!isSchemaMissing(error)) throw error;
+    markLegacy();
+    return baseline();
+  }
+}
+
+/** Write options: the server revision the write is conditioned on (#30). */
+export interface WriteOptions { expectedRevision?: number }
+/** Filled by the revision-check reads with the server revision they observed (migrated schema only). */
+export interface RevisionMeta { revision?: number }
+const validRevision = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+
+const notFound = () => ({ status: 406, code: 'PGRST116', message: 'Record no longer exists' });
+const revisionConflict = () => ({ status: 409, code: REVISION_CONFLICT, message: 'Record changed on the server' });
+
+/** Current state of a row on the migrated schema, live or in the trash; null when it does not exist. */
+async function rowState(table: 'clients' | 'quotes', id: string, userId: string) {
+  const result = await dataApi.from(table).select('id, revision, deleted_at').match({ id, user_id: userId }).maybeSingle();
+  if (result.error) throw dataApiError(result);
+  return result.data as { id: string; revision: number; deleted_at: string | null } | null;
+}
+
+/**
+ * A conditioned write affected no row. Without an expected revision the row is
+ * gone (or in the trash): not found. With one, re-read to tell "gone" from
+ * "changed by someone else": the stale write becomes an explicit conflict.
+ */
+async function zeroRows(table: 'clients' | 'quotes', id: string, userId: string, expected?: number) {
+  if (!validRevision(expected)) return notFound();
+  const row = await rowState(table, id, userId);
+  return !row || row.deleted_at ? notFound() : revisionConflict();
 }
 
 // Server-managed or server-normalized fields: never part of a create's content.
@@ -50,13 +182,13 @@ export function sameCreatedPayload(attempted: unknown, existing: unknown): boole
 
 // The id exists for this owner with different content: another device or a
 // genuine collision. Classified as a permanent conflict, so the queue keeps the
-// entry blocked and visible (manual retry) instead of acknowledging or
-// overwriting it.
+// entry blocked and visible instead of acknowledging or overwriting it; the
+// dedicated code lets the UI explain it and offer an explicit choice.
 function createContentConflict(original: unknown) {
   const status = (original as { status?: unknown } | null)?.status;
   return {
-    code: '23505',
-    status: typeof status === 'number' ? status : 409,
+    code: CREATE_CONTENT_CONFLICT,
+    status: typeof status === 'number' && status >= 400 && status < 500 ? status : 409,
     reason: 'content-mismatch',
     message: 'Esiste già un elemento con lo stesso identificativo ma con contenuto diverso.',
   };
@@ -104,10 +236,13 @@ export async function verifyReplaySession(userId: string): Promise<boolean> {
 
 const sanitizeQuoteForDb = (quote: Quote): Quote & { schemaVersion: number } => {
   const sanitizedRooms = (quote.rooms || []).map((room: any) => {
-    const sanitizedPhotos = (room.referencePhotos || []).map((p: any) => ({
-      id: p.id,
-      name: p.name,
-    }));
+    // Photo bytes stay on the device; every other field, including ones a
+    // newer build added, is written back unchanged (#27).
+    const sanitizedPhotos = (room.referencePhotos || []).map((p: any) => {
+      if (!p || typeof p !== 'object') return p;
+      const { dataUrl: _bytes, blobRef: _ref, ...rest } = p;
+      return { ...rest, id: p.id, name: p.name };
+    });
     return {
       ...room,
       referencePhotos: sanitizedPhotos.length > 0 ? sanitizedPhotos : undefined,
@@ -121,112 +256,45 @@ const sanitizeQuoteForDb = (quote: Quote): Quote & { schemaVersion: number } => 
   };
 };
 
-export const SUPPORTED_QUOTE_SCHEMA_VERSION = 1;
-
-/** Per-record check: returns null when readable, otherwise why it must stay read-only. */
-export const inspectQuoteRecord = (quoteData: unknown): Pick<UnreadableQuote, 'reason' | 'detail'> | null => {
-  if (quoteData === null || typeof quoteData !== 'object' || Array.isArray(quoteData)) {
-    return { reason: 'invalid-shape', detail: 'quote_data non è un oggetto' };
-  }
-  const d = quoteData as Record<string, unknown>;
-  const v = d.schemaVersion;
-  if (v !== undefined && (typeof v !== 'number' || !Number.isFinite(v))) {
-    return { reason: 'invalid-shape', detail: 'versione documento non valida' };
-  }
-  if (typeof v === 'number' && v > SUPPORTED_QUOTE_SCHEMA_VERSION) {
-    return { reason: 'future-version', detail: `versione documento ${v} non supportata (massimo ${SUPPORTED_QUOTE_SCHEMA_VERSION})` };
-  }
-  if (d.rooms !== undefined && !Array.isArray(d.rooms)) return { reason: 'invalid-shape', detail: 'rooms non è un elenco' };
-  if (d.customModules !== undefined && !Array.isArray(d.customModules)) return { reason: 'invalid-shape', detail: 'customModules non è un elenco' };
-  for (const k of ['discount', 'totalCost'] as const) {
-    if (d[k] !== undefined && (typeof d[k] !== 'number' || !Number.isFinite(d[k] as number))) {
-      return { reason: 'invalid-shape', detail: `${k} non è un numero` };
-    }
-  }
-  return null;
-};
+// Runtime validation of rows and stored payloads lives in ./contracts (ADR 0009, #37).
+export { inspectQuoteRecord, SUPPORTED_QUOTE_SCHEMA_VERSION } from './contracts/records';
 
 export const getClientsWithQuotes = async (userId: string): Promise<Client[]> => {
-  const clientsResult = await dataApi
+  // Trashed rows (#50) are listed only by the trash view.
+  const trash = (await getServerFeatures(userId)).trash;
+  let clientsQuery = dataApi
     .from('clients')
     .select('id, name, address, city, zip, province, tax_id, email, phone, created_at, pdf_language')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
+    .eq('user_id', userId);
+  if (trash) clientsQuery = clientsQuery.is('deleted_at', null);
+  const clientsResult = await clientsQuery.order('created_at', { ascending: false });
 
   if (clientsResult.error) throw dataApiError(clientsResult);
   const clientsData = clientsResult.data;
 
-  const quotesResult = await dataApi
+  let quotesQuery = dataApi
     .from('quotes')
     .select('id, client_id, quote_data, quote_number, created_at')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
+    .eq('user_id', userId);
+  if (trash) quotesQuery = quotesQuery.is('deleted_at', null);
+  const quotesResult = await quotesQuery.order('created_at', { ascending: false });
 
   if (quotesResult.error) throw dataApiError(quotesResult);
   const quotesData = quotesResult.data;
 
-  const quotesByClient: Record<string, Quote[]> = {};
-  const unreadableByClient: Record<string, UnreadableQuote[]> = {};
-  (quotesData || []).forEach((q: any) => {
-    const clientId = q.client_id;
-    const quoteData = q.quote_data;
-    const problem = inspectQuoteRecord(quoteData);
-    if (problem) {
-      // Never map to an editable draft: keep the stored payload as-is, read-only.
-      (unreadableByClient[clientId] ||= []).push({
-        id: (quoteData && typeof quoteData === 'object' && typeof quoteData.id === 'string' && quoteData.id) || q.id,
-        clientId,
-        quoteNumber: q.quote_number == null ? undefined : String(q.quote_number),
-        createdAt: q.created_at ?? undefined,
-        ...problem,
-        raw: quoteData,
-      });
-      return;
-    }
-    const mapped: Quote = {
-      id: quoteData?.id || q.id,
-      quoteNumber: q.quote_number == null ? undefined : String(q.quote_number),
-      createdAt: quoteData?.createdAt || q.created_at || undefined,
-      date: quoteData?.date || (q.created_at ? new Date(q.created_at).toLocaleDateString('it-IT') : ''),
-      type: quoteData?.type || QuoteType.INTERNI,
-      rooms: quoteData?.rooms || [],
-      discount: quoteData?.discount || 0,
-      totalCost: quoteData?.totalCost || 0,
-      subject: quoteData?.subject,
-      customModules: quoteData?.customModules || [],
-      externalArea: quoteData?.externalArea,
-      workItems: quoteData?.workItems,
-      notes: quoteData?.notes,
-      renderingPhotos: quoteData?.renderingPhotos,
-      showImages: quoteData?.showImages,
-      pdfLanguage: quoteData?.pdfLanguage
-    };
-    if (!quotesByClient[clientId]) quotesByClient[clientId] = [];
-    quotesByClient[clientId].push(mapped);
-  });
-
-  const clients: Client[] = (clientsData || []).map((c: any) => ({
-    info: {
-      id: c.id,
-      name: c.name || '',
-      address: c.address || '',
-      city: c.city || '',
-      zip: c.zip || '',
-      province: c.province || '',
-      taxId: c.tax_id || '',
-      email: c.email || '',
-      phone: c.phone || '',
-      pdfLanguage: c.pdf_language || 'it',
-      createdAt: c.created_at ? new Date(c.created_at).toISOString() : new Date().toISOString()
-    } as ClientInfo,
-    quotes: quotesByClient[c.id] || [],
-    unreadableQuotes: unreadableByClient[c.id] || []
-  }));
-
-  return clients;
+  // Rows are validated by the contract mappers: unreadable payloads stay read-only and untouched,
+  // rows without identity are returned as invalid/orphan instead of crashing the whole archive.
+  return mapClientRows(clientsData, quotesData).clients;
 };
 
-export const createClient = async (client: ClientInfo, userId: string) => {
+/**
+ * `overwrite` is the user's explicit choice after a content conflict (#29):
+ * the existing row of this same owner is updated with this payload instead of
+ * blocking. Identity and owner are still verified; nothing is inserted twice.
+ */
+export interface CreateOptions { overwrite?: boolean }
+
+export const createClient = async (client: ClientInfo, userId: string, options: CreateOptions = {}) => {
   const payload = {
     id: client.id,
     user_id: userId,
@@ -251,6 +319,7 @@ export const createClient = async (client: ClientInfo, userId: string) => {
       .match({ id: client.id, user_id: userId }).single();
     if (!existing.error && existing.data?.id === client.id) {
       if (sameCreatedPayload(clientContent(payload), clientContent(existing.data))) return existing.data;
+      if (options.overwrite) return updateClient(client, userId);
       throw createContentConflict(result);
     }
     throwIfRemoteUncertain(existing);
@@ -259,7 +328,7 @@ export const createClient = async (client: ClientInfo, userId: string) => {
   return result.data;
 };
 
-export const updateClient = async (client: ClientInfo, userId: string) => {
+export const updateClient = async (client: ClientInfo, userId: string, options: WriteOptions = {}) => {
   const payload = {
     name: client.name,
     address: client.address,
@@ -272,18 +341,50 @@ export const updateClient = async (client: ClientInfo, userId: string) => {
     pdf_language: client.pdfLanguage || 'it',
   };
 
-  const result = await dataApi
-    .from('clients')
-    .update(payload)
-    .match({ id: client.id, user_id: userId })
-    .select()
-    .single();
+  const write = validRevision(options.expectedRevision) ? (a: () => Promise<any>, b: () => Promise<any>) => migratedOr(userId, a, b) : migratedIfKnown;
+  return write(async () => {
+    // Never edits a customer in the trash; conditioned on the revision the
+    // replay validated, so a write that lost the race affects no row (#30).
+    let query = dataApi.from('clients').update(payload).match({ id: client.id, user_id: userId }).is('deleted_at', null);
+    if (validRevision(options.expectedRevision)) query = query.eq('revision', options.expectedRevision);
+    const result = await query.select();
+    if (result.error) throw dataApiError(result);
+    if (!result.data?.length) throw await zeroRows('clients', client.id, userId, options.expectedRevision);
+    return result.data[0];
+  }, async () => {
+    const result = await dataApi
+      .from('clients')
+      .update(payload)
+      .match({ id: client.id, user_id: userId })
+      .select()
+      .single();
 
-  if (result.error) throw dataApiError(result);
-  return result.data;
+    if (result.error) throw dataApiError(result);
+    return result.data;
+  });
 };
 
-export const deleteClient = async (clientId: string, userId: string) => {
+/**
+ * Delete a customer with its quotes. Migrated schema (#50): move it to the
+ * trash; the database moves its quotes in the same statement. Baseline: hard
+ * delete, as before. An already deleted/trashed customer is confirmed.
+ */
+export const deleteClient = async (clientId: string, userId: string, options: WriteOptions = {}) =>
+  migratedOr(userId, () => trashRow('clients', clientId, userId, options), () => hardDeleteClient(clientId, userId));
+
+async function trashRow(table: 'clients' | 'quotes', id: string, userId: string, options: WriteOptions) {
+  let query = dataApi.from(table).update({ deleted_at: new Date().toISOString() }).match({ id, user_id: userId }).is('deleted_at', null);
+  if (validRevision(options.expectedRevision)) query = query.eq('revision', options.expectedRevision);
+  const result = await query.select('id');
+  if (result.error) throw dataApiError(result);
+  if (result.data?.length) return result.data[0];
+  if (!validRevision(options.expectedRevision)) return null;
+  const row = await rowState(table, id, userId);
+  if (!row || row.deleted_at) return null; // already deleted elsewhere: what the deletion wants
+  throw revisionConflict();
+}
+
+async function hardDeleteClient(clientId: string, userId: string) {
   // Related-quote deletion remains best effort for a definite rejection (the
   // database may cascade). But an uncertain/auth/throttled request must not be
   // followed by another write before its retry; the operation remains queued.
@@ -293,15 +394,17 @@ export const deleteClient = async (clientId: string, userId: string) => {
   const result = await dataApi.from('clients').delete().match({ id: clientId, user_id: userId }).select();
   if (result.error) throw dataApiError(result);
   return result.data && result.data.length > 0 ? result.data[0] : null;
-};
+}
 
-export const createQuote = async (clientId: string, quote: Quote, userId: string) => {
-  const clientResult = await dataApi
+export const createQuote = async (clientId: string, quote: Quote, userId: string, options: CreateOptions = {}) => {
+  let clientQuery = dataApi
     .from('clients')
     .select('id')
     .eq('id', clientId)
-    .eq('user_id', userId)
-    .single();
+    .eq('user_id', userId);
+  // A customer in the trash (#50) does not accept new quotes: they would be hidden orphans.
+  if (knownServerFeatures()?.trash) clientQuery = clientQuery.is('deleted_at', null);
+  const clientResult = await clientQuery.single();
 
   if (clientResult.error) throw dataApiError(clientResult);
   if (!clientResult.data) throw { status: 404, message: 'Client not found or not owned by the current user.' };
@@ -325,7 +428,15 @@ export const createQuote = async (clientId: string, quote: Quote, userId: string
     const existing = await dataApi.from('quotes').select('id, quote_number, quote_data')
       .match({ id: quote.id, user_id: userId, client_id: clientId }).single();
     if (!existing.error && existing.data?.id === quote.id) {
-      if (!sameCreatedPayload(sanitizedQuote, existing.data.quote_data)) throw createContentConflict(result);
+      if (!sameCreatedPayload(sanitizedQuote, existing.data.quote_data)) {
+        if (!options.overwrite) throw createContentConflict(result);
+        // Explicit overwrite: same id, owner and client; the number stays the
+        // one the server assigned at the first commit (no second numbering).
+        const updated = await dataApi.from('quotes').update({ quote_data: sanitizedQuote })
+          .match({ id: quote.id, user_id: userId, client_id: clientId }).select('id, quote_number').single();
+        if (updated.error) throw dataApiError(updated);
+        return { id: updated.data.id, quote_number: updated.data.quote_number ?? existing.data.quote_number };
+      }
       return { id: existing.data.id, quote_number: existing.data.quote_number };
     }
     throwIfRemoteUncertain(existing);
@@ -334,15 +445,25 @@ export const createQuote = async (clientId: string, quote: Quote, userId: string
   return result.data;
 };
 
-export const updateQuote = async (quote: Quote, userId: string) => {
+export const updateQuote = async (quote: Quote, userId: string, options: WriteOptions = {}) => {
   const sanitizedQuote = sanitizeQuoteForDb(quote);
 
   const payload = {
     quote_data: sanitizedQuote
   };
-  const result = await dataApi.from('quotes').update(payload).match({ id: quote.id, user_id: userId }).select().single();
-  if (result.error) throw dataApiError(result);
-  return result.data;
+  const write = validRevision(options.expectedRevision) ? (a: () => Promise<any>, b: () => Promise<any>) => migratedOr(userId, a, b) : migratedIfKnown;
+  return write(async () => {
+    let query = dataApi.from('quotes').update(payload).match({ id: quote.id, user_id: userId }).is('deleted_at', null);
+    if (validRevision(options.expectedRevision)) query = query.eq('revision', options.expectedRevision);
+    const result = await query.select();
+    if (result.error) throw dataApiError(result);
+    if (!result.data?.length) throw await zeroRows('quotes', quote.id, userId, options.expectedRevision);
+    return result.data[0];
+  }, async () => {
+    const result = await dataApi.from('quotes').update(payload).match({ id: quote.id, user_id: userId }).select().single();
+    if (result.error) throw dataApiError(result);
+    return result.data;
+  });
 };
 
 /**
@@ -350,11 +471,8 @@ export const updateQuote = async (quote: Quote, userId: string) => {
  * mapped with the same fallbacks as the archive so its revision can be compared
  * with the one this device last synchronised. null: the quote no longer exists.
  */
-export const getQuoteForRevisionCheck = async (quoteId: string, userId: string): Promise<Record<string, unknown> | null> => {
-  const result = await dataApi.from('quotes').select('id, quote_data, created_at')
-    .match({ id: quoteId, user_id: userId }).maybeSingle();
-  if (result.error) throw dataApiError(result);
-  const row = result.data as { id: string; quote_data: unknown; created_at?: string | null } | null;
+export const getQuoteForRevisionCheck = async (quoteId: string, userId: string, meta?: RevisionMeta): Promise<Record<string, unknown> | null> => {
+  const row = await readForCheck<{ id: string; quote_data: unknown; created_at?: string | null }>('quotes', 'id, quote_data, created_at', quoteId, userId, meta);
   if (!row) return null;
   const data = (row.quote_data && typeof row.quote_data === 'object' ? row.quote_data : {}) as { id?: string; createdAt?: string; date?: string };
   return {
@@ -365,13 +483,118 @@ export const getQuoteForRevisionCheck = async (quoteId: string, userId: string):
   };
 };
 
-export const deleteQuote = async (quoteId: string, userId: string) => {
-  const result = await dataApi.from('quotes').delete().match({ id: quoteId, user_id: userId }).select();
-  if (result.error) throw dataApiError(result);
-  return result.data && result.data.length > 0 ? result.data[0] : null;
+/**
+ * Revision-check read. With `meta` on the migrated schema it also returns the
+ * server revision (the following write is conditioned on it, closing the
+ * read-then-write race) and treats a row in the trash as gone.
+ */
+async function readForCheck<T>(table: 'clients' | 'quotes', columns: string, id: string, userId: string, meta?: RevisionMeta): Promise<T | null> {
+  const baseline = async () => {
+    const result = await dataApi.from(table).select(columns).match({ id, user_id: userId }).maybeSingle();
+    if (result.error) throw dataApiError(result);
+    return result.data as T | null;
+  };
+  if (!meta) return baseline();
+  return migratedOr(userId, async () => {
+    const result = await dataApi.from(table).select(`${columns}, revision, deleted_at`).match({ id, user_id: userId }).maybeSingle();
+    if (result.error) throw dataApiError(result);
+    const row = result.data as (Record<string, unknown> & { revision?: unknown; deleted_at?: unknown }) | null;
+    if (!row || row.deleted_at) return null;
+    const { revision, deleted_at: _trash, ...rest } = row;
+    if (validRevision(revision)) meta.revision = revision;
+    return rest as T;
+  }, baseline);
+}
+
+/** Current server copy of one customer for the revision check (#30), mapped like the archive. null: gone. */
+export const getClientForRevisionCheck = async (clientId: string, userId: string, meta?: RevisionMeta): Promise<ClientInfo | null> => {
+  const c = await readForCheck<Record<string, string | null>>('clients', 'id, name, address, city, zip, province, tax_id, email, phone, pdf_language', clientId, userId, meta);
+  if (!c) return null;
+  return {
+    id: c.id, name: c.name || '', address: c.address || '', city: c.city || '', zip: c.zip || '', province: c.province || '',
+    taxId: c.tax_id || '', email: c.email || '', phone: c.phone || '', pdfLanguage: (c.pdf_language || 'it') as ClientInfo['pdfLanguage'],
+  } as ClientInfo;
 };
 
-export const getCompanySettings = async (userId: string) => {
+export const deleteQuote = async (quoteId: string, userId: string, options: WriteOptions = {}) =>
+  migratedOr(userId, () => trashRow('quotes', quoteId, userId, options), async () => {
+    const result = await dataApi.from('quotes').delete().match({ id: quoteId, user_id: userId }).select();
+    if (result.error) throw dataApiError(result);
+    return result.data && result.data.length > 0 ? result.data[0] : null;
+  });
+
+/**
+ * Restore from the trash (#50). Idempotent: an already live row is confirmed.
+ * A row that no longer exists (emptied or expired) is "not found" and stays
+ * visible in the sync bar. Baseline schema: there is no server trash, so only
+ * a deletion that never reached the server can be undone: the row must exist.
+ */
+async function restoreRow(table: 'clients' | 'quotes', id: string, userId: string) {
+  return migratedOr(userId, async () => {
+    const result = await dataApi.from(table).update({ deleted_at: null }).match({ id, user_id: userId }).not('deleted_at', 'is', null).select('id');
+    if (result.error) throw dataApiError(result);
+    if (result.data?.length) return result.data[0];
+    if (!(await rowState(table, id, userId))) throw notFound();
+    return null;
+  }, async () => {
+    const result = await dataApi.from(table).select('id').match({ id, user_id: userId }).maybeSingle();
+    if (result.error) throw dataApiError(result);
+    if (!result.data) throw notFound();
+    return null;
+  });
+}
+export const restoreClient = (clientId: string, userId: string) => restoreRow('clients', clientId, userId);
+export const restoreQuote = (quoteId: string, userId: string) => restoreRow('quotes', quoteId, userId);
+
+/** Purge options: `force` deletes even a row restored elsewhere (explicit user choice after the conflict). */
+export interface PurgeOptions { force?: boolean }
+
+/**
+ * Permanent deletion from the trash (#50). Only a row still in the trash is
+ * deleted; one restored on another device meanwhile is a conflict, never
+ * deleted silently. Quotes of a customer go with it (FK ON DELETE CASCADE).
+ */
+async function purgeRow(table: 'clients' | 'quotes', id: string, userId: string, options: PurgeOptions) {
+  return migratedOr(userId, async () => {
+    let query = dataApi.from(table).delete().match({ id, user_id: userId });
+    if (!options.force) query = query.not('deleted_at', 'is', null);
+    const result = await query.select('id');
+    if (result.error) throw dataApiError(result);
+    if (result.data?.length) return result.data[0];
+    if (await rowState(table, id, userId)) throw revisionConflict();
+    return null;
+  }, () => table === 'clients' ? hardDeleteClient(id, userId) : (async () => {
+    const result = await dataApi.from('quotes').delete().match({ id, user_id: userId }).select();
+    if (result.error) throw dataApiError(result);
+    return result.data?.[0] ?? null;
+  })());
+}
+export const purgeClient = (clientId: string, userId: string, options: PurgeOptions = {}) => purgeRow('clients', clientId, userId, options);
+export const purgeQuote = (quoteId: string, userId: string, options: PurgeOptions = {}) => purgeRow('quotes', quoteId, userId, options);
+
+export { TRASH_RETENTION_DAYS };
+
+/** Delete trash items past the retention (migrated schema only; no-op otherwise). */
+export async function purgeExpiredTrash(userId: string, now = Date.now()) {
+  if (!(await getServerFeatures(userId)).trash) return;
+  const cutoff = new Date(now - TRASH_RETENTION_DAYS * 86_400_000).toISOString();
+  for (const table of ['quotes', 'clients'] as const) {
+    const result = await dataApi.from(table).delete().eq('user_id', userId).lt('deleted_at', cutoff);
+    if (result.error && !isSchemaMissing(result.error)) throw dataApiError(result);
+  }
+}
+
+export const getCompanySettings = async (userId: string, meta?: RevisionMeta): Promise<any> => {
+  if (meta) {
+    const settings: { value: unknown } = await migratedOr(userId, async () => {
+      const result = await dataApi.from('company_settings').select('settings, revision').eq('user_id', userId).maybeSingle();
+      if (result.error) throw dataApiError(result);
+      const row = result.data as { settings?: unknown; revision?: unknown } | null;
+      if (row && validRevision(row.revision)) meta.revision = row.revision;
+      return { value: row?.settings || null };
+    }, async (): Promise<{ value: unknown }> => ({ value: await getCompanySettings(userId) }));
+    return settings.value as any;
+  }
   const result = await dataApi
     .from('company_settings')
     .select('settings')
@@ -382,7 +605,20 @@ export const getCompanySettings = async (userId: string) => {
   return result.data?.settings || null;
 };
 
-export const upsertCompanySettings = async (userId: string, settings: any) => {
+export const upsertCompanySettings = async (userId: string, settings: any, options: WriteOptions = {}) => {
+  if (validRevision(options.expectedRevision)) {
+    const conditioned = await migratedOr(userId, async () => {
+      const result = await dataApi.from('company_settings').update({ settings })
+        .eq('user_id', userId).eq('revision', options.expectedRevision).select();
+      if (result.error) throw dataApiError(result);
+      if (result.data?.length) return { row: result.data[0] };
+      const current = await dataApi.from('company_settings').select('user_id').eq('user_id', userId).maybeSingle();
+      if (current.error) throw dataApiError(current);
+      if (current.data) throw revisionConflict();
+      return null; // no row any more: nothing to overwrite, insert below
+    }, async () => null);
+    if (conditioned) return conditioned.row;
+  }
   const payload = {
     user_id: userId,
     settings: settings

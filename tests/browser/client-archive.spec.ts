@@ -93,3 +93,32 @@ test('chosen sort persists across reload', async ({ page }) => {
   await expect(page.getByRole('combobox', { name: 'Ordina elenco' })).toHaveValue('alphabetical_reverse');
   await expect(page.locator('[data-client-id]').first()).toHaveAttribute('data-client-id', 'b');
 });
+
+test('long list: 50 rows at a time, "Mostra altri" announces and moves focus, search reaches hidden rows', async ({ page }) => {
+  await page.goto(fixture + '?many=120');
+  const rows = page.locator('[data-client-id]');
+  await expect(rows).toHaveCount(50);
+  await expect(page.getByRole('status').filter({ hasText: '123 clienti' })).toBeVisible();
+  const more = page.getByRole('button', { name: /^Mostra altri/ });
+  await expect(more).toHaveText('Mostra altri (50 di 73)');
+  await more.click();
+  await expect(rows).toHaveCount(100);
+  await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'Mostrati 100 di 123 clienti' })).toBeAttached();
+  await expect(rows.nth(50).locator('.arch-row__main')).toBeFocused();
+  await page.getByRole('button', { name: /^Mostra altri/ }).click();
+  await expect(rows).toHaveCount(123);
+  await expect(page.getByRole('button', { name: /^Mostra altri/ })).toHaveCount(0);
+  await expect(rows.nth(100).locator('.arch-row__main')).toBeFocused();
+  // Search filters the full list, including rows that were never shown, and resets the window.
+  await page.getByRole('searchbox').fill('ultimo nascosto');
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByRole('status').filter({ hasText: '1 di 123 clienti' })).toBeVisible();
+  await page.getByRole('button', { name: 'Svuota la ricerca' }).click();
+  await expect(rows).toHaveCount(50);
+  await expect(page.getByRole('button', { name: /^Mostra altri/ })).toBeVisible();
+});
+
+test('short lists have no "Mostra altri" button', async ({ page }) => {
+  await page.goto(fixture);
+  await expect(page.getByRole('button', { name: /^Mostra altri/ })).toHaveCount(0);
+});

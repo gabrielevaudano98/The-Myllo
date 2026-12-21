@@ -37,6 +37,7 @@ import { persistOnboardingHidden, readLastQuote, readOnboardingHidden, rememberL
 const QuoteEditor = React.lazy(() => importWithRetry(() => import('./pages/QuoteEditor')).then(m => ({ default: m.QuoteEditor })));
 const SettingsScreen = React.lazy(() => importWithRetry(() => import('./pages/SettingsScreen')).then(m => ({ default: m.SettingsScreen })));
 const ModulesSettings = React.lazy(() => importWithRetry(() => import('./pages/ModulesSettings')).then(m => ({ default: m.ModulesSettings })));
+const TrashScreen = React.lazy(() => importWithRetry(() => import('./pages/TrashScreen')).then(m => ({ default: m.TrashScreen })));
 
 export const App: React.FC = () => {
   const { userId, isLoading, sessionError, refreshSession } = useSession();
@@ -73,7 +74,7 @@ function ArchiveLoading() {
 
 const FEATURE_LABELS: Partial<Record<Route['name'], string>> = {
   home: 'Home', clients: 'Clienti', quotes: 'Preventivi', quote: 'Preventivo', room: 'Preventivo',
-  client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Moduli',
+  client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Moduli', trash: 'Eliminati',
 };
 const featureLabel = (name: Route['name']) => FEATURE_LABELS[name] ?? 'Questa schermata';
 
@@ -105,6 +106,7 @@ const Workspace: React.FC = () => {
   } = useClientData(handleSettingsLoaded, ARCHIVE_ROUTES.has(route.name));
 
   // Archive filters live here, so they survive opening a document and coming back (#41).
+  const [reloadAsk, setReloadAsk] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortOption, setSortOption] = useState<SortOption>(() => readSort(userId));
   const changeSort = useCallback((v: SortOption) => { setSortOption(v); persistSort(userId, v); }, [userId]);
@@ -187,13 +189,14 @@ const Workspace: React.FC = () => {
   const backLabel = target ? destinationLabel(target.route, lookup) : null;
   const rootBackLabel = target && !isSectionRoot(target.route) ? backLabel : null;
 
+  // Sort once per list/order change and only filter while typing: filtering keeps the order (#49).
+  const sortedClients = useMemo(() => sortClients(clients, sortOption), [clients, sortOption]);
   const filteredClients = useMemo(() => {
     const term = matchKey(searchTerm);
-    const result = clients.filter(({ info, quotes }) =>
+    return sortedClients.filter(({ info, quotes }) =>
       customerMatches(info, searchTerm) ||
       quotes.some(q => quoteKey(q).includes(term)));
-    return sortClients(result, sortOption);
-  }, [clients, searchTerm, sortOption]);
+  }, [sortedClients, searchTerm]);
 
   const modalTrigger = useRef<HTMLElement | null>(null);
   const closeModal = () => setModalConfig(p => ({ ...p, isOpen: false }));
@@ -228,7 +231,7 @@ const Workspace: React.FC = () => {
   const requestDeleteClient = (clientId: string) => {
     const clientToDelete = clients.find(c => c.info.id === clientId);
     if (!clientToDelete) return;
-    const c = deleteClientConfirmation(clientToDelete);
+    const c = deleteClientConfirmation(clientToDelete, offline.serverKeepsTrash());
     showConfirm(c.title, c.message, async () => {
       if (routeClientId === clientId) navigate({ name: 'clients' }, { replace: true, force: true });
       await deleteClient(clientId);
@@ -257,7 +260,7 @@ const Workspace: React.FC = () => {
     const owner = clients.find(c => c.info.id === clientId);
     const quoteToDelete = owner?.quotes.find(q => q.id === quoteId);
     if (!owner || !quoteToDelete) return;
-    const c = deleteQuoteConfirmation(quoteToDelete, owner.info.name);
+    const c = deleteQuoteConfirmation(quoteToDelete, owner.info.name, offline.serverKeepsTrash());
     showConfirm(c.title, c.message, async () => {
       await deleteQuote(owner.info.id, quoteId);
     }, true, c.confirmLabel);
@@ -406,11 +409,18 @@ const Workspace: React.FC = () => {
           settings={companySettings}
           onSaveSettings={handleSaveSettings}
           onOpenModules={() => navigate({ name: 'modules' }, { force: true })}
+          onOpenTrash={() => navigate({ name: 'trash' }, { force: true })}
         />;
       case 'modules':
         return <ModulesSettings
           settings={companySettings}
           onSaveSettings={handleSaveSettings}
+          onBack={() => back({ force: true })}
+        />;
+      case 'trash':
+        return <TrashScreen
+          userId={userId}
+          liveClients={clientInfos}
           onBack={() => back({ force: true })}
         />;
       case 'not-found':
@@ -425,9 +435,7 @@ const Workspace: React.FC = () => {
           onHome={() => navigate({ name: 'home' }, { replace: true, force: true })}>
         <React.Suspense fallback={<Waiting label="Caricamento…" />}>
         {storageUpdateRequired && <InlineStatus tone="warning" live="assertive" className="mb-4"
-          action={<Button variant="outline" onClick={() => {
-            if (window.confirm('Le modifiche non salvate andranno perse. Vuoi ricaricare Myllo?')) window.location.reload();
-          }}>Ricarica Myllo</Button>}>
+          action={<Button variant="outline" onClick={() => setReloadAsk(true)}>Ricarica Myllo</Button>}>
           Un’altra scheda sta aggiornando l’archivio locale. I nuovi salvataggi non sono disponibili fino alla ricarica. Verifica prima le modifiche non salvate.
         </InlineStatus>}
         {screen}
@@ -448,6 +456,16 @@ const Workspace: React.FC = () => {
         alternative={modalConfig.alternative}
         onConfirm={modalConfig.onConfirm}
         onCancel={cancelModal}
+      />
+
+      <ConfirmationModal
+        isOpen={reloadAsk}
+        title="Ricaricare Myllo?"
+        message="Le modifiche non salvate andranno perse."
+        confirmLabel="Ricarica Myllo"
+        isDanger
+        onConfirm={() => window.location.reload()}
+        onCancel={() => setReloadAsk(false)}
       />
 
       <ConfirmationModal

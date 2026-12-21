@@ -9,7 +9,16 @@ type SortableClient = { info: { id: string; name: string; createdAt?: string } }
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const stamp = (c: SortableClient) => Date.parse(c.info.createdAt || '') || 0;
-const nameKey = (c: SortableClient) => matchKey(c.info.name || '');
+// Normalising a name is the dominant cost of sorting 1000 clients (one per comparison), so it is cached per record.
+const nameKeys = new WeakMap<object, { name: string; key: string }>();
+const nameKey = (c: SortableClient) => {
+  const name = c.info.name || '';
+  const hit = nameKeys.get(c.info);
+  if (hit && hit.name === name) return hit.key;
+  const key = matchKey(name);
+  nameKeys.set(c.info, { name, key });
+  return key;
+};
 
 /** Deterministic order: primary key, then name, then createdAt, then id. Never returns 0 for distinct ids. */
 export function compareClients(option: SortOption, a: SortableClient, b: SortableClient): number {

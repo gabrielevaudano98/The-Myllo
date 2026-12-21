@@ -35,6 +35,8 @@ async function installSyntheticEndpoints(context: BrowserContext) {
     quoteUpdates: 0,
     customers: new Map<string, SyntheticRow>(),
     quotes: new Map<string, SyntheticQuote>(),
+    rejectCustomer: null as string | null,
+    writeOrder: [] as string[],
   };
   // The fake network flag allows normal local Vite assets and the synthetic
   // intercepts, even when simulating a suspended/offline device. No actual
@@ -76,12 +78,17 @@ async function installSyntheticEndpoints(context: BrowserContext) {
       });
     }
     if (!data) return route.abort();
+    // This endpoint emulates the production schema before migration 0003 (#30, #50):
+    // the new columns do not exist, as PostgREST reports it.
+    if (/\b(revision|deleted_at|deleted_with_client)\b/.test(decodeURIComponent(url.search))) return respond({ code: '42703', message: 'column does not exist' }, 400);
     const table = url.pathname.split('/').at(-1);
     if (method === 'POST' && table === 'clients') {
       state.customerPosts++;
       const row = request.postDataJSON() as SyntheticRow;
+      if (state.rejectCustomer === row.id) return respond({ code: '22P02', message: 'synthetic validation failure' }, 400);
       if (state.customers.has(row.id)) return respond({ code: '23505', message: 'duplicate synthetic customer' }, 409);
       state.customers.set(row.id, row);
+      state.writeOrder.push(`client:${row.id}`);
       return respond(row, 201);
     }
     if (method === 'POST' && table === 'quotes') {
@@ -90,6 +97,7 @@ async function installSyntheticEndpoints(context: BrowserContext) {
       if (state.quotes.has(row.id)) return respond({ code: '23505', message: 'duplicate synthetic quote' }, 409);
       if (!state.customers.has(row.client_id)) return respond({ code: '23503', message: 'missing synthetic customer' }, 409);
       state.quotes.set(row.id, row);
+      state.writeOrder.push(`quote:${row.id}`);
       return respond({ id: row.id, quote_number: row.quote_number }, 201);
     }
     const id = url.searchParams.get('id')?.replace(/^eq\./, '');
@@ -433,4 +441,58 @@ test('#30 two tabs editing the same quote: the stale tab gets an explicit confli
   // The archive of a tab without an open editor follows the other tab's save.
   await page.getByRole('link', { name: 'Preventivi' }).first().click();
   await expect(page.getByText('Modifica della seconda scheda').first()).toBeVisible();
+});
+
+test('#29 two tabs: a rejected operation is listed with selective retry, its dependant waits in order, independent work syncs', async ({ context, page }) => {
+  const endpoints = await installSyntheticEndpoints(context);
+  endpoints.rejectCustomer = customerId;
+  const seed = await context.newPage();
+  await seed.goto(fixtureUrl);
+  await seed.waitForFunction(() => !!window.offlineRecovery);
+  await seed.evaluate(async scope => {
+    const { offline } = window.offlineRecovery;
+    // A = new customer (rejected), C = its first quote (dependant), B = independent customer.
+    await window.offlineRecovery.seed(scope);
+    await offline.stageClient({ id: 'synthetic-independent', name: 'Cliente indipendente', address: '', city: '', zip: '', province: '', taxId: '', email: '', phone: '', createdAt: '2025-01-01T00:00:00.000Z' }, 'createClient', scope);
+    // A create whose earlier, unconfirmed commit now holds other content on the server.
+    const blockedCreate = { v: 1, type: 'createQuote', keys: ['client:synthetic-elsewhere', 'quote:synthetic-dup'],
+      payload: { clientId: 'synthetic-elsewhere', quote: { id: 'synthetic-dup', subject: 'Doppione sintetico', date: '2025-01-01', type: 'INTERNI', rooms: [], discount: 0, totalCost: 0 } },
+      blocked: { reason: 'conflict', at: Date.now(), code: 'MYLLO_CREATE_CONTENT_CONFLICT' } };
+    await offline.enqueueOperation(blockedCreate, scope);
+  }, scope);
+  await seed.close();
+  await context.addInitScript(() => { window.syncResumeProbe.online = true; });
+  await openWorkspace(page);
+  const other = await context.newPage();
+  await openWorkspace(other);
+
+  await expect.poll(() => endpoints.writeOrder).toEqual(['client:synthetic-independent']);
+  expect(endpoints.quotePosts).toBe(0);
+  const strip = other.locator('.workspace-sync');
+  await expect(strip).toHaveAttribute('data-sync-state', 'blocked');
+  await strip.locator('.workspace-sync-trigger').click();
+  const list = strip.getByRole('list', { name: 'Modifiche rifiutate dal server' });
+  const rejected = list.getByRole('listitem').filter({ hasText: 'Nuovo cliente: Cliente sintetico archivio' });
+  await expect(rejected).toContainText('dati non accettati dal server');
+  const duplicate = list.getByRole('listitem').filter({ hasText: 'Nuovo preventivo: Doppione sintetico' });
+  await expect(duplicate).toContainText('un salvataggio precedente è arrivato sul server senza conferma e lì il contenuto ora è diverso');
+  await expect(duplicate.getByRole('button', { name: 'Sovrascrivi con la mia versione' })).toBeVisible();
+  await expect(duplicate.getByRole('button', { name: 'Usa la versione del server' })).toBeVisible();
+  await expect(duplicate.getByRole('button', { name: 'Riprova' })).toHaveCount(0);
+  await other.screenshot({ path: test.info().outputPath('queue-blocked-selective.png') });
+
+  // The server now accepts A: a selective retry from the second tab sends A, then its dependant C.
+  endpoints.rejectCustomer = null;
+  await rejected.getByRole('button', { name: 'Riprova' }).click();
+  await expect.poll(() => endpoints.writeOrder).toEqual(['client:synthetic-independent', `client:${customerId}`, `quote:${draftId}`]);
+  await expect(rejected).toHaveCount(0);
+  // The first tab follows through the shared queue; only the conflict remains.
+  const first = page.locator('.workspace-sync');
+  await first.locator('.workspace-sync-trigger').click();
+  await expect(first.getByRole('listitem')).toHaveCount(1);
+  await first.getByRole('button', { name: 'Usa la versione del server' }).click();
+  await expect(first.getByRole('status')).toHaveText('Sincronizzato');
+  await expect(strip.getByRole('status')).toHaveText('Sincronizzato');
+  expect((await localSnapshot(page)).queue).toHaveLength(0);
+  expect(endpoints.quotePosts).toBe(1);
 });

@@ -118,3 +118,30 @@ test('company settings: missing row is null, upsert is per user and idempotent',
   assert.equal(fake.tables.company_settings.length, 2);
   assert.deepEqual(await db.getCompanySettings('alice'), { name: 'Impresa 2' });
 });
+
+test('malformed rows are reported by the boundary, never crash the archive or erase neighbours (#37)', async () => {
+  use({
+    clients: [
+      { id: 'c1', user_id: 'u', name: 42, created_at: 'not-a-date' },
+      { user_id: 'u', name: 'senza id' },
+    ],
+    quotes: [
+      { id: 'q1', client_id: 'c1', user_id: 'u', quote_data: { id: 'q1', totalCost: 'oops' } },
+      { id: 'q2', client_id: 'ghost', user_id: 'u', quote_data: { id: 'q2' } },
+      { id: 'q3', user_id: 'u', quote_data: {} },
+      { id: 'q4', client_id: 'c1', user_id: 'u', quote_data: { id: 'q4', future: { keep: 1 }, rooms: [] } },
+    ],
+  });
+  const clients = await db.getClientsWithQuotes('u');
+  assert.deepEqual(clients.map(c => c.info.id), ['c1']);
+  assert.equal(clients[0].info.name, '42', 'wrong-typed column is repaired to text');
+  assert.ok(!Number.isNaN(Date.parse(clients[0].info.createdAt)), 'bad date is repaired');
+  assert.deepEqual(clients[0].quotes.map(q => q.id), ['q4']);
+  assert.deepEqual(clients[0].unreadableQuotes.map(q => [q.id, q.reason]), [['q1', 'invalid-shape']]);
+});
+
+test('a failed read surfaces the remote error instead of returning an empty archive', async () => {
+  const fake = use({});
+  fake.failures.set('clients.select', { error: { message: 'boom' }, status: 503 });
+  await assert.rejects(db.getClientsWithQuotes('u'), error => error.status === 503);
+});

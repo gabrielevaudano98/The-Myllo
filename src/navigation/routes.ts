@@ -17,6 +17,7 @@ export type Route =
   | { name: 'room'; quoteId: string; roomId: string | null }
   | { name: 'settings' }
   | { name: 'modules' }
+  | { name: 'trash' }
   | { name: 'not-found' };
 
 export const HOME: Route = { name: 'home' };
@@ -53,6 +54,7 @@ export function parseHash(hash: string): Route | null {
   if (a === 'impostazioni') {
     if (!b) return { name: 'settings' };
     if (b === 'moduli' && !c) return { name: 'modules' };
+    if (b === 'eliminati' && !c) return { name: 'trash' };
   }
   return { name: 'not-found' };
 }
@@ -71,6 +73,7 @@ export function formatRoute(route: Route): string {
     case 'room': return `#/preventivi/${enc(route.quoteId)}/stanze/${route.roomId ? enc(route.roomId) : 'nuova'}`;
     case 'settings': return '#/impostazioni';
     case 'modules': return '#/impostazioni/moduli';
+    case 'trash': return '#/impostazioni/eliminati';
     case 'not-found': return '#/non-trovata';
   }
 }
@@ -91,7 +94,7 @@ export function defaultSection(route: Route): Section {
     case 'home': case 'not-found': return 'home';
     case 'clients': case 'client-new': case 'client': case 'client-edit': return 'clients';
     case 'quotes': case 'quote': case 'room': return 'quotes';
-    case 'settings': case 'modules': return 'settings';
+    case 'settings': case 'modules': case 'trash': return 'settings';
   }
 }
 
@@ -106,7 +109,7 @@ export const isSectionRoot = (route: Route) =>
  */
 export function nextSection(next: Route, currentSection: Section): Section {
   if (isSectionRoot(next)) return defaultSection(next);
-  if (next.name === 'modules') return 'settings';
+  if (next.name === 'modules' || next.name === 'trash') return 'settings';
   if (currentSection === 'settings') return defaultSection(next);
   return currentSection;
 }
@@ -120,6 +123,7 @@ export function parentRoute(route: Route): Route | null {
     case 'quote': return { name: 'quotes' };
     case 'room': return { name: 'quote', quoteId: route.quoteId };
     case 'modules': return { name: 'settings' };
+    case 'trash': return { name: 'settings' };
     case 'not-found': return HOME;
     default: return null;
   }
@@ -151,6 +155,7 @@ export function destinationLabel(route: Route, lookup: LabelLookup = {}): string
     case 'quotes': return 'Preventivi';
     case 'settings': return 'Impostazioni';
     case 'modules': return 'Moduli';
+    case 'trash': return 'Eliminati';
     case 'client': case 'client-edit': return lookup.clientName?.(route.clientId) || 'Cliente';
     case 'quote': case 'room': return lookup.quoteLabel?.(route.quoteId) || 'Preventivo';
     case 'client-new': return 'Nuovo cliente';
