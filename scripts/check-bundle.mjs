@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 const manifest = JSON.parse(readFileSync('dist/.vite/manifest.json', 'utf8'));
 const initial = new Set();
@@ -21,3 +21,10 @@ const size = [...initial].map(key => gzipSync(readFileSync('dist/' + manifest[ke
 const budget = 250 * 1024;
 console.log(`Initial JavaScript: ${(size / 1024).toFixed(1)} KiB gzip, budget: ${budget / 1024} KiB; PDF separate.`);
 if (size > budget) throw new Error('Initial JavaScript budget exceeded');
+// Storage signing and its credentials are server only (api/): nothing of them may reach the client (#61).
+const serverOnly = /@aws-sdk|@smithy|aws4_request|AWS4-HMAC|AWS_SECRET_ACCESS_KEY|MAINTENANCE_DATABASE_URL/;
+for (const key of Object.keys(manifest)) if (/@aws-sdk|@smithy|api\/_lib/.test(key)) throw new Error(`Server-only module in the client bundle: ${key}`);
+for (const file of readdirSync('dist', { recursive: true }).map(String).filter(name => name.endsWith('.js'))) {
+  if (serverOnly.test(readFileSync('dist/' + file, 'utf8'))) throw new Error(`Server-only storage code in the client bundle: ${file}`);
+}
+console.log('No storage SDK or server credentials in the client bundle.');

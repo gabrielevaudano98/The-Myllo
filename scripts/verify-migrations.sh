@@ -57,6 +57,8 @@ ok "fixture loaded ($N quotes, 2 accounts)"
 for f in $(ls "$ROOT"/database/migrations/*.sql | grep -v '\.down\.sql$' | sort); do
   [ -f "${f%.sql}.down.sql" ] || { echo "FAIL: $(basename "$f") has no .down.sql"; exit 1; }
 done
+# 0006 needs 0004: until that file exists, a test-only stand-in provides what it uses.
+ls "$ROOT"/database/migrations/0004_*.sql >/dev/null 2>&1 || P -f "$ROOT/database/tests/stubs/0004_workspaces_stub.sql" >/dev/null
 for f in $(ls "$ROOT"/database/migrations/*.sql | grep -v '\.down\.sql$' | sort); do P -f "$f" >/dev/null; P -f "$f" >/dev/null; ok "applied twice: $(basename "$f")"; done
 [ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: migration changed existing quote data"; exit 1; }
 ok "existing quote data unchanged after migrations"
