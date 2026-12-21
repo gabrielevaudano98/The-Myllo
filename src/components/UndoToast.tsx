@@ -17,11 +17,18 @@ function UndoToastBody({ id, message, visible, onUndo }: { id: string; message: 
       if (!active || active === document.body || active === button.current) focusFallback().focus({ preventScroll: true });
     };
   }, []);
+  // The toast stays mounted (invisible) while it fades out: hand focus back now and make the button inert,
+  // so a late Enter cannot call onUndo after the window has ended.
+  useEffect(() => {
+    if (visible) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || active === button.current) focusFallback().focus({ preventScroll: true });
+  }, [visible]);
   return (
     <div role="status" className="myllo-toast flex items-center gap-3 px-3 py-1"
       style={{ opacity: visible ? 1 : 0, transition: 'opacity .2s' }}>
       <span className="min-w-0 break-words">{message}</span>
-      <Button ref={button} variant="ghost" className="shrink-0 font-semibold" onClick={() => { onUndo(); toast.dismiss(id); }}>Annulla</Button>
+      <Button ref={button} variant="ghost" disabled={!visible} className="shrink-0 font-semibold" onClick={() => { onUndo(); toast.dismiss(id); }}>Annulla</Button>
     </div>
   );
 }
