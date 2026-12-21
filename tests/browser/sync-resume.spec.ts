@@ -240,7 +240,8 @@ test('#74 a quote numbered by another tab\u2019s replay shows the same number in
   await expect.poll(async () => (await localSnapshot(page)).clients[0].quotes[0].subject).toBe('Modifica dopo la numerazione');
   expect((await localSnapshot(page)).clients[0].quotes[0].quoteNumber).toBe('42');
   await other.getByText(customerName, { exact: true }).click();
-  await expect(other.getByText(/42/).first()).toBeVisible();
+  // Only visible text: the hidden sync timestamp in the header reads "HH:42" at minute 42.
+  await expect(other.getByText(/42/).filter({ visible: true }).first()).toBeVisible();
 });
 
 test('expired fresh session refuses replay and archive refresh, preserving the local queue', async ({ context, page }) => {

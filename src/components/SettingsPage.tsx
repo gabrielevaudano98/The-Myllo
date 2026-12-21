@@ -1,7 +1,7 @@
 import { useSession } from '../contexts/SessionContext';
 import { AccountSecurity } from './AccountSecurity';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ImagePlus, LogOut, Moon, Sun, Monitor, QrCode, Trash2 } from 'lucide-react';
+import { ArrowRight, Building2, FileText, HardDrive, ImagePlus, Info, Layers, LogOut, Moon, Palette, ShieldCheck, Sun, Monitor, QrCode, Trash2, UserRound } from 'lucide-react';
 import { Button, Card, Dialog, InlineStatus, SegmentedControl, TextAreaField, TextField } from '../../components/ui';
 import { CompanyLogo, CompanySettings } from '../../types';
 import { LogoError, LOGO_ERROR_MESSAGES, processLogoFile } from '../domain/companyLogo';
@@ -14,6 +14,7 @@ import type { ThemePreference } from '../utils/theme';
 import '../styles/settings.css';
 import { StoragePanel } from './StoragePanel';
 import { BackLink } from './BackLink';
+import { SettingsNav, type SettingsNavGroup } from './SettingsNav';
 import { APP_VERSION_LABEL } from '../utils/appVersion';
 import { saveStatusView, type SaveState } from '../services/errors';
 import { LEAVE_DISCARD_EVENT } from '../navigation/useWorkspaceRouter';
@@ -39,15 +40,10 @@ const companyFields = [
   { key: 'name', label: 'Ragione sociale', autoComplete: 'organization', wide: true },
   { key: 'address', label: 'Indirizzo', autoComplete: 'street-address' },
   { key: 'city', label: 'Città e CAP', autoComplete: 'address-level2' },
-  { key: 'vat', label: 'Partita IVA', hint: '11 cifre', inputMode: 'numeric' },
+  { key: 'vat', label: 'Partita IVA', placeholder: '11 cifre', inputMode: 'numeric' },
   { key: 'cf', label: 'Codice fiscale', autoComplete: 'off' },
   { key: 'email', label: 'Email o PEC', type: 'email', autoComplete: 'email', spellCheck: false },
   { key: 'phone', label: 'Telefono', type: 'tel', autoComplete: 'tel' },
-] as const;
-
-const sections = [
-  ['account', 'Account'], ['aspetto', 'Aspetto'], ['dati-aziendali', 'Dati aziendali'], ['pdf', 'Preventivo PDF'],
-  ['moduli', 'Moduli riutilizzabili'], ['eliminati', 'Eliminati'], ['sicurezza', 'Sicurezza'], ['dispositivo', 'Dati sul dispositivo'], ['informazioni', 'Informazioni'],
 ] as const;
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onBack, backLabel = 'Home', settings, onSaveSettings, onOpenModules, onOpenTrash }) => {
@@ -162,13 +158,31 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
   const footer = companyFooterLines(values);
   const qr = resolveQrTarget(values.website);
 
+  const groups: SettingsNavGroup[] = [
+    { label: 'Azienda', items: [
+      { id: 'dati-aziendali', label: 'Dati aziendali', icon: Building2, unsaved: sectionDirty('company') },
+      { id: 'pdf', label: 'Preventivo PDF', icon: FileText, unsaved: sectionDirty('pdf') },
+      { id: 'moduli', label: 'Moduli riutilizzabili', icon: Layers },
+    ] },
+    { label: 'Accesso', items: [
+      { id: 'account', label: 'Account', icon: UserRound },
+      { id: 'sicurezza', label: 'Sicurezza', icon: ShieldCheck },
+    ] },
+    { label: 'App', items: [
+      { id: 'aspetto', label: 'Aspetto', icon: Palette },
+      ...(session?.user.id ? [{ id: 'dispositivo', label: 'Spazio sul dispositivo', icon: HardDrive }] : []),
+      ...(onOpenTrash ? [{ id: 'eliminati', label: 'Eliminati', icon: Trash2 }] : []),
+      { id: 'informazioni', label: 'Informazioni', icon: Info },
+    ] },
+  ];
+
   const form = (section: SettingsSection, label: string, save_label: string, children: React.ReactNode) => (
     <form className="settings-form" noValidate onSubmit={event => void save(section, event)} aria-label={label}>
       {children}
-      <div className="settings-save">
+      <div className="settings-save" data-dirty={sectionDirty(section) || undefined}>
         <div className="settings-save__status">{status(section)}</div>
         <div className="settings-save__actions">
-          {sectionDirty(section) && <Button type="button" variant="ghost" onClick={() => discard(section)} disabled={busy}>Scarta modifiche</Button>}
+          {sectionDirty(section) && <Button type="button" variant="ghost" onClick={() => discard(section)} disabled={busy}>Scarta</Button>}
           <Button type="submit" loading={phase[section].kind === 'saving'} disabled={!sectionDirty(section) || busy}>{save_label}</Button>
         </div>
       </div>
@@ -182,112 +196,112 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
         <h1>Impostazioni</h1>
       </div>
       <div className="settings-layout">
-        <nav className="settings-index" aria-label="Sezioni delle impostazioni">
-          <ul>{sections.map(([id, label]) => <li key={id}><a href={`#${id}`}>{label}</a></li>)}</ul>
-        </nav>
+        <SettingsNav groups={groups} />
         <div className="settings-content">
-          <Card id="account" title="Account" headingLevel={2}>
-            <div className="settings-stack">
-              <p className="settings-email">{session?.user.email}</p>
-              <div><Button variant="outline" onClick={() => guard(() => void handleSignOut(), false)} disabled={busy} iconStart={<LogOut size={18} aria-hidden/>}>{signingOut ? 'Uscita in corso…' : 'Esci dall’account'}</Button></div>
-              {logoutError && <InlineStatus tone="danger">{logoutError}</InlineStatus>}
-            </div>
-          </Card>
-
-          <Card id="aspetto" title="Aspetto" description="Si applica subito e resta su questo dispositivo.">
-            <SegmentedControl label="Tema dell’app" hideLabel value={theme} onChange={setTheme} options={[
-              { value: 'light', label: 'Chiaro', icon: <Sun size={18}/> },
-              { value: 'dark', label: 'Scuro', icon: <Moon size={18}/> },
-              { value: 'system', label: 'Sistema', icon: <Monitor size={18}/> },
-            ]}/>
-          </Card>
-
-          <Card id="dati-aziendali" title="Dati aziendali" description="Compaiono in testa e a piè di pagina dei preventivi.">
-            <fieldset disabled={busy} style={{ display: 'contents' }}>
-              {form('company', 'Dati aziendali', 'Salva dati aziendali', <>
-                <div className="settings-fields">
-                  {companyFields.map(field => <TextField key={field.key} id={`settings-${field.key}`} fieldClassName={'wide' in field ? 'settings-wide' : undefined}
-                    label={field.label} hint={'hint' in field ? field.hint : undefined} value={values[field.key] || ''}
-                    type={'type' in field ? field.type : 'text'} autoComplete={'autoComplete' in field ? field.autoComplete : undefined}
-                    inputMode={'inputMode' in field ? field.inputMode : undefined} spellCheck={'spellCheck' in field ? field.spellCheck : undefined}
-                    optional={field.key !== 'name'} error={visibleError('company', field.key)}
-                    onBlur={() => setShown(previous => ({ ...previous, [field.key]: true }))}
-                    onChange={event => change(field.key, event.target.value)}/>)}
-                </div>
-                <div className="settings-logo" role="group" aria-labelledby="settings-logo-label" style={{ display: 'grid', gap: 'var(--space-2)' }}>
-                  <p id="settings-logo-label" style={{ fontWeight: 600 }}>Logo <span className="settings-muted" style={{ fontWeight: 400 }}>(facoltativo)</span></p>
-                  {values.logo ? <img src={values.logo.dataUrl} width={values.logo.width} height={values.logo.height} alt="Anteprima del logo aziendale"
-                    style={{ maxInlineSize: '100%', blockSize: 'auto', maxBlockSize: 96, inlineSize: 'auto', objectFit: 'contain', justifySelf: 'start', background: '#fff', border: '1px solid var(--color-line)', borderRadius: 'var(--radius-sm)', padding: 'var(--space-2)' }}/>
-                    : <p className="settings-muted">Nessun logo: in testa al PDF compare solo il nome dell’azienda.</p>}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-                    <input ref={logoInput} type="file" accept="image/png,image/jpeg" hidden tabIndex={-1} aria-hidden="true" data-testid="settings-logo-file" onChange={event => void pickLogo(event)}/>
-                    <Button id="settings-logo" type="button" variant="outline" loading={logoBusy} iconStart={<ImagePlus size={18} aria-hidden/>}
-                      aria-describedby="settings-logo-hint" onClick={() => logoInput.current?.click()}>{values.logo ? 'Cambia logo' : 'Carica logo'}</Button>
-                    {values.logo && <Button type="button" variant="ghost" iconStart={<Trash2 size={18} aria-hidden/>} onClick={() => { setLogoMessage(''); setLogo(null); }}>Rimuovi</Button>}
+          <div className="settings-group">
+            <Card id="dati-aziendali" title="Dati aziendali" description="Compaiono sui preventivi. Solo la ragione sociale è obbligatoria.">
+              <fieldset disabled={busy} style={{ display: 'contents' }}>
+                {form('company', 'Dati aziendali', 'Salva dati aziendali', <>
+                  <div className="settings-fields">
+                    {companyFields.map(field => <TextField key={field.key} id={`settings-${field.key}`} fieldClassName={'wide' in field ? 'settings-wide' : undefined}
+                      label={field.label} placeholder={'placeholder' in field ? field.placeholder : undefined} value={values[field.key] || ''}
+                      type={'type' in field ? field.type : 'text'} autoComplete={'autoComplete' in field ? field.autoComplete : undefined}
+                      inputMode={'inputMode' in field ? field.inputMode : undefined} spellCheck={'spellCheck' in field ? field.spellCheck : undefined}
+                      error={visibleError('company', field.key)}
+                      onBlur={() => setShown(previous => ({ ...previous, [field.key]: true }))}
+                      onChange={event => change(field.key, event.target.value)}/>)}
                   </div>
-                  <p id="settings-logo-hint" className="settings-muted">PNG o JPEG. Viene ridimensionato (massimo 600×240 px) e salvato insieme ai dati aziendali.</p>
-                  {(logoMessage || visibleError('company', 'logo')) && <InlineStatus tone="danger" live="assertive">{logoMessage || visibleError('company', 'logo')}</InlineStatus>}
-                </div>
-                <div className="letterhead" role="group" aria-label="Anteprima intestazione del PDF">
-                  <p className="letterhead__caption">Così appare in testa al PDF</p>
-                  <div className="letterhead__sheet">
-                    {footer.name || header.length ? <>
-                      <div>
-                        {values.logo && <img src={values.logo.dataUrl} alt="Logo aziendale" style={{ maxInlineSize: 160, maxBlockSize: 64, inlineSize: 'auto', blockSize: 'auto', objectFit: 'contain', marginBlockEnd: 'var(--space-2)' }}/>}
-                        <p className="letterhead__name">{footer.name || 'Ragione sociale'}</p>
-                        <div className="letterhead__lines">{header.map(line => <span key={line}>{line}</span>)}</div>
-                      </div>
-                      <hr className="letterhead__rule"/>
-                      <p className="letterhead__lines">{footer.contacts || 'Aggiungi email o telefono per i contatti'}</p>
-                    </> : <p className="letterhead__empty">Inserisci i dati aziendali per vedere l’intestazione del preventivo.</p>}
-                  </div>
-                </div>
-              </>)}
-            </fieldset>
-          </Card>
-
-          <Card id="pdf" title="Preventivo PDF" description="Sito, termini e nota finale in fondo al documento.">
-            <fieldset disabled={busy} style={{ display: 'contents' }}>
-              {form('pdf', 'Preventivo PDF', 'Salva preferenze PDF', <>
-                <TextField id="settings-website" label="Sito web per il QR code" optional placeholder="https://" inputMode="url" autoComplete="url" spellCheck={false}
-                  hint="Il QR nel PDF aprirà questo indirizzo" value={values.website || ''} error={visibleError('pdf', 'website')}
-                  onBlur={() => setShown(previous => ({ ...previous, website: true }))} onChange={event => change('website', event.target.value)}/>
-                <TextAreaField id="settings-disclaimer" label="Termini e condizioni" optional rows={4} value={values.disclaimer || ''} onChange={event => change('disclaimer', event.target.value)}/>
-                <TextAreaField id="settings-footnote" label="Nota finale" optional rows={3} value={values.footnote || ''} onChange={event => change('footnote', event.target.value)}/>
-                <div className="letterhead" role="group" aria-label="Anteprima piè di pagina del PDF">
-                  <p className="letterhead__caption">Così appare in fondo al PDF</p>
-                  <div className="letterhead__sheet">
-                    {values.disclaimer?.trim() && <p className="letterhead__lines">{values.disclaimer.trim().slice(0, 200)}{values.disclaimer.trim().length > 200 ? '…' : ''}</p>}
-                    {values.footnote?.trim() && <p className="letterhead__lines">{values.footnote.trim()}</p>}
-                    <hr className="letterhead__rule"/>
-                    <div className="letterhead__foot">
-                      <span>{[footer.name, footer.contacts].filter(Boolean).join(' · ') || 'Nome e contatti dell’azienda'}</span>
-                      {qr.ok && <span className="letterhead__qr"><span className="letterhead__qr-box"><QrCode size={28} aria-hidden/></span>{qr.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>}
+                  <div className="settings-logo" role="group" aria-labelledby="settings-logo-label">
+                    <div className="settings-logo__box">
+                      {values.logo ? <img src={values.logo.dataUrl} width={values.logo.width} height={values.logo.height} alt="Anteprima del logo aziendale"/>
+                        : <ImagePlus size={24} aria-hidden/>}
                     </div>
-                    {!qr.ok && <p className="letterhead__empty">{qr.message}</p>}
+                    <div className="settings-logo__body">
+                      <p id="settings-logo-label" className="settings-subtitle">Logo</p>
+                      <p id="settings-logo-hint" className="settings-muted">PNG o JPEG, ridimensionato in automatico</p>
+                      <div className="settings-logo__actions">
+                        <input ref={logoInput} type="file" accept="image/png,image/jpeg" hidden tabIndex={-1} aria-hidden="true" data-testid="settings-logo-file" onChange={event => void pickLogo(event)}/>
+                        <Button id="settings-logo" type="button" variant="outline" loading={logoBusy}
+                          aria-describedby="settings-logo-hint" onClick={() => logoInput.current?.click()}>{values.logo ? 'Cambia logo' : 'Carica logo'}</Button>
+                        {values.logo && <Button type="button" variant="ghost" onClick={() => { setLogoMessage(''); setLogo(null); }}>Rimuovi</Button>}
+                      </div>
+                    </div>
+                    {(logoMessage || visibleError('company', 'logo')) && <InlineStatus className="settings-wide" tone="danger" live="assertive">{logoMessage || visibleError('company', 'logo')}</InlineStatus>}
                   </div>
-                </div>
-              </>)}
-            </fieldset>
-          </Card>
+                  <div className="letterhead" role="group" aria-label="Anteprima intestazione del PDF">
+                    <p className="letterhead__caption">Così appare in testa al PDF</p>
+                    <div className="letterhead__sheet">
+                      {footer.name || header.length ? <>
+                        <div>
+                          {values.logo && <img src={values.logo.dataUrl} alt="Logo aziendale" className="letterhead__logo"/>}
+                          <p className="letterhead__name">{footer.name || 'Ragione sociale'}</p>
+                          <div className="letterhead__lines">{header.map(line => <span key={line}>{line}</span>)}</div>
+                        </div>
+                        <hr className="letterhead__rule"/>
+                        <p className="letterhead__lines">{footer.contacts || 'Aggiungi email o telefono per i contatti'}</p>
+                      </> : <p className="letterhead__empty">Inserisci i dati aziendali per vedere l’intestazione del preventivo.</p>}
+                    </div>
+                  </div>
+                </>)}
+              </fieldset>
+            </Card>
 
-          <Card id="moduli" title="Moduli riutilizzabili" description={`${settings.savedModules?.length ?? 0} ${settings.savedModules?.length === 1 ? 'modello' : 'modelli'} per i preventivi`}>
-            <div className="settings-stack">
-              {hasChanges && <InlineStatus tone="info">Le modifiche non salvate restano in bozza finché torni qui.</InlineStatus>}
-              <div><Button variant="outline" disabled={busy} onClick={() => { draftStore.set(accountId, dirty); onOpenModules(); }} iconEnd={<ArrowRight size={17} aria-hidden/>}>Gestisci moduli</Button></div>
-            </div>
-          </Card>
+            <Card id="pdf" title="Preventivo PDF" description="Cosa aggiungere in fondo al documento. Tutto facoltativo.">
+              <fieldset disabled={busy} style={{ display: 'contents' }}>
+                {form('pdf', 'Preventivo PDF', 'Salva preferenze PDF', <>
+                  <TextField id="settings-website" label="Sito web per il QR code" placeholder="https://" inputMode="url" autoComplete="url" spellCheck={false}
+                    value={values.website || ''} error={visibleError('pdf', 'website')}
+                    onBlur={() => setShown(previous => ({ ...previous, website: true }))} onChange={event => change('website', event.target.value)}/>
+                  <TextAreaField id="settings-disclaimer" label="Termini e condizioni" rows={4} value={values.disclaimer || ''} onChange={event => change('disclaimer', event.target.value)}/>
+                  <TextAreaField id="settings-footnote" label="Nota finale" rows={3} value={values.footnote || ''} onChange={event => change('footnote', event.target.value)}/>
+                  <div className="letterhead" role="group" aria-label="Anteprima piè di pagina del PDF">
+                    <p className="letterhead__caption">Così appare in fondo al PDF</p>
+                    <div className="letterhead__sheet">
+                      {values.disclaimer?.trim() && <p className="letterhead__lines">{values.disclaimer.trim().slice(0, 200)}{values.disclaimer.trim().length > 200 ? '…' : ''}</p>}
+                      {values.footnote?.trim() && <p className="letterhead__lines">{values.footnote.trim()}</p>}
+                      <hr className="letterhead__rule"/>
+                      <div className="letterhead__foot">
+                        <span>{[footer.name, footer.contacts].filter(Boolean).join(' · ') || 'Nome e contatti dell’azienda'}</span>
+                        {qr.ok && <span className="letterhead__qr"><span className="letterhead__qr-box"><QrCode size={28} aria-hidden/></span>{qr.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>}
+                      </div>
+                      {!qr.ok && <p className="letterhead__empty">{qr.message}</p>}
+                    </div>
+                  </div>
+                </>)}
+              </fieldset>
+            </Card>
 
-          {onOpenTrash && <Card id="eliminati" title="Eliminati" description="Clienti e preventivi eliminati negli ultimi 30 giorni: ripristino o eliminazione definitiva.">
-            <div><Button variant="outline" disabled={busy} onClick={() => { draftStore.set(accountId, dirty); onOpenTrash(); }} iconEnd={<ArrowRight size={17} aria-hidden/>}>Apri Eliminati</Button></div>
-          </Card>}
+            <Card id="moduli" title="Moduli riutilizzabili" description={`${settings.savedModules?.length ?? 0} ${settings.savedModules?.length === 1 ? 'modello pronto' : 'modelli pronti'} da inserire nei preventivi`}
+              actions={<Button variant="outline" disabled={busy} onClick={() => { draftStore.set(accountId, dirty); onOpenModules(); }} iconEnd={<ArrowRight size={17} aria-hidden/>}>Gestisci moduli</Button>}>
+              {hasChanges && <InlineStatus tone="info" quiet>Le modifiche non salvate restano in bozza finché torni qui.</InlineStatus>}
+            </Card>
+          </div>
 
-          <div id="sicurezza"><AccountSecurity /></div>
-          {session?.user.id && <div id="dispositivo"><StoragePanel userId={session.user.id} /></div>}
+          <div className="settings-group">
+            <Card id="account" title="Account" description={session?.user.email}
+              actions={<Button variant="outline" onClick={() => guard(() => void handleSignOut(), false)} disabled={busy} iconStart={<LogOut size={18} aria-hidden/>}>{signingOut ? 'Uscita in corso…' : 'Esci dall’account'}</Button>}>
+              {logoutError && <InlineStatus tone="danger">{logoutError}</InlineStatus>}
+            </Card>
 
-          <Card id="informazioni" title="Informazioni">
-            <p className="settings-muted">Versione dell’app: <span data-testid="app-version">{APP_VERSION_LABEL}</span></p>
-          </Card>
+            <div id="sicurezza"><AccountSecurity /></div>
+          </div>
+
+          <div className="settings-group">
+            <Card id="aspetto" title="Aspetto" description="Si applica subito e resta su questo dispositivo.">
+              <SegmentedControl label="Tema dell’app" hideLabel value={theme} onChange={setTheme} options={[
+                { value: 'light', label: 'Chiaro', icon: <Sun size={18}/> },
+                { value: 'dark', label: 'Scuro', icon: <Moon size={18}/> },
+                { value: 'system', label: 'Sistema', icon: <Monitor size={18}/> },
+              ]}/>
+            </Card>
+
+            {session?.user.id && <div id="dispositivo"><StoragePanel userId={session.user.id} /></div>}
+
+            {onOpenTrash && <Card id="eliminati" title="Eliminati" description="Clienti e preventivi degli ultimi 30 giorni, da ripristinare o eliminare per sempre."
+              actions={<Button variant="outline" disabled={busy} onClick={() => { draftStore.set(accountId, dirty); onOpenTrash(); }} iconEnd={<ArrowRight size={17} aria-hidden/>}>Apri Eliminati</Button>}/>}
+
+            <Card id="informazioni" title="Informazioni" description={<>Versione dell’app: <span data-testid="app-version">{APP_VERSION_LABEL}</span></>}/>
+          </div>
         </div>
       </div>
       <Dialog open={pending !== null} onClose={() => setPending(null)} role="alertdialog" variant="sheet" title="Uscire senza salvare?"
