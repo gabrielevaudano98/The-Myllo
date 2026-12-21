@@ -1,0 +1,36 @@
+{
+  "_note": "Synthetic IndexedDB content as written by Myllo 0.0.3 (DB_VERSION 2, QUEUE_FORMAT_VERSION 1). No real customer data. Queue entries are listed in insertion order (autoIncrement keys 1..n).",
+  "dbVersion": 2,
+  "stores": {
+    "clients": [
+      { "id": "c1", "name": "Cliente legacy", "address": "", "city": "", "zip": "", "province": "", "taxId": "", "email": "", "phone": "", "createdAt": "2025-01-01T00:00:00.000Z" },
+      { "id": "c2", "name": "Cliente offline", "address": "", "city": "", "zip": "", "province": "", "taxId": "", "email": "", "phone": "", "createdAt": "2025-02-01T00:00:00.000Z", "pdfLanguage": "it" },
+      { "id": "c3", "name": "Cliente in attesa", "address": "", "city": "", "zip": "", "province": "", "taxId": "", "email": "", "phone": "", "createdAt": "2025-03-01T00:00:00.000Z", "synced": "rev-c3" }
+    ],
+    "quotes": [
+      { "id": "q2", "client_id": "c2", "quote_data": { "id": "q2", "subject": "Tinteggiatura soggiorno", "date": "2025-02-02", "type": "interni", "discount": 0, "totalCost": 120, "rooms": [{ "id": "r1", "name": "Soggiorno", "referencePhotos": [{ "id": "p1", "name": "foto.png", "blobRef": "h-photo-1" }] }] } }
+    ],
+    "settings": [
+      { "id": "main", "data": { "companyName": "Impresa sintetica" }, "synced": "rev-settings-1" },
+      { "id": "__myllo_snapshot_token", "revision": 7 }
+    ],
+    "blobs": [
+      { "hash": "h-photo-1", "dataUrl": "data:image/png;base64,AAAA", "size": 26 },
+      { "hash": "h-future-only", "dataUrl": "data:image/png;base64,BBBB", "size": 26 }
+    ]
+  },
+  "queue": [
+    { "type": "createClient", "payload": { "client": { "id": "c1", "name": "Cliente legacy" } }, "ts": 1735689600000 },
+    { "v": 1, "type": "createClient", "payload": { "client": { "id": "c2", "name": "Cliente offline", "pdfLanguage": "it" } }, "keys": ["client:c2"], "ts": 1738368000000 },
+    { "v": 1, "type": "createQuote", "payload": { "clientId": "c2", "quote": { "id": "q2", "subject": "Tinteggiatura soggiorno", "rooms": [{ "id": "r1", "referencePhotos": [{ "id": "p1", "name": "foto.png", "blobRef": "h-photo-1" }] }] } }, "keys": ["client:c2", "quote:q2"], "ts": 1738368001000 },
+    { "v": 1, "type": "updateQuote", "payload": { "quote": { "id": "q2", "subject": "Tinteggiatura soggiorno e corridoio", "rooms": [] } }, "keys": ["quote:q2", "client:c2"], "ts": 1738368002000 },
+    { "v": 1, "type": "deleteQuote", "payload": { "quoteId": "q-old" }, "keys": ["quote:q-old"], "ts": 1738368003000 },
+    { "v": 1, "type": "updateClient", "payload": { "client": { "id": "c3", "name": "Cliente in attesa" } }, "keys": ["client:c3"], "ts": 1738368004000, "attempts": 2, "nextAttemptAt": 4102444800000, "lastError": "503" },
+    { "v": 1, "type": "upsertCompanySettings", "payload": { "settings": { "companyName": "Impresa sintetica" } }, "keys": ["settings"], "ts": 1738368005000, "base": "rev-settings-0", "attempts": 1, "lastError": "MYLLO_REVISION_CONFLICT", "blocked": { "reason": "conflict", "at": 1738368006000, "code": "MYLLO_REVISION_CONFLICT" } },
+    { "v": 1, "type": "restoreClient", "payload": { "clientId": "c-trash" }, "keys": ["client:c-trash"], "ts": 1738368007000 },
+    { "v": 1, "type": "purgeQuote", "payload": { "quoteId": "q-trash" }, "keys": ["quote:q-trash"], "ts": 1738368008000 },
+    { "v": 1, "type": "finalizeQuote", "payload": { "quoteId": "q9", "photo": { "blobRef": "h-future-only" } }, "keys": ["quote:q9"], "ts": 1738368009000 },
+    { "v": 1, "type": "updateQuote", "payload": { "quote": { "id": "q9", "subject": "Dopo un'operazione sconosciuta" } }, "keys": ["quote:q9"], "ts": 1738368010000 },
+    { "v": 2, "type": "createClient", "payload": { "client": { "id": "c-future" } }, "keys": ["client:c-future"], "ts": 1738368011000 }
+  ]
+}
