@@ -1,5 +1,5 @@
-import { Client, ClientInfo, Quote, QuoteType, UnreadableQuote } from '../../../types';
-import { isFiniteNumber, isNonEmptyString, isPlainObject, optional, PlainObject } from './guards';
+import { QuoteType, type Client, type ClientInfo, type Quote, type UnreadableQuote } from '../../../types.ts';
+import { isFiniteNumber, isNonEmptyString, isPlainObject, optional, type PlainObject } from './guards.ts';
 
 // Runtime contracts for everything read from outside the running code: rows
 // from the Neon Data API, JSON payloads (quote_data, settings) and IndexedDB

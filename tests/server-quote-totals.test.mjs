@@ -229,3 +229,65 @@ test('the module makes no network calls and imports no browser or network code',
   walk(new URL('../api/_lib/quoteTotals.ts', import.meta.url));
   assert.ok(seen.size > 3);
 });
+
+// ---------------------------------------------------------------------------
+// #59: stored documents with `pricing` (schemaVersion 2).
+// ---------------------------------------------------------------------------
+import { quotePricing } from '../src/domain/quote.ts';
+
+const withPricing = (pricing, workItems = fixtures.GENERICA.workItems) =>
+  ({ ...stored(generic(workItems, { pricing })), schemaVersion: 2 });
+
+test('server recomputes VAT, deposit and balance exactly like the editor', () => {
+  const doc = withPricing({ vat: { mode: 'rate', ratePct: 22 }, discount: { kind: 'percent', pct: 10 }, roundTo: 20000, payment: { depositPct: 30 }, validityDays: 30 });
+  const result = recomputeStoredQuote(doc);
+  assert.equal(result.ok, true, result.reason);
+  const b = quotePricing(doc);
+  assert.deepEqual(result.totals, {
+    subtotalCents: b.subtotalCents, discountCents: b.discountCents, roundingCents: b.roundingCents, netCents: 20000,
+    vatCents: 4400, totalCents: 24400, vatMode: 'rate', vatRatePct: 22, depositCents: 7320, balanceCents: 17080,
+  });
+  assert.equal(verifyClientTotal(doc, 24400).ok, true);
+  // The net (VAT-free) total is not the document total any more: refused.
+  expectFail(verifyClientTotal(doc, 20000), 'QUOTE_TOTAL_MISMATCH');
+});
+
+test('forfettario and IVA esclusa compute no VAT; optional rows never reach the total', () => {
+  const items = [...fixtures.GENERICA.workItems, { id: 'o', name: 'Opzione', price: 500, qty: 1, billing: 'per_piece', optional: true }];
+  for (const mode of ['forfettario', 'esclusa']) {
+    const result = recomputeStoredQuote(withPricing({ vat: { mode } }, items));
+    assert.equal(result.ok, true, result.reason);
+    assert.equal(result.totals.vatCents, 0);
+    assert.equal(result.totals.totalCents, result.totals.netCents);
+    assert.equal(result.totals.subtotalCents, recomputeStoredQuote(stored(fixtures.GENERICA)).totals.subtotalCents);
+  }
+});
+
+test('pricing values out of range are not finalizable; malformed pricing is invalid data', () => {
+  for (const pricing of [
+    { vat: { mode: 'rate', ratePct: 0 } },
+    { vat: { mode: 'rate', ratePct: 120 } },
+    { vat: { mode: 'esclusa' }, discount: { kind: 'percent', pct: 101 } },
+    { vat: { mode: 'esclusa' }, discount: { kind: 'amount', cents: 99_999_999 } },
+    { vat: { mode: 'esclusa' }, roundTo: 99_999_999 },
+    { vat: { mode: 'esclusa' }, payment: { depositCents: 99_999_999 } },
+    { vat: { mode: 'esclusa' }, payment: { depositPct: 150 } },
+    { vat: { mode: 'esclusa' }, validityDays: 0 },
+    { vat: { mode: 'esclusa' }, discount: { kind: 'amount', cents: 10.5 } },
+  ]) expectFail(recomputeStoredQuote(withPricing(pricing)), 'QUOTE_NOT_FINALIZABLE');
+  for (const pricing of [
+    'x', [], { vat: 'rate' }, { vat: { mode: 'gratis' } }, { vat: { mode: 'rate' } }, { vat: { mode: 'rate', ratePct: '22' } },
+    { vat: { mode: 'esclusa' }, discount: { kind: 'gift', cents: 1 } }, { vat: { mode: 'esclusa' }, payment: { depositPct: '30' } },
+    JSON.parse('{"vat":{"mode":"esclusa"},"__proto__":{"x":1}}'),
+  ]) expectFail(recomputeStoredQuote({ ...withPricing({ vat: { mode: 'esclusa' } }), pricing }), 'QUOTE_DATA_INVALID');
+  expectFail(recomputeStoredQuote(withPricing({ vat: { mode: 'esclusa' } }, [{ id: 'x', name: 'x', price: 1, billing: 'fixed', optional: 'yes' }])), 'QUOTE_DATA_INVALID');
+});
+
+test('new units are priced like the others on the server', () => {
+  const result = recomputeStoredQuote(stored(generic([
+    { id: 'm', name: 'Battiscopa', price: 6.5, qty: 23.6, billing: 'per_m' },
+    { id: 'p', name: 'Placche', price: 3.2, qty: 14, billing: 'per_piece' },
+  ])));
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.totals.totalCents, 15340 + 4480);
+});

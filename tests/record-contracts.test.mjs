@@ -94,3 +94,31 @@ test('quotes whose client is missing or invalid, and quotes without any id, are 
   assert.ok(mapped.orphanQuotes.includes(noId));
   assert.ok(mapped.orphanQuotes.some(q => q && q.id === 'q-lost'));
 });
+
+test('#59: requiredQuoteSchemaVersion marks only documents a 0.0.3 build would price differently', () => {
+  assert.equal(c.SUPPORTED_QUOTE_SCHEMA_VERSION, 2);
+  for (const doc of [{}, null, { rooms: [] }, { workItems: [{ billing: 'fixed' }, { billing: 'per_hour' }] }, { rooms: [{ extras: [{ type: 'per_sqm' }] }] }]) {
+    assert.equal(c.requiredQuoteSchemaVersion(doc), 1, JSON.stringify(doc));
+  }
+  for (const doc of [
+    { pricing: { vat: { mode: 'esclusa' } } },
+    { workItems: [{ billing: 'fixed', optional: true }] },
+    { workItems: [{ billing: 'fixed', optional: false }] }, // key kept: never steps back to 1
+    { workItems: [{ billing: 'per_m' }] },
+    { rooms: [{ extras: [{ type: 'per_piece' }] }] },
+    { rooms: [{ extras: [{ type: 'fixed', optional: true }] }] },
+  ]) assert.equal(c.requiredQuoteSchemaVersion(doc), 2, JSON.stringify(doc));
+});
+
+test('#59: a version 2 document is readable here and keeps its pricing; a 0.0.3 build (max 1) keeps it read-only', () => {
+  const doc = { id: 'q2', schemaVersion: 2, type: 'GENERICA', workItems: [{ billing: 'per_m', optional: true }], pricing: { vat: { mode: 'forfettario' } } };
+  assert.equal(c.inspectQuoteRecord(doc), null);
+  const parsed = c.parseQuoteRow({ id: 'q2', client_id: 'c', quote_data: doc });
+  assert.equal(parsed.kind, 'quote');
+  assert.deepEqual(parsed.quote.pricing, doc.pricing);
+  // The 0.0.3 rule, unchanged: version above its maximum → future-version, shown read-only (ADR 0008).
+  const legacyMax = 1;
+  assert.ok(doc.schemaVersion > legacyMax);
+  assert.equal(c.inspectQuoteRecord({ ...doc, schemaVersion: c.SUPPORTED_QUOTE_SCHEMA_VERSION + 1 }).reason, 'future-version');
+  for (const pricing of ['x', [], { vat: 'rate' }]) assert.equal(c.inspectQuoteRecord({ ...doc, pricing }).reason, 'invalid-shape');
+});
