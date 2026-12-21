@@ -11,7 +11,7 @@ const ui = ['**/pages/**', '**/pages', '**/services/**', '**/services', '**/hook
 const adapters = ['**/integrations/**', '**/integrations'];
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'android/**', 'ios/**', 'public/**', 'playwright-report*/**', 'test-results*/**', 'tests/**', '**/*.d.ts', 'pw.*.config.ts'] },
+  { ignores: ['dist/**', 'perf-dist/**', 'perf-results/**', 'node_modules/**', 'android/**', 'ios/**', 'public/**', 'playwright-report*/**', 'test-results*/**', 'tests/**', '**/*.d.ts', 'pw.*.config.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

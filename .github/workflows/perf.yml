@@ -1,0 +1,30 @@
+name: Performance baseline
+# Core Web Vitals with 100 and 1000 synthetic clients (#49). Not a required check: timings depend on the runner.
+# Run it by hand or weekly; the JSON result is kept as an artifact. See docs/PERFORMANCE-BASELINE.md.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
+permissions:
+  contents: read
+jobs:
+  perf:
+    name: perf
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run test:perf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-baseline
+          path: perf-results/baseline.json
+          if-no-files-found: ignore
+          retention-days: 90

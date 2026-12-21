@@ -21,7 +21,7 @@ Tornano indietro insieme al deployment. L'invio e-mail ha idempotenza (`sendIdem
 Le build iOS/Android non tornano indietro con Vercel. Il contenuto web è quello servito/impacchettato; se impacchettato, serve una nuova build e un nuovo invio agli store. Residuo: la procedura store non è automatizzata.
 
 ## 5. Pipeline
-Se un controllo CI blocca un rilascio urgente, non aggirarlo con `--no-verify` o disabilitando il job: correggere o fare revert. L'audit delle dipendenze è oggi solo informativo (vedi ADR 0005).
+Se un controllo CI blocca un rilascio urgente, non aggirarlo con `--no-verify` o disabilitando il job: correggere o fare revert. L'audit delle dipendenze di produzione (`npm audit --audit-level=high --omit=dev`) è un passo bloccante: una vulnerabilità high/critical si corregge aggiornando la dipendenza, non togliendo il passo (vedi [CI-CD.md](CI-CD.md)).
 
 ## Fonti
 Vercel, [Instant Rollback](https://vercel.com/docs/instant-rollback); MDN, [IndexedDB: IDBFactory.open e VersionError](https://developer.mozilla.org/en-US/docs/Web/API/IDBFactory/open); Neon, [Backup & restore](https://neon.com/docs/introduction/branch-restore).

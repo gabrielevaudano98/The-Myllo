@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
 const rule = config.headers.find(item => item.source === '/(.*)');
 const headers = Object.fromEntries(rule.headers.map(({ key, value }) => [key, value]));
-const csp = Object.fromEntries(headers['Content-Security-Policy-Report-Only'].split(';').map(part => part.trim()).filter(Boolean).map(part => {
+const csp = Object.fromEntries((headers['Content-Security-Policy'] ?? headers['Content-Security-Policy-Report-Only']).split(';').map(part => part.trim()).filter(Boolean).map(part => {
   const [name, ...values] = part.split(/\s+/);
   return [name, values];
 }));
@@ -33,7 +33,8 @@ test('framing and upgrades are locked down', () => {
   assert.deepEqual(csp['frame-ancestors'], ["'none'"]);
   assert.equal(headers['X-Frame-Options'], 'DENY');
   // Report-Only first: browsers ignore upgrade-insecure-requests in this mode, so it is added when the policy is enforced.
-  assert.ok(!('upgrade-insecure-requests' in csp));
+  if ('Content-Security-Policy-Report-Only' in headers) assert.ok(!('upgrade-insecure-requests' in csp));
+  else assert.ok('upgrade-insecure-requests' in csp);
 });
 test('privacy and hardening headers are present', () => {
   assert.equal(headers['Referrer-Policy'], 'strict-origin-when-cross-origin');

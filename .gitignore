@@ -28,3 +28,5 @@ playwright-report/
 test-results/
 playwright-report-visual/
 test-results-visual/
+perf-dist/
+perf-results/
