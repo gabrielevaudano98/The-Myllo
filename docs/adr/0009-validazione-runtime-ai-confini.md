@@ -20,5 +20,7 @@ I test di contratto dei repository (`tests/repository-contract.test.mjs`) usano 
 ## Rivalutazione
 Rivedere Zod se i confini superano ~15 forme distinte, o se il payload del preventivo (stanze, extra, foto) deve essere validato in profondità: in quel caso misurare il costo in gzip e usare solo `passthrough`.
 
-## Residuo
-Il raggruppamento per feature (auth, clients, quotes, catalog, settings) non è fatto: troppo conflittuale con le modifiche in corso su `db.ts`/`offline.ts`.
+## Integrazione
+`db.ts` non ha più mappature proprie: `getClientsWithQuotes` usa `mapClientRows` e `inspectQuoteRecord` è riesportato da `contracts/records`. Righe malformate (campi di tipo errato, data non valida) sono riparate con i default storici; payload non comprensibili restano intatti in sola lettura; righe senza id o senza cliente non mandano in errore l'archivio. I campi sconosciuti dentro `quote_data` non vengono rimossi (i parser non mutano). Gli errori remoti restano espliciti (stato HTTP preservato). Le richieste verso `api/` hanno validazione manuale a tipo/formato per endpoint, coperta da `tests/api-boundary-security.test.mjs`.
+
+Il raggruppamento per feature è deciso in ADR 0010.

@@ -258,6 +258,20 @@ Un solo albero per livello, nessun alias di re-export, nessun modulo senza impor
 | `src/constants/` | `defaults.ts` (impostazioni) e `rooms.ts` (preset stanze e pitture, ex `constants.ts` alla radice) |
 | `types.ts` (radice) | contratto dati unico (Quote, Client, CompanySettings…); l'alias `src/types.ts` e le dichiarazioni ambient `*.d.ts` duplicate sono stati rimossi. Resta alla radice perché lo importano ~80 file e i test Node (`../types.ts`): spostarlo è un codemod a parte quando i rami aperti sono integrati |
 
+### Confini di feature e responsabilità (#37, ADR 0010)
+Il raggruppamento per feature è **logico**: nessun file viene spostato (evita conflitti con i rami aperti e con `types.ts`, usato da ~80 file). La mappa autorevole è `docs/feature-map.json`; `tests/architecture.test.mjs` fallisce se un file sotto `src/{components,pages,hooks,domain,services,navigation,contexts,integrations}` non appartiene esattamente a una feature, o se un pattern non corrisponde più a nulla.
+
+| Feature | Perimetro | Responsabile |
+|---|---|---|
+| auth | `services/auth.ts`, `SessionContext`, `useAuth`, `Login`, `AccountSecurity`, `integrations/neon` | Sol |
+| clients | `ClientForm`, `ClientDetails`, `Dashboard`, `useClientData`, `domain/{clientSort,customer,deferredDeletion,deleteConfirmation}`, `archiveSnapshot/archiveContract`, `services/contracts` | Terra + Sol |
+| quotes | wizard/editor/stanze/PDF/email, `QuoteEditor`, `QuotesArchive`, `Home`, domini di calcolo e invio, `pdfService`, `translation` | Terra + Luna |
+| catalog | `ModulesSettings*`, `domain/modules`, `domain/moduleEditor` | Terra |
+| settings | `SettingsPage`, `StoragePanel`, `SettingsScreen`, `domain/settings*`, `preferences` | Terra + Sol |
+| shared | layout, navigazione, errori, `offline`/`db` (adapter trasversali), `syncRetry`, formattazione | Astra |
+
+Regole di confine: (1) la UI raggiunge Neon solo tramite `src/services` (ESLint + test); (2) ogni dato che entra da Data API, IndexedDB o JSON salvato passa dai validatori di `src/services/contracts` (ADR 0009); (3) le richieste ai endpoint `api/` sono validate lato server (tipi, formato id/email/PDF, dimensioni, idempotenza: `tests/api-boundary-security.test.mjs`).
+
 ## Roadmap incrementale e rischi aperti
 
 Ordine logico dei confini, non un nuovo elenco di prenotazioni. Le parti già integrate **non vanno rifatte**: i residui sono distinti dai checkpoint. Vedi anche ADR 0005, 0006–0008.

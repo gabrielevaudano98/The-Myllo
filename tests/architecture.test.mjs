@@ -133,3 +133,23 @@ test('auth adapter: token, missing session and SDK failure (no backend)', async 
   assert.deepEqual(events, ['SIGNED_OUT']);
   assert.equal(typeof data.subscription.unsubscribe, 'function');
 });
+
+// #37 / ADR 0010: logical feature grouping (auth, clients, quotes, catalog, settings, shared) without moving files.
+test('every source file belongs to exactly one documented feature', () => {
+  const map = JSON.parse(read('docs/feature-map.json'));
+  assert.deepEqual(Object.keys(map.features).sort(), ['auth', 'catalog', 'clients', 'quotes', 'settings', 'shared']);
+  for (const [name, feature] of Object.entries(map.features)) {
+    assert.ok(feature.owner, `${name} has an owner`);
+    const all = map.roots.flatMap(sources);
+    for (const pattern of feature.files) assert.ok(all.some(file => new RegExp(pattern).test(file)), `${name}: pattern ${pattern} matches nothing (stale map)`);
+  }
+  for (const file of map.roots.flatMap(sources)) {
+    const owners = Object.entries(map.features).filter(([, f]) => f.files.some(p => new RegExp(p).test(file))).map(([name]) => name);
+    assert.equal(owners.length, 1, `${file} must belong to exactly one feature in docs/feature-map.json (found: ${owners.join(', ') || 'none'})`);
+  }
+});
+
+test('feature boundary: the auth feature owns every Neon client import', () => {
+  const importers = sources('src').filter(file => specifiers(read(file)).some(spec => /integrations\/neon\/client$/.test(spec)));
+  for (const file of importers) assert.ok(file.startsWith('src/services/'), `${file} reaches Neon outside the services adapters`);
+});
