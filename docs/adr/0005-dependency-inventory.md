@@ -1,25 +1,27 @@
 # ADR 0005 — Inventario di dipendenze e codice duplicato, piano di migrazione (#27, #37)
 
-Stato: inventario misurato su `wt-g35` (grep sugli import, `npm audit --omit=dev`), aggiornato dopo #37 (§4). Da rieseguire a ogni tranche.
+Stato: inventario storico prima di #37 (grep sugli import, `npm audit --omit=dev`) reconciliato con `package.json` e `package-lock.json` su `9def36d` dopo #159. Le sezioni 1–3 distinguono rilevazione e piano; §4 registra il risultato. Non è stato ripetuto l'audit remoto in questa revisione documentale.
 
 ## 1. Dipendenze di produzione
-`@neon/neon-js` fornisce sia Auth sia il client Data API (`integrations/neon/client.ts`, import da `@neon/neon-js/supabase`: compatibilità API, non il pacchetto Supabase).
+`@neon/neon-js` fornisce sia Auth sia il client Data API (`src/integrations/neon/client.ts`, import da `@neon/neon-js/supabase`: compatibilità API, non il pacchetto Supabase).
 
 | Pacchetto | Import nel codice | Valutazione |
 |---|---|---|
 | react, react-dom, lucide-react, react-hot-toast | sì | usati |
 | @neon/neon-js, jspdf, jspdf-autotable, qrcode | sì | usati (PDF in chunk lazy) |
-| tailwindcss, autoprefixer, postcss | config | tooling di build: spostare in `devDependencies` |
-| sharp, @capacitor/assets, @capacitor/cli | nessuno nel codice (script/tooling nativo) | tooling: `devDependencies` |
-| `@supabase/supabase-js`, `@supabase/auth-ui-react`, `@supabase/auth-ui-shared` | **nessuno** | **inutilizzati** (l'adapter è Neon): rimuovere |
+| tailwindcss, autoprefixer, postcss | config | tooling di build, già in `devDependencies` |
+| sharp, @capacitor/assets, @capacitor/cli | test/script/tooling nativo | già in `devDependencies` |
+| `@supabase/supabase-js`, `@supabase/auth-ui-react`, `@supabase/auth-ui-shared` | **nessuno** | **rimossi** da dipendenze dirette (l'adapter è Neon) |
 | `@capacitor/core`, `ios`, `android` | nessun import TS; usati dai progetti nativi `ios/`, `android/` | tenere finché c'è distribuzione nativa; decisione prodotto |
 
 Lockfile doppi: `package-lock.json` (CI, `npm ci`) e `pnpm-lock.yaml` + `pnpm-workspace.yaml` (README dice pnpm). Scegliere uno; CI usa npm. Dev: `@dyad-sh/react-vite-component-tagger` è tooling del generatore originale, valutare la rimozione. `@types/react` 18 con React 19: allineare.
 
-### Audit (`npm audit --omit=dev`, 2026-12-20)
-32 advisory (6 critical, 15 high, 11 moderate), quasi tutte transitive del tooling nativo (`@capacitor/cli` → `tar`, `@trapezedev/project`, `tmp`, `ws`, `xmldom`). Dirette in runtime: `jspdf` (critical, via `dompurify`) e `jspdf-autotable`, `postcss`, `sharp`. Il passo CI `npm audit --audit-level=high --omit=dev` è quindi `continue-on-error` (solo report). Spostare tooling in `devDependencies` elimina gran parte del rumore dall'audit di produzione; l'aggiornamento di `jspdf` richiede il test del PDF (suite di confronto esistente). Quando i critical runtime sono zero, togliere `continue-on-error`.
+### Audit storico, precedente a #159 (`npm audit --omit=dev`, 2026-12-20)
+32 advisory (6 critical, 15 high, 11 moderate), quasi tutte transitive del tooling nativo (`@capacitor/cli` → `tar`, `@trapezedev/project`, `tmp`, `ws`, `xmldom`). Dirette in runtime: `jspdf` (critical, via `dompurify`) e `jspdf-autotable`, `postcss`, `sharp`. Il passo CI `npm audit --audit-level=high --omit=dev` è quindi `continue-on-error` (solo report). Spostare tooling in `devDependencies` elimina gran parte del rumore dall'audit di produzione; l'aggiornamento di `jspdf` richiede il test del PDF (suite di confronto esistente). La nuova composizione delle dipendenze richiede una nuova misurazione; questi numeri non descrivono necessariamente il baseline. Quando l'audit high/critical runtime passa, togliere `continue-on-error` (#35).
 
-## 2. Codice duplicato: `components/` vs `src/components/`
+## 2. Inventario storico del codice duplicato (prima di #159)
+
+La tabella motiva la migrazione già eseguita; non rappresenta doppioni ancora presenti. Esito e residui nel §4.
 | File | `components/` | `src/components/` | Azione |
 |---|---|---|---|
 | Button, ClientForm, ModulesManager, PdfViewerModal | implementazione (4–434 righe) | re-export di 2 righe | spostare l'implementazione in `src/components`, eliminare il re-export |
@@ -28,7 +30,7 @@ Lockfile doppi: `package-lock.json` (CI, `npm ci`) e `pnpm-lock.yaml` + `pnpm-wo
 | SwipeToDelete | solo qui, non importato | — | rimuovere se confermato morto |
 | `components/ui/` (10 primitivi) vs `src/components/ui/NumberInput.tsx` | primitivi canonici | duplicato di `NumberInput` | un solo albero: `src/components/ui` (barrel invariato), codemod sugli import |
 
-## 3. Piano strangler incrementale (per #37)
+## 3. Piano strangler incrementale (per #37; stato nel §4)
 Ogni passo è una PR piccola, con `lint`, `typecheck`, test e build verdi, senza cambiare comportamento, compatibile con dati e coda esistenti.
 
 1. **Pulizia a rischio zero** (nessun effetto runtime): rimuovere i 3 pacchetti `@supabase/*`, file morti (`components/QuoteTypeModal.tsx`, `SwipeToDelete` se confermato), unificare lockfile; spostare tooling in `devDependencies`. Rollback: revert PR.
@@ -40,10 +42,10 @@ Ogni passo è una PR piccola, con `lint`, `typecheck`, test e build verdi, senza
 
 Regole trasversali: nessuna migrazione dati distruttiva senza backup verificato; ogni migrazione ha fixture e test; il rollback di ogni passo è il revert (vedi `ROLLBACK.md`).
 
-## 4. Stato dopo la tranche #37 (`wt-h37`)
+## 4. Stato dopo #159 (baseline `9def36d`)
 Eseguiti i passi 1, 2 e 3 (parte `QuoteEditor`) e l'inizio del 5; misure con il grafo degli import (`tests/architecture.test.mjs`).
 
-**Dipendenze** (solo `package.json`; `package-lock.json` da rigenerare con `npm install` prima di `npm ci` in CI): rimossi `@supabase/supabase-js`, `@supabase/auth-ui-react`, `@supabase/auth-ui-shared` (zero import); spostati in `devDependencies` `tailwindcss`, `autoprefixer`, `postcss`, `sharp` (usato solo da `tests/pdf-image-format.test.mjs`), `@capacitor/assets`, `@capacitor/cli` (solo tipo in `capacitor.config.ts`). Restano aperti: lockfile doppio (`pnpm-lock.yaml` + `pnpm-workspace.yaml`, non toccati), `@dyad-sh/react-vite-component-tagger`, `@types/react` 18.
+**Dipendenze** (`package.json` e `package-lock.json` allineati nel commit, `npm ci` resta gate): rimossi `@supabase/supabase-js`, `@supabase/auth-ui-react`, `@supabase/auth-ui-shared` (zero import); spostati in `devDependencies` `tailwindcss`, `autoprefixer`, `postcss`, `sharp` (usato solo da `tests/pdf-image-format.test.mjs`), `@capacitor/assets`, `@capacitor/cli` (solo tipo in `capacitor.config.ts`). Restano aperti: lockfile doppio (`pnpm-lock.yaml` + `pnpm-workspace.yaml`, non toccati), `@dyad-sh/react-vite-component-tagger`, `@types/react` 18.
 
 **Componenti** — spostati con `git mv` da `components/` a `src/components/`: AccountSecurity, ClientForm, ConfirmationModal, ExternalEditor, GenericEditor, LightCopyDialog, ModulesSettingsSection, PdfViewerModal, RoomForm, SettingsPage, `room-form/{Dimensions,Extras,Internal}Section`. Per le coppie divergenti si è tenuta la versione **effettivamente importata dall'app** (non quella di `src/`, che era morta): ModulesSettingsSection e `room-form/{Dimensions,Internal}Section` dalla radice, Header e QuoteWizardStep1 da `src/`. `constants.ts` → `src/constants/rooms.ts`.
 
@@ -53,7 +55,7 @@ Eseguiti i passi 1, 2 e 3 (parte `QuoteEditor`) e l'inizio del 5; misure con il 
 
 **Decisione su `components/ui`**: resta alla radice (barrel invariato) in questa tranche: è l'albero più importato (≈40 file) e il design system #36 è in lavorazione in parallelo; il trasferimento in `src/components/ui` è un codemod meccanico da fare dopo l'integrazione dei rami aperti, insieme allo spostamento di `types.ts` in `src/`.
 
-**Prossimi passi**: toast fuori da `translation.ts`; tipi condivisi da `services/preferences` e `utils/roomMeasures` nel dominio; `any`/`exhaustive-deps` per cartella; Zod (o validatori manuali) ai confini `db.ts`/`offline.ts` con fixture di payload storici (#28, #29); spostare `components/ui` e `types.ts` sotto `src/`.
+**Prossimi passi**: toast fuori da `translation.ts`; tipi condivisi da `services/preferences` e `utils/roomMeasures` nel dominio; `any`/ `exhaustive-deps` per cartella; consolidare decoder (manuali o libreria motivata, non aggiungere una dipendenza senza decisione) ai confini `db.ts`/`archiveSnapshot.ts`/`offline.ts` con fixture storiche (#28/#29, ADR 0008); eventuale spostamento `components/ui` e `types.ts` sotto `src/` dopo coordinamento dei rami; rinnovo audit runtime e regressione PDF prima dell'upgrade dipendenze. Per l'ordine dei confini dati e della revisione autorevole vedi [ARCHITECTURE.md](../ARCHITECTURE.md) e ADR 0006–0008.
 
 ## Fonti
 npm, [`npm audit`](https://docs.npmjs.com/cli/commands/npm-audit); GitHub, [Secure use of Actions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions); martinfowler.com, [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html); npm, [`devDependencies`](https://docs.npmjs.com/cli/configuring-npm/package-json#devdependencies); React, [`rules-of-hooks` lint](https://react.dev/reference/eslint-plugin-react-hooks/lints/rules-of-hooks); Bulletproof React, [project structure](https://github.com/alan2207/bulletproof-react/blob/master/docs/project-structure.md) (flusso di import unidirezionale applicato da ESLint).
