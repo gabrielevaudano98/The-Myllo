@@ -35,6 +35,9 @@ test('refusals distinguish stale data, safe retry and unknown outcome', () => {
   assert.deepEqual([changed.kind, changed.retry, changed.stale, changed.message], ['not-sent', 'after-review', true, 'Cambiato']);
   const missing = interpretSendResponse(false, 409, { code: 'RECIPIENT_MISSING', retry: 'after-review' }, expected);
   assert.equal(missing.stale, true);
+  // #28: a total that differs from the synchronized quote means the server copy is behind.
+  const total = interpretSendResponse(false, 409, { sent: false, code: 'QUOTE_TOTAL_MISMATCH', retry: 'after-review', error: 'Totale' }, expected);
+  assert.deepEqual([total.kind, total.retry, total.stale], ['not-sent', 'after-review', true]);
   const down = interpretSendResponse(false, 503, { code: 'EMAIL_PROVIDER_UNAVAILABLE', retry: 'safe', error: 'Non disponibile' }, expected);
   assert.deepEqual([down.kind, down.retry, down.stale], ['not-sent', 'safe', false]);
   const timeout = interpretSendResponse(false, 504, {}, expected);
