@@ -170,6 +170,8 @@ export const isSettingsWritable = (check: SettingsCheck): boolean => check.statu
 
 export const KNOWN_QUEUE_TYPES = [
   'createClient', 'updateClient', 'deleteClient', 'createQuote', 'updateQuote', 'deleteQuote', 'upsertCompanySettings',
+  // #50: recoverable trash (older builds quarantine these and keep them).
+  'restoreClient', 'restoreQuote', 'purgeClient', 'purgeQuote',
 ] as const;
 export type QueueOperationType = typeof KNOWN_QUEUE_TYPES[number];
 

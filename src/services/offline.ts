@@ -6,7 +6,7 @@ import type { Client, Quote } from '../../types';
 import * as remoteDb from './db';
 import { classifyBlobs, cleanupPlan, isQuotaError, QUOTA_MESSAGE, type CleanupCategory, type StorageClassification } from '../domain/storageUsage';
 import { isCompleteArchive, type CompleteArchive } from './archiveContract';
-import { backoffDelay, classifyRemoteError, CREATE_CONTENT_CONFLICT, validRetryDeadline, withDeadline, type BlockReason, type RemoteFailure } from '../domain/syncRetry';
+import { backoffDelay, classifyRemoteError, CREATE_CONTENT_CONFLICT, REVISION_CONFLICT, validRetryDeadline, withDeadline, type BlockReason, type RemoteFailure } from '../domain/syncRetry';
 import { checkRevision, checkRevisionWith, clientRevision, quoteRevision, settingsRevision as settingsContentRevision } from '../domain/quoteRevision';
 export { classifyRemoteError, backoffDelay } from '../domain/syncRetry';
 
@@ -114,9 +114,7 @@ type QueueEntry = {
   // unconfirmed attempt whose content now differs (create entries only).
   overwrite?: true;
 };
-/** Code stored on an entry blocked because the server copy changed after it was based (#30). */
-export const REVISION_CONFLICT = 'MYLLO_REVISION_CONFLICT';
-export { CREATE_CONTENT_CONFLICT };
+export { CREATE_CONTENT_CONFLICT, REVISION_CONFLICT };
 
 // The record an operation writes, for revision checks and rebasing (#30).
 type RecordKind = 'quote' | 'client' | 'settings';
@@ -124,9 +122,9 @@ type RecordRef = { kind: RecordKind; id: string; value: unknown };
 function recordOf(type: string, payload: any): RecordRef | null {
   switch (type) {
     case 'createQuote': case 'updateQuote': return { kind: 'quote', id: payload.quote.id, value: payload.quote };
-    case 'deleteQuote': return { kind: 'quote', id: payload.quoteId, value: null };
+    case 'deleteQuote': case 'restoreQuote': case 'purgeQuote': return { kind: 'quote', id: payload.quoteId, value: null };
     case 'createClient': case 'updateClient': return { kind: 'client', id: payload.client.id, value: payload.client };
-    case 'deleteClient': return { kind: 'client', id: payload.clientId, value: null };
+    case 'deleteClient': case 'restoreClient': case 'purgeClient': return { kind: 'client', id: payload.clientId, value: null };
     case 'upsertCompanySettings': return { kind: 'settings', id: 'main', value: payload.settings };
     default: return null;
   }
@@ -141,10 +139,12 @@ function derivedKeys(type: string, payload: any): string[] | null {
   const quote = (value: unknown) => id(value) && `quote:${value}`;
   let keys: (string | null | false)[];
   if (type === 'createClient' || type === 'updateClient') keys = [client(payload.client?.id)];
-  else if (type === 'deleteClient') keys = [client(payload.clientId)];
+  else if (type === 'deleteClient' || type === 'restoreClient' || type === 'purgeClient') keys = [client(payload.clientId)];
   else if (type === 'createQuote') keys = [client(payload.clientId), quote(payload.quote?.id)];
   else if (type === 'updateQuote') keys = [quote(payload.quote?.id)];
-  else if (type === 'deleteQuote') keys = [quote(payload.quoteId)];
+  else if (type === 'deleteQuote' || type === 'purgeQuote') keys = [quote(payload.quoteId)];
+  // A restored quote needs its customer live: ordered after the customer's operations.
+  else if (type === 'restoreQuote') keys = [client(payload.clientId), quote(payload.quoteId)];
   else if (type === 'upsertCompanySettings') keys = ['settings'];
   else return null;
   return keys.every(Boolean) ? keys as string[] : null;
@@ -340,12 +340,15 @@ function sweepInTx(tx: IDBTransaction, candidates?: Set<string>) {
   if (candidates && !candidates.size) return;
   const blobs = tx.objectStore('blobs');
   const quotes = tx.objectStore('quotes').getAll();
+  // Documents in the local trash (#50) keep their photos until restored or purged.
+  const trash = tx.objectStore('settings').get(TRASH_ID);
   const queue = tx.objectStore('queue').getAll();
   const keys = candidates ? null : blobs.getAllKeys();
-  // Requests complete in issue order, so the last one sees all three results.
+  // Requests complete in issue order, so the last one sees all results.
   (keys ?? queue).onsuccess = () => {
     if ((queue.result as QueueEntry[]).some(entry => !interpretable(entry))) return;
     const used = referencedHashes(quotes.result.map((row: any) => row.quote_data));
+    referencedHashes(trash.result ?? null, used);
     referencedHashes((queue.result as QueueEntry[]).map(entry => entry.payload), used);
     for (const hash of candidates ?? keys!.result) if (!used.has(String(hash))) blobs.delete(hash);
   };
@@ -354,7 +357,7 @@ function sweepInTx(tx: IDBTransaction, candidates?: Set<string>) {
 export async function sweepBlobs(userId?: string | null) {
   const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
-    const tx = idb.transaction(['blobs', 'quotes', 'queue'], 'readwrite');
+    const tx = idb.transaction(['blobs', 'quotes', 'queue', 'settings'], 'readwrite');
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error);
     sweepInTx(tx);
@@ -599,6 +602,8 @@ async function stageDeleteClientRecords(clientId: string, userId: string) {
     try {
       const clients = tx.objectStore('clients');
       const previous = clients.get(clientId);
+      const toTrash = serverKeepsTrash();
+      const quoteRows: any[] = [];
       previous.onsuccess = () => {
         const entry = queueEntry('deleteClient', { clientId });
         const synced = syncedOf(previous.result).synced;
@@ -610,8 +615,16 @@ async function stageDeleteClientRecords(clientId: string, userId: string) {
       const request = quotes.openCursor();
       request.onsuccess = () => {
         const cursor = request.result;
-        if (!cursor) return;
-        if (cursor.value.client_id === clientId) cursor.delete();
+        if (!cursor) {
+          // #50: the server keeps it in "Eliminati"; so does this device, in
+          // the same transaction, so the trash view works offline too.
+          if (toTrash && previous.result) updateTrashInTx(tx, trash => ({
+            ...trash,
+            clients: [{ row: previous.result, quotes: quoteRows, deletedAt: new Date().toISOString() }, ...trash.clients.filter(c => c.row.id !== clientId)],
+          }));
+          return;
+        }
+        if (cursor.value.client_id === clientId) { quoteRows.push(cursor.value); cursor.delete(); }
         cursor.continue();
       };
     } catch (error) {
@@ -718,13 +731,14 @@ const deleteQuoteRecord = async (quoteId: string, userId?: string | null) => {
 async function stageDeleteQuoteRecord(quoteId: string, userId: string) {
   const db = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(['quotes', 'queue', 'settings'], 'readwrite');
+    const tx = db.transaction(['clients', 'quotes', 'queue', 'settings'], 'readwrite');
     advanceToken(tx);
     tx.oncomplete = () => { notifyQueue(true, true); resolve(); };
     tx.onabort = () => reject(tx.error ?? new Error('Eliminazione annullata'));
     try {
       const quotes = tx.objectStore('quotes');
       const previous = quotes.get(quoteId);
+      const toTrash = serverKeepsTrash();
       previous.onsuccess = () => {
         // #30: a deletion based on a copy changed elsewhere is not replayed blindly.
         const entry = queueEntry('deleteQuote', { quoteId });
@@ -732,6 +746,13 @@ async function stageDeleteQuoteRecord(quoteId: string, userId: string) {
         if (synced) entry.base = synced;
         quotes.delete(quoteId);
         tx.objectStore('queue').add(entry);
+        if (toTrash && previous.result) {
+          const owner = tx.objectStore('clients').get(previous.result.client_id);
+          owner.onsuccess = () => updateTrashInTx(tx, trash => ({
+            ...trash,
+            quotes: [{ row: previous.result, clientName: owner.result?.name || '', deletedAt: new Date().toISOString() }, ...trash.quotes.filter(q => q.row.id !== quoteId)],
+          }));
+        }
       };
     } catch (error) {
       tx.abort();
@@ -874,6 +895,225 @@ export const deleteQuote = async (quoteId: string, userId?: string | null) => { 
 export async function stageDeleteClient(clientId: string, userId: string) { await stageDeleteClientRecords(clientId, userId); await sweepBlobs(userId).catch(() => {}); }
 export async function stageDeleteQuote(quoteId: string, userId: string) { await stageDeleteQuoteRecord(quoteId, userId); await sweepBlobs(userId).catch(() => {}); }
 
+
+// ---------------------------------------------------------------------------
+// Local copy of "Eliminati" (#50). Kept as one record of the settings store
+// (no IndexedDB schema change): raw local rows, so a restore puts back exactly
+// what was deleted (photos included). Written only in the same transaction as
+// the queue entries that move items in or out, so the view, the outbox and
+// the archive never disagree. Filled only when the server is known to keep a
+// trash (migration 0003); on the baseline schema deletions stay final.
+// ---------------------------------------------------------------------------
+export const TRASH_ID = '__myllo_trash';
+type TrashRow = { id: string; client_id?: string; quote_data?: Quote; synced?: string; [key: string]: unknown };
+type LocalTrash = {
+  clients: { row: TrashRow; quotes: TrashRow[]; deletedAt: string }[];
+  quotes: { row: TrashRow; clientName: string; deletedAt: string }[];
+};
+const TRASH_TYPES = new Set(['deleteClient', 'deleteQuote', 'restoreClient', 'restoreQuote', 'purgeClient', 'purgeQuote']);
+
+/** Whether deletions land in a recoverable server trash, as far as this device knows. */
+export function serverKeepsTrash(): boolean {
+  try { return remoteDb.knownServerFeatures?.()?.trash === true; } catch { return false; }
+}
+
+function readTrash(value: unknown): LocalTrash {
+  const record = value as Partial<LocalTrash> | undefined;
+  return {
+    clients: Array.isArray(record?.clients) ? record!.clients.filter(c => c && typeof c.row?.id === 'string') : [],
+    quotes: Array.isArray(record?.quotes) ? record!.quotes.filter(q => q && typeof q.row?.id === 'string') : [],
+  };
+}
+
+function updateTrashInTx(tx: IDBTransaction, change: (trash: LocalTrash) => LocalTrash) {
+  const store = tx.objectStore('settings');
+  const read = store.get(TRASH_ID);
+  read.onsuccess = () => store.put({ id: TRASH_ID, ...change(readTrash(read.result)) });
+}
+
+export class TrashItemMissingError extends Error {
+  constructor() { super('Elemento non più presente negli Eliminati.'); this.name = 'TrashItemMissingError'; }
+}
+
+/** What the trash view shows. */
+export interface TrashView {
+  clients: { info: import('../../types').ClientInfo; quotes: Quote[]; deletedAt: string }[];
+  quotes: { clientId: string; clientName: string; quote: Quote; deletedAt: string }[];
+}
+
+export async function getTrash(userId: string): Promise<TrashView> {
+  const db = await openDb(userId);
+  return new Promise<TrashView>((resolve, reject) => {
+    const tx = db.transaction('settings', 'readonly');
+    const read = tx.objectStore('settings').get(TRASH_ID);
+    tx.oncomplete = () => {
+      const trash = readTrash(read.result);
+      resolve({
+        clients: trash.clients.map(c => {
+          const { synced: _synced, ...info } = c.row;
+          return { info: info as unknown as import('../../types').ClientInfo, quotes: c.quotes.map(q => q.quote_data as Quote).filter(Boolean), deletedAt: c.deletedAt };
+        }),
+        quotes: trash.quotes.map(q => ({ clientId: String(q.row.client_id ?? ''), clientName: q.clientName, quote: q.row.quote_data as Quote, deletedAt: q.deletedAt })).filter(q => q.quote),
+      });
+    };
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+/** Delete (cancel) queued, not yet acknowledged deletions of this record: restoring makes them moot. */
+function cancelQueuedDeletes(queue: IDBObjectStore, type: 'deleteClient' | 'deleteQuote', id: string) {
+  const cursor = queue.openCursor();
+  cursor.onsuccess = () => {
+    const item = cursor.result;
+    if (!item) return;
+    const entry = item.value as QueueEntry;
+    if (interpretable(entry) && entry.type === type && (type === 'deleteClient' ? entry.payload.clientId : entry.payload.quoteId) === id) item.delete();
+    item.continue();
+  };
+}
+
+/**
+ * Restore a customer (with the quotes deleted with it) from the trash: local
+ * rows back, queued deletion cancelled, `restoreClient` queued, atomically.
+ * The restore is queued even after cancelling: idempotent on the server, and
+ * it covers a deletion that was already in flight.
+ */
+export async function stageRestoreClient(clientId: string, userId: string) {
+  const db = await openDb(userId);
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['clients', 'quotes', 'queue', 'settings'], 'readwrite');
+    let missing = false;
+    tx.oncomplete = () => { notifyQueue(true, true); window.dispatchEvent(new Event('myllo:records-changed')); resolve(); };
+    tx.onabort = () => reject(missing ? new TrashItemMissingError() : saveError(tx.error));
+    const settings = tx.objectStore('settings');
+    const read = settings.get(TRASH_ID);
+    read.onsuccess = () => {
+      const trash = readTrash(read.result);
+      const item = trash.clients.find(c => c.row.id === clientId);
+      if (!item) { missing = true; tx.abort(); return; }
+      advanceToken(tx);
+      tx.objectStore('clients').put(item.row);
+      for (const row of item.quotes) tx.objectStore('quotes').put(row);
+      settings.put({ id: TRASH_ID, ...trash, clients: trash.clients.filter(c => c !== item) });
+      const queue = tx.objectStore('queue');
+      cancelQueuedDeletes(queue, 'deleteClient', clientId);
+      queue.add(queueEntry('restoreClient', { clientId }));
+    };
+  });
+}
+
+/** Restore one quote. Its customer must be live on this device (else ClientMissingError). */
+export async function stageRestoreQuote(quoteId: string, userId: string) {
+  const db = await openDb(userId);
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(['clients', 'quotes', 'queue', 'settings'], 'readwrite');
+    let failure: Error | null = null;
+    tx.oncomplete = () => { notifyQueue(true, true); window.dispatchEvent(new Event('myllo:records-changed')); resolve(); };
+    tx.onabort = () => reject(failure ?? saveError(tx.error));
+    const settings = tx.objectStore('settings');
+    const read = settings.get(TRASH_ID);
+    read.onsuccess = () => {
+      const trash = readTrash(read.result);
+      const item = trash.quotes.find(q => q.row.id === quoteId);
+      if (!item) { failure = new TrashItemMissingError(); tx.abort(); return; }
+      const clientId = String(item.row.client_id ?? '');
+      const owner = tx.objectStore('clients').get(clientId);
+      owner.onsuccess = () => {
+        if (!owner.result) { failure = new ClientMissingError(clientId); tx.abort(); return; }
+        advanceToken(tx);
+        tx.objectStore('quotes').put(item.row);
+        settings.put({ id: TRASH_ID, ...trash, quotes: trash.quotes.filter(q => q !== item) });
+        const queue = tx.objectStore('queue');
+        cancelQueuedDeletes(queue, 'deleteQuote', quoteId);
+        queue.add(queueEntry('restoreQuote', { quoteId, clientId }));
+      };
+    };
+  });
+}
+
+/**
+ * Permanent deletion from the trash (single items or "Svuota"): removed from
+ * the local trash and `purgeClient`/`purgeQuote` queued in one transaction.
+ * A still queued deletion stays first in order (delete, then purge).
+ */
+export async function stagePurge(items: { clients?: string[]; quotes?: string[] }, userId: string) {
+  const clients = new Set(items.clients ?? []);
+  const quotes = new Set(items.quotes ?? []);
+  const db = await openDb(userId);
+  return new Promise<number>((resolve, reject) => {
+    const tx = db.transaction(['clients', 'quotes', 'queue', 'settings', 'blobs'], 'readwrite');
+    let count = 0;
+    tx.oncomplete = () => { notifyQueue(true, true); resolve(count); };
+    tx.onabort = () => reject(saveError(tx.error));
+    const settings = tx.objectStore('settings');
+    const read = settings.get(TRASH_ID);
+    read.onsuccess = () => {
+      const trash = readTrash(read.result);
+      const queue = tx.objectStore('queue');
+      const keepClients = trash.clients.filter(c => {
+        if (!clients.has(c.row.id)) return true;
+        queue.add(queueEntry('purgeClient', { clientId: c.row.id }));
+        count++;
+        return false;
+      });
+      const keepQuotes = trash.quotes.filter(q => {
+        if (!quotes.has(q.row.id)) return true;
+        queue.add(queueEntry('purgeQuote', { quoteId: q.row.id }));
+        count++;
+        return false;
+      });
+      if (!count) return;
+      advanceToken(tx);
+      settings.put({ id: TRASH_ID, clients: keepClients, quotes: keepQuotes });
+      // Photos only the purged documents used are no longer needed.
+      sweepInTx(tx);
+    };
+  });
+}
+
+/**
+ * Replace the local trash with the server's (fetched by the trash view). Only
+ * when no trash operation is queued, so a pending delete, restore or purge is
+ * never undone by an older server answer. Local rows are kept for items the
+ * server still lists (they carry the photo bytes the server never had).
+ */
+export async function replaceTrash(server: { clients: { info: import('../../types').ClientInfo; quotes: Quote[]; deletedAt: string }[]; quotes: { clientId: string; quote: Quote; deletedAt: string }[] }, userId: string): Promise<boolean> {
+  const db = await openDb(userId);
+  return new Promise<boolean>((resolve, reject) => {
+    const tx = db.transaction(['clients', 'queue', 'settings'], 'readwrite');
+    let replaced = false;
+    tx.oncomplete = () => { if (replaced) notifyQueue(false); resolve(replaced); };
+    tx.onabort = () => reject(saveError(tx.error));
+    const queued = tx.objectStore('queue').getAll();
+    const local = tx.objectStore('settings').get(TRASH_ID);
+    const liveClients = tx.objectStore('clients').getAll();
+    liveClients.onsuccess = () => {
+      if ((queued.result as QueueEntry[]).some(entry => !interpretable(entry) || TRASH_TYPES.has(entry.type))) return;
+      const previous = readTrash(local.result);
+      const localQuotes = new Map<string, TrashRow>();
+      for (const c of previous.clients) for (const q of c.quotes) localQuotes.set(q.id, q);
+      for (const q of previous.quotes) localQuotes.set(q.row.id, q.row);
+      const quoteRow = (clientId: string, quote: Quote): TrashRow => localQuotes.get(quote.id) ?? { id: quote.id, client_id: clientId, quote_data: quote };
+      const names = new Map<string, string>([
+        ...(liveClients.result as any[]).map(c => [c.id, c.name || ''] as [string, string]),
+        ...server.clients.map(c => [c.info.id, c.info.name] as [string, string]),
+      ]);
+      tx.objectStore('settings').put({
+        id: TRASH_ID,
+        clients: server.clients.map(c => ({ row: { ...c.info } as unknown as TrashRow, quotes: c.quotes.map(q => quoteRow(c.info.id, q)), deletedAt: c.deletedAt })),
+        quotes: server.quotes.map(q => ({ row: quoteRow(q.clientId, q.quote), clientName: names.get(q.clientId) ?? '', deletedAt: q.deletedAt })),
+      });
+      replaced = true;
+    };
+  });
+}
+
+/** True when a delete, restore or purge is still queued (the server trash may not reflect it yet). */
+export async function hasPendingTrashOperations(userId: string): Promise<boolean> {
+  const entries = await peekQueue(userId, false);
+  return entries.some(({ value }) => TRASH_TYPES.has(value?.type));
+}
+
 export const replaceClientsAndQuotes = async (archive: CompleteArchive, userId: string, isCurrent: () => boolean, expectedToken: number) => {
   const replaced = await replaceRecords(archive, userId, isCurrent, expectedToken);
   if (replaced) await sweepBlobs(userId).catch(() => {});
@@ -939,17 +1179,25 @@ export const peekQueue = async (userId?: string | null, hydrate = true): Promise
   });
 };
 
-type OperationHandler = (payload: any, userId: string, entry: QueueEntry) => Promise<{ quoteNumber?: string | number } | void>;
+// `context.expectedRevision`: server revision observed by the revision check
+// just before the write (migrated schema, #30); the write is conditioned on it.
+type OperationContext = { expectedRevision?: number };
+type OperationHandler = (payload: any, userId: string, entry: QueueEntry, context: OperationContext) => Promise<{ quoteNumber?: string | number } | void>;
 // The replayable operations of this build. A type missing here, or an entry
 // written by a newer format, is quarantined and never deleted.
 const operationHandlers: Record<string, OperationHandler> = {
   createClient: async (payload, userId, entry) => { await remoteDb.createClient(payload.client, userId, entry.overwrite ? { overwrite: true } : undefined); },
-  updateClient: async (payload, userId) => { await remoteDb.updateClient(payload.client, userId); },
-  deleteClient: async (payload, userId) => { await remoteDb.deleteClient(payload.clientId, userId); },
+  updateClient: async (payload, userId, _entry, context) => { await remoteDb.updateClient(payload.client, userId, context); },
+  deleteClient: async (payload, userId, _entry, context) => { await remoteDb.deleteClient(payload.clientId, userId, context); },
   createQuote: async (payload, userId, entry) => ({ quoteNumber: (await remoteDb.createQuote(payload.clientId, payload.quote, userId, entry.overwrite ? { overwrite: true } : undefined))?.quote_number }),
-  updateQuote: async (payload, userId) => { await remoteDb.updateQuote(payload.quote, userId); },
-  deleteQuote: async (payload, userId) => { await remoteDb.deleteQuote(payload.quoteId, userId); },
-  upsertCompanySettings: async (payload, userId) => { await remoteDb.upsertCompanySettings(userId, payload.settings); },
+  updateQuote: async (payload, userId, _entry, context) => { await remoteDb.updateQuote(payload.quote, userId, context); },
+  deleteQuote: async (payload, userId, _entry, context) => { await remoteDb.deleteQuote(payload.quoteId, userId, context); },
+  upsertCompanySettings: async (payload, userId, _entry, context) => { await remoteDb.upsertCompanySettings(userId, payload.settings, context); },
+  // #50: trash. Unknown to older builds, which quarantine them (and keep them).
+  restoreClient: async (payload, userId) => { await remoteDb.restoreClient(payload.clientId, userId); },
+  restoreQuote: async (payload, userId) => { await remoteDb.restoreQuote(payload.quoteId, userId); },
+  purgeClient: async (payload, userId, entry) => { await remoteDb.purgeClient(payload.clientId, userId, entry.overwrite ? { force: true } : {}); },
+  purgeQuote: async (payload, userId, entry) => { await remoteDb.purgeQuote(payload.quoteId, userId, entry.overwrite ? { force: true } : {}); },
 };
 
 /**
@@ -1084,6 +1332,8 @@ export async function retryQueueEntry(key: IDBValidKey, userId: string): Promise
       // Retrying an edit blocked by a revision conflict is the user's explicit
       // choice to overwrite the server copy (#30): drop the base check.
       if (current.blocked?.code === REVISION_CONFLICT) delete rest.base;
+      // Purging an item restored elsewhere meanwhile: the explicit choice to delete it anyway (#50).
+      if (current.blocked?.code === REVISION_CONFLICT && /^purge(Client|Quote)$/.test(current.type)) rest.overwrite = true;
       // Retrying a create whose earlier commit holds other content is the
       // explicit choice to overwrite that record (#29); identity and owner
       // are still verified and no second record or number is created.
@@ -1444,18 +1694,18 @@ function settle(plan: ReturnType<typeof planReplay>): ReplayResult {
  * operation was based on (#30). Read-then-write narrows, but cannot close, the
  * race window until the server enforces a revision (docs/CONCURRENCY.md).
  */
-async function checkRemoteRevision(record: RecordRef, base: string, userId: string) {
+async function checkRemoteRevision(record: RecordRef, base: string, userId: string, meta: { revision?: number }) {
   if (record.kind === 'quote') {
-    const remote = await remoteDb.getQuoteForRevisionCheck(record.id, userId);
+    const remote = await remoteDb.getQuoteForRevisionCheck(record.id, userId, meta);
     return record.value === null
       ? checkRevisionWith(quoteRevision, base, remote, null, remote !== null)
       : checkRevision(base, remote, record.value, remote !== null);
   }
   if (record.kind === 'client') {
-    const remote = await remoteDb.getClientForRevisionCheck(record.id, userId);
+    const remote = await remoteDb.getClientForRevisionCheck(record.id, userId, meta);
     return checkRevisionWith(clientRevision, base, remote, record.value, remote !== null);
   }
-  const remote = await remoteDb.getCompanySettings(userId);
+  const remote = await remoteDb.getCompanySettings(userId, meta);
   // No settings row: nothing on the server can be overwritten.
   return remote == null ? 'ok' : checkRevisionWith(settingsContentRevision, base, remote, record.value);
 }
@@ -1513,14 +1763,20 @@ async function replay(userId: string, generation: number, manual = false): Promi
         const record = recordOf(type, payload);
         const stored = (value as QueueEntry).base;
         const base = record && typeof stored === 'string' && stored ? acknowledged.get(`${record.kind}:${record.id}`) ?? stored : stored;
+        // On the migrated schema the check also yields the server revision it
+        // saw, and the write below is conditioned on it: a concurrent write in
+        // between makes it affect 0 rows and become an explicit conflict.
+        const context: OperationContext = {};
         if (record && !type.startsWith('create') && typeof base === 'string' && base) {
-          const verdict = await checkRemoteRevision(record, base, userId);
+          const meta: { revision?: number } = {};
+          const verdict = await checkRemoteRevision(record, base, userId, meta);
+          if (typeof meta.revision === 'number') context.expectedRevision = meta.revision;
           if (verdict === 'missing') throw { status: 404, code: 'PGRST116', message: 'Record no longer exists' };
           if (verdict === 'conflict') throw { status: 409, code: REVISION_CONFLICT, message: 'Record changed on the server' };
           stopped = interruption(userId, generation);
           if (stopped) return stopped;
         }
-        quoteNumber = (await withDeadline(operationHandlers[type](payload, userId, value as QueueEntry)))?.quoteNumber;
+        quoteNumber = (await withDeadline(operationHandlers[type](payload, userId, value as QueueEntry, context)))?.quoteNumber;
       } catch (error) {
         stopped = interruption(userId, generation);
         if (stopped?.outcome === 'unauthorized') return stopped;

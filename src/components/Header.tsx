@@ -45,6 +45,8 @@ const operationLabels: Record<string, string> = {
   createClient: 'Nuovo cliente', updateClient: 'Modifica cliente', deleteClient: 'Eliminazione cliente',
   createQuote: 'Nuovo preventivo', updateQuote: 'Modifica preventivo', deleteQuote: 'Eliminazione preventivo',
   upsertCompanySettings: 'Impostazioni aziendali',
+  restoreClient: 'Ripristino cliente', restoreQuote: 'Ripristino preventivo',
+  purgeClient: 'Eliminazione definitiva cliente', purgeQuote: 'Eliminazione definitiva preventivo',
 };
 const blockReasonLabels: Record<string, string> = {
   validation: 'dati non accettati dal server', forbidden: 'operazione non autorizzata',
@@ -59,6 +61,10 @@ export function conflictChoice(op: BlockedOp): { text: string; mine: string; the
     mine: 'Sovrascrivi con la mia versione', theirs: 'Usa la versione del server',
   };
   if (!op.revisionConflict) return null;
+  if (op.type.startsWith('purge')) return {
+    text: 'ripristinato su un altro dispositivo dopo che lo hai eliminato definitivamente',
+    mine: 'Elimina comunque', theirs: 'Mantieni il ripristino',
+  };
   if (op.type.startsWith('delete')) return {
     text: 'modificato su un altro dispositivo dopo l’ultima sincronizzazione',
     mine: 'Elimina comunque', theirs: 'Mantieni la versione del server',
