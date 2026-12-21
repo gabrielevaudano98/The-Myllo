@@ -18,6 +18,14 @@ Issue di riferimento: [#19 Collaudare e monitorare la release](https://github.co
 4. Prima di rendere obbligatoria la verifica, controllare gli account esistenti. Preparare una procedura di verifica progressiva o supporto per gli account legittimi non verificati.
 5. Includere dominio produzione, preview stabile e callback di ciascun provider nelle origini autorizzate. Non abilitare wildcard o redirect arbitrari.
 
+### Login nelle preview Vercel
+
+1. Neon Auth accetta solo le origini elencate tra i trusted origins e non ammette wildcard limitati al progetto. Il pattern con `*` come primo label è troppo largo e vietato. Senza l'elenco, la preview mostra "Non riesco a verificare la sessione".
+2. Procedura per ogni nuovo branch: in Neon (progetto the-myllo, branch main, Auth > domini fidati) aggiungere l'indirizzo esatto `https://the-myllo-git-<branch-con-trattini>-tyave-organization.vercel.app`, dove le "/" del nome branch diventano "-".
+3. Aprire la preview da quell'indirizzo, non dall'URL casuale del singolo deploy, che non è autorizzato.
+4. Il 21/12/2026 sono stati aggiunti gli indirizzi dei branch `claude/project-thread-jz149u`, `claude/project-thread-tga2oi` e `claude/project-thread-syx142`.
+5. Rimuovere gli indirizzi dei branch chiusi.
+
 ## Matrice funzionale
 
 | ID | Flusso | Procedura | Esito atteso | Priorità |
