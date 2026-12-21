@@ -283,7 +283,7 @@ export function AccountSecurityPanel({ api, userId, sessionId, googleEnabled }: 
           ? <ul className="settings-list">
             {snapshot.sessions.map(session => <li key={session.id}>
               <div>{deviceName(session.userAgent ?? '')}
-                {session.id === sessionId && <span className="settings-muted"> · Questo dispositivo</span>}
+                {session.id === sessionId && <span className="settings-muted"> · <span>Questo dispositivo</span></span>}
                 <p className="settings-muted">{lastSeen(session.updatedAt)}</p>
               </div>
               {session.id !== sessionId &&
