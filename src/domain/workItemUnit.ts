@@ -11,10 +11,13 @@ export const qtyError = (item: Pick<WorkItem, 'qty'>): string | undefined =>
 
 export type Billing = WorkItem['billing'];
 
-/** Short unit shown next to quantities: m², pz, h. */
-export const UNIT_SHORT: Record<Billing, string> = { per_sqm: 'm²', fixed: 'pz', per_hour: 'h' };
+/** Short unit shown next to quantities: m², pz, h, m (linear metres, #59), cad. (each, #59). */
+export const UNIT_SHORT: Record<Billing, string> = { per_sqm: 'm²', fixed: 'pz', per_hour: 'h', per_m: 'm', per_piece: 'cad.' };
 /** Unit in words, for sentences and accessible names. */
-export const UNIT_WORDS: Record<Billing, string> = { per_sqm: 'metri quadrati', fixed: 'pezzi', per_hour: 'ore' };
+export const UNIT_WORDS: Record<Billing, string> = { per_sqm: 'metri quadrati', fixed: 'pezzi', per_hour: 'ore', per_m: 'metri lineari', per_piece: 'pezzi (cadauno)' };
+
+/** Every billing unit the pricing domain accepts (#59 adds `per_m` and `per_piece`). */
+export const BILLINGS: readonly Billing[] = ['per_sqm', 'per_m', 'per_piece', 'fixed', 'per_hour'];
 
 /**
  * Quantity proposed when a row changes unit. Area-based rows take the linked area when
@@ -24,6 +27,7 @@ export const UNIT_WORDS: Record<Billing, string> = { per_sqm: 'metri quadrati', 
 export function suggestedQty(item: Pick<WorkItem, 'billing' | 'qty'>, to: Billing, area?: number): number {
   const current = item.qty ?? 1;
   if (to === 'per_sqm') return area !== undefined && area > 0 ? area : current;
+  // Leaving m² starts from 1: 80 m² are not 80 linear metres, pieces or hours.
   if (item.billing === 'per_sqm') return 1;
   return current;
 }

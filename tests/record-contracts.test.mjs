@@ -40,7 +40,7 @@ test('an old, incomplete quote payload loads with the historical defaults', () =
 
 test('rows without a client are reported as orphans, never silently discarded', () => {
   const orphan = { id: 'q', client_id: null, quote_data: {} };
-  const mapped = c.mapClientRows([{ id: 'c1' }, { name: 'senza id' }], [orphan, { id: 'q2', client_id: 'c1', quote_data: { schemaVersion: 2 } }, 'garbage']);
+  const mapped = c.mapClientRows([{ id: 'c1' }, { name: 'senza id' }], [orphan, { id: 'q2', client_id: 'c1', quote_data: { schemaVersion: c.SUPPORTED_QUOTE_SCHEMA_VERSION + 1 } }, 'garbage']);
   assert.deepEqual(mapped.clients.map(x => x.info.id), ['c1']);
   assert.equal(mapped.clients[0].unreadableQuotes.length, 1);
   assert.deepEqual(mapped.invalidClients, [{ name: 'senza id' }]);

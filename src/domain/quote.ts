@@ -1,6 +1,7 @@
 import { QuoteType, SurfaceType, type CalculatedRoom, type ExtraItem, type Quote, type WorkItem, type WorkKind } from '../../types.ts';
 import { formatMoney } from './format.ts';
 import { getExtraAppliedArea } from '../utils/roomMeasures.ts';
+import { computePricing, firstPricingError, type PricingBreakdown, type PricingInput } from './pricing.ts';
 
 /**
  * Money policy (#28), the single source for every screen, list, PDF and email:
@@ -11,6 +12,9 @@ import { getExtraAppliedArea } from '../utils/roomMeasures.ts';
  * - Non-finite or oversized inputs yield 0 cents instead of NaN; negative discounts are rejected
  *   by `discountError`; screens show euros only through `money`/`fromCents`.
  * - Stored historical totals are never rewritten on read.
+ * - Optional rows (#59, `optional: true`) are priced like any row but never enter a subtotal:
+ *   they are summed apart (`optionalCents`). VAT, discount %, «arrotonda a», deposit and balance
+ *   are computed once by src/domain/pricing.ts on these integer subtotals.
  */
 export const cents = (amount: number) => {
   const scaled = Math.abs(amount) * 100;
@@ -36,15 +40,18 @@ type RoomPricing = Pick<CalculatedRoom,
   'surfaceType' | 'priceMode' | 'paintCostPerSqm' | 'ceilingPaintCost' |
   'areaWalls' | 'areaCeiling' | 'totalArea' | 'extras'> & { roomTotalCost?: number };
 
-function line(unitPrice: number, units: number, billing: ExtraItem['type']) {
+function line(unitPrice: number, units: number, billing: ExtraItem['type'], optional?: boolean) {
   const price = Number.isFinite(unitPrice) ? unitPrice : 0;
   const qty = Number.isFinite(units) ? units : 0;
-  return { price, qty, billing, amountCents: cents(price * qty) };
+  return { price, qty, billing, amountCents: cents(price * qty), ...(optional === true ? { optional: true as const } : {}) };
 }
 
 export function workLine(item: WorkItem) {
-  return line(item.price ?? 0, quantity(item.qty), item.billing);
+  return line(item.price ?? 0, quantity(item.qty), item.billing, item.optional);
 }
+
+/** An optional row (#59) is listed but left out of every total. Only an explicit `true` counts. */
+export const isOptionalRow = (row: { optional?: unknown }) => row.optional === true;
 
 function extraQuantity(room: RoomPricing, extra: ExtraItem) {
   if (extra.type !== 'per_sqm') return quantity(extra.quantity);
@@ -94,7 +101,7 @@ export function roomLines(room: RoomPricing) {
   const paint = extras[paintIndex];
   const extraLines = extras
     .filter((_, index) => index !== paintIndex)
-    .map(extra => ({ ...line(extra.price ?? 0, extraQuantity(room, extra), extra.type), name: extra.name }));
+    .map(extra => ({ ...line(extra.price ?? 0, extraQuantity(room, extra), extra.type, extra.optional), name: extra.name }));
   const paintLines: (ReturnType<typeof line> & { surface?: 'walls' | 'ceiling' })[] = [];
   if (paint?.type === 'per_sqm') {
     const wallPrice = Number.isFinite(room.paintCostPerSqm) ? room.paintCostPerSqm : paint.price ?? 0;
@@ -115,14 +122,41 @@ export function roomLines(room: RoomPricing) {
 export function roomTotals(room: RoomPricing) {
   const { paintLines, extraLines } = roomLines(room);
   const baseCents = paintLines.reduce((sum, item) => sum + item.amountCents, 0);
-  const extrasCents = extraLines.reduce((sum, item) => sum + item.amountCents, 0);
+  const extrasCents = extraLines.reduce((sum, item) => sum + (isOptionalRow(item) ? 0 : item.amountCents), 0);
   const legacyCents = paintLines.length + extraLines.length === 0 ? cents(room.roomTotalCost ?? 0) : 0;
   return { baseCents, extrasCents, legacyCents, totalCents: baseCents + extrasCents + legacyCents };
 }
 
-const subtotalCents = (q: Quote) => q.type === QuoteType.INTERNI
-  ? (q.rooms ?? []).reduce((sum, room) => sum + roomTotals(room).totalCents, 0)
-  : (q.workItems ?? []).reduce((sum, item) => sum + workLine(item).amountCents, 0);
+/** Σ optional extras of a room (#59), in cents: listed apart, never in the room total. */
+export const roomOptionalCents = (room: RoomPricing) =>
+  roomLines(room).extraLines.reduce((sum, item) => sum + (isOptionalRow(item) ? item.amountCents : 0), 0);
+
+/** Σ non-optional rows and Σ optional rows of the list the quote type prices, in cents. */
+export function quoteLineSums(q: Pick<Quote, 'type' | 'rooms' | 'workItems'>) {
+  if (q.type === QuoteType.INTERNI) {
+    return (q.rooms ?? []).reduce((sum, room) => ({
+      subtotalCents: sum.subtotalCents + roomTotals(room).totalCents,
+      optionalCents: sum.optionalCents + roomOptionalCents(room),
+    }), { subtotalCents: 0, optionalCents: 0 });
+  }
+  return (q.workItems ?? []).reduce((sum, item) => {
+    const amount = workLine(item).amountCents;
+    return isOptionalRow(item)
+      ? { ...sum, optionalCents: sum.optionalCents + amount }
+      : { ...sum, subtotalCents: sum.subtotalCents + amount };
+  }, { subtotalCents: 0, optionalCents: 0 });
+}
+
+const subtotalCents = (q: Quote) => quoteLineSums(q).subtotalCents;
+
+/** Input of the shared pricing computation for a quote. */
+export function pricingInput(q: Quote): PricingInput {
+  const { subtotalCents: subtotal, optionalCents } = quoteLineSums(q);
+  return { subtotalCents: subtotal, optionalCents, legacyDiscount: quoteDiscount(q.discount), pricing: q.pricing, date: q.date };
+}
+
+/** Full breakdown (imponibile, IVA, totale, acconto, saldo, validità) of a quote, in cents. */
+export const quotePricing = (q: Quote): PricingBreakdown => computePricing(pricingInput(q));
 
 function discountValidation(discount: number | undefined, amount: number): string | null {
   const raw = discount === undefined ? 0 : discount;
@@ -135,15 +169,27 @@ function discountValidation(discount: number | undefined, amount: number): strin
   return null;
 }
 
-/** Validate the entered value; a bounded preview never grants export permission. */
-export const discountError = (q: Quote) => discountValidation(q.discount, subtotalCents(q));
+/**
+ * Validate the entered value; a bounded preview never grants export permission. With `pricing`
+ * (#59) the whole pricing (discount, «arrotonda a», VAT, deposit, validity) is validated instead.
+ */
+export const discountError = (q: Quote) => q.pricing
+  ? firstPricingError(pricingInput(q))
+  : discountValidation(q.discount, subtotalCents(q));
 
+/**
+ * Totals in euros for screens. `totalCost` is the document total: the net total for 0.0.3 documents
+ * and «IVA esclusa», the VAT-inclusive total when a rate applies. `quotePricing` has every amount in cents.
+ */
 export function totals(q: Quote) {
-  const amount = subtotalCents(q);
   // Invalid values are displayed as bounded provisional totals only. Preserve the
   // entered value on the quote and block finalization until it passes validation.
-  const discount = Math.min(Math.max(0, amount), cents(quoteDiscount(q.discount)));
-  return { subtotal: amount / 100, discount: discount / 100, totalCost: Math.max(0, amount - discount) / 100 };
+  const breakdown = quotePricing(q);
+  return {
+    subtotal: breakdown.subtotalCents / 100,
+    discount: breakdown.discountCents / 100,
+    totalCost: breakdown.grossCents / 100,
+  };
 }
 
 export function requiresPricingReview(q: Quote) {
@@ -152,7 +198,8 @@ export function requiresPricingReview(q: Quote) {
 
 export function priced(q: Quote): Quote {
   const { discount, totalCost } = totals(q);
-  return { ...q, discount: discountError(q) ? q.discount : discount, totalCost };
+  // With `pricing` the legacy euro discount is not a source any more: it is left as stored.
+  return { ...q, discount: q.pricing || discountError(q) ? q.discount : discount, totalCost };
 }
 
 export const money = (amount: number, locale?: string) => formatMoney(amount, locale);

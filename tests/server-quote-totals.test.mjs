@@ -27,6 +27,15 @@ const fixtures = {
 // What the stored row looks like: JSON round-trip of the priced quote (jsonb).
 const stored = quote => JSON.parse(JSON.stringify(priced(quote)));
 const generic = (workItems, patch = {}) => ({ id: 'x', type: 'GENERICA', date: '20/12/2026', discount: 0, totalCost: 0, workItems, ...patch });
+// 0.0.3 documents: no VAT, no rounding, no payment plan; the three historical amounts are compared.
+const legacy = totals => {
+  assert.equal(totals.vatMode, 'esclusa');
+  assert.equal(totals.vatCents, 0);
+  assert.equal(totals.roundingCents, 0);
+  assert.equal(totals.netCents, totals.totalCents);
+  assert.equal(totals.depositCents, null);
+  return { subtotalCents: totals.subtotalCents, discountCents: totals.discountCents, totalCents: totals.totalCents };
+};
 const expectFail = (result, code) => {
   assert.equal(result.ok, false, JSON.stringify(result));
   assert.equal(result.code, code, result.reason);
@@ -40,10 +49,10 @@ for (const [name, quote] of Object.entries(fixtures)) {
     const result = recomputeStoredQuote(stored(quote));
     assert.equal(result.ok, true, result.reason);
     const ui = totals(quote); // what the editor and the PDF ("Totale netto") show
-    assert.deepEqual(result.totals, { subtotalCents: cents(ui.subtotal), discountCents: cents(ui.discount), totalCents: cents(ui.totalCost) });
+    assert.deepEqual(legacy(result.totals), { subtotalCents: cents(ui.subtotal), discountCents: cents(ui.discount), totalCents: cents(ui.totalCost) });
     assert.equal(result.totals.totalCents, cents(priced(quote).totalCost), 'stored total written by priced()');
     assert.equal(result.totals.subtotalCents - result.totals.discountCents, result.totals.totalCents);
-    for (const value of Object.values(result.totals)) assert.ok(Number.isSafeInteger(value));
+    for (const value of Object.values(legacy(result.totals))) assert.ok(Number.isSafeInteger(value));
     assert.equal(verifyClientTotal(stored(quote), cents(ui.totalCost)).ok, true);
   });
 }
@@ -54,18 +63,18 @@ test('1,25 h × 40 € = 50,00 € and quantity 0 counts 0', () => {
     { name: 'Zero', price: 99, qty: 0, billing: 'fixed' },
   ]));
   assert.equal(result.ok, true, result.reason);
-  assert.deepEqual(result.totals, { subtotalCents: 5000, discountCents: 0, totalCents: 5000 });
+  assert.deepEqual(legacy(result.totals), { subtotalCents: 5000, discountCents: 0, totalCents: 5000 });
 });
 
 test('missing quantity defaults to 1, as in the editor', () => {
   const result = recomputeStoredQuote(generic([{ name: 'Pulizia', price: 90, billing: 'fixed' }]));
-  assert.deepEqual(result.totals, { subtotalCents: 9000, discountCents: 0, totalCents: 9000 });
+  assert.deepEqual(legacy(result.totals), { subtotalCents: 9000, discountCents: 0, totalCents: 9000 });
 });
 
 test('discount equal to the subtotal is allowed; one cent more is not finalizable', () => {
   const items = [{ name: 'Ore', price: 40, qty: 1.25, billing: 'per_hour' }];
   const atLimit = recomputeStoredQuote(generic(items, { discount: 50 }));
-  assert.deepEqual(atLimit.totals, { subtotalCents: 5000, discountCents: 5000, totalCents: 0 });
+  assert.deepEqual(legacy(atLimit.totals), { subtotalCents: 5000, discountCents: 5000, totalCents: 0 });
   assert.equal(verifyClientTotal(generic(items, { discount: 50 }), 0).ok, true);
   expectFail(recomputeStoredQuote(generic(items, { discount: 50.01 })), 'QUOTE_NOT_FINALIZABLE');
   expectFail(recomputeStoredQuote(generic(items, { discount: -1 })), 'QUOTE_NOT_FINALIZABLE');
@@ -122,7 +131,7 @@ test('non-object or wrong-type stored data is invalid', () => {
   expectFail(recomputeStoredQuote({ ...fixtures.GENERICA, type: undefined }), 'QUOTE_DATA_INVALID');
   expectFail(recomputeStoredQuote({ ...fixtures.GENERICA, workItems: 'many' }), 'QUOTE_DATA_INVALID');
   expectFail(recomputeStoredQuote({ ...fixtures.INTERNI, rooms: { 0: fixtures.INTERNI.rooms[0] } }), 'QUOTE_DATA_INVALID');
-  expectFail(recomputeStoredQuote({ ...fixtures.GENERICA, schemaVersion: 2 }), 'QUOTE_DATA_INVALID');
+  expectFail(recomputeStoredQuote({ ...fixtures.GENERICA, schemaVersion: 3 }), 'QUOTE_DATA_INVALID');
   expectFail(recomputeStoredQuote({ ...fixtures.GENERICA, schemaVersion: '1' }), 'QUOTE_DATA_INVALID');
 });
 
