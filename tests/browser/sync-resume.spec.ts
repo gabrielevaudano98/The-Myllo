@@ -78,6 +78,9 @@ async function installSyntheticEndpoints(context: BrowserContext) {
       });
     }
     if (!data) return route.abort();
+    // This endpoint emulates the production schema before migration 0003 (#30, #50):
+    // the new columns do not exist, as PostgREST reports it.
+    if (/\b(revision|deleted_at|deleted_with_client)\b/.test(decodeURIComponent(url.search))) return respond({ code: '42703', message: 'column does not exist' }, 400);
     const table = url.pathname.split('/').at(-1);
     if (method === 'POST' && table === 'clients') {
       state.customerPosts++;

@@ -109,6 +109,22 @@ async function migratedOr<T>(userId: string, migrated: () => Promise<T>, baselin
   }
 }
 
+/**
+ * For writes that do not depend on the schema to be correct (an update without
+ * an expected revision): no extra request. The migrated variant (which also
+ * refuses to edit a row in the trash) runs only when the schema is already
+ * known; otherwise the baseline write, which is valid on both schemas.
+ */
+async function migratedIfKnown<T>(migrated: () => Promise<T>, baseline: () => Promise<T>): Promise<T> {
+  if (!knownServerFeatures()?.trash) return baseline();
+  try { return await migrated(); }
+  catch (error) {
+    if (!isSchemaMissing(error)) throw error;
+    markLegacy();
+    return baseline();
+  }
+}
+
 /** Write options: the server revision the write is conditioned on (#30). */
 export interface WriteOptions { expectedRevision?: number }
 /** Filled by the revision-check reads with the server revision they observed (migrated schema only). */
@@ -325,7 +341,8 @@ export const updateClient = async (client: ClientInfo, userId: string, options: 
     pdf_language: client.pdfLanguage || 'it',
   };
 
-  return migratedOr(userId, async () => {
+  const write = validRevision(options.expectedRevision) ? (a: () => Promise<any>, b: () => Promise<any>) => migratedOr(userId, a, b) : migratedIfKnown;
+  return write(async () => {
     // Never edits a customer in the trash; conditioned on the revision the
     // replay validated, so a write that lost the race affects no row (#30).
     let query = dataApi.from('clients').update(payload).match({ id: client.id, user_id: userId }).is('deleted_at', null);
@@ -434,7 +451,8 @@ export const updateQuote = async (quote: Quote, userId: string, options: WriteOp
   const payload = {
     quote_data: sanitizedQuote
   };
-  return migratedOr(userId, async () => {
+  const write = validRevision(options.expectedRevision) ? (a: () => Promise<any>, b: () => Promise<any>) => migratedOr(userId, a, b) : migratedIfKnown;
+  return write(async () => {
     let query = dataApi.from('quotes').update(payload).match({ id: quote.id, user_id: userId }).is('deleted_at', null);
     if (validRevision(options.expectedRevision)) query = query.eq('revision', options.expectedRevision);
     const result = await query.select();
