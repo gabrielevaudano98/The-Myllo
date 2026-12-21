@@ -2,6 +2,8 @@
 // The bearer token is forwarded to the data API, which is the authority that
 // accepts or rejects it. Tokens are never logged.
 
+import { fetchWithTimeout, DATA_API_TIMEOUT_MS } from './limits.ts';
+
 export type SessionHeaders = Record<string, string | string[] | undefined>;
 
 export const bearerToken = (headers: SessionHeaders | undefined): string | null => {
@@ -28,10 +30,22 @@ export const verifySession = async (authorization: string, dataApiUrl: string): 
     const url = new URL(`${dataApiUrl.replace(/\/$/, '')}/clients`);
     url.searchParams.set('select', 'id');
     url.searchParams.set('limit', '1');
-    const response = await fetch(url, { headers: { Authorization: authorization, Accept: 'application/json' } });
+    const response = await fetchWithTimeout(url, { headers: { Authorization: authorization, Accept: 'application/json' } }, DATA_API_TIMEOUT_MS);
     if (!response.ok) return null;
   } catch {
     return null;
   }
+  return typeof claims?.sub === 'string' && claims.sub ? claims.sub : 'session';
+};
+
+/** True when the token carries an `exp` in the past; the data API remains the authority for everything else. */
+export const isExpiredToken = (authorization: string): boolean => {
+  const claims = decodeClaims(authorization);
+  return typeof claims?.exp === 'number' && claims.exp * 1000 < Date.now();
+};
+
+/** Stable per-user key for rate limiting; call only after the data API accepted the token. */
+export const rateLimitKey = (authorization: string): string => {
+  const claims = decodeClaims(authorization);
   return typeof claims?.sub === 'string' && claims.sub ? claims.sub : 'session';
 };

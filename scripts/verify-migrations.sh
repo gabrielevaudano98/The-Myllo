@@ -53,6 +53,36 @@ P -c "SET ROLE authenticated; SET app.uid='userB'; SELECT count(*) FROM quotes" 
 P -c "SET ROLE authenticated; SET app.uid='userB'; SELECT count(*) FROM quotes WHERE id='q-future'" | grep -qx 0 || { echo "FAIL: cross-account read"; exit 1; }
 ok "RLS isolates the two accounts"
 
+# 4b. Cross-account CRUD must fail (#32): every write on someone else's rows is refused or touches nothing.
+AS() { local u="$1"; shift; P -c "SET ROLE authenticated; SET app.uid='$u'; $*"; }
+DENIED() { local label="$1"; shift; if AS "$@" >/dev/null 2>&1; then echo "FAIL: $label was allowed"; exit 1; fi; }
+ROWS() { AS "$1" "$2" | tail -1; }
+DENIED "insert quote for another account" userB "INSERT INTO quotes(id,client_id,user_id,quote_data) VALUES('qx','c1','userA','{}')"
+DENIED "insert client owned by another account" userB "INSERT INTO clients(id,user_id,name) VALUES('cx','userA','x')"
+DENIED "hand a row to another account (UPDATE user_id)" userB "UPDATE clients SET user_id='userA' WHERE id='c2'"
+DENIED "attach own quote to a foreign client (composite FK)" userB "INSERT INTO quotes(id,client_id,user_id,quote_data) VALUES('qy','c1','userB','{}')"
+DENIED "write another account's settings" userB "INSERT INTO company_settings(user_id,settings) VALUES('userA','{}')"
+DENIED "anonymous (no uid) insert" "" "INSERT INTO clients(id,user_id,name) VALUES('cz','','x')"
+[ "$(ROWS userB "WITH u AS (UPDATE quotes SET quote_data='{\"x\":1}' WHERE id='q-future' RETURNING 1) SELECT count(*) FROM u")" = 0 ] || { echo "FAIL: foreign UPDATE touched rows"; exit 1; }
+[ "$(ROWS userB "WITH d AS (DELETE FROM clients WHERE id='c1' RETURNING 1) SELECT count(*) FROM d")" = 0 ] || { echo "FAIL: foreign DELETE touched rows"; exit 1; }
+[ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: cross-account attempts changed data"; exit 1; }
+ok "cross-account insert/update/delete/anonymous are refused or touch nothing"
+AS userA "INSERT INTO company_settings(user_id,settings) VALUES('userA','{\"k\":1}')" >/dev/null
+[ "$(ROWS userB "SELECT count(*) FROM company_settings")" = 0 ] || { echo "FAIL: settings leak"; exit 1; }
+ok "company_settings isolated per account"
+# Atomicity: a failing statement inside a transaction leaves nothing behind.
+if P -c "SET ROLE authenticated; SET app.uid='userA'; BEGIN; INSERT INTO clients(id,user_id,name) VALUES('c-atom','userA','x'); INSERT INTO quotes(id,client_id,user_id,quote_data) VALUES('q-atom','c-missing','userA','{}'); COMMIT" >/dev/null 2>&1; then echo "FAIL: transaction with a dangling FK committed"; exit 1; fi
+[ "$(P -c "SELECT count(*) FROM clients WHERE id='c-atom'")" = 0 ] || { echo "FAIL: partial write survived"; exit 1; }
+ok "failed transaction leaves no partial write"
+# Document numbers: unique, never reused after a rollback or delete.
+N1="$(P -c "SELECT last_value FROM quotes_quote_number_seq")"
+P -c "SET ROLE authenticated; SET app.uid='userA'; INSERT INTO quotes(id,client_id,user_id) VALUES('q-n1','c1','userA'); DELETE FROM quotes WHERE id='q-n1'; INSERT INTO quotes(id,client_id,user_id) VALUES('q-n2','c1','userA')" >/dev/null
+[ "$(P -c "SELECT quote_number > $N1 FROM quotes WHERE id='q-n2'")" = t ] || { echo "FAIL: quote number reused"; exit 1; }
+[ "$(P -c "SELECT count(*) - count(DISTINCT quote_number) FROM quotes")" = 0 ] || { echo "FAIL: duplicate quote numbers"; exit 1; }
+P -c "DELETE FROM quotes WHERE id='q-n2'; DELETE FROM company_settings" >/dev/null
+[ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: cleanup changed data"; exit 1; }
+ok "quote numbers stay unique and are never reused"
+
 # 5. Down migrations in reverse order, schema returns to the pre-migration state, data intact.
 for f in $(ls "$ROOT"/database/migrations/*.down.sql | sort -r); do P -f "$f" >/dev/null; ok "reverted: $(basename "$f")"; done
 [ "$(P -c "SELECT to_regclass('public.quote_deliveries') IS NULL")" = t ] || { echo "FAIL: down left quote_deliveries"; exit 1; }
