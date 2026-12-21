@@ -2,13 +2,13 @@
 
 Issue di riferimento: [#19 Collaudare e monitorare la release](https://github.com/gabrielevaudano98/The-Myllo/issues/19). Bloccare il rilascio su produzione finché un controllo critico fallisce.
 
-## Stato iniziale verificato
+## Contesto
 
-- `package.json` espone `dev`, `build`, `preview`. Al momento della stesura non sono definiti script `test`, `lint` o test end-to-end.
-- La configurazione Neon letta il 18 dicembre 2026 aveva email e password attivi, registrazione abilitata, verifica email disattivata, magic link disattivato e Google con credenziali condivise. Google condiviso consente la valutazione pre-produzione, non il rilascio al pubblico.
-- La build Vercel sul commit `6097ce00d7a39fd7839f972ae871cbe135883a48` risultava success. Non c'erano workflow GitHub associati al commit.
-- Queste verifiche precedono i cambi richiesti per 0.0.2. Non costituiscono un esito del collaudo delle nuove schermate o dei provider da configurare.
-- La segnalazione P0 #3 descrive un login che può terminare senza lasciare il form né mostrare un esito. Riprodurla e acquisire un esito osservabile prima di chiuderla.
+Lo stato iniziale del 18 dicembre 2026 è superato e non va più usato come riferimento.
+
+- Il commit Vercel `6097ce00d7a39fd7839f972ae871cbe135883a48` risultava in success a quella data. Resta solo come riferimento storico.
+- I flussi di login, registrazione, codice email, magic link e Google sono stati provati nel corso della 0.0.2, con esiti per caso nella matrice e sintesi in "Esito corrente".
+- La issue #3 è chiusa dal 21 dicembre 2026.
 
 ## Preparazione sicura
 
@@ -28,28 +28,28 @@ Issue di riferimento: [#19 Collaudare e monitorare la release](https://github.co
 
 ## Matrice funzionale
 
-| ID | Flusso | Procedura | Esito atteso | Priorità |
-|---|---|---|---|---|
-| A01 | Primo caricamento | Aprire login in finestra privata e con sessione esistente | Mostra il form solo dopo aver risolto lo stato sessione. Spinner sempre concluso con successo o messaggio | P0 |
-| A02 | Login riuscito | Credenziali valide, submit singolo | Si apre l'archivio dell'account corretto. Un solo submit, nessun refresh manuale | P0 |
-| A03 | Login errato | Password errata, email non presente, rete interrotta durante l'invio | Messaggio chiaro e uniforme. Nessun caricamento bloccato né rivelazione dell'esistenza dell'email | P0 |
-| A04 | Regressione segnalata | Ripetere la sequenza della issue #3 con account di test preesistente | Successo entra in Myllo. Errore mantiene il form. Log diagnostico privo di email, password e token | P0 |
-| A05 | Registrazione valida | Nuova email controllata, password conforme | Conferma inviata, stato “Controlla la tua posta”, nessun archivio finché la verifica è richiesta | P0 |
-| A06 | Codice email | Incollare codice valido, errato, scaduto, riutilizzato; richiedere reinvio | Validità e scadenza applicate da Neon. Codice errato spiegato, reinvio limitato, accesso al prossimo passo chiaro | P0 |
-| A07 | Account esistente non verificato | Provare account preesistente prima e dopo verifica assistita | Nessuna perdita di dati. Istruzioni di verifica o recupero, poi accesso agli stessi clienti | P0 |
-| A08 | Magic link | Richiedere, aprire valido, scaduto e già utilizzato. Provare altro dispositivo | Link monouso, scadenza gestita, callback sul dominio consentito. Esito alternativo se browser diverso | P1 |
-| A09 | Recupero password | Richiedere account esistente e inesistente, aprire link, cambiare password | Risposta UI uniforme. Token monouso, rientro sicuro, password precedente rifiutata. Avviso senza dettagli sensibili | P0 |
-| A10 | OAuth Google | Primo accesso, accesso ripetuto, annulla consenso, ritorno da callback | Pulsante presente solo con credenziali di produzione proprie. Un solo profilo. Rientro all'archivio esistente | P0 |
-| A11 | OAuth Apple | Relay email privato, nome omesso al secondo accesso, annulla consenso | Stesso profilo dopo accessi ripetuti. Callback precisa. Messaggio utile dopo annullamento | P1 |
-| A12 | OAuth Microsoft | Account personale, account organizzativo, consenso rifiutato, tenant non ammesso | Tipi account coerenti con tenant scelto in Neon. Nessuna sessione parziale | P1 |
-| A13 | Account social/email | Email coincidente, email non verificata o relay Apple. Tentare collegamento e scollegamento | Nessun collegamento per sola corrispondenza email. Richiesta di prova di possesso e autenticazione recente | P0 |
-| A14 | Secondo fattore | Enroll, codice corretto/errato, recupero, disattivazione | Attivazione volontaria solo se Neon protegge server e API. Backup code monouso. Recovery verificato | P1 |
-| A15 | Scadenza sessione | Scadere token su archivio, PDF e invio email | Rinnovo sicuro o login richiesto. Salvataggio locale mantenuto, nessun dato esposto | P0 |
-| A16 | Due account | Alternare Account A/B, ricaricare e aprire URL di ritorno | Solo i rispettivi clienti e preventivi visibili. Cache locale e impostazioni isolate | P0 |
-| A17 | Errori e abuso | Offline, timeout, 429, 5xx, origine non ammessa, provider spento | Ogni spinner si chiude. Retry controllato, nessun bypass né loop. Riferimento tecnico anonimo | P0 |
-| A18 | UX e accessibilità | 320 px, zoom 200%, tastiera, screen reader, tema scuro | Focus visibile, label associate, errori annunciati, testo breve, nessun contenuto tagliato | P1 |
-| A19 | Browser supportati | Edge/Chrome desktop, Safari iOS, Chrome Android | Login, callback e ritorno app stabili. Test reale mobile per passkey e Apple, se inclusi | P1 |
-| A20 | Limiti tentativi | Ripetere password, reset, OTP e reinvio entro limiti consentiti | Controllo server-side. Attesa comunicata. Nessun lockout permanente in test | P1 |
+| ID | Flusso | Procedura | Esito atteso | Priorità | Esito | Prova |
+|---|---|---|---|---|---|---|
+| A01 | Primo caricamento | Aprire login in finestra privata e con sessione esistente | Mostra il form solo dopo aver risolto lo stato sessione. Spinner sempre concluso con successo o messaggio | P0 | OK automatico | `tests/browser/auth.spec.ts`, `sync-resume.spec.ts` |
+| A02 | Login riuscito | Credenziali valide, submit singolo | Si apre l'archivio dell'account corretto. Un solo submit, nessun refresh manuale | P0 | OK reale | Gabriele in produzione 21/12; `auth.spec` |
+| A03 | Login errato | Password errata, email non presente, rete interrotta durante l'invio | Messaggio chiaro e uniforme. Nessun caricamento bloccato né rivelazione dell'esistenza dell'email | P0 | OK reale | Password errata in produzione da telefono 21/12; risposta 401 uniforme per email esistente e inesistente su branch Neon isolato. Rete interrotta: Non provato |
+| A04 | Regressione segnalata | Ripetere la sequenza della issue #3 con account di test preesistente | Successo entra in Myllo. Errore mantiene il form. Log diagnostico privo di email, password e token | P0 | OK reale | Issue #3 chiusa 21/12 |
+| A05 | Registrazione valida | Nuova email controllata, password conforme | Conferma inviata, stato “Controlla la tua posta”, nessun archivio finché la verifica è richiesta | P0 | OK reale | UI automatica; registrazione e OTP reali su due account sintetici 19/12 (#6) |
+| A06 | Codice email | Incollare codice valido, errato, scaduto, riutilizzato; richiedere reinvio | Validità e scadenza applicate da Neon. Codice errato spiegato, reinvio limitato, accesso al prossimo passo chiaro | P0 | OK reale | Codice corretto una volta, riuso con `INVALID_OTP`, scaduto con `OTP_EXPIRED` (19/12, #6). Branch isolato 21/12: 3 errori poi `TOO_MANY_ATTEMPTS` e codice annullato; validità 300 s |
+| A07 | Account esistente non verificato | Provare account preesistente prima e dopo verifica assistita | Nessuna perdita di dati. Istruzioni di verifica o recupero, poi accesso agli stessi clienti | P0 | OK reale | Tutti e 5 gli account di produzione risultano verificati al 21/12; nessun account storico non verificato. Login non verificato va alla schermata codice (`auth.spec`). Verifica assistita su account preesistente: Non provato |
+| A08 | Magic link | Richiedere, aprire valido, scaduto e già utilizzato. Provare altro dispositivo | Link monouso, scadenza gestita, callback sul dominio consentito. Esito alternativo se browser diverso | P1 | OK reale | Gabriele 21/12: link valido, usato, scaduto, altro dispositivo |
+| A09 | Recupero password | Richiedere account esistente e inesistente, aprire link, cambiare password | Risposta UI uniforme. Token monouso, rientro sicuro, password precedente rifiutata. Avviso senza dettagli sensibili | P0 | OK reale | Branch isolato 21/12 e produzione 19/12: token monouso, password precedente rifiutata, due sessioni precedenti revocate, risposta uniforme, link valido 3600 s. Email di avviso cambio password: solo test automatici (`tests/auth-notice.test.mjs`), da provare dopo il deploy |
+| A10 | OAuth Google | Primo accesso, accesso ripetuto, annulla consenso, ritorno da callback | Pulsante presente solo con credenziali di produzione proprie. Un solo profilo. Rientro all'archivio esistente | P0 | OK reale | Gabriele 21/12: login e rientro con Google sullo stesso archivio. Consenso annullato: solo test automatici |
+| A11 | OAuth Apple | Relay email privato, nome omesso al secondo accesso, annulla consenso | Stesso profilo dopo accessi ripetuti. Callback precisa. Messaggio utile dopo annullamento | P1 | Fuori ambito | Spostato in milestone Later dal titolare (#12, #13, #15) |
+| A12 | OAuth Microsoft | Account personale, account organizzativo, consenso rifiutato, tenant non ammesso | Tipi account coerenti con tenant scelto in Neon. Nessuna sessione parziale | P1 | Fuori ambito | Spostato in milestone Later dal titolare (#12, #13, #15) |
+| A13 | Account social/email | Email coincidente, email non verificata o relay Apple. Tentare collegamento e scollegamento | Nessun collegamento per sola corrispondenza email. Richiesta di prova di possesso e autenticazione recente | P0 | OK reale | Collegamento e ultimo metodo non rimovibile, 21/12 (#14) |
+| A14 | Secondo fattore | Enroll, codice corretto/errato, recupero, disattivazione | Attivazione volontaria solo se Neon protegge server e API. Backup code monouso. Recovery verificato | P1 | Fuori ambito | Spostato in milestone Later dal titolare (#12, #13, #15) |
+| A15 | Scadenza sessione | Scadere token su archivio, PDF e invio email | Rinnovo sicuro o login richiesto. Salvataggio locale mantenuto, nessun dato esposto | P0 | OK automatico | `tests/browser/session-return.spec.ts`, `sync-resume.spec.ts` |
+| A16 | Due account | Alternare Account A/B, ricaricare e aprire URL di ritorno | Solo i rispettivi clienti e preventivi visibili. Cache locale e impostazioni isolate | P0 | OK reale | Isolamento di sessione su branch isolato 21/12; isolamento archivio in `session-return.spec.ts`; prova RLS e Data API con JWT reali 21/12 (#32) |
+| A17 | Errori e abuso | Offline, timeout, 429, 5xx, origine non ammessa, provider spento | Ogni spinner si chiude. Retry controllato, nessun bypass né loop. Riferimento tecnico anonimo | P0 | OK reale | Test automatici più codici reali `INVALID_ORIGIN`, `INVALID_CALLBACK_URL`, `INVALID_REDIRECT_URL` |
+| A18 | UX e accessibilità | 320 px, zoom 200%, tastiera, screen reader, tema scuro | Focus visibile, label associate, errori annunciati, testo breve, nessun contenuto tagliato | P1 | Parziale | Automatici (`tests/browser/auth-accessibility.spec.ts`): axe, contrasto, tastiera, 320 px, zoom 200%. Screen reader reale e tastiera di dispositivo: Non provato |
+| A19 | Browser supportati | Edge/Chrome desktop, Safari iOS, Chrome Android | Login, callback e ritorno app stabili. Test reale mobile per passkey e Apple, se inclusi | P1 | Parziale | Edge desktop e telefono usati da Gabriele 21/12 (browser del telefono non registrato). Safari iOS e Chrome Android: Non provato |
+| A20 | Limiti tentativi | Ripetere password, reset, OTP e reinvio entro limiti consentiti | Controllo server-side. Attesa comunicata. Nessun lockout permanente in test | P1 | OK reale | Branch isolato: login 10 richieste poi 429; reset 6 poi 429; sblocco dopo circa 10 s e 60 s |
 
 ## Contratto di diagnosi per il bug #3
 
@@ -78,7 +78,7 @@ Un login si considera completato solo quando lo stato sessione e l'archivio sono
 ## Criteri di rilascio
 
 - Tutti i casi P0 passano nella preview candidata con esito registrato. Nessuna issue P0 aperta.
-- Google dispone di credenziali proprie. Apple/Microsoft sono visibili solo quando configurati e collaudati.
+- Google dispone di credenziali proprie (confermato in Neon il 21/12/2026: provider `standard`, client dedicato). Apple/Microsoft sono visibili solo quando configurati e collaudati.
 - Verifica email e magic link sono provati con caselle controllate. Esiste un piano per utenti storici non verificati.
 - MFA non viene dichiarata disponibile finché non è stata verificata lato provider e API.
 - Confermati recupero account, rollback provider, callback e isolamento tra due account.
@@ -94,6 +94,31 @@ Un login si considera completato solo quando lo stato sessione e l'archivio sono
 5. Verificare login su due account di test, recupero password e accesso ai preventivi. Riabilitare una funzione solo dopo il test.
 6. Rotazione/revoca credenziali presso Google, Apple, Microsoft e Neon se una chiave è esposta. Aggiornare Neon, verificare il login, poi revocare la chiave precedente.
 
+## Limiti noti
+
+- Neon: la risposta di registrazione per un'email già usata differisce (campo `role` e tempo di risposta). La UI non lo mostra. Il servizio gestito non è configurabile su questo punto.
+- Reset password: la richiesta accetta un `Origin` non attendibile se `redirectTo` è autorizzato. Non sono coinvolti sessione o cookie.
+- Gli accessi falliti non compaiono nell'export log di Neon (0 record osservati). Il monitoraggio usa quindi gli eventi `auth.phase` nei log Vercel, vedi `RUNBOOK-OBSERVABILITY.md`.
+- L'email di avviso del cambio password parte dal browser.
+
+## Disattivazione per metodo
+
+| Metodo | Come disattivare |
+|---|---|
+| Google | Rimuovere `google` da `VITE_AUTH_SOCIAL_PROVIDERS` su Vercel e rifare il deploy (nasconde il pulsante). Poi disattivare il provider in Neon |
+| Magic link | Impostare `VITE_AUTH_MAGIC_LINK=false` e rifare il deploy. Poi disattivare il plugin in Neon |
+| Webhook email di autenticazione | Disattivare il webhook Neon: la consegna torna a SMTP Resend |
+| Avviso cambio password | Ripristinare `api/auth-notice.js` e l'avviso in `api/auth-email.js` |
+| Telemetria | Vedi `RUNBOOK-OBSERVABILITY.md` |
+| Intera release | Vercel Instant Rollback, vedi `docs/ROLLBACK.md` |
+
+Dopo ogni passo, provare il login con email e uno con Google.
+
 ## Esito corrente
 
-**Non collaudato end-to-end.** In questa fase è stato eseguito un controllo statico non distruttivo della configurazione e dei file GitHub. La CI restituisce Vercel success sul commit iniziale citato sopra, mentre non sono presenti GitHub workflow; `package.json` non definisce suite test. Non è stato eseguito un login, creato un account, inviato un'email o modificato un provider. Aggiornare questo esito solo allegando evidenze ottenute nella preview candidata, dopo le implementazioni di 0.0.2.
+**Aggiornato al 21 dicembre 2026.** I casi P0 hanno evidenza registrata nella matrice, automatica, reale o entrambe. Lacune residue dichiarate:
+
+- A18: screen reader reale non provato. Il resto dell'accessibilità è coperto da test automatici.
+- A19: browser per dispositivo non registrati separatamente (Safari iOS, Chrome Android).
+- Email di avviso del cambio password in produzione: non provata, solo test automatici.
+- Dentro casi P0 restano non provati: rete interrotta (A03) e verifica assistita di un account preesistente (A07).

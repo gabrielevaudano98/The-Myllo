@@ -28,6 +28,7 @@ export type ModuleEditorAction =
   | { type: 'setItems'; items: QuoteModuleInstance[] }
   | { type: 'startNew'; id: string }
   | { type: 'startEdit'; id: string }
+  | { type: 'resume'; draft: ModuleDraft }
   | { type: 'title'; value: string }
   | { type: 'content'; value: string }
   | { type: 'cancel' }
@@ -67,6 +68,12 @@ export function moduleEditorReducer(state: ModuleEditorState, action: ModuleEdit
       const title = item.title || '';
       const content = item.content || '';
       return { ...state, focus: null, draft: { instanceId: item.id, isNew: false, initialTitle: title, initialContent: content, title, content } };
+    }
+    case 'resume': {
+      if (state.draft) return state;
+      // The module may have been removed meanwhile: its text comes back as a new one.
+      const isNew = !state.items.some(item => item.id === action.draft.instanceId);
+      return { ...state, focus: null, draft: { ...action.draft, isNew } };
     }
     case 'title':
       return state.draft ? { ...state, draft: { ...state.draft, title: action.value } } : state;

@@ -6,6 +6,7 @@ import {
   validCustomerEmail, validCustomerName, validCustomerPhone, type CustomerKind, type DuplicateReason,
 } from '../domain/customer';
 import { Button, Dialog, IconButton, InlineStatus, SegmentedControl, Select, TextField } from '../../components/ui';
+import { useSessionDraft } from '../hooks/useSessionDraft';
 import '../styles/customer-form.css';
 
 interface ClientFormProps {
@@ -32,6 +33,7 @@ const EMPTY_INFO = {
 };
 type Fields = typeof EMPTY_INFO;
 type FieldName = keyof Fields;
+type Identity = Pick<ClientInfo, 'id' | 'createdAt'>;
 type ValidatedField = 'name' | 'phone' | 'email';
 const DETAIL_FIELDS: FieldName[] = ['address', 'city', 'zip', 'province', 'taxId'];
 const readFields = (info?: ClientInfo): Fields => ({
@@ -49,7 +51,8 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
   const isEditing = !!initialData;
   const [initialFields, setInitialFields] = useState(() => readFields(initialData));
   const [info, setInfo] = useState(() => readFields(initialData));
-  const [kind, setKind] = useState<CustomerKind>(() => inferCustomerKind(initialData || {}));
+  const [initialKind] = useState<CustomerKind>(() => inferCustomerKind(initialData || {}));
+  const [kind, setKind] = useState(initialKind);
   const [detailsOpen, setDetailsOpen] = useState(() => DETAIL_FIELDS.some(key => Boolean(initialData?.[key as keyof ClientInfo])));
   const [touched, setTouched] = useState<Partial<Record<ValidatedField, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -60,7 +63,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
   const submitting = useRef(false);
   // Keep the intended identity for retries in the same form. Persistence also
   // needs to reuse this identity; the form alone does not ensure server deduplication.
-  const identity = useRef<Pick<ClientInfo, 'id' | 'createdAt'> | null>(null);
+  const identity = useRef<Identity | null>(null);
   const summary = useRef<HTMLDivElement>(null);
   const detailsId = useId();
   const isCompany = kind === 'company';
@@ -83,6 +86,20 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
+
+  // #4: what was being written when the session ended comes back to the same account only.
+  const [recovered, setRecovered] = useState(false);
+  const discardRecovery = useSessionDraft<{ info: Fields; kind: CustomerKind; identity: Identity | null }>('client', initialData?.id ?? 'new',
+    () => dirty || kind !== initialKind ? { info, kind, identity: identity.current } : null,
+    kept => {
+      // Something is already being typed here: the copy stays for the next opening.
+      if (dirty) return;
+      void discardRecovery();
+      identity.current = kept.identity;
+      setInfo(kept.info); setKind(kept.kind);
+      if (DETAIL_FIELDS.some(key => Boolean(kept.info[key]))) setDetailsOpen(true);
+      setRecovered(true);
+    });
 
   const handleChange = (field: FieldName, value: string) => setInfo(current => ({ ...current, [field]: value }));
   const bind = (field: FieldName) => ({
@@ -127,6 +144,8 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
     try {
       await onSave(clientData);
       setInitialFields(info);
+      // An older copy left aside must not come back over what was just saved for this customer.
+      if (initialData?.id) void discardRecovery();
     } catch {
       setSaveError('Non è stato possibile salvare il cliente. Quello che hai scritto è ancora qui: riprova.');
     } finally {
@@ -174,6 +193,8 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
             </ul>
           </InlineStatus>
         </div>}
+
+        {recovered && dirty && <InlineStatus tone="info">Abbiamo recuperato quello che stavi scrivendo.</InlineStatus>}
 
         <SegmentedControl label="Tipo di cliente" options={[
           { value: 'person', label: 'Persona', icon: <User size={18} /> },

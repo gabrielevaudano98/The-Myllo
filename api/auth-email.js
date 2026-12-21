@@ -1,8 +1,12 @@
 import { createPublicKey, verify } from 'node:crypto';
+import { APP_ORIGIN, sealNotice } from './_lib/resetNotice.js';
 
 const MAX_BODY_BYTES = 65536;
 const MAX_SIGNATURE_AGE_MS = 300000;
 const CACHE_TTL_MS = 600000;
+// The notice outlives the link by a short margin, and never Resend's 24 h idempotency window.
+const NOTICE_GRACE_MS = 600000;
+const NOTICE_MAX_MS = 23 * 3600000;
 const UNKNOWN_KEY_REFRESH_MS = 10000;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -140,7 +144,26 @@ function validateEvent(raw, headers, auth) {
       value = link.href;
     } catch { return null; }
   }
-  return { eventId: event_id, email: user.email, otp, action, expiresAt, value };
+  const recovery = !otp && data.link_type === 'forget-password';
+  return { eventId: event_id, email: user.email, otp, action, expiresAt, value, recovery };
+}
+
+// Adds the sealed "password changed" notice (#7) to the address the recovery link returns to.
+// Anything unexpected returns the original link: the reset must never break.
+function withNotice(event, auth, key) {
+  try {
+    const expiresAt = event.expiresAt + NOTICE_GRACE_MS;
+    if (expiresAt - Date.now() > NOTICE_MAX_MS) return event.value;
+    const link = new URL(event.value);
+    const prefix = auth.pathname.replace(/\/$/, '') + '/reset-password/';
+    const targets = link.searchParams.getAll('callbackURL');
+    if (!link.pathname.startsWith(prefix) || !/^[^/]+$/.test(link.pathname.slice(prefix.length)) || targets.length !== 1) return event.value;
+    const target = new URL(targets[0]);
+    if (target.origin !== APP_ORIGIN || target.username || target.password || target.searchParams.has('notice')) return event.value;
+    target.searchParams.set('notice', sealNotice({ email: event.email, eventId: event.eventId, expiresAt }, key));
+    link.searchParams.set('callbackURL', target.href);
+    return link.href;
+  } catch { return event.value; }
 }
 
 const escapeHtml = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
@@ -187,6 +210,7 @@ export default {
 
     const event = validateEvent(raw, headers, config.auth);
     if (!event) return reply(400);
+    if (event.recovery) event.value = withNotice(event, config.auth, config.key);
     try {
       // Resend's idempotency key is stable across Neon delivery attempts. Click/open
       // tracking is configured at the sending-domain level, not in this API payload;

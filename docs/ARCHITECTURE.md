@@ -42,7 +42,7 @@ flowchart TD
   end
   subgraph Vercel["Vercel / myllo.tyave.com"]
     Static["Asset statici Vite"]
-    Priv["API send-quote / translate / auth-email"]
+    Priv["API send-quote / translate / auth-email / auth-notice / auth-events"]
   end
   subgraph Neon["Neon"]
     Auth["Auth"]
@@ -92,6 +92,8 @@ sequenceDiagram
 ```
 
 `src/contexts/SessionContext.tsx` ignora risposte di generazioni superate e riprova alla ripresa; il controllo sessione fresco del replay è **separato** da questo ripristino UI. I flussi/provider e le verifiche account reali restano nel programma 0.0.2 e nei relativi rami, non vengono duplicati qui.
+
+Rientro dopo la scadenza (#4): prima di togliere il workspace `SessionContext` emette `myllo:session-ended`; editor preventivo e scheda cliente salvano in IndexedDB, per account, solo ciò che l'archivio non ha ancora accettato (`useSessionDraft`, `services/sessionDrafts.ts`) e lo ritrovano al rientro dello stesso account. Se nel frattempo il preventivo è cambiato altrove decide l'utente (#30). La schermata da riaprire è nell'hash; per Google e link email viaggia nel parametro `return` del callback, accettato solo se è una rotta nota (`navigation/returnTo.ts`). `SIGNED_OUT` indica un'uscita volontaria, anche da un'altra scheda, e azzera l'hash.
 
 ### Sequenza 2 — creazione cliente e preventivo
 
