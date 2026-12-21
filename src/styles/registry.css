@@ -93,7 +93,7 @@
 @media (min-width: 600px) { .arch-row__main { padding-inline-start: var(--space-4); gap: var(--space-4); } }
 .arch-row__mark {
   display: none; flex: none; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--radius-pill);
-  background: var(--color-selected); color: var(--color-primary); font: 400 1.25rem/1 var(--font-display);
+  background: var(--color-selected); color: var(--color-primary); font: 600 1.125rem/1 var(--ui-font);
 }
 @media (min-width: 600px) { .arch-row__mark { display: grid; } }
 .arch-row__text { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }

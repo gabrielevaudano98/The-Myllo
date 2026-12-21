@@ -142,3 +142,22 @@ test('control borders are soft at rest and strong on hover (#167)', () => {
       `${selector} line-control must sit between line and line-strong`);
   }
 });
+
+test('no native dialogs, no Georgia on non-headings, one Dialog primitive (#36, #51)', async () => {
+  const { readdirSync, statSync } = await import('node:fs');
+  const walk = dir => readdirSync(new URL('../' + dir, import.meta.url)).flatMap(name => {
+    const rel = `${dir}/${name}`;
+    return statSync(new URL('../' + rel, import.meta.url)).isDirectory() ? walk(rel) : [rel];
+  });
+  const files = walk('src').filter(f => /\.(tsx?|css)$/.test(f));
+  for (const f of files.filter(f => /\.tsx?$/.test(f))) {
+    assert.doesNotMatch(read(f), /\bwindow\.(?:confirm|alert|prompt)\(|createPortal\(/, `${f}: use the shared Dialog, not native dialogs/portals`);
+  }
+  // Avatar initials and other non-heading text use Work Sans, never the serif display face.
+  for (const f of ['src/styles/registry.css', 'src/styles/workspace.css', 'src/index.css']) {
+    for (const l of read(f).split('\n')) {
+      if (/(?:--font-display|Georgia)/.test(l) && /avatar|initial|\.entry i\b|home-.*mark/.test(l)) assert.fail(`${f}: serif on non-heading: ${l.trim()}`);
+    }
+  }
+  assert.doesNotMatch(read('src/index.css'), /\.entry i[^}]*Georgia/);
+});
