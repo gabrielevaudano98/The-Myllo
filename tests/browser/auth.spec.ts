@@ -371,3 +371,41 @@ test('offline state is announced before submitting and clears on reconnection', 
   await context.setOffline(false);
   await expect(page.getByRole('status')).toHaveCount(0);
 });
+
+test('too many requests: every submit waits, longer each time, and says how long', async ({ page }) => {
+  const send = page.locator('button[type=submit]');
+  for (const seconds of [10, 20]) {
+    await submit(page, 'limited');
+    await expect(page.getByRole('alert')).toContainText('troppi tentativi');
+    await expect(send).toBeDisabled();
+    await expect(send).toHaveText(new RegExp('Riprova tra ' + seconds + ' s'));
+    await page.locator('#access-password').press('Enter');
+    await page.clock.runFor(seconds * 1000 + 1000);
+    await expect(send).toBeEnabled();
+  }
+  await expect(page.locator('html')).toHaveAttribute('data-attempts', '2');
+});
+
+test('a changed password is announced to its owner once and the sealed notice leaves the address', async ({ page }) => {
+  const notice = 'A'.repeat(80);
+  const sent: unknown[] = [];
+  await page.route('**/api/auth-notice', route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 204 }); });
+  await page.goto('/tests/visual/auth.html?auth=reset&notice=' + notice + '&token=good');
+  await expect(page.locator('#access-password')).toBeVisible();
+  expect(page.url()).not.toContain(notice);
+  expect(page.url()).not.toContain('token=');
+  await page.locator('#access-password').fill('synthetic-new-password');
+  await page.getByRole('button', { name: 'Salva la password' }).click();
+  await page.waitForURL(/auth=password-updated/);
+  expect(sent).toEqual([{ notice }]);
+});
+
+test('a refused password change is not announced', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/auth-notice', route => { calls += 1; return route.fulfill({ status: 204 }); });
+  await page.goto('/tests/visual/auth.html?auth=reset&notice=' + 'A'.repeat(80) + '&token=used');
+  await page.locator('#access-password').fill('synthetic-new-password');
+  await page.getByRole('button', { name: 'Salva la password' }).click();
+  await expect(page.getByRole('alert')).toContainText('scaduto o è già stato usato');
+  expect(calls).toBe(0);
+});

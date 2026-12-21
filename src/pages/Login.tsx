@@ -5,6 +5,8 @@ import { Brand } from '../components/Header';
 import { useSession } from '../contexts/SessionContext';
 import { authClient as neonAuth } from '../services/auth';
 import { withReturn } from '../navigation/returnTo';
+import { notifyPasswordChanged, readResetNotice } from '../services/authNotice';
+import { outcomeOf, startAuthPhase, type AuthOutcome, type AuthPhase } from '../services/authTelemetry';
 
 type Mode = 'login' | 'register' | 'verify' | 'forgot' | 'magic' | 'reset';
 const titles: Record<Mode, string> = {
@@ -81,7 +83,7 @@ function errorText(error: AuthError) {
     case 'ACCOUNT_NOT_LINKED': return 'Questo account Myllo esiste già. Accedi con email e password, verifica l’indirizzo email e collega Google da Impostazioni → Sicurezza dell’account.';
     case 'EMAIL_NOT_VERIFIED': return 'Verifica il tuo indirizzo email prima di accedere con Google. Accedi con email e password per ricevere il codice.';
     case 'ACCESS_DENIED': return 'L’accesso è stato annullato. Puoi riprovare o accedere con email.';
-    case 'TOO_MANY_ATTEMPTS': return 'Troppi tentativi. Attendi prima di richiedere un altro codice.';
+    case 'TOO_MANY_ATTEMPTS': return 'Troppi tentativi: questo codice non è più valido. Richiedine uno nuovo.';
     case 'INVALID_ORIGIN': return 'Apri Myllo dal sito ufficiale myllo.tyave.com.';
     case 'PASSWORD_TOO_SHORT': return 'Scegli una password di almeno 12 caratteri.';
   }
@@ -92,6 +94,7 @@ function errorText(error: AuthError) {
 export function Login() {
   const { refreshSession } = useSession();
   const [resetToken] = useState(() => settings().get('token') || '');
+  const [resetNotice] = useState(() => readResetNotice(location.search));
   const [mode, setMode] = useState<Mode>(() => {
     const state = settings().get('auth');
     if (state === 'reset') return 'reset';
@@ -144,9 +147,10 @@ export function Login() {
   const alertRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
-    if (resetToken || recoveringMagic) {
+    if (resetToken || recoveringMagic || settings().has('notice')) {
       const current = new URL(location.href);
       current.searchParams.delete('token');
+      current.searchParams.delete('notice');
       if (recoveringMagic) {
         current.searchParams.delete('auth');
         current.searchParams.delete('error');
@@ -155,13 +159,25 @@ export function Login() {
     }
   }, [resetToken, recoveringMagic]);
   useEffect(() => { if (error) alertRef.current?.focus(); }, [error]);
-  const deadline = mode === 'verify' || mode === 'forgot' || mode === 'magic' ? retryAt[mode] : 0;
+  // The service refused for too many requests: every submit waits, longer each time it happens again (#17).
+  const [limited, setLimited] = useState({ until: 0, times: 0 });
+  const outcome = useRef<AuthOutcome>('ok');
+  const report = (failure: AuthError) => {
+    if (outcome.current === 'ok') outcome.current = outcomeOf(failure);
+    if (failure?.status !== 429) return;
+    setNow(Date.now());
+    setLimited(({ times }) => ({ times: times + 1, until: Date.now() + Math.min(60, 10 * 2 ** times) * 1000 }));
+  };
+  const resendDeadline = mode === 'verify' || mode === 'forgot' || mode === 'magic' ? retryAt[mode] : 0;
+  const deadline = Math.max(resendDeadline, limited.until);
   useEffect(() => {
     if (Date.now() >= deadline) return;
     const id = window.setInterval(() => { setNow(Date.now()); if (Date.now() >= deadline) clearInterval(id); }, 1000);
     return () => window.clearInterval(id);
   }, [deadline]);
-  const remaining = Math.max(0, Math.ceil((deadline - Math.max(now, Date.now())) / 1000));
+  const secondsTo = (time: number) => Math.max(0, Math.ceil((time - Math.max(now, Date.now())) / 1000));
+  const remaining = secondsTo(deadline);
+  const blocked = secondsTo(limited.until);
   const armResend = (channel: keyof typeof retryAt) => {
     const time = Date.now();
     setNow(time);
@@ -169,7 +185,7 @@ export function Login() {
   };
   const change = (next: Mode) => {
     if (pending.current) return;
-    if (settings().has('auth')) history.replaceState(null, '', location.pathname);
+    if (settings().has('auth')) history.replaceState(null, '', location.pathname + location.hash);
     setRecoveringMagic(false);
     setMode(next); setPassword(''); setShow(false); setOtp(''); setError(''); setNotice('');
     setFieldErrors({});
@@ -203,8 +219,12 @@ export function Login() {
   const run = async (execute: (signal: AbortSignal) => Promise<void | boolean>, action = 'form') => {
     if (pending.current) return;
     if (!navigator.onLine) { setError('Sei offline. Riconnettiti e riprova.'); return; }
+    if (Date.now() < limited.until) return;
     const attempt = new AbortController();
     pending.current = attempt;
+    const phase: AuthPhase = action === 'form' ? mode : action === 'resend' ? 'resend' : 'social';
+    const measured = startAuthPhase(phase);
+    outcome.current = 'ok';
     setBusy(true); setBusyAction(action); setError(''); setNotice('');
     const finish = () => {
       if (pending.current !== attempt) return;
@@ -215,13 +235,16 @@ export function Login() {
     const timer = setTimeout(() => {
       if (attempt.signal.aborted) return;
       attempt.abort();
+      measured('timeout');
       setError('La richiesta ha impiegato troppo tempo. Controlla la connessione e riprova.');
       finish();
     }, 20_000);
     let leaving = false;
     try {
       leaving = (await execute(attempt.signal)) === true;
+      measured(attempt.signal.aborted ? 'cancelled' : outcome.current);
     } catch {
+      measured(attempt.signal.aborted ? 'cancelled' : navigator.onLine ? 'network' : 'offline');
       if (!attempt.signal.aborted) setError('Connessione al servizio interrotta. Riprova tra poco.');
     } finally {
       clearTimeout(timer);
@@ -247,6 +270,7 @@ export function Login() {
       email: address, type: 'email-verification',
     }, { signal });
     if (signal.aborted) return;
+    report(sendError);
     if (sendError) setError(errorText(sendError));
     else setNotice('Controlla la posta in arrivo e la cartella spam.');
   };
@@ -260,6 +284,7 @@ export function Login() {
         case 'login': {
           const result = await neonAuth.signIn.email({ email: address, password }, { signal });
           if (signal.aborted) return;
+          report(result.error);
           if (result.error?.code === 'EMAIL_NOT_VERIFIED') { setVerifyFrom('login'); await verifyAddress(address, signal); }
           else if (result.error) setError(errorText(result.error));
           else await acceptSession(signal);
@@ -268,6 +293,7 @@ export function Login() {
         case 'register': {
           const result = await neonAuth.signUp.email({ name: name.trim(), email: address, password }, { signal });
           if (signal.aborted) return;
+          report(result.error);
           const exists = result.error?.code?.toUpperCase().startsWith('USER_ALREADY_EXISTS');
           if (result.error && !exists) setError(errorText(result.error));
           else {
@@ -279,6 +305,7 @@ export function Login() {
         case 'verify': {
           const result = await neonAuth.emailOtp.verifyEmail({ email: address, otp: otp.trim() }, { signal });
           if (signal.aborted) return;
+          report(result.error);
           if (result.error) {
             const code = result.error.code?.toUpperCase() || '';
             if (otpErrors.includes(code)) {
@@ -295,6 +322,7 @@ export function Login() {
           armResend('forgot');
           const result = await neonAuth.requestPasswordReset({ email: address, redirectTo: callback('reset') }, { signal });
           if (signal.aborted) return;
+          report(result.error);
           if (result.error && result.error.status !== 404 && result.error.code?.toUpperCase() !== 'USER_NOT_FOUND') setError(errorText(result.error));
           else setNotice('Se esiste un account associato, riceverai le istruzioni. Controlla anche lo spam.');
           break;
@@ -303,6 +331,7 @@ export function Login() {
           armResend('magic');
           const result = await neonAuth.signIn.magicLink({ email: address, callbackURL: callback(), errorCallbackURL: callback('magic-error') }, { signal });
           if (signal.aborted) return;
+          report(result.error);
           if (result.error && result.error.status !== 404) setError(errorText(result.error));
           else setNotice('Se esiste un account associato, riceverai un link per accedere.');
           break;
@@ -310,7 +339,10 @@ export function Login() {
         case 'reset': {
           if (!resetToken) { setTokenDead(true); setError('Il link è scaduto o non è valido. Richiedine uno nuovo.'); break; }
           const result = await neonAuth.resetPassword({ token: resetToken, newPassword: password }, { signal });
+          // Even after a timeout: the password did change, so its owner is told.
+          if (!result.error) await notifyPasswordChanged(resetNotice);
           if (signal.aborted) return;
+          report(result.error);
           if (result.error) {
             if (result.error.code?.toUpperCase() === 'INVALID_TOKEN') setTokenDead(true);
             setError(errorText(result.error));
@@ -326,6 +358,7 @@ export function Login() {
   const social = (provider: Provider) => void run(async signal => {
     const result = await neonAuth.signIn.social({ provider, disableRedirect: true, callbackURL: callback(), errorCallbackURL: callback() }, { signal });
     if (signal.aborted) return;
+    report(result.error);
     if (result.error) { setError(errorText(result.error)); return; }
     // Only the active attempt may follow the provider's authorization URL.
     const url = result.data?.url;
@@ -359,7 +392,8 @@ export function Login() {
   const emailHint = email.trim().replace(/^(.)[^@]*(@.+)$/, '$1•••$2');
   const deadReset = mode === 'reset' && tokenDead;
   const showSocial = primaryMode && enabledProviders.length > 0;
-  const waitingForLink = (mode === 'magic' || mode === 'forgot') && remaining > 0;
+  const wait = mode === 'magic' || mode === 'forgot' ? remaining : blocked;
+  const waitingForLink = wait > 0;
 
   return (
     <main className="auth-shell">
@@ -384,7 +418,7 @@ export function Login() {
 
           {showSocial && <>
             <div className="auth-social" aria-label="Accedi con un altro account">
-              {enabledProviders.map(provider => <button key={provider} type="button" disabled={busy}
+              {enabledProviders.map(provider => <button key={provider} type="button" disabled={busy || blocked > 0}
                 onClick={() => social(provider)} className="auth-provider">
                 {busyAction === provider ? <Loader2 className="auth-spin" size={20} aria-hidden="true"/>
                   : provider === 'google' ? <GoogleMark /> : <span className="auth-provider-initial" aria-hidden="true">{providers[provider][0]}</span>}
@@ -453,7 +487,7 @@ export function Login() {
             </p>}
             <button type="submit" className="auth-submit" disabled={busy || waitingForLink}>
               {busyAction === 'form' && <Loader2 size={19} className="auth-spin" aria-hidden="true"/>}
-              {busyAction === 'form' ? 'Attendi…' : waitingForLink ? 'Riprova tra ' + remaining + ' s' : recoveringMagic && mode === 'magic' ? 'Richiedi un nuovo link' : labels[mode]}
+              {busyAction === 'form' ? 'Attendi…' : waitingForLink ? 'Riprova tra ' + wait + ' s' : recoveringMagic && mode === 'magic' ? 'Richiedi un nuovo link' : labels[mode]}
               {!busy && !waitingForLink && <ArrowRight size={18} aria-hidden="true"/>}
             </button>
           </form>}

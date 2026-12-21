@@ -18,6 +18,8 @@ export async function mockAuthSdk(page: Page) {
           signal.addEventListener('abort', () => { root.aborted = 'yes'; });
           const name = email.split('@')[0];
           if (name === 'unverified') return { error: { code: 'EMAIL_NOT_VERIFIED' } };
+          // The hosted service answers 429 with a message and no code.
+          if (name === 'limited') return { error: { status: 429, message: 'Too many requests. Please try again later.' } };
           if (name === 'invalid') return { error: { code: 'INVALID_EMAIL_OR_PASSWORD' } };
           if (name === 'late' || name === 'late-error') await delay(22000);
           if (name === 'late-error') return { error: { code: 'INVALID_PASSWORD' } };

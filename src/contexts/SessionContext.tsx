@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { authClient as neonAuth, onAuthStateChange } from '../services/auth';
 import { takeReturn } from '../navigation/returnTo';
+import { outcomeOf, startAuthPhase } from '../services/authTelemetry';
 
 type Session = NonNullable<Awaited<ReturnType<typeof neonAuth.getSession>>['data']>;
 interface SessionContextType {
@@ -60,6 +61,8 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     const cancel = () => request.abort();
     signal?.addEventListener('abort', cancel, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Only the reads a person waits for: start of the app and right after signing in (#17).
+    const measured = policy === 'fresh' ? startAuthPhase('session') : undefined;
     try {
       const result = await Promise.race([
         // An online bootstrap or explicit login must not trust the previous
@@ -71,10 +74,12 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
           fetchOptions: { signal: request.signal, cache: 'no-store', headers: { 'X-Force-Fetch': 'true' } },
         } : { fetchOptions: { signal: request.signal } }),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => { request.abort(); reject(new Error('SESSION_TIMEOUT')); }, 12000);
+          timer = setTimeout(() => { measured?.('timeout'); request.abort(); reject(new Error('SESSION_TIMEOUT')); }, 12000);
         }),
       ]);
       if (request.signal.aborted || current !== generation.current) return false;
+      // 401 is a normal answer: nobody is signed in.
+      measured?.(result.error?.status === 401 ? 'ok' : outcomeOf(result.error));
       if (result.error && result.error.status !== 401) throw result.error;
       const next = result.data?.user?.id ? result.data : null;
       if (next && new URLSearchParams(location.search).get('auth') === 'callback') {
@@ -83,6 +88,10 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       setSession(next);
       setSessionError(false);
       return Boolean(next);
+    } catch (error) {
+      // Reported once: a no-op after the outcomes above.
+      measured?.(request.signal.aborted ? 'cancelled' : navigator.onLine ? 'network' : 'offline');
+      throw error;
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', cancel);
