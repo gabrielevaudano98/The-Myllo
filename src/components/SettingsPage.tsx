@@ -29,6 +29,8 @@ interface SettingsPageProps {
   settings: CompanySettings;
   onSaveSettings: (c: SettingsCommand) => Promise<SaveOutcome>;
   onOpenModules: () => void;
+  /** Opens "Eliminati" (#50). */
+  onOpenTrash?: () => void;
 }
 
 type Phase = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; sync: 'scheduled' | 'offline'; at: Date } | { kind: 'failed'; message: string };
@@ -45,10 +47,10 @@ const companyFields = [
 
 const sections = [
   ['account', 'Account'], ['aspetto', 'Aspetto'], ['dati-aziendali', 'Dati aziendali'], ['pdf', 'Preventivo PDF'],
-  ['moduli', 'Moduli riutilizzabili'], ['sicurezza', 'Sicurezza'], ['dispositivo', 'Dati sul dispositivo'], ['informazioni', 'Informazioni'],
+  ['moduli', 'Moduli riutilizzabili'], ['eliminati', 'Eliminati'], ['sicurezza', 'Sicurezza'], ['dispositivo', 'Dati sul dispositivo'], ['informazioni', 'Informazioni'],
 ] as const;
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onBack, backLabel = 'Home', settings, onSaveSettings, onOpenModules }) => {
+export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onBack, backLabel = 'Home', settings, onSaveSettings, onOpenModules, onOpenTrash }) => {
   const { session, signOut } = useSession();
   const accountId = session?.user.id ?? 'anonymous';
   const [edits, setEdits] = useState<SettingsEdits>(() => pruneEdits(settings, draftStore.get(accountId)));
@@ -275,6 +277,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
               <div><Button variant="outline" disabled={busy} onClick={() => { draftStore.set(accountId, dirty); onOpenModules(); }} iconEnd={<ArrowRight size={17} aria-hidden/>}>Gestisci moduli</Button></div>
             </div>
           </Card>
+
+          {onOpenTrash && <Card id="eliminati" title="Eliminati" description="Clienti e preventivi eliminati negli ultimi 30 giorni: ripristino o eliminazione definitiva.">
+            <div><Button variant="outline" disabled={busy} onClick={() => { draftStore.set(accountId, dirty); onOpenTrash(); }} iconEnd={<ArrowRight size={17} aria-hidden/>}>Apri Eliminati</Button></div>
+          </Card>}
 
           <div id="sicurezza"><AccountSecurity /></div>
           {session?.user.id && <div id="dispositivo"><StoragePanel userId={session.user.id} /></div>}

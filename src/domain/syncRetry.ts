@@ -17,6 +17,9 @@
  */
 export const CREATE_CONTENT_CONFLICT = 'MYLLO_CREATE_CONTENT_CONFLICT';
 
+/** Code of an operation refused because the server copy changed after it was based (#30). */
+export const REVISION_CONFLICT = 'MYLLO_REVISION_CONFLICT';
+
 export type BlockReason = 'validation' | 'forbidden' | 'not-found' | 'conflict' | 'rejected';
 export type RemoteFailure =
   | { kind: 'auth'; code?: string }

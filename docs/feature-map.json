@@ -8,7 +8,7 @@
     },
     "clients": {
       "owner": "Terra (UX) + Sol",
-      "files": ["^src/components/ClientForm", "^src/components/ArchiveRow", "^src/pages/(ClientDetails|Dashboard)\\.tsx$", "^src/hooks/useClientData", "^src/domain/(clientSort|customer|deferredDeletion|deleteConfirmation)\\.ts$", "^src/services/(archiveSnapshot|archiveContract)\\.ts$", "^src/services/contracts/"]
+      "files": ["^src/components/ClientForm", "^src/components/ArchiveRow", "^src/pages/(ClientDetails|Dashboard|TrashScreen)\\.tsx$", "^src/hooks/useClientData", "^src/domain/(clientSort|customer|deferredDeletion|deleteConfirmation|trash)\\.ts$", "^src/services/(archiveSnapshot|archiveContract)\\.ts$", "^src/services/contracts/"]
     },
     "quotes": {
       "owner": "Terra (UX) + Luna (test)",

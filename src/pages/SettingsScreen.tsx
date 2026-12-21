@@ -13,12 +13,13 @@ interface SettingsScreenProps {
   settings: CompanySettings;
   onSaveSettings: (c: SettingsCommand) => Promise<SaveOutcome>;
   onOpenModules: () => void;
+  onOpenTrash?: () => void;
 }
 
-export const SettingsScreen: React.FC<SettingsScreenProps> = ({ theme, setTheme, onBack, backLabel, settings, onSaveSettings, onOpenModules }) => {
+export const SettingsScreen: React.FC<SettingsScreenProps> = ({ theme, setTheme, onBack, backLabel, settings, onSaveSettings, onOpenModules, onOpenTrash }) => {
   return (
     <div className="mx-auto">
-      <SettingsPage theme={theme} setTheme={setTheme} onBack={onBack} backLabel={backLabel} settings={settings} onSaveSettings={onSaveSettings} onOpenModules={onOpenModules} />
+      <SettingsPage theme={theme} setTheme={setTheme} onBack={onBack} backLabel={backLabel} settings={settings} onSaveSettings={onSaveSettings} onOpenModules={onOpenModules} onOpenTrash={onOpenTrash} />
     </div>
   );
 };

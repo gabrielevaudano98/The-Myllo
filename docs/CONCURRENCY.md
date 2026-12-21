@@ -1,12 +1,12 @@
 # Concorrenza, revisioni e isolamento locale (#30)
 
-Stato: implementato lato client per preventivi, clienti, impostazioni aziendali ed eliminazioni; la garanzia lato server senza finestra di gara richiede la migrazione descritta sotto (da coordinare con #32, nessuna migrazione in questo ramo). Le prove che richiedono Neon reale sono elencate in «Verifiche manuali in staging».
+Stato: implementato lato client per preventivi, clienti, impostazioni aziendali ed eliminazioni. La garanzia lato server senza finestra di gara è nella migrazione `database/migrations/0003_trash_and_revisions.sql` (**non ancora applicata**: procedura di applicazione, verifica e rollback in docs/DELETION.md, «Procedura per il proprietario»). Il codice funziona con e senza la migrazione. Le prove che richiedono Neon reale sono elencate in «Verifiche manuali in staging».
 
 ## Problema
 Lo stesso preventivo può essere modificato da due schede dello stesso browser o da due dispositivi. Senza controllo, l’ultimo salvataggio sovrascrive l’altro in silenzio (lost update), sia nella copia locale (IndexedDB condiviso fra schede) sia sul server (`quotes.quote_data` sostituito per intero dal replay).
 
 ## Revisione di contenuto
-Le tabelle remote non hanno colonne di revisione. La revisione di un preventivo è quindi un’impronta deterministica del contenuto (`src/domain/quoteRevision.ts`):
+Sullo schema attuale le tabelle remote non hanno colonne di revisione (la migrazione 0003 le aggiunge, vedi sotto). La revisione di contenuto di un preventivo è un’impronta deterministica del contenuto (`src/domain/quoteRevision.ts`):
 - campi modificabili del preventivo con gli stessi default della lettura dell’archivio;
 - esclusi: byte delle foto (`dataUrl`/`blobRef`), numero assegnato dal server, `schemaVersion`, `createdAt` e `date` (fissati alla creazione, completati dal server per i documenti legacy);
 - foto di riferimento ridotte a `id`/`name` come fa `sanitizeQuoteForDb`; JSON con chiavi ordinate (indipendente dall’ordine jsonb).
@@ -28,19 +28,32 @@ La stessa versione dà la stessa revisione in memoria, in IndexedDB e sul server
 - Stesso schema per **clienti** (`clientRevision`: colonne del Data API con i default dell'archivio), **impostazioni aziendali** (`settingsRevision`: tutto il JSON tranne `schemaVersion`) ed **eliminazioni** di preventivi e clienti: la riga locale conserva `synced` (archivio, cache impostazioni o upload confermato), `updateClient`, `upsertCompanySettings`, `deleteQuote` e `deleteClient` registrano `base`, il replay legge la copia remota (`db.getClientForRevisionCheck`, `db.getCompanySettings`) prima di scrivere. Un'eliminazione di un record già eliminato altrove è confermata; un record modificato altrove blocca l'eliminazione con **Elimina comunque** / **Mantieni la versione del server**. Impostazioni assenti sul server: nessun conflitto (niente da sovrascrivere).
 - Più voci dello stesso record nello stesso passaggio di replay: dopo la conferma della prima, le successive sono confrontate con la copia appena inviata (non con la base letta prima del passaggio), quindi niente falso conflitto.
 
-### Limite noto: finestra di gara lato server
-Lettura e scrittura sono due richieste PostgREST distinte: un altro dispositivo può scrivere fra le due. La finestra si riduce a pochi millisecondi ma non si chiude. Serve una revisione applicata dal database.
+### Revisione applicata dal server (migrazione 0003)
+- Colonna `revision bigint NOT NULL DEFAULT 1` su `clients`, `quotes`, `company_settings` (righe esistenti: 1).
+  Il trigger `myllo_bump_revision` (BEFORE INSERT OR UPDATE, `SECURITY INVOKER`) la imposta a 1 alla creazione e a
+  `OLD.revision + 1` a ogni scrittura: il client non può sceglierla.
+- Il replay continua a confrontare il contenuto (`base`, impronta) con la copia del server, ma la lettura
+  (`getQuoteForRevisionCheck`/`getClientForRevisionCheck`/`getCompanySettings` con `meta`) restituisce anche la
+  `revision` osservata. La scrittura che segue è condizionata su quella revisione: `PATCH …?id=eq.X&user_id=eq.U&revision=eq.N`
+  (e `deleted_at=is.null`). Se un altro dispositivo ha scritto fra lettura e scrittura la richiesta tocca **0 righe**:
+  il repository rilegge la riga e lancia `MYLLO_REVISION_CONFLICT` (409) se esiste ancora, «non trovato» se è sparita
+  o è negli Eliminati. Il conflitto segue lo stesso percorso esplicito descritto sopra (Sovrascrivi / Usa la versione
+  del server); «Sovrascrivi» toglie la base e scrive senza condizione, per scelta dell'utente.
+- Vale anche per eliminazioni (soft delete condizionato) e impostazioni (`update … revision=eq.N`; riga assente: upsert).
+- Nessun cambio del formato di coda né di IndexedDB: la revisione numerica non è memorizzata sul dispositivo, è quella
+  letta subito prima della scrittura, quindi la finestra di gara è chiusa dal database.
 
-### Modifica di schema necessaria (da fare in #32, non qui)
-```sql
-ALTER TABLE public.quotes  ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 1;
-ALTER TABLE public.clients ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 1;
--- trigger BEFORE UPDATE: NEW.revision := OLD.revision + 1 (il client non può impostarla)
-```
-Il client invierebbe `update(...).match({ id, user_id, revision: base })` con `select()`: zero righe = conflitto, senza finestra di gara. Il campo `base` in coda e `synced` locale passerebbero dall’impronta al numero di revisione (formato coda invariato: campo opzionale ignorato dalle build precedenti). Rollback: colonna additiva con default, le build attuali la ignorano.
+### Schema senza 0003 (oggi in produzione): ripiego
+- `db.getServerFeatures` legge `revision`/`deleted_at`; `42703`/`PGRST204` = colonne assenti: nessuna revisione
+  numerica, scritture non condizionate, solo il controllo lettura-poi-scrittura lato client (finestra di gara di pochi
+  millisecondi, il limite noto precedente). Un errore diverso (rete, 5xx) non è mai interpretato come schema assente.
+- Gli aggiornamenti senza revisione attesa non fanno alcuna richiesta di rilevamento: usano la variante migrata solo
+  se lo schema è già noto, altrimenti la scrittura attuale, valida su entrambi gli schemi.
+- Rollback dello schema con app aperte: il primo `42703`/`PGRST204` riporta subito al ripiego e l'operazione viene
+  ripetuta nel modo attuale.
 
 ## Creazione con esito remoto incerto (#29, seconda revisione)
-- Identità dell'operazione: l'UUID del record (cliente o preventivo) è generato una sola volta quando la creazione viene messa in coda e la voce di coda non viene mai fusa con modifiche successive. Ogni nuovo tentativo della stessa voce, anche dopo riavvio o da un'altra scheda, presenta lo stesso id: l'id del record **è** l'identificatore dell'operazione di creazione. Non esiste una colonna remota per un id di operazione separato; aggiungerla richiede una migrazione (#32).
+- Identità dell'operazione: l'UUID del record (cliente o preventivo) è generato una sola volta quando la creazione viene messa in coda e la voce di coda non viene mai fusa con modifiche successive. Ogni nuovo tentativo della stessa voce, anche dopo riavvio o da un'altra scheda, presenta lo stesso id: l'id del record **è** l'identificatore dell'operazione di creazione. Non esiste una colonna remota per un id di operazione separato (non serve: l'id del record lo è).
 - Se l'insert risponde `23505`, `db.createQuote`/`db.createClient` rileggono la riga filtrando per id, `user_id` (proprietario) e, per i preventivi, `client_id`, e confrontano il contenuto (`sameCreatedPayload`). Uguale: confermata col `quote_number` già assegnato dal server (nessuna seconda numerazione). Riga di un altro account o non visibile: resta il conflitto originale, mai confermato, senza scelta di sovrascrittura. Rilettura fallita in modo transitorio: riprova, non conflitto.
 - Stesso id e proprietario ma **contenuto diverso** (il primo tentativo è arrivato e il record è poi cambiato altrove): voce bloccata con codice dedicato `MYLLO_CREATE_CONTENT_CONFLICT`. La barra mostra «un salvataggio precedente è arrivato sul server senza conferma e lì il contenuto ora è diverso» con **Sovrascrivi con la mia versione** (`retryQueueEntry` marca la voce `overwrite`: aggiornamento della stessa riga verificando id, proprietario e cliente, numero invariato) e **Usa la versione del server** (`discardConflictingEdit` toglie la creazione e le operazioni successive dello stesso record; l'archivio successivo sostituisce la copia locale). Le modifiche dipendenti restano in coda, in ordine, finché l'utente sceglie; il lavoro indipendente prosegue.
 - Riprova selettiva e dipendenze: un rifiuto definitivo di A blocca solo A e le voci che condividono una chiave con A (in ordine); B indipendente viene inviato. Un'altra scheda che modifica la coda condivisa (riprova, scelta di conflitto) fa ripartire il replay nelle schede che mostrano un errore, così lo stato visibile resta vero in tutte le schede.
@@ -65,9 +78,13 @@ Da eseguire su un branch Neon isolato con due account sintetici autorizzati e du
 2. **CORS** del Data API per `PATCH`/`POST`/`DELETE` dall'origine di preview (preflight 204 con gli header usati dal client Neon).
 3. **Commit seguito da timeout**: con throttling di rete, interrompere la connessione subito dopo l'invio di una creazione (o chiudere la scheda), riaprire: un solo record, stesso numero, coda vuota.
 4. **Due dispositivi**: modificare lo stesso preventivo, cliente e impostazioni offline su A e online su B; riconnettere A: conflitto mostrato, entrambe le scelte funzionano, nessuna sovrascrittura silenziosa. Ripetere con eliminazione su A e modifica su B.
+6. **Dopo 0003 su un branch**: ripetere il punto 4 con la preview puntata al branch; in DevTools la `PATCH` del replay contiene `revision=eq.N` e, con una scrittura di B fra lettura e scrittura di A, risponde con 0 righe e A mostra il conflitto.
 5. **Cambio account con coda pendente** e **sessione scaduta** su build di preview: nessun dato di A visibile o scritto per B; con token scaduto la coda resta intatta e riparte dopo il login.
 
 ## Test
+- `tests/trash-revisions-repository.test.mjs` (fake Data API con e senza 0003): scrittura con revisione vecchia = 0 righe = `MYLLO_REVISION_CONFLICT` per preventivi, clienti, impostazioni, eliminazioni; filtro `revision=eq.N`; revisione incrementata dal server; ripiego senza colonne; errore transitorio del rilevamento mai trattato come schema assente; rollback rilevato.
+- `tests/trash-outbox.test.mjs`: outbox reale + adapter reale, scrittura di un altro dispositivo fra controllo e scrittura → conflitto esplicito (con 0003) e la stessa gara sullo schema attuale (limite documentato).
+- `scripts/verify-migrations.sh` (PostgreSQL locale usa-e-getta): revisione gestita dal server, scrittura con revisione vecchia = 0 righe, RLS invariata, down.
 - `tests/concurrency.test.mjs` (Node, fake IndexedDB, due istanze del modulo come due schede): revisioni, conflitto fra schede, preventivo eliminato, conflitto fra dispositivi con sovrascrittura e scarto, conferma persa, ribasamento, preventivo eliminato sul server, cambio account durante il replay, offline e sessione scaduta; clienti (conflitto, sovrascrittura, scarto, ribasamento nello stesso passaggio), impostazioni, eliminazione di preventivo e cliente modificati altrove.
 - `tests/sync-uncertain-commit.test.mjs` (outbox reale + adapter Data API reale su server in memoria con visibilità per proprietario): commit seguito da timeout e riavvio, un solo record e stesso numero, modifica successiva applicata dopo la creazione; conflitto di contenuto con codice dedicato, dipendente in attesa e indipendente sincronizzato, «Sovrascrivi» sulla stessa riga con lo stesso numero, «Usa la versione del server»; riga di un altro account mai confermata.
 - `tests/unknown-fields-write.test.mjs` e `tests/quote-payload-fixtures.test.mjs`: campi sconosciuti conservati in lettura e riscritti in aggiornamento e creazione.

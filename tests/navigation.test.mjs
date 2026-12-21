@@ -13,7 +13,7 @@ const routes = [
   { name: 'home' }, { name: 'clients' }, { name: 'quotes' }, { name: 'client-new' },
   { name: 'client', clientId: 'c-1' }, { name: 'client-edit', clientId: 'c-1' },
   { name: 'quote', quoteId: 'q 1/é' }, { name: 'room', quoteId: 'q1', roomId: null }, { name: 'room', quoteId: 'q1', roomId: 'r1' },
-  { name: 'settings' }, { name: 'modules' },
+  { name: 'settings' }, { name: 'modules' }, { name: 'trash' },
 ];
 
 test('every route round-trips through its hash, ids are encoded', () => {
@@ -141,4 +141,13 @@ test('a room URL the quote cannot show falls back to the quote; only «nuova» o
   assert.deepEqual(roomRouteFallback({ name: 'room', quoteId: 'q1', roomId: null }, { acceptsRooms: false, rooms: [] }), { name: 'quote', quoteId: 'q1' });
   assert.deepEqual(roomRouteFallback({ name: 'room', quoteId: 'q1', roomId: 'r1' }, { acceptsRooms: false, rooms: [{ id: 'r1' }] }), { name: 'quote', quoteId: 'q1' });
   for (const route of [{ name: 'quote', quoteId: 'q1' }, { name: 'home' }, { name: 'quotes' }]) assert.equal(roomRouteFallback(route, interni), null);
+});
+
+test('#50 Eliminati lives under Impostazioni', () => {
+  assert.deepEqual(parseHash('#/impostazioni/eliminati'), { name: 'trash' });
+  assert.equal(formatRoute({ name: 'trash' }), '#/impostazioni/eliminati');
+  assert.equal(defaultSection({ name: 'trash' }), 'settings');
+  assert.equal(nextSection({ name: 'trash' }, 'clients'), 'settings');
+  assert.equal(documentTitle({ name: 'trash' }), 'Eliminati · Myllo');
+  assert.deepEqual(backTarget({ name: 'trash' }, null), { route: { name: 'settings' }, viaHistory: false });
 });

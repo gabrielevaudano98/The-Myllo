@@ -37,6 +37,7 @@ import { persistOnboardingHidden, readLastQuote, readOnboardingHidden, rememberL
 const QuoteEditor = React.lazy(() => importWithRetry(() => import('./pages/QuoteEditor')).then(m => ({ default: m.QuoteEditor })));
 const SettingsScreen = React.lazy(() => importWithRetry(() => import('./pages/SettingsScreen')).then(m => ({ default: m.SettingsScreen })));
 const ModulesSettings = React.lazy(() => importWithRetry(() => import('./pages/ModulesSettings')).then(m => ({ default: m.ModulesSettings })));
+const TrashScreen = React.lazy(() => importWithRetry(() => import('./pages/TrashScreen')).then(m => ({ default: m.TrashScreen })));
 
 export const App: React.FC = () => {
   const { userId, isLoading, sessionError, refreshSession } = useSession();
@@ -73,7 +74,7 @@ function ArchiveLoading() {
 
 const FEATURE_LABELS: Partial<Record<Route['name'], string>> = {
   home: 'Home', clients: 'Clienti', quotes: 'Preventivi', quote: 'Preventivo', room: 'Preventivo',
-  client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Moduli',
+  client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Moduli', trash: 'Eliminati',
 };
 const featureLabel = (name: Route['name']) => FEATURE_LABELS[name] ?? 'Questa schermata';
 
@@ -230,7 +231,7 @@ const Workspace: React.FC = () => {
   const requestDeleteClient = (clientId: string) => {
     const clientToDelete = clients.find(c => c.info.id === clientId);
     if (!clientToDelete) return;
-    const c = deleteClientConfirmation(clientToDelete);
+    const c = deleteClientConfirmation(clientToDelete, offline.serverKeepsTrash());
     showConfirm(c.title, c.message, async () => {
       if (routeClientId === clientId) navigate({ name: 'clients' }, { replace: true, force: true });
       await deleteClient(clientId);
@@ -259,7 +260,7 @@ const Workspace: React.FC = () => {
     const owner = clients.find(c => c.info.id === clientId);
     const quoteToDelete = owner?.quotes.find(q => q.id === quoteId);
     if (!owner || !quoteToDelete) return;
-    const c = deleteQuoteConfirmation(quoteToDelete, owner.info.name);
+    const c = deleteQuoteConfirmation(quoteToDelete, owner.info.name, offline.serverKeepsTrash());
     showConfirm(c.title, c.message, async () => {
       await deleteQuote(owner.info.id, quoteId);
     }, true, c.confirmLabel);
@@ -408,11 +409,18 @@ const Workspace: React.FC = () => {
           settings={companySettings}
           onSaveSettings={handleSaveSettings}
           onOpenModules={() => navigate({ name: 'modules' }, { force: true })}
+          onOpenTrash={() => navigate({ name: 'trash' }, { force: true })}
         />;
       case 'modules':
         return <ModulesSettings
           settings={companySettings}
           onSaveSettings={handleSaveSettings}
+          onBack={() => back({ force: true })}
+        />;
+      case 'trash':
+        return <TrashScreen
+          userId={userId}
+          liveClients={clientInfos}
           onBack={() => back({ force: true })}
         />;
       case 'not-found':
