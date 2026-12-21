@@ -48,6 +48,8 @@ export function quoteProjection(quote: unknown): Record<string, unknown> | null 
     renderingPhotos: Array.isArray(q.renderingPhotos) ? q.renderingPhotos.map(stripPhotoBytes) : q.renderingPhotos,
     showImages: q.showImages,
     pdfLanguage: q.pdfLanguage,
+    // #59: a pricing change is an edit like any other (absent on 0.0.3 documents: hash unchanged).
+    pricing: q.pricing,
   };
 }
 

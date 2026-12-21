@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
-import { discountError, totals, workLine } from '../domain/quote';
+import { discountError, isOptionalRow, quotePricing, totals, workLine } from '../domain/quote';
+import { pricingLabels } from '../domain/pricing';
 import { quotePricingIssue, roomRows } from '../domain/roomLines';
 import { formatMoney, formatNumber, resolveLocale, unitSymbol } from '../domain/format';
 import { companyFooterLines, composeContactLine } from "../domain/companyContact";
@@ -187,6 +188,12 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const companyName = (settings.name || '').trim();
   const documentTitle = label('PREVENTIVO');
   const { subtotal, discount, totalCost } = totals(quote);
+  const breakdown = quotePricing(quote);
+  // #59: documents without `pricing` (0.0.3) keep exactly the old layout; `explicit` gates every addition.
+  const explicit = breakdown.explicit;
+  const priceLabels = pricingLabels(breakdown, lang, quote.pricing);
+  const cents = (value: number) => amount(value / 100);
+  const isoDay = (iso: string) => pdfText(new Date(`${iso}T00:00:00Z`).toLocaleDateString(numberLocale, { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }));
 
   try {
     doc.setProperties({ title: [documentTitle, displayId, client.name].filter(Boolean).join(' · '), subject: quote.subject || documentTitle, author: companyName, creator: 'Myllo' });
@@ -250,6 +257,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   doc.setFillColor(...COLORS.ochre).rect(rightEdge - 16, currentY + 10.2, 16, .9, 'F');
   let rightY = currentY + 18.5;
   const references: [string, string][] = [[label('DOCUMENT_NUMBER'), displayId], [label('DATE_LABEL'), quote.date || '']];
+  if (explicit && breakdown.validUntil) references.push([label('VALID_UNTIL'), isoDay(breakdown.validUntil)]);
   for (const [name, value] of references) {
     if (!value) continue;
     const valueLines = linesFor(value, rightWidth - 24, sizes.body, 'bold');
@@ -312,14 +320,21 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   }
   const boxX = pageWidth - margin - boxWidth;
   const boxTop = blockTop - 5;
-  const boxHeight = discount > 0 ? 29 : 24;
+  const boxDetail = !explicit
+    ? (discount > 0 ? `${label('SUBTOTAL')} ${amount(subtotal)}  ·  ${label('DISCOUNT')} − ${amount(discount)}` : '')
+    : breakdown.vatCents !== null && priceLabels.vat
+      ? `${label('TAXABLE')} ${cents(breakdown.netCents)}  ·  ${priceLabels.vat} ${cents(breakdown.vatCents)}`
+      : breakdown.discountCents > 0 || breakdown.roundingCents !== 0
+        ? `${label('LINES_SUBTOTAL')} ${cents(breakdown.subtotalCents)}  ·  ${label('DISCOUNT')} − ${cents(breakdown.discountCents - breakdown.roundingCents)}`
+        : '';
+  const boxHeight = boxDetail ? 29 : 24;
   doc.setFillColor(...COLORS.ivory).rect(boxX, boxTop, boxWidth, boxHeight, 'F');
   doc.setFillColor(...COLORS.petrol).rect(boxX, boxTop, .9, boxHeight, 'F');
-  smallLabel(label('NET_TOTAL'), boxX + 6, boxTop + 7);
+  smallLabel(explicit ? priceLabels.total : label('NET_TOTAL'), boxX + 6, boxTop + 7);
   const headline = fitted(amount(totalCost), 18, 'bold', boxWidth - 12);
   doc.setTextColor(...COLORS.petrol).text(headline, boxX + 6, boxTop + 16.5);
-  if (discount > 0) {
-    const detail = fitted(`${label('SUBTOTAL')} ${amount(subtotal)}  ·  ${label('DISCOUNT')} − ${amount(discount)}`, sizes.label, 'normal', boxWidth - 12, 5.5);
+  if (boxDetail) {
+    const detail = fitted(boxDetail, sizes.label, 'normal', boxWidth - 12, 5.5);
     doc.setTextColor(...COLORS.muted).text(detail, boxX + 6, boxTop + 23.5);
   }
   currentY = Math.max(currentY, boxTop + boxHeight) + 6;
@@ -364,8 +379,11 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const details = new Map<number, string[]>();
   const formatLine = (line: { price: number; billing: string; qty: number; amountCents: number }) => {
     const unit = line.billing === 'per_sqm' ? 'mq' : line.billing === 'per_hour' ? 'h' : 'un';
-    return [pdfText(formatNumber(line.qty, numberLocale)), localizeUnit(unit), pdfText(formatMoney(line.price, numberLocale, 12)), amount(line.amountCents / 100)];
+    const shownUnit = line.billing === 'per_m' ? label('UOM_M') : line.billing === 'per_piece' ? label('UOM_PIECE') : localizeUnit(unit);
+    return [pdfText(formatNumber(line.qty, numberLocale)), shownUnit, pdfText(formatMoney(line.price, numberLocale, 12)), amount(line.amountCents / 100)];
   };
+  // Optional rows (#59) are printed apart, after the totals; a 0.0.3 document has none.
+  const optionalRows: { name: string; detail: string; line: Parameters<typeof formatLine>[0] }[] = [];
   const pushRow = (name: string, detail: string | undefined, line: Parameters<typeof formatLine>[0]) => {
     if (showDetailsColumn && detail && detail.trim() && detail.trim() !== '-') {
       details.set(tableBody.length, linesFor(detail.trim(), descriptionWidth - cellPadding.left - cellPadding.right, DETAIL_SIZE, 'normal'));
@@ -391,7 +409,8 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
           const paintType = row.surface === 'ceiling' ? room.ceilingPaintType || room.paintType : room.paintType;
           detail = await safeTranslate(paintType || '');
         }
-        pushRow(rowLabel, detail, row);
+        if (isOptionalRow(row)) optionalRows.push({ name: `${translatedRoomName ? `${translatedRoomName} · ` : ''}${rowLabel}`, detail, line: row });
+        else pushRow(rowLabel, detail, row);
       }
       // Only the reviewed client note is exported; internal notes never reach the PDF or the translator (#80).
       const clientNote = publicRoomNote(room);
@@ -403,14 +422,15 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     for (const item of (quote.workItems || [])) {
       const translatedWorkName = await safeTranslate(item.name);
       const translatedWorkTitle = await safeTranslate(item.title || '');
-      pushRow(translatedWorkName || label('WORK_ITEM'), translatedWorkTitle, workLine(item));
+      if (isOptionalRow(item)) optionalRows.push({ name: translatedWorkName || label('WORK_ITEM'), detail: translatedWorkTitle, line: workLine(item) });
+      else pushRow(translatedWorkName || label('WORK_ITEM'), translatedWorkTitle, workLine(item));
     }
   }
 
-  autoTable(doc, {
+  const drawTable = (body: any[]) => autoTable(doc, {
     startY: currentY,
     head: tableHead,
-    body: tableBody,
+    body,
     theme: 'plain',
     styles: { font: FONT, fontSize: 9, cellPadding, textColor: COLORS.ink, valign: 'top', overflow: 'linebreak', lineColor: COLORS.hairline, lineWidth: { bottom: .2 } },
     headStyles: { font: FONT, fontStyle: 'bold', fontSize: sizes.label, textColor: COLORS.muted, fillColor: false as any, lineColor: COLORS.petrol, lineWidth: { bottom: .35 }, cellPadding: { ...cellPadding, top: 1.4, bottom: 2 } },
@@ -443,20 +463,36 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
       }
     },
   });
+  drawTable(tableBody);
 
   currentY = (doc as any).lastAutoTable.finalY + 6;
 
   // ---- Totals: right column, aligned with the amount column ----
   const totalsWidth = 84;
   const totalsX = pageWidth - margin - totalsWidth;
-  const totalRows: [string, string][] = [
+  const pctText = (pct: number) => pdfText(pct.toLocaleString(numberLocale, { maximumFractionDigits: 4 }));
+  const totalRows: [string, string][] = !explicit ? [
     [label('SUBTOTAL'), amount(subtotal)],
     ...(discount > 0 ? [[label('DISCOUNT'), `− ${amount(discount)}`] as [string, string]] : []),
+  ] : [
+    [label('LINES_SUBTOTAL'), cents(breakdown.subtotalCents)],
+    ...(breakdown.discountCents > 0
+      ? [[breakdown.discountPct !== null ? `${label('DISCOUNT')} ${pctText(breakdown.discountPct)}%` : label('DISCOUNT'), `− ${cents(breakdown.discountCents)}`] as [string, string]] : []),
+    ...(breakdown.roundingCents !== 0 ? [[label('ROUNDING'), `− ${cents(-breakdown.roundingCents)}`] as [string, string]] : []),
+    ...(breakdown.vatCents !== null && priceLabels.vat
+      ? [[label('TAXABLE'), cents(breakdown.netCents)], [priceLabels.vat, cents(breakdown.vatCents)]] as [string, string][] : []),
   ];
   // VAT: the domain holds no rate, so the document states the amounts are net of VAT unless the
   // professional's own conditions or notes already say how VAT is handled.
-  const vatStated = /\b(iva|vat|tva|mwst|ust)\b/i.test([settings.disclaimer, settings.footnote, quote.notes].filter(Boolean).join(' '));
-  const totalsHeight = totalRows.length * 6 + 16 + (vatStated ? 0 : 5);
+  // With explicit pricing the VAT treatment is always printed (#59).
+  const vatStated = !explicit && /\b(iva|vat|tva|mwst|ust)\b/i.test([settings.disclaimer, settings.footnote, quote.notes].filter(Boolean).join(' '));
+  const vatNote = explicit ? priceLabels.vatNote : label('VAT_EXCLUDED');
+  const noteLines = explicit && vatNote && breakdown.vatMode === 'forfettario' ? linesFor(vatNote, totalsWidth, sizes.label, 'normal') : [];
+  const paymentRows: [string, string][] = explicit && breakdown.depositCents !== null && breakdown.balanceCents !== null ? [
+    [quote.pricing?.payment?.depositLabel?.trim() || (breakdown.depositPct !== null ? label('DEPOSIT_PCT', { pct: pctText(breakdown.depositPct) }) : label('DEPOSIT')), cents(breakdown.depositCents)],
+    [quote.pricing?.payment?.balanceLabel?.trim() || label('BALANCE'), cents(breakdown.balanceCents)],
+  ] : [];
+  const totalsHeight = totalRows.length * 6 + 16 + (vatStated ? 0 : 5) + noteLines.length * lineHeight(sizes.label, 1.3) + (paymentRows.length ? paymentRows.length * 6 + 4 : 0);
   if (currentY + totalsHeight > pageBottom) {
     // The totals never sit alone at the top of a page without a title.
     newPage();
@@ -471,14 +507,54 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   currentY -= 2;
   rule(currentY, COLORS.petrol, .5, totalsX, pageWidth - margin);
   currentY += 8;
-  type(10.5, 'bold', COLORS.ink).text(fitted(label('NET_TOTAL'), 10.5, 'bold', totalsWidth * .42), totalsX, currentY);
+  type(10.5, 'bold', COLORS.ink).text(fitted(explicit ? priceLabels.total : label('NET_TOTAL'), 10.5, 'bold', totalsWidth * .42), totalsX, currentY);
   const finalValue = fitted(amount(totalCost), 16, 'bold', totalsWidth * .56);
   doc.setTextColor(...COLORS.petrol).text(finalValue, pageWidth - margin - cellPadding.right, currentY, { align: 'right' });
-  if (!vatStated) {
+  if (noteLines.length) {
+    // The forfettario wording is a legal text: printed in full, as written, in every language.
     currentY += 5;
-    type(sizes.label, 'normal', COLORS.muted).text(fitted(label('VAT_EXCLUDED'), sizes.label, 'normal', totalsWidth), pageWidth - margin - cellPadding.right, currentY, { align: 'right' });
+    for (const line of noteLines) {
+      type(sizes.label, 'normal', COLORS.muted).text(line, pageWidth - margin - cellPadding.right, currentY, { align: 'right' });
+      currentY += lineHeight(sizes.label, 1.3);
+    }
+    currentY -= lineHeight(sizes.label, 1.3);
+  } else if (!vatStated && vatNote) {
+    currentY += 5;
+    type(sizes.label, 'normal', COLORS.muted).text(fitted(vatNote, sizes.label, 'normal', totalsWidth), pageWidth - margin - cellPadding.right, currentY, { align: 'right' });
+  }
+  if (paymentRows.length) {
+    currentY += 4;
+    rule(currentY, COLORS.hairline, .25, totalsX, pageWidth - margin);
+    currentY += 5;
+    for (const [name, value] of paymentRows) {
+      type(sizes.body, 'normal', COLORS.muted).text(fitted(name, sizes.body, 'normal', totalsWidth * .6), totalsX, currentY);
+      const shown = fitted(value, sizes.body, 'bold', totalsWidth * .38);
+      doc.setTextColor(...COLORS.ink).text(shown, pageWidth - margin - cellPadding.right, currentY, { align: 'right' });
+      currentY += 6;
+    }
+    currentY -= 6;
   }
   currentY += 7;
+
+  const instalments = explicit ? quote.pricing?.payment?.instalments?.trim() : '';
+  if (instalments) {
+    reserve(12);
+    smallLabel(label('INSTALMENTS'), margin, currentY);
+    currentY += 5;
+    flow(await safeTranslate(instalments), sizes.body, 'normal', COLORS.ink);
+    currentY += 4;
+  }
+
+  if (optionalRows.length) {
+    heading(label('OPTIONAL_ITEMS'), 24);
+    flow(label('OPTIONAL_NOTE'), sizes.small, 'normal', COLORS.muted);
+    currentY += 2;
+    tableBody.length = 0;
+    details.clear();
+    for (const row of optionalRows) pushRow(row.name, row.detail, row.line);
+    drawTable(tableBody);
+    currentY = (doc as any).lastAutoTable.finalY + 8;
+  }
 
   const plainBlock = async (text: string) => {
     const translated = await safeTranslate(text);

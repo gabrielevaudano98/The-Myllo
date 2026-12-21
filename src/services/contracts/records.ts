@@ -1,5 +1,5 @@
-import { Client, ClientInfo, Quote, QuoteType, UnreadableQuote } from '../../../types';
-import { isFiniteNumber, isNonEmptyString, isPlainObject, optional, PlainObject } from './guards';
+import { QuoteType, type Client, type ClientInfo, type Quote, type UnreadableQuote } from '../../../types.ts';
+import { isFiniteNumber, isNonEmptyString, isPlainObject, optional, type PlainObject } from './guards.ts';
 
 // Runtime contracts for everything read from outside the running code: rows
 // from the Neon Data API, JSON payloads (quote_data, settings) and IndexedDB
@@ -11,7 +11,34 @@ import { isFiniteNumber, isNonEmptyString, isPlainObject, optional, PlainObject 
 //     the caller keeps it read-only (#27);
 //   - parsers never throw on data and never mutate their input.
 
-export const SUPPORTED_QUOTE_SCHEMA_VERSION = 1;
+/**
+ * Newest quote_data version this build reads and writes. Version 2 (#59, ADR 0012 §6) marks documents
+ * whose economic meaning a 0.0.3 build would get wrong; they open read-only there.
+ */
+export const SUPPORTED_QUOTE_SCHEMA_VERSION = 2;
+
+const NEW_BILLINGS: readonly unknown[] = ['per_m', 'per_piece'];
+const usesV2Row = (row: unknown, billingKey: 'billing' | 'type') =>
+  isPlainObject(row) && (typeof row.optional === 'boolean' || NEW_BILLINGS.includes(row[billingKey]));
+
+/**
+ * Version a quote must be stored with, computed per document (#59):
+ * - 1 for everything a 0.0.3 build prices the same way (all 0.0.3 documents);
+ * - 2 as soon as the document has `pricing` (VAT, discount %, «arrotonda a», deposit, validity),
+ *   a row with an `optional` flag or a `per_m` / `per_piece` unit.
+ * The checks look at the presence of the keys, not their values (`optional: false` counts), so a
+ * document never steps back to 1 when an option is switched off again: the editor keeps the keys.
+ * Switching a unit back to m²/a corpo/ore is the only way back to 1, and that document then prices
+ * identically in a 0.0.3 build.
+ */
+export function requiredQuoteSchemaVersion(quote: unknown): 1 | 2 {
+  if (!isPlainObject(quote)) return 1;
+  if (quote.pricing !== undefined && quote.pricing !== null) return 2;
+  if (Array.isArray(quote.workItems) && quote.workItems.some(item => usesV2Row(item, 'billing'))) return 2;
+  if (Array.isArray(quote.rooms) && quote.rooms.some(room => isPlainObject(room) && Array.isArray(room.extras)
+    && room.extras.some(extra => usesV2Row(extra, 'type')))) return 2;
+  return 1;
+}
 export const SUPPORTED_SETTINGS_SCHEMA_VERSION = 1;
 
 export type RecordProblem = Pick<UnreadableQuote, 'reason' | 'detail'>;
@@ -30,6 +57,9 @@ export function inspectQuoteRecord(quoteData: unknown): RecordProblem | null {
   }
   if (d.rooms !== undefined && !Array.isArray(d.rooms)) return { reason: 'invalid-shape', detail: 'rooms non è un elenco' };
   if (d.customModules !== undefined && !Array.isArray(d.customModules)) return { reason: 'invalid-shape', detail: 'customModules non è un elenco' };
+  if (d.pricing !== undefined && d.pricing !== null && !(isPlainObject(d.pricing) && isPlainObject(d.pricing.vat))) {
+    return { reason: 'invalid-shape', detail: 'pricing non valido' };
+  }
   for (const k of ['discount', 'totalCost'] as const) {
     if (d[k] !== undefined && !isFiniteNumber(d[k])) return { reason: 'invalid-shape', detail: `${k} non è un numero` };
   }

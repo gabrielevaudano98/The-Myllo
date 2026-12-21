@@ -1,7 +1,7 @@
 import { neonAuth, dataApi } from '../integrations/neon/client';
 import { Client, ClientInfo, Quote } from '../../types';
 import { classifyRemoteError, CREATE_CONTENT_CONFLICT, REVISION_CONFLICT } from '../domain/syncRetry';
-import { mapClientRows, SUPPORTED_QUOTE_SCHEMA_VERSION } from './contracts/records';
+import { mapClientRows, requiredQuoteSchemaVersion } from './contracts/records';
 import { TRASH_RETENTION_DAYS } from '../domain/trash';
 import { activeRole, insertWorkspace, rowScope, type RowScope } from './workspace';
 
@@ -265,7 +265,8 @@ const sanitizeQuoteForDb = (quote: Quote): Quote & { schemaVersion: number } => 
 
   return {
     ...quote,
-    schemaVersion: SUPPORTED_QUOTE_SCHEMA_VERSION,
+    // Per document (#59): 0.0.3 documents stay at 1, documents using the new pricing get 2.
+    schemaVersion: requiredQuoteSchemaVersion(quote),
     rooms: sanitizedRooms,
   };
 };

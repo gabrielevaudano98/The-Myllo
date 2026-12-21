@@ -95,3 +95,14 @@ test('a create replayed with unknown fields inserts them unchanged', async () =>
   assert.deepEqual(insert[2].quote_data.futureExtension, storedQuote.futureExtension);
   assert.equal(insert[2].quote_data.rooms[0].futureRoomFlag, true);
 });
+
+test('#59: the stored schemaVersion is computed per document (2 only with the new pricing features)', async () => {
+  const writes = fakeApi();
+  const [client] = await db.getClientsWithQuotes(OWNER);
+  const [quote] = client.quotes;
+  await db.updateQuote({ ...quote, pricing: { vat: { mode: 'rate', ratePct: 10 }, payment: { depositPct: 30 } } }, OWNER);
+  await db.updateQuote({ ...quote, type: 'GENERICA', workItems: [{ id: 'w', name: 'Opzione', price: 1, billing: 'fixed', optional: true }] }, OWNER);
+  await db.updateQuote({ ...quote, subject: 'Solo testo' }, OWNER);
+  assert.deepEqual(writes.map(([, , payload]) => payload.quote_data.schemaVersion), [2, 2, 1]);
+  assert.deepEqual(writes[0][2].quote_data.pricing, { vat: { mode: 'rate', ratePct: 10 }, payment: { depositPct: 30 } });
+});

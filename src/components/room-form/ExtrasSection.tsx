@@ -51,7 +51,7 @@ const newId = () => Math.random().toString(36).slice(2, 11);
 /** One-line formula of a room row, from the same rows used for totals and PDF. */
 const rowLine = (row: RoomRow) => {
   const surface = row.surface === 'walls' ? 'Pareti · ' : row.surface === 'ceiling' ? 'Soffitto · ' : '';
-  const unit = row.unit === 'mq' ? 'm²' : row.unit === 'h' ? 'h' : 'pz';
+  const unit = row.unit === 'mq' ? 'm²' : row.unit === 'h' ? 'h' : row.unit === 'm' ? 'm' : row.unit === 'cad' ? 'cad.' : 'pz';
   return `${surface}${formatQty(row.qty)} ${unit} × ${money(row.price)}`;
 };
 

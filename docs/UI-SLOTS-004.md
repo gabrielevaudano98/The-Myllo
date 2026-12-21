@@ -125,52 +125,32 @@ export interface RevisionEditNoticeProps {
 ### `quote-pricing` — pannello Prezzi e IVA
 
 ```ts
-export type VatMode = 'excluded' | 'rate' | 'exempt_forfettario' | 'other';
-
-export interface PricingValue {
-  discount?: { kind: 'amount' | 'percent'; value: number };
-  /** Arrotonda l'imponibile a questo importo (in centesimi, es. 1000 = 10 €). */
-  roundingCents?: number;
-  vat: { mode: VatMode; ratePct?: number; note?: string };
-  payment?: { depositPct?: number; depositLabel?: string; instalments?: string; balanceLabel?: string };
-  validityDays?: number;
-}
-
-/** Sempre calcolati dal dominio condiviso (src/domain/pricing.ts): il componente non fa conti. */
-export interface PricingTotals {
-  subtotalCents: number;
-  optionalCents: number;
-  discountCents: number;
-  roundingCents: number;
-  netCents: number;
-  vatCents: number | null;
-  grossCents: number;
-  depositCents: number | null;
-  balanceCents: number | null;
-  validUntil: string | null;
-  vatLabel: string;
-}
-
-export type PricingField = 'discount' | 'rounding' | 'vat' | 'deposit' | 'validity';
+// Dati: `Pricing` di types.ts (vince types.ts, regola 7). Vista: `PricingTotals` di src/domain/pricing.ts,
+// sempre `pricingTotals(quotePricing(quote), quote.pricing)`: il componente non fa conti.
+import type { Pricing } from '../../types';
+import type { PricingField, PricingTotals } from '../domain/pricing';
 
 export interface PricingPanelProps {
-  value: PricingValue;
-  totals: PricingTotals;
+  value: Pricing;                 // vat { mode: 'rate' | 'esclusa' | 'forfettario', ratePct?, note? }, discount { kind: 'amount', cents } | { kind: 'percent', pct },
+                                  // roundTo (imponibile obiettivo in centesimi, solo per difetto), validityDays, payment { depositPct | depositCents, instalments, depositLabel, balanceLabel }
+  totals: PricingTotals;          // subtotal/optional/discount/rounding/net/vat/gross/deposit/balance in centesimi, validUntil, totalLabel, vatRowLabel, vatLabel, vatNote, depositLabel, balanceLabel
   /** Predefiniti da Impostazioni › Documento e condizioni. */
-  defaults: PricingValue;
-  onChange: (next: PricingValue) => void;
-  errors?: Partial<Record<PricingField, string>>;
+  defaults: Pricing;
+  onChange: (next: Pricing) => void;
+  errors?: Partial<Record<PricingField, string>>; // da pricingErrors(pricingInput(quote))
   readOnly?: boolean;
+  defaultOpen?: boolean;
 }
 
 export interface PricingSummaryProps {
   totals: PricingTotals | null;
   onOpen?: () => void;
 }
+// Al primo montaggio su un preventivo senza `pricing`: initialPricing(quote.discount, defaults) sposta lo sconto in euro.
 ```
 
 - **Posizione.** `PricingPanel` nel riepilogo, dove oggi c'è il campo sconto; `PricingSummary` nella barra del totale sempre raggiungibile (mobile: barra in basso).
-- **Struttura.** Una riga chiusa che riassume («IVA esclusa · validità 30 giorni»); aperta: IVA (SegmentedControl 22% · 10% · 4% · Altra · Forfettario · IVA esclusa), Sconto (€/%), Arrotonda a, Acconto % alla conferma, Rate/SAL a testo, Saldo, Validità in giorni con data calcolata. Riepilogo: «Imponibile · IVA 10% · Totale IVA inclusa · Acconto alla conferma · Saldo a fine lavori»; le voci facoltative compaiono a parte: «Opzionale: non compreso nel totale».
+- **Struttura.** Una riga chiusa che riassume («IVA esclusa · validità 30 giorni»); aperta: IVA (Select «IVA applicata / IVA esclusa, da aggiungere / Senza IVA — regime forfettario» e, con IVA applicata, SegmentedControl 22% · 10% · 4% · Altra: il SegmentedControl regge al massimo 4 opzioni), Sconto (€/%), Arrotonda a, Acconto % alla conferma, Rate/SAL a testo, Saldo, Validità in giorni con data calcolata. Riepilogo: «Imponibile · IVA 10% · Totale IVA inclusa · Acconto alla conferma · Saldo a fine lavori»; le voci facoltative compaiono a parte: «Opzionale: non compreso nel totale».
 - **Vuoto/nascosto.** Con i predefiniti di oggi (`excluded`, nessuno sconto) mostra «Prezzi IVA esclusa» e il totale come ora: un preventivo 0.0.3 appare identico. `readOnly` per documenti in sola lettura.
 - **Testo forfettario predefinito.** «Operazione senza applicazione dell'IVA ai sensi dell'art. 1, commi 54–89, L. 190/2014 (regime forfettario)», modificabile, con nota «verifica con il tuo commercialista». L'app non suggerisce l'aliquota in base al tipo di lavoro.
 - **Principi.** Il totale davanti al cliente non ha ambiguità: stessa cifra e stessa etichetta IVA in editor, PDF, email e link.

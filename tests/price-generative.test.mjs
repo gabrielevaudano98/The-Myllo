@@ -304,3 +304,105 @@ test('the property oracle detects the previous over-subtotal discount regression
   assert.ok(failure(reduced, legacy));
   assert.ok([...deletionCandidates(reduced)].every(candidate => !failure(candidate, legacy)));
 });
+
+// ---------------------------------------------------------------------------
+// #59 prices and VAT: independent oracle for discount %, «arrotonda a», VAT once on the
+// imponibile, deposit and balance. Exact rationals only (BigInt), no production helper.
+// ---------------------------------------------------------------------------
+import { quotePricing } from '../src/domain/quote.ts';
+import { computePricing, pricingErrors } from '../src/domain/pricing.ts';
+import { recomputeStoredQuote } from '../api/_lib/quoteTotals.ts';
+
+function pctOf(amountCents, pct) {
+  // round_half_up(amount × pct / 100), half away from zero.
+  return nearestCents(multiply([amountCents, 100n], [decimal(pct)[0], decimal(pct)[1] * 100n]));
+}
+function oraclePricing(subtotal, pricing) {
+  let discount = 0n;
+  if (pricing.discount?.kind === 'percent') discount = pctOf(subtotal, pricing.discount.pct);
+  if (pricing.discount?.kind === 'amount') discount = BigInt(pricing.discount.cents);
+  if (discount > subtotal) discount = subtotal;
+  const afterDiscount = subtotal - discount;
+  const net = pricing.roundTo !== undefined && BigInt(pricing.roundTo) < afterDiscount ? BigInt(pricing.roundTo) : afterDiscount;
+  const vat = pricing.vat.mode === 'rate' ? pctOf(net, pricing.vat.ratePct) : 0n;
+  const gross = net + vat;
+  let deposit = null;
+  if (pricing.payment?.depositCents !== undefined) deposit = BigInt(pricing.payment.depositCents) > gross ? gross : BigInt(pricing.payment.depositCents);
+  else if (pricing.payment?.depositPct !== undefined) deposit = pctOf(gross, pricing.payment.depositPct);
+  return { discount, net, vat, gross, deposit, balance: deposit === null ? null : gross - deposit };
+}
+function randomPricing(random) {
+  const vat = choice(random, [
+    { mode: 'rate', ratePct: 22 }, { mode: 'rate', ratePct: 10 }, { mode: 'rate', ratePct: 4 },
+    { mode: 'rate', ratePct: random(10000) / 100 + 0.01 }, { mode: 'esclusa' }, { mode: 'forfettario' },
+  ]);
+  const pricing = { vat };
+  const d = random(4);
+  if (d === 1) pricing.discount = { kind: 'percent', pct: random(100001) / 1000 };
+  if (d === 2) pricing.discount = { kind: 'amount', cents: random(50001) };
+  if (random(3) === 0) pricing.roundTo = random(400001);
+  const p = random(4);
+  if (p === 1) pricing.payment = { depositPct: choice(random, [30, 33.33, 50, 0, 100, random(10001) / 100]) };
+  if (p === 2) pricing.payment = { depositCents: random(500001) };
+  if (random(2)) pricing.validityDays = 1 + random(365);
+  return pricing;
+}
+
+test('prices and VAT: acconto + saldo = totale to the cent and every step matches the oracle (3000 cases)', () => {
+  const random = rng(DEFAULT_SEED ^ 0x59);
+  const modes = new Map();
+  for (let i = 0; i < 3000; i++) {
+    const items = Array.from({ length: 1 + random(6) }, (_, n) => ({
+      id: `w${n}`, name: `Voce ${n}`, price: random(400001) / 1000, qty: random(20001) / 1000,
+      billing: choice(random, ['fixed', 'per_hour', 'per_sqm', 'per_m', 'per_piece']), ...(random(5) === 0 ? { optional: true } : {}),
+    }));
+    const pricing = randomPricing(random);
+    const quote = { id: `p${i}`, type: QuoteType.GENERICA, date: '20/12/2026', rooms: [], discount: 0, totalCost: 0, workItems: items, pricing };
+    const subtotal = items.filter(item => !item.optional).reduce((sum, item) => sum + oracleWork(item), 0n);
+    const optional = items.filter(item => item.optional).reduce((sum, item) => sum + oracleWork(item), 0n);
+    const expected = oraclePricing(subtotal, pricing);
+    const b = quotePricing(quote);
+    const where = JSON.stringify({ i, pricing, subtotal: String(subtotal) });
+    assert.equal(BigInt(b.subtotalCents), subtotal, where);
+    assert.equal(BigInt(b.optionalCents), optional, where);
+    assert.equal(BigInt(b.discountCents), expected.discount, where);
+    assert.equal(BigInt(b.netCents), expected.net, where);
+    assert.equal(BigInt(b.vatCents ?? 0), expected.vat, where);
+    assert.equal(BigInt(b.grossCents), expected.gross, where);
+    assert.equal(b.subtotalCents - b.discountCents + b.roundingCents, b.netCents, where);
+    if (expected.deposit === null) assert.equal(b.depositCents, null, where);
+    else {
+      assert.equal(BigInt(b.depositCents), expected.deposit, where);
+      assert.equal(b.depositCents + b.balanceCents, b.grossCents, `acconto + saldo = totale ${where}`);
+      assert.ok(b.balanceCents >= 0, where);
+    }
+    for (const value of [b.subtotalCents, b.discountCents, b.netCents, b.grossCents]) assert.ok(Number.isSafeInteger(value) && value >= 0, where);
+    // Same total on the server, from the stored JSON (only when finalizable).
+    if (Object.keys(pricingErrors({ subtotalCents: b.subtotalCents, pricing, date: quote.date })).length === 0) {
+      const server = recomputeStoredQuote(JSON.parse(JSON.stringify({ ...quote, schemaVersion: 2 })));
+      assert.equal(server.ok, true, `${where} ${server.reason}`);
+      assert.equal(server.totals.totalCents, b.grossCents, where);
+      assert.equal(server.totals.vatCents, b.vatCents ?? 0, where);
+      assert.equal(server.totals.depositCents, b.depositCents, where);
+    }
+    modes.set(pricing.vat.mode, (modes.get(pricing.vat.mode) ?? 0) + 1);
+  }
+  for (const mode of ['rate', 'esclusa', 'forfettario']) assert.ok((modes.get(mode) ?? 0) > 200, mode);
+});
+
+test('VAT is computed once on the imponibile, not row by row', () => {
+  // Seven rows of 0,02 €: per row 7 × round(0,0044 €) = 0 €; once on 0,14 €: round(0,0308 €) = 0,03 €.
+  const b = computePricing({ subtotalCents: 7 * 2, pricing: { vat: { mode: 'rate', ratePct: 22 } } });
+  assert.equal(b.vatCents, 3);
+  assert.equal(b.grossCents, 17);
+  // Half cent rounds up: 0,25 € × 22% = 0,055 € → 0,06 €.
+  assert.equal(computePricing({ subtotalCents: 25, pricing: { vat: { mode: 'rate', ratePct: 22 } } }).vatCents, 6);
+});
+
+test('deposit on a total that does not divide evenly: the balance is the remainder', () => {
+  const b = computePricing({ subtotalCents: 100_001, pricing: { vat: { mode: 'rate', ratePct: 10 }, payment: { depositPct: 33.33 } } });
+  assert.equal(b.grossCents, 110_001);
+  assert.equal(b.depositCents, 36_663); // 36 663,3333 → 36 663
+  assert.equal(b.balanceCents, 73_338);
+  assert.equal(b.depositCents + b.balanceCents, b.grossCents);
+});

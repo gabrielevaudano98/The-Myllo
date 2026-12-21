@@ -12,7 +12,7 @@
     },
     "quotes": {
       "owner": "Terra (UX) + Luna (test)",
-      "files": ["^src/components/(Quote|NewQuote|Room|room-form|Rendering|Unreadable|LightCopy|PdfViewer|ExternalEditor|GenericEditor|RichText|ModuleLeave|LanguageSelect)", "^src/pages/(QuoteEditor|QuotesArchive|Home)\\.tsx$", "^src/hooks/(useQuote|useRoomFormLogic)", "^src/domain/(quote|room|ceilingPaint|economics|edit|emailAttachment|pdf|photo|qrTarget|saveOutcome|sendIdempotency|workItem|numberInput|deliveryChecks|home)", "^src/services/(pdfService|pdfLoader|roomDrafts|translation)\\.ts$", "^src/domain/revisionSnapshot\\.ts$", "^src/services/remote/revisions\\.ts$"]
+      "files": ["^src/components/(Quote|NewQuote|Room|room-form|Rendering|Unreadable|LightCopy|PdfViewer|ExternalEditor|GenericEditor|RichText|ModuleLeave|LanguageSelect|PricingPanel)", "^src/pages/(QuoteEditor|QuotesArchive|Home)\\.tsx$", "^src/hooks/(useQuote|useRoomFormLogic)", "^src/domain/(quote|room|ceilingPaint|economics|edit|emailAttachment|pdf|photo|qrTarget|saveOutcome|sendIdempotency|workItem|numberInput|deliveryChecks|home|pricing)", "^src/services/(pdfService|pdfLoader|roomDrafts|translation)\\.ts$", "^src/domain/revisionSnapshot\\.ts$", "^src/services/remote/revisions\\.ts$"]
     },
     "catalog": {
       "owner": "Terra (UX)",

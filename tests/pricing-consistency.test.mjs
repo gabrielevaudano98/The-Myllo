@@ -83,3 +83,71 @@ test('a negative fallback paint price blocks finalisation', () => {
   const room = { id: 'r', name: 'Sintetica', dimensions: { length: 4, width: 3, height: 2.7 }, extras: [{ id: 'p', name: PAINTING_NAME, kind: 'painting', type: 'per_sqm', price: -5 }] };
   assert.ok(roomRows(room).issues.some(issue => /negativo/.test(issue)));
 });
+
+// ---------------------------------------------------------------------------
+// #59: the same total and the same VAT label in the editor (totals/quotePricing + pricingLabels),
+// the PDF and the server, for every VAT mode, with discount %, «arrotonda a», acconto/saldo and
+// optional rows.
+// ---------------------------------------------------------------------------
+import { quotePricing } from '../src/domain/quote.ts';
+import { FORFETTARIO_DEFAULT_NOTE, pricingLabels } from '../src/domain/pricing.ts';
+import { recomputeStoredQuote } from '../api/_lib/quoteTotals.ts';
+import { requiredQuoteSchemaVersion } from '../src/services/contracts/records.ts';
+
+const work = [
+  { id: 'a', name: 'Rasatura pareti', price: 11.35, qty: 61.4, billing: 'per_sqm' },
+  { id: 'b', name: 'Battiscopa', price: 6.5, qty: 23.6, billing: 'per_m' },
+  { id: 'c', name: 'Placche', price: 3.2, qty: 14, billing: 'per_piece' },
+  { id: 'd', name: 'Effetto cemento', price: 18, qty: 20, billing: 'per_sqm', optional: true },
+];
+const pricingScenarios = {
+  'IVA 10% con acconto 30% e sconto %': { pdfLanguage: 'it', pricing: { vat: { mode: 'rate', ratePct: 10 }, discount: { kind: 'percent', pct: 5 }, validityDays: 30, payment: { depositPct: 30, instalments: 'SAL a metà lavori' } } },
+  'IVA 22% arrotondata e acconto in euro': { pdfLanguage: 'it', pricing: { vat: { mode: 'rate', ratePct: 22 }, roundTo: 80000, payment: { depositCents: 25000 } } },
+  'forfettario con voce facoltativa': { pdfLanguage: 'it', pricing: { vat: { mode: 'forfettario' }, discount: { kind: 'amount', cents: 1234 } } },
+  'IVA esclusa esplicita': { pdfLanguage: 'it', pricing: { vat: { mode: 'esclusa' } } },
+  'altra aliquota in inglese': { pdfLanguage: 'en', pricing: { vat: { mode: 'rate', ratePct: 5.5 }, payment: { depositPct: 50 }, validityDays: 15 } },
+};
+
+for (const [name, patch] of Object.entries(pricingScenarios)) {
+  test(`same total and VAT label in editor, PDF and server: ${name}`, { skip }, async t => {
+    const quote = priced({ id: 'p', quoteNumber: 'P-59', type: 'GENERICA', date: '20/12/2026', discount: 0, totalCost: 0, workItems: work, ...patch });
+    assert.equal(requiresPricingReview(quote), false);
+    assert.equal(discountError(quote), null);
+    assert.equal(requiredQuoteSchemaVersion(quote), 2);
+    const b = quotePricing(quote);
+    assert.equal(cents(totals(quote).totalCost), b.grossCents, 'editor total = breakdown');
+    const server = recomputeStoredQuote(JSON.parse(JSON.stringify({ ...quote, schemaVersion: 2 })));
+    assert.equal(server.ok, true, server.reason);
+    assert.equal(server.totals.totalCents, b.grossCents, 'server total');
+    const lang = patch.pdfLanguage;
+    const locale = lang === 'en' ? 'en' : 'it-IT';
+    const show = value => formatMoney(value / 100, locale).replace(/[\u00a0\u202f]/g, ' ');
+    const labels = pricingLabels(b, lang, quote.pricing);
+    const pdf = await renderPdf({ quote, client: { name: 'Cliente' }, settings: { name: 'Ditta' }, options: { hideFooter: true } });
+    t.after(pdf.dispose);
+    const text = normalize(pdf.text);
+    assert.ok(text.includes(`${labels.total} ${show(b.grossCents)}`), `total label: ${labels.total}\n${text}`);
+    if (labels.vat) assert.ok(text.includes(`${labels.vat} ${show(b.vatCents)}`), `VAT row: ${labels.vat}`);
+    if (b.depositCents !== null) {
+      assert.ok(text.includes(show(b.depositCents)) && text.includes(show(b.balanceCents)), 'acconto e saldo');
+      assert.equal(b.depositCents + b.balanceCents, b.grossCents);
+    }
+    if (b.vatMode === 'forfettario') assert.ok(text.includes(normalize(FORFETTARIO_DEFAULT_NOTE).slice(0, 40)), 'forfettario wording');
+    if (b.vatMode === 'esclusa') assert.ok(text.includes(labels.vatNote), 'IVA esclusa note');
+    // The optional row is listed apart and never in the total.
+    assert.ok(text.includes('Effetto cemento'));
+    assert.ok(b.optionalCents > 0);
+    if (b.validUntil) assert.match(text, lang === 'en' ? /Valid until/ : /Valido fino al 19\/01\/2027|Valido fino al 04\/01\/2027/);
+  });
+}
+
+test('a 0.0.3 document keeps «Totale netto» and «Importi IVA esclusa» everywhere and stays schema 1', () => {
+  const quote = priced(quotes.GENERICA);
+  const b = quotePricing(quote);
+  assert.equal(b.explicit, false);
+  assert.equal(requiredQuoteSchemaVersion(quote), 1);
+  const labels = pricingLabels(b, 'it');
+  assert.equal(labels.total, 'Totale netto');
+  assert.equal(labels.vatNote, 'Importi IVA esclusa');
+  assert.equal(recomputeStoredQuote(JSON.parse(JSON.stringify(quote))).totals.totalCents, cents(quote.totalCost));
+});

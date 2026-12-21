@@ -40,12 +40,12 @@ export interface ExtraItem {
    */
   kind?: WorkKind;
   price: number;
-  /** Billing type, independent of the work code. */
-  type: 'per_sqm' | 'fixed' | 'per_hour';
+  /** Billing type, independent of the work code. `per_m` (linear metres) and `per_piece` (cad.) since #59. */
+  type: 'per_sqm' | 'fixed' | 'per_hour' | 'per_m' | 'per_piece';
   appliedSurface?: 'all' | 'walls' | 'ceiling' | 'custom';
   manualArea?: number;
   quantity?: number;
-  /** Optional row (#59): offered to the customer, left out of the total. Not honoured yet. */
+  /** Optional row (#59): offered to the customer, listed apart and left out of the total. */
   optional?: boolean;
 }
 
@@ -107,10 +107,11 @@ export interface WorkItem {
   name: string;
   title?: string;
   price: number;
-  billing: 'fixed' | 'per_sqm' | 'per_hour';
+  /** `per_m` (linear metres) and `per_piece` (cad.) since #59. */
+  billing: 'fixed' | 'per_sqm' | 'per_hour' | 'per_m' | 'per_piece';
   qty?: number;
   subtotal?: number;
-  /** Optional row (#59): offered to the customer, left out of the total. Not honoured yet. */
+  /** Optional row (#59): offered to the customer, listed apart and left out of the total. */
   optional?: boolean;
 }
 
@@ -146,7 +147,10 @@ export interface Quote {
   renderingPhotos?: RenderingPhoto[];
   showImages?: boolean;
   notes?: string;
-  /** VAT and commercial conditions (#59). Absent: today's behaviour (`discount`, VAT excluded). */
+  /**
+   * VAT and commercial conditions (#59). Absent: today's behaviour (`discount`, VAT excluded).
+   * Present: it is the only source of the discount (the legacy `discount` is ignored). See src/domain/pricing.ts.
+   */
   pricing?: Pricing;
   /** Where the work takes place, when it differs from the customer's address (#62). */
   workSite?: WorkSite;
@@ -263,6 +267,8 @@ export type PricingDiscount =
 /** Deposit (acconto); the balance (saldo) is always total minus deposit, never stored. */
 export interface PaymentPlan {
   depositPct?: number;
+  /** Fixed deposit in cents; when set it wins over `depositPct`. */
+  depositCents?: number;
   depositLabel?: string;
   instalments?: string;
   balanceLabel?: string;

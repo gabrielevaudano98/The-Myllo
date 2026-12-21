@@ -27,6 +27,15 @@ const fixtures = {
 // What the stored row looks like: JSON round-trip of the priced quote (jsonb).
 const stored = quote => JSON.parse(JSON.stringify(priced(quote)));
 const generic = (workItems, patch = {}) => ({ id: 'x', type: 'GENERICA', date: '20/12/2026', discount: 0, totalCost: 0, workItems, ...patch });
+// 0.0.3 documents: no VAT, no rounding, no payment plan; the three historical amounts are compared.
+const legacy = totals => {
+  assert.equal(totals.vatMode, 'esclusa');
+  assert.equal(totals.vatCents, 0);
+  assert.equal(totals.roundingCents, 0);
+  assert.equal(totals.netCents, totals.totalCents);
+  assert.equal(totals.depositCents, null);
+  return { subtotalCents: totals.subtotalCents, discountCents: totals.discountCents, totalCents: totals.totalCents };
+};
 const expectFail = (result, code) => {
   assert.equal(result.ok, false, JSON.stringify(result));
   assert.equal(result.code, code, result.reason);
@@ -40,10 +49,10 @@ for (const [name, quote] of Object.entries(fixtures)) {
     const result = recomputeStoredQuote(stored(quote));
     assert.equal(result.ok, true, result.reason);
     const ui = totals(quote); // what the editor and the PDF ("Totale netto") show
-    assert.deepEqual(result.totals, { subtotalCents: cents(ui.subtotal), discountCents: cents(ui.discount), totalCents: cents(ui.totalCost) });
+    assert.deepEqual(legacy(result.totals), { subtotalCents: cents(ui.subtotal), discountCents: cents(ui.discount), totalCents: cents(ui.totalCost) });
     assert.equal(result.totals.totalCents, cents(priced(quote).totalCost), 'stored total written by priced()');
     assert.equal(result.totals.subtotalCents - result.totals.discountCents, result.totals.totalCents);
-    for (const value of Object.values(result.totals)) assert.ok(Number.isSafeInteger(value));
+    for (const value of Object.values(legacy(result.totals))) assert.ok(Number.isSafeInteger(value));
     assert.equal(verifyClientTotal(stored(quote), cents(ui.totalCost)).ok, true);
   });
 }
@@ -54,18 +63,18 @@ test('1,25 h × 40 € = 50,00 € and quantity 0 counts 0', () => {
     { name: 'Zero', price: 99, qty: 0, billing: 'fixed' },
   ]));
   assert.equal(result.ok, true, result.reason);
-  assert.deepEqual(result.totals, { subtotalCents: 5000, discountCents: 0, totalCents: 5000 });
+  assert.deepEqual(legacy(result.totals), { subtotalCents: 5000, discountCents: 0, totalCents: 5000 });
 });
 
 test('missing quantity defaults to 1, as in the editor', () => {
   const result = recomputeStoredQuote(generic([{ name: 'Pulizia', price: 90, billing: 'fixed' }]));
-  assert.deepEqual(result.totals, { subtotalCents: 9000, discountCents: 0, totalCents: 9000 });
+  assert.deepEqual(legacy(result.totals), { subtotalCents: 9000, discountCents: 0, totalCents: 9000 });
 });
 
 test('discount equal to the subtotal is allowed; one cent more is not finalizable', () => {
   const items = [{ name: 'Ore', price: 40, qty: 1.25, billing: 'per_hour' }];
   const atLimit = recomputeStoredQuote(generic(items, { discount: 50 }));
-  assert.deepEqual(atLimit.totals, { subtotalCents: 5000, discountCents: 5000, totalCents: 0 });
+  assert.deepEqual(legacy(atLimit.totals), { subtotalCents: 5000, discountCents: 5000, totalCents: 0 });
   assert.equal(verifyClientTotal(generic(items, { discount: 50 }), 0).ok, true);
   expectFail(recomputeStoredQuote(generic(items, { discount: 50.01 })), 'QUOTE_NOT_FINALIZABLE');
   expectFail(recomputeStoredQuote(generic(items, { discount: -1 })), 'QUOTE_NOT_FINALIZABLE');
@@ -122,7 +131,7 @@ test('non-object or wrong-type stored data is invalid', () => {
   expectFail(recomputeStoredQuote({ ...fixtures.GENERICA, type: undefined }), 'QUOTE_DATA_INVALID');
   expectFail(recomputeStoredQuote({ ...fixtures.GENERICA, workItems: 'many' }), 'QUOTE_DATA_INVALID');
   expectFail(recomputeStoredQuote({ ...fixtures.INTERNI, rooms: { 0: fixtures.INTERNI.rooms[0] } }), 'QUOTE_DATA_INVALID');
-  expectFail(recomputeStoredQuote({ ...fixtures.GENERICA, schemaVersion: 2 }), 'QUOTE_DATA_INVALID');
+  expectFail(recomputeStoredQuote({ ...fixtures.GENERICA, schemaVersion: 3 }), 'QUOTE_DATA_INVALID');
   expectFail(recomputeStoredQuote({ ...fixtures.GENERICA, schemaVersion: '1' }), 'QUOTE_DATA_INVALID');
 });
 
@@ -219,4 +228,66 @@ test('the module makes no network calls and imports no browser or network code',
   };
   walk(new URL('../api/_lib/quoteTotals.ts', import.meta.url));
   assert.ok(seen.size > 3);
+});
+
+// ---------------------------------------------------------------------------
+// #59: stored documents with `pricing` (schemaVersion 2).
+// ---------------------------------------------------------------------------
+import { quotePricing } from '../src/domain/quote.ts';
+
+const withPricing = (pricing, workItems = fixtures.GENERICA.workItems) =>
+  ({ ...stored(generic(workItems, { pricing })), schemaVersion: 2 });
+
+test('server recomputes VAT, deposit and balance exactly like the editor', () => {
+  const doc = withPricing({ vat: { mode: 'rate', ratePct: 22 }, discount: { kind: 'percent', pct: 10 }, roundTo: 20000, payment: { depositPct: 30 }, validityDays: 30 });
+  const result = recomputeStoredQuote(doc);
+  assert.equal(result.ok, true, result.reason);
+  const b = quotePricing(doc);
+  assert.deepEqual(result.totals, {
+    subtotalCents: b.subtotalCents, discountCents: b.discountCents, roundingCents: b.roundingCents, netCents: 20000,
+    vatCents: 4400, totalCents: 24400, vatMode: 'rate', vatRatePct: 22, depositCents: 7320, balanceCents: 17080,
+  });
+  assert.equal(verifyClientTotal(doc, 24400).ok, true);
+  // The net (VAT-free) total is not the document total any more: refused.
+  expectFail(verifyClientTotal(doc, 20000), 'QUOTE_TOTAL_MISMATCH');
+});
+
+test('forfettario and IVA esclusa compute no VAT; optional rows never reach the total', () => {
+  const items = [...fixtures.GENERICA.workItems, { id: 'o', name: 'Opzione', price: 500, qty: 1, billing: 'per_piece', optional: true }];
+  for (const mode of ['forfettario', 'esclusa']) {
+    const result = recomputeStoredQuote(withPricing({ vat: { mode } }, items));
+    assert.equal(result.ok, true, result.reason);
+    assert.equal(result.totals.vatCents, 0);
+    assert.equal(result.totals.totalCents, result.totals.netCents);
+    assert.equal(result.totals.subtotalCents, recomputeStoredQuote(stored(fixtures.GENERICA)).totals.subtotalCents);
+  }
+});
+
+test('pricing values out of range are not finalizable; malformed pricing is invalid data', () => {
+  for (const pricing of [
+    { vat: { mode: 'rate', ratePct: 0 } },
+    { vat: { mode: 'rate', ratePct: 120 } },
+    { vat: { mode: 'esclusa' }, discount: { kind: 'percent', pct: 101 } },
+    { vat: { mode: 'esclusa' }, discount: { kind: 'amount', cents: 99_999_999 } },
+    { vat: { mode: 'esclusa' }, roundTo: 99_999_999 },
+    { vat: { mode: 'esclusa' }, payment: { depositCents: 99_999_999 } },
+    { vat: { mode: 'esclusa' }, payment: { depositPct: 150 } },
+    { vat: { mode: 'esclusa' }, validityDays: 0 },
+    { vat: { mode: 'esclusa' }, discount: { kind: 'amount', cents: 10.5 } },
+  ]) expectFail(recomputeStoredQuote(withPricing(pricing)), 'QUOTE_NOT_FINALIZABLE');
+  for (const pricing of [
+    'x', [], { vat: 'rate' }, { vat: { mode: 'gratis' } }, { vat: { mode: 'rate' } }, { vat: { mode: 'rate', ratePct: '22' } },
+    { vat: { mode: 'esclusa' }, discount: { kind: 'gift', cents: 1 } }, { vat: { mode: 'esclusa' }, payment: { depositPct: '30' } },
+    JSON.parse('{"vat":{"mode":"esclusa"},"__proto__":{"x":1}}'),
+  ]) expectFail(recomputeStoredQuote({ ...withPricing({ vat: { mode: 'esclusa' } }), pricing }), 'QUOTE_DATA_INVALID');
+  expectFail(recomputeStoredQuote(withPricing({ vat: { mode: 'esclusa' } }, [{ id: 'x', name: 'x', price: 1, billing: 'fixed', optional: 'yes' }])), 'QUOTE_DATA_INVALID');
+});
+
+test('new units are priced like the others on the server', () => {
+  const result = recomputeStoredQuote(stored(generic([
+    { id: 'm', name: 'Battiscopa', price: 6.5, qty: 23.6, billing: 'per_m' },
+    { id: 'p', name: 'Placche', price: 3.2, qty: 14, billing: 'per_piece' },
+  ])));
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.totals.totalCents, 15340 + 4480);
 });
