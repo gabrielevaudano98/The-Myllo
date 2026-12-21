@@ -400,6 +400,7 @@ const Workspace: React.FC = () => {
           onBack={() => back({ force: true })}
           onUpdateQuote={handleUpdateQuote}
           onUpdateClient={updateClient}
+          onOpenClient={() => navigate({ name: 'client', clientId: selectedClient.info.id }, { force: true })}
           onCompleteProfile={() => navigate({ name: 'settings' }, { force: true })}
         />;
       case 'settings':

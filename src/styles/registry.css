@@ -149,23 +149,39 @@ td.arch-table__num { color: var(--color-ink); font-weight: var(--weight-semibold
 
 /* ---------- Client sheet ---------- */
 .client-sheet__back { margin-block-end: var(--space-4); }
-.client-sheet { max-inline-size: 56rem; }
-.client-sheet__head { display: grid; gap: var(--space-2); }
-.client-sheet__summary { font-size: var(--text-body); color: var(--color-ink-muted); overflow-wrap: anywhere; }
-.client-sheet__contacts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-5); }
-.client-sheet__contact { min-width: 0; max-inline-size: 100%; justify-content: flex-start; }
-.client-sheet__contact > span { min-width: 0; overflow-wrap: anywhere; text-align: start; }
-.client-sheet__value { font-weight: var(--weight-regular); font-variant-numeric: tabular-nums; }
-@media (max-width: 599px) {
-  .client-sheet__contacts { display: grid; }
-  .client-sheet__contacts > * { inline-size: 100%; }
-  .client-sheet__contacts > .myllo-button--ghost { justify-content: flex-start; }
+.client-sheet__body { display: grid; gap: var(--space-8); margin-block-start: var(--space-6); min-width: 0; }
+.client-sheet__info { min-width: 0; padding: var(--space-5); border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); }
+.client-sheet__info-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-block-end: var(--space-2); }
+.client-sheet__edit { flex: none; margin-inline-end: calc(var(--space-3) * -1); }
+.client-sheet__info-title { font-size: var(--text-lead); font-weight: var(--weight-semibold); line-height: var(--leading-snug); }
+.client-sheet__contacts { display: grid; gap: var(--space-1); margin-inline: calc(var(--space-2) * -1); }
+.client-sheet__contact {
+  display: flex; align-items: center; gap: var(--space-3); min-width: 0; min-height: 56px; padding: var(--space-2);
+  border-radius: var(--radius-md); color: var(--color-ink); text-decoration: none;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
-.client-sheet__details { display: grid; gap: var(--space-3); margin-block-start: var(--space-6); padding-block: var(--space-4); border-block: 1px solid var(--color-line); }
-@media (min-width: 600px) { .client-sheet__details { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-6); } }
+.client-sheet__contact:hover { background: var(--color-sunken); }
+.client-sheet__contact > svg { flex: none; color: var(--color-primary); }
+.client-sheet__contact-text { display: grid; min-width: 0; line-height: 1.4; }
+.client-sheet__contact-label { font-size: var(--text-small); color: var(--color-ink-muted); }
+.client-sheet__value { font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.client-sheet__none { font-size: var(--text-small); line-height: var(--leading-body); color: var(--color-ink-muted); }
+.client-sheet__details { display: grid; gap: var(--space-3); margin: var(--space-3) 0 0; padding-block-start: var(--space-4); border-block-start: 1px solid var(--color-line); }
 .client-sheet__details dt { font-size: var(--text-small); color: var(--color-ink-muted); }
 .client-sheet__details dd { margin: 2px 0 0; overflow-wrap: anywhere; }
-.client-sheet__quotes { margin-block-start: var(--space-8); }
+@media (max-width: 599px) {
+  /* Name, contacts and the first quotes fit one phone screen. */
+  .client-sheet__body { gap: var(--space-6); margin-block-start: var(--space-4); }
+  .client-sheet__info { padding: var(--space-3) var(--space-4) var(--space-4); }
+  .client-sheet__info-head { margin-block-end: 0; }
+}
+@media (min-width: 600px) and (max-width: 1099px) {
+  .client-sheet__contacts, .client-sheet__details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1100px) {
+  .client-sheet__body { grid-template-columns: 19rem minmax(0, 1fr); align-items: start; }
+}
+.client-sheet__quotes { min-width: 0; }
 .client-sheet__section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); margin-block-end: var(--space-4); }
 .client-sheet__h2 { font: 400 var(--text-title)/var(--leading-snug) var(--font-display); color: var(--color-ink); }
 .client-sheet__section-head .archive__count { margin-block-start: 2px; }

@@ -102,12 +102,14 @@ function Fixture() {
   });
   const [writes, setWrites] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [openedClient, setOpenedClient] = useState(false);
   // ?conflict=1|deleted (#30): mirrors useClientData — the first save finds the
   // stored copy changed elsewhere; later saves wait for the user's choice.
   const conflictReported = useRef(false);
   const rooms = useRooms(quote);
   const slow = params.get('slow') === 'long' ? 1000 : params.get('slow') ? 250 : 0;
   const editor = <QuoteEditor selectedQuote={quote} selectedClientInfo={clientInfo} companySettings={settings} onBack={() => {}}
+        onOpenClient={() => setOpenedClient(true)}
         onUpdateClient={params.has('noemail') ? async info => { setClientInfo(info); return true; } : undefined}
         rememberStep={params.has('resume')}
         editingRoomId={rooms.editingRoomId} isRoomFormActive={rooms.isRoomFormActive}
@@ -151,6 +153,7 @@ function Fixture() {
     <main className="workspace-main">
       <button onClick={() => document.documentElement.classList.toggle('dark')}>Cambia tema</button>
       <button onClick={() => setFailed(previous => !previous)} aria-pressed={failed}>Simula errore salvataggio</button>
+      {openedClient && <output className="sr-only" data-testid="opened-client">{clientInfo.id}</output>}
       {params.get('modules') && <output className="sr-only" data-testid="stored-modules">{JSON.stringify(quote.customModules || [])}</output>}
       {params.get('rooms') && <output className="sr-only" data-testid="stored-rooms">{JSON.stringify({ rooms: quote.rooms.map(r => r.name), totalCost: quote.totalCost, writes })}</output>}
       {(params.get('slow') || params.get('notes') || params.get('conflict')) && <output className="sr-only" data-testid="stored-all">{JSON.stringify({ work: quote.workItems?.map(i => i.name), discount: quote.discount, notes: quote.notes || '', writes })}</output>}

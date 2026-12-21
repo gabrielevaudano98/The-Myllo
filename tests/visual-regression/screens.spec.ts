@@ -27,6 +27,8 @@ const cases: { name: string; query: string; prepare?: (page: Page) => Promise<vo
   { name: 'archive-light', query: 'view=archive' },
   { name: 'archive-long-text-dark', query: 'view=archive&theme=dark&long' },
   { name: 'quote-archive-light', query: 'view=quotes' },
+  { name: 'client-sheet-light', query: 'view=client' },
+  { name: 'client-sheet-long-text-dark', query: 'view=client&theme=dark&long' },
   { name: 'room-form-light', query: 'view=room' },
   // Single-page room form since #43: saving without measures shows the field errors.
   { name: 'room-form-error-dark', query: 'view=room&theme=dark', prepare: async page => {

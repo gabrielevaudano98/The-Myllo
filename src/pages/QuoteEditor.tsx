@@ -72,6 +72,8 @@ interface QuoteEditorProps {
   /** Name of the back destination (#41): «Preventivi», the client's name, «Home». */
   backLabel?: string;
   onCompleteProfile?: () => void;
+  /** Opens the client sheet from the Dati step. */
+  onOpenClient?: () => void;
   onUpdateQuote?: (updated: Quote) => boolean | Promise<boolean>;
   /** Persists a client edit (only the email is changed here). Must not navigate away. */
   onUpdateClient?: (info: ClientInfo) => void | boolean | Promise<void | boolean>;
@@ -111,7 +113,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = props => {
 };
 
 const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
-  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, backLabel = 'Preventivi', onCompleteProfile, onUpdateQuote, onUpdateClient, isRoomFormActive = false, rememberStep = true
+  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, backLabel = 'Preventivi', onCompleteProfile, onOpenClient, onUpdateQuote, onUpdateClient, isRoomFormActive = false, rememberStep = true
 }) => {
   // Resume where the document was left, but never past a step that now blocks (e.g. no subject).
   const initialStep = (quote: Quote): QuoteStep => rememberStep
@@ -637,10 +639,11 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     if (stepError?.field === 'quote-subject' && subject.trim()) setStepError(null);
     updateQuoteData({ subject });
   };
-  const leaveEditor = () => leaveModuleEditor(() => {
-    if (parseDiscountText(discountTextRef.current) !== null) { onBack(); return; }
-    setAsk({ title: 'Uscire senza salvare lo sconto?', message: 'Lo sconto non valido non è stato salvato.', confirmLabel: 'Esci comunque', danger: false, run: onBack });
+  const leaveEditorTo = (leave: () => void) => leaveModuleEditor(() => {
+    if (parseDiscountText(discountTextRef.current) !== null) { leave(); return; }
+    setAsk({ title: 'Uscire senza salvare lo sconto?', message: 'Lo sconto non valido non è stato salvato.', confirmLabel: 'Esci comunque', danger: false, run: leave });
   });
+  const leaveEditor = () => leaveEditorTo(onBack);
 
   const totalText = discountValidationError ? 'Da verificare' : money(totalCost);
   const workCount = localQuote.type === QuoteType.INTERNI ? localQuote.rooms.length : (localQuote.workItems ?? []).length;
@@ -706,11 +709,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
               </Button>}
             </div>
             <h1 className="quote-editor-title">Preventivo {quoteLabel(localQuote)}</h1>
-            <div className="quote-editor-meta">
-              <span>{localQuote.subject?.trim() || 'Oggetto da scrivere'}</span>
-              <span aria-hidden="true">·</span>
-              <span>{QUOTE_TYPE_COPY[localQuote.type]?.label}</span>
-            </div>
+            <p className="quote-editor-subject"><strong>{selectedClientInfo.name}</strong>{' · '}{localQuote.subject?.trim() || 'Oggetto da scrivere'}</p>
+            <p className="quote-editor-meta">{[QUOTE_TYPE_COPY[localQuote.type]?.label, localQuote.date].filter(Boolean).join(' · ')}</p>
           </header>
           <QuoteStepper current={step} type={localQuote.type} progress={progress} onSelect={target => { if (target !== step) goTo(target); }} />
           <div className="quote-alerts">
@@ -745,12 +745,13 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                   <p>{copy.description}</p>
                 </div>
                 {step === 2 && <div className="quote-history" role="group" aria-label="Cronologia modifiche">
-                  <Button variant="ghost" disabled={!historyFlags.undo || !isReady} onClick={() => applyHistory('undo')} aria-keyshortcuts="Control+Z Meta+Z" iconStart={<Undo2 size={18} aria-hidden />}>Annulla</Button>
-                  <Button variant="ghost" disabled={!historyFlags.redo || !isReady} onClick={() => applyHistory('redo')} aria-keyshortcuts="Control+Shift+Z Control+Y" iconStart={<Redo2 size={18} aria-hidden />}>Ripeti</Button>
+                  <Button variant="ghost" disabled={!historyFlags.undo || !isReady} onClick={() => applyHistory('undo')} aria-keyshortcuts="Control+Z Meta+Z" iconStart={<Undo2 size={18} aria-hidden />}><span className="quote-history__label">Annulla</span></Button>
+                  <Button variant="ghost" disabled={!historyFlags.redo || !isReady} onClick={() => applyHistory('redo')} aria-keyshortcuts="Control+Shift+Z Control+Y" iconStart={<Redo2 size={18} aria-hidden />}><span className="quote-history__label">Ripeti</span></Button>
                 </div>}
               </div>
               {step === 1 ? (
                 <QuoteDetailsStep quote={localQuote} client={{ ...selectedClientInfo, email: clientEmail }} onSubjectChange={changeSubject}
+                  onOpenClient={onOpenClient && (() => leaveEditorTo(onOpenClient))} openClientDisabled={writeStatus !== 'ready'}
                   subjectError={stepError?.field === 'quote-subject' ? stepError.message : null} />
               ) : step === 2 ? (
                 localQuote.type === QuoteType.INTERNI ? (
