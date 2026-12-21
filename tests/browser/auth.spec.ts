@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
     body: `
       const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       let session = null;
-      export const supabase = { auth: { onAuthStateChange: () => ({
+      export const dataApi = { auth: { onAuthStateChange: () => ({
         data: { subscription: { unsubscribe() {} } }
       }) } };
       export const neonAuth = {
