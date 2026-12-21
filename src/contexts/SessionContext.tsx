@@ -106,9 +106,18 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     let active = true;
     const restore = (policy: 'fresh' | 'resume') => {
       if (!active) return;
-      const read = readSession(undefined, policy);
-      const request = generation.current;
-      void read.catch(() => {
+      const request = generation.current + 1;
+      // Right after a magic-link or social callback the first read can fail
+      // while the one-time verifier is being exchanged; a reload then works.
+      // Retry the bootstrap read automatically instead of showing the banner.
+      const attempt = (retries: number): Promise<boolean> =>
+        readSession(undefined, policy).catch(async error => {
+          if (retries <= 0 || !active || generation.current !== request || !navigator.onLine) throw error;
+          await new Promise(resolve => setTimeout(resolve, retries === 2 ? 400 : 1200));
+          if (!active || generation.current !== request) throw error;
+          return attempt(retries - 1);
+        });
+      void attempt(policy === 'fresh' ? 2 : 0).catch(() => {
         if (active && generation.current === request) setSessionError(true);
       });
     };
