@@ -42,12 +42,23 @@ export function evaluateEvidence(evidence) {
   const checks = Array.isArray(data.checks) ? data.checks : [];
   const satisfied = [];
   const missing = [];
+  const deferred = [];
   for (const required of REQUIRED_CHECKS) {
     const check = checks.find(c => c && c.id === required.id);
     let reason = null;
     if (!check) reason = 'assente';
     else if (check.status === 'failed') reason = 'fallito';
     else if (check.status === 'planned') reason = 'previsto, non eseguito';
+    else if (check.status === 'deferred') {
+      // A manual check moved to a later milestone by an explicit owner decision:
+      // it must name the follow-up issue, the decision and its date.
+      if (!/^#\d+$/.test(String(check.deferredTo ?? ''))) reason = 'rinvio senza issue';
+      else if (!nonEmpty(check.decision)) reason = 'rinvio senza decisione';
+      else if (!nonEmpty(check.date)) reason = 'manca data';
+      if (reason) missing.push({ id: required.id, reason });
+      else deferred.push({ id: required.id, to: check.deferredTo });
+      continue;
+    }
     else if (check.status !== 'passed') reason = 'stato non valido';
     else if (!nonEmpty(check.evidence)) reason = 'manca evidenza';
     else if (!nonEmpty(check.date)) reason = 'manca data';
@@ -57,7 +68,7 @@ export function evaluateEvidence(evidence) {
     if (reason) missing.push({ id: required.id, reason });
     else satisfied.push(required.id);
   }
-  return { satisfied, missing };
+  return { satisfied, missing, deferred };
 }
 
 export function checkVersion(pkgVersion, expected = '0.0.3') {
@@ -84,7 +95,9 @@ export function renderReport(result) {
   lines.push('', '## Evidenze', '', '| id | tipo | stato | motivo |', '|---|---|---|---|');
   for (const check of REQUIRED_CHECKS) {
     const miss = result.evidence.missing.find(m => m.id === check.id);
-    lines.push('| ' + [check.id, check.kind, miss ? 'non soddisfatto' : 'soddisfatto', miss ? miss.reason : '-'].join(' | ') + ' |');
+    const later = (result.evidence.deferred ?? []).find(d => d.id === check.id);
+    const state = miss ? 'non soddisfatto' : later ? 'rinviato' : 'soddisfatto';
+    lines.push('| ' + [check.id, check.kind, state, miss ? miss.reason : later ? 'rinviato a ' + later.to : '-'].join(' | ') + ' |');
   }
   lines.push('', '## Esito', '', result.passed ? 'GATE SUPERATO' : 'GATE NON SUPERATO', '');
   return lines.join('\n');

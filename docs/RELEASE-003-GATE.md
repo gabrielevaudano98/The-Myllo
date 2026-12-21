@@ -69,3 +69,7 @@ Indice delle evidenze dell'epica #75: `docs/RELEASE-003-EPIC-75.md`.
 ## Controlli manuali su staging (#45, #47)
 
 Non automatizzabili qui (nessun account di staging): con un account di test autorizzato, (1) modificare i dati aziendali, ricaricare e verificare la persistenza dal server dopo aver svuotato IndexedDB; (2) salvare offline, tornare online e verificare la sincronizzazione; (3) far scadere la sessione e verificare che la coda resti intatta e compaia l'invito ad accedere; (4) limitare la rete (3G lento) e verificare che nessuno stato resti in «sincronizzazione» oltre 30 s. Le prove simulate sono in `tests/browser/settings-persistence.spec.ts` e `tests/save-failures.test.mjs`.
+
+## Controlli rinviati
+
+Un controllo può avere stato `deferred` solo per decisione esplicita del proprietario: deve indicare `deferredTo` (issue di una milestone successiva), `decision` e `date`. Il 21 dicembre 2026 Gabriele ha rinviato le quattro verifiche di staging alla 0.0.4 in #186.

@@ -79,3 +79,15 @@ test('renderReport contains the Italian outcome strings and sections', () => {
   assert.match(fail, /GATE NON SUPERATO/);
   for (const s of ['## Versione', '## Issue bloccanti', '## Evidenze', '## Esito', '| id | tipo | stato | motivo |']) assert.ok(fail.includes(s), s);
 });
+
+test('a deferred staging check needs a follow-up issue, a decision and a date', async () => {
+  const { evaluateEvidence, REQUIRED_CHECKS } = await import('../scripts/release-gate.mjs');
+  const base = REQUIRED_CHECKS.map(c => ({ id: c.id, status: 'passed', evidence: 'x', date: '2026-12-21' }));
+  const withDeferred = extra => ({ testedBuild: 'abc', checks: base.map(c => c.id === 'design-gate-36' ? { id: c.id, status: 'deferred', ...extra } : c) });
+  const ok = evaluateEvidence(withDeferred({ deferredTo: '#186', decision: 'owner', date: '2026-12-21' }));
+  assert.equal(ok.missing.length, 0);
+  assert.deepEqual(ok.deferred, [{ id: 'design-gate-36', to: '#186' }]);
+  assert.equal(evaluateEvidence(withDeferred({ decision: 'owner', date: '2026-12-21' })).missing[0].reason, 'rinvio senza issue');
+  assert.equal(evaluateEvidence(withDeferred({ deferredTo: '#186', date: '2026-12-21' })).missing[0].reason, 'rinvio senza decisione');
+  assert.equal(evaluateEvidence(withDeferred({ deferredTo: '#186', decision: 'owner' })).missing[0].reason, 'manca data');
+});

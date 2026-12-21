@@ -1,11 +1,11 @@
-# Myllo 0.0.3 - Note di rilascio (bozza)
+# Myllo 0.0.3 - Note di rilascio
 
 Questa versione rende più affidabili calcoli, preventivi, stanze, archivio, PDF e lavoro offline, e rivede l'interfaccia per il telefono.
 Qui sotto trovi le modifiche completate nella milestone 0.0.3.
 
 ## Stato
 
-Bozza. Le note diventano definitive solo quando il gate di rilascio (#48) è superato; vedi docs/RELEASE-003-GATE.md.
+Definitive dal 21 dicembre 2026: gate #48 superato (`npm run release:gate`). Le verifiche manuali in staging, su dispositivi reali e nei pannelli dei provider sono rimandate alla 0.0.4 in #186 per decisione di Gabriele; il test con 5 artigiani è alla 1.0.0.
 
 ## Calcolo prezzi e documenti
 
@@ -93,23 +93,15 @@ Bozza. Le note diventano definitive solo quando il gate di rilascio (#48) è sup
 - Gli invii email di staging usano destinatari sintetici e sono bloccati per impostazione predefinita (#130).
 - Guardia di migrazione del design system: componenti canonici e divieto di regressioni legacy (#140).
 
-## Ancora aperte al momento della bozza
+## Ultimi interventi (PR #183)
 
-- #75 [P0] Master plan 0.0.3 — redesign integrale, affidabilità e release
-- #51 [P1] Accessibilità WCAG 2.2 AA e responsive cross-device
-- #50 [P1] Cancellazione sicura e archivio recuperabile
-- #49 [P1] Osservabilità, prestazioni e privacy by design
-- #48 [P1] Gate release 0.0.3 e valutazione usability con ICP
-- #47 [P1] Stati di salvataggio e gestione centralizzata errori
-- #45 [P1] Impostazioni modulari e salvataggio affidabile
-- #42 [P1] Home operativa, onboarding e primo preventivo
-- #37 [P1] Riorganizzare feature, adapter dati e tipi condivisi
-- #36 [P0] Redesign integrale Myllo: Hallmark + Impeccable, design system e brand
-- #35 [P0] Pipeline CI/CD obbligatoria e regressioni automatiche
-- #34 [P0] Invio preventivo affidabile, idempotente e verificato
-- #32 [P0] Migrations Neon versionate, RLS e integrità referenziale
-- #31 [P0] Sicurezza e convalida dei confini API
-- #30 [P0] Concorrenza, revisioni e isolamento locale multi-tab
-- #29 [P0] Sync offline atomica e resiliente per ogni entità
-- #28 [P0] Calcolo prezzi e validazione monetaria in un dominio unico
-- #27 [P0] Architettura target e piano di migrazione incrementale
+- Conflitto di contenuto dopo un salvataggio incerto con due scelte chiare, retry selettivo delle operazioni bloccate (#29).
+- Revisioni lato server: una modifica da un altro dispositivo non viene mai sovrascritta in silenzio (#30).
+- Cestino «Eliminati» per 30 giorni con ripristino ed eliminazione definitiva, anche offline (#50).
+- Archivio veloce anche con 1000 clienti, con «Mostra altri» (#49).
+- Nessuna «sincronizzazione» infinita: le chiamate remote scadono dopo 30 s e restano in coda (#47).
+- Dati letti dal server validati ai confini, mappa delle feature (#37); CI con E2E di logout e report (#35); ultimo dialogo nativo sostituito (#36, #51).
+
+## Rimandato
+
+- Verifiche manuali: #186 (0.0.4). Login: passkey, revoca del singolo dispositivo e avvisi email in #184 e #185 (0.0.4).
