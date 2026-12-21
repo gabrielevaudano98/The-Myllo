@@ -73,5 +73,12 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
 --                              clients.deleted_at, quotes.deleted_at and
 --                              quotes.deleted_with_client: recoverable trash with
 --                              server-side cascade customer -> quotes (#50).
+--   0004_workspaces            imprese (#55, ADR 0011): workspaces, workspace_members
+--                              (owner/member/viewer), workspace_invites, workspace_audit,
+--                              myllo_flags (invites off), myllo_migrations; workspace_id
+--                              on clients/quotes/company_settings/quote_deliveries. The
+--                              *_owner_all policies below are REPLACED there by
+--                              membership policies; quotes_client_owner_fk is replaced by
+--                              quotes_client_workspace_fk.
 -- The app detects whether 0003 is applied and falls back to the baseline
 -- behaviour when it is not (docs/DELETION.md, docs/CONCURRENCY.md).
