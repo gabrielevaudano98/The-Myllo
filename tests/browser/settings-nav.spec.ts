@@ -40,10 +40,11 @@ test('choosing a section moves scroll and focus, keeps the route and survives a 
 test('the navigation stays on screen, follows the page and scrolls on its own', async ({ page }) => {
   const { width } = page.viewportSize()!;
   // A window too low for the whole sidebar.
-  if (isDesktop(page)) await page.setViewportSize({ width, height: 400 });
+  const desktop = isDesktop(page);
+  if (desktop) await page.setViewportSize({ width, height: 400 });
   const nav = index(page);
-  const overflow = await nav.evaluate(node => [node.scrollWidth - node.clientWidth, node.scrollHeight - node.clientHeight]);
-  expect(overflow[isDesktop(page) ? 1 : 0]).toBeGreaterThan(0);
+  // Polled: the page may lay out the new window size a frame after setViewportSize resolves.
+  await expect.poll(() => nav.evaluate((node, vertical) => vertical ? node.scrollHeight - node.clientHeight : node.scrollWidth - node.clientWidth, desktop)).toBeGreaterThan(0);
 
   await page.getByRole('form', { name: 'Preventivo PDF' }).evaluate(node => window.scrollTo(0, node.getBoundingClientRect().top + window.scrollY - 100));
   await expect(nav.getByRole('link', { name: 'Preventivo PDF' })).toHaveAttribute('aria-current', 'location');
