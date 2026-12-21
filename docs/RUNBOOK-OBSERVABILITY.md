@@ -4,9 +4,40 @@ Stato: logger, header, baseline prestazioni ([PERFORMANCE-BASELINE.md](PERFORMAN
 
 ## Principi
 - Nessun dato cliente o preventivo nei log: email, telefoni, nomi, indirizzi, note, HTML/PDF, token e chiavi sono redatti da `src/services/logger.ts` per nome del campo e per forma del valore.
-- In produzione il logger emette solo `warn`/`error`, una riga JSON, senza stack e senza oggetti grezzi. Gli errori API portano `route` e `requestId` (8 caratteri casuali) per correlare una segnalazione a una riga di log.
+- In produzione il logger emette solo `warn`/`error` (unica eccezione: `auth.phase`, vedi sotto), una riga JSON, senza stack e senza oggetti grezzi. Gli errori API portano `route` e `requestId` (8 caratteri casuali) per correlare una segnalazione a una riga di log.
 - Non usare mai `console.*` direttamente per errori che possono contenere dati: usare `logger`.
 - Core Web Vitals: `observeWebVitals()` e solo locale (nessuna rete). L'invio e un residuo e va deciso con consenso (opt-in).
+
+## Fasi di accesso: evento `auth.phase` (#17)
+
+Il browser (solo build di produzione) invia a `POST /api/auth-events` esito e durata di ogni fase di accesso. Una riga JSON per evento nei Runtime Logs Vercel:
+
+`{"level":"info","event":"auth.phase","route":"auth-events","attempt":"a0123456789abcdef","phase":"login","outcome":"ok","ms":850}`
+
+| Campo | Valori |
+| --- | --- |
+| `attempt` | identificativo casuale per caricamento di pagina, solo in memoria: non e un utente ne un dispositivo |
+| `phase` | `login`, `register`, `verify`, `resend`, `forgot`, `magic`, `reset`, `social`, `session` |
+| `outcome` | `ok`, `invalid_credentials`, `not_verified`, `invalid_code`, `expired`, `rate_limited`, `origin`, `timeout`, `offline`, `network`, `provider_error`, `cancelled` |
+| `ms` | durata in millisecondi, arrotondata a 50 |
+
+Mai registrati: email, password, token, codici, URL, messaggi di errore, IP e user agent (Vercel registra comunque i metadati di richiesta secondo il proprio piano). Non viene inviato nulla se il browser espone Do Not Track o Global Privacy Control.
+
+Livello: tutti gli esiti, anche i fallimenti, sono `info`. Questo solo evento abbassa la soglia del logger, cosi e conteggiabile senza entrare tra `warn`/`error` su cui si basano gli allarmi.
+
+**Come leggerlo:** nei Runtime Logs filtrare `auth.phase`, poi per `phase` e `outcome`; tasso di successo = `ok` / totale della fase; `attempt` lega i passaggi della stessa pagina (un redirect, per esempio Google o il link email, ne crea uno nuovo). I conteggi sono indicativi: invio "best effort", limite per istanza (30 eventi/min per pagina, 600/min totali) ed endpoint pubblico, quindi i numeri possono essere falsati da traffico artificiale. Retention: quella dei log runtime.
+
+**Soglie proposte** (da approvare dopo una settimana di baseline, finestra 1 h con almeno 20 eventi per fase; senza log drain il controllo e manuale):
+
+| Segnale | Soglia | Prima azione |
+| --- | --- | --- |
+| `provider_error` + `timeout` + `network` su una fase | > 10% | stato di Neon Auth, ultimo deploy |
+| `origin` | qualsiasi aumento (> 3) | domini fidati di Neon Auth |
+| `rate_limited` | > 5% | verificare abuso o cicli di reinvio |
+| `ok` su `login` | < 70% | distinguere credenziali errate da errori tecnici |
+| mediana `ms` di `login` o `session` | > 3000 | latenza di Neon Auth |
+
+**Disattivare:** rimuovere la chiamata a `startAuthPhase` (o farla tornare subito) in `src/services/authTelemetry.ts` e fare deploy. Per fermare subito la scrittura senza toccare il client, far rispondere 204 a `api/auth-events.ts` prima del log: il client ignora comunque l'esito.
 
 ## Budget e baseline
 LCP <= 2,5 s, INP <= 200 ms, CLS <= 0,1, con 100 e 1.000 clienti sintetici, telefono, CPU 4x e rete 4G lenta. Misurati in locale con `npm run test:perf` (condizioni e risultati in [PERFORMANCE-BASELINE.md](PERFORMANCE-BASELINE.md)): LCP e CLS entro target con 100 e 1.000 clienti; INP entro target con 100, oltre target con 1.000 (lacuna nota con rimedio proposto). La verifica su staging con gli stessi parametri e' manuale.

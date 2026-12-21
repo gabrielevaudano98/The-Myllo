@@ -2,6 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { authClient as neonAuth, onAuthStateChange } from '../services/auth';
 import { activeWorkspaceId, readWorkspaces, refreshWorkspaces, subscribeWorkspaces, userScope } from '../services/workspace';
 import { logger } from '../services/logger';
+import { takeReturn } from '../navigation/returnTo';
+import { outcomeOf, startAuthPhase } from '../services/authTelemetry';
 
 type Session = NonNullable<Awaited<ReturnType<typeof neonAuth.getSession>>['data']>;
 interface SessionContextType {
@@ -38,11 +40,29 @@ async function offlineIdentity(): Promise<string | null> {
     return names.has(`the_myllo_offline_${userScope(id)}`) ? id : null;
   } catch { return null; }
 }
+/**
+ * Dispatched on window just before a signed-in account leaves the screen without having asked
+ * to in this tab (expiry, revoked session, sign-out elsewhere, another account): open screens
+ * keep their unsaved work for that account (useSessionDraft). Not sent on «Esci» in this tab.
+ */
+export const SESSION_ENDED_EVENT = 'myllo:session-ended';
 
 export const SessionContext = createContext<SessionContextType | undefined>(undefined);
 
 export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSessionState] = useState<Session | null>(() => {
+    // Before Login or the workspace read the address: a sign-in callback names the screen to reopen.
+    const address = takeReturn(location.href);
+    if (address !== null) history.replaceState(null, '', address);
+    return null;
+  });
+  const accountId = useRef<string | null>(null);
+  const setSession = useCallback((next: Session | null) => {
+    const previous = accountId.current;
+    accountId.current = next?.user.id ?? null;
+    if (previous && previous !== accountId.current && !signingOut.current) window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
+    setSessionState(next);
+  }, []);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionError, setSessionError] = useState(false);
   const [offlineUserId, setOfflineUserId] = useState<string | null>(null);
@@ -69,6 +89,8 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     const cancel = () => request.abort();
     signal?.addEventListener('abort', cancel, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Only the reads a person waits for: start of the app and right after signing in (#17).
+    const measured = policy === 'fresh' ? startAuthPhase('session') : undefined;
     try {
       const result = await Promise.race([
         // An online bootstrap or explicit login must not trust the previous
@@ -80,20 +102,26 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
           fetchOptions: { signal: request.signal, cache: 'no-store', headers: { 'X-Force-Fetch': 'true' } },
         } : { fetchOptions: { signal: request.signal } }),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => { request.abort(); reject(new Error('SESSION_TIMEOUT')); }, 12000);
+          timer = setTimeout(() => { measured?.('timeout'); request.abort(); reject(new Error('SESSION_TIMEOUT')); }, 12000);
         }),
       ]);
       if (request.signal.aborted || current !== generation.current) return false;
+      // 401 is a normal answer: nobody is signed in.
+      measured?.(result.error?.status === 401 ? 'ok' : outcomeOf(result.error));
       if (result.error && result.error.status !== 401) throw result.error;
       const next = result.data?.user?.id ? result.data : null;
       if (next && new URLSearchParams(location.search).get('auth') === 'callback') {
-        history.replaceState(null, '', location.pathname);
+        history.replaceState(null, '', location.pathname + location.hash);
       }
       rememberIdentity(next?.user.id ?? null);
       setSession(next);
       setOfflineUserId(null);
       setSessionError(false);
       return Boolean(next);
+    } catch (error) {
+      // Reported once: a no-op after the outcomes above.
+      measured?.(request.signal.aborted ? 'cancelled' : navigator.onLine ? 'network' : 'offline');
+      throw error;
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', cancel);
@@ -101,7 +129,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (interactiveRead.current === signal) interactiveRead.current = null;
       if (current === generation.current) setIsLoading(false);
     }
-  }, []);
+  }, [setSession]);
 
   const refreshSession = useCallback((signal?: AbortSignal) => readSession(signal, 'fresh'), [readSession]);
 
@@ -133,7 +161,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       clearTimeout(timer);
       signingOut.current = false;
     }
-  }, []);
+  }, [setSession]);
 
   useEffect(() => {
     let active = true;
@@ -169,6 +197,9 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         setOfflineUserId(null);
         activeRead.current?.controller.abort();
         setSession(null);
+        // The SDK sends this only for an explicit sign-out (also from another tab), never for an
+        // expiry: whoever signs in next must not land on this account's document.
+        history.replaceState(null, '', location.pathname + location.search);
         setSessionError(false);
         setIsLoading(false);
       }
@@ -189,7 +220,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       window.removeEventListener('pageshow', resume);
       subscription.unsubscribe();
     };
-  }, [readSession]);
+  }, [readSession, setSession]);
 
   useEffect(() => {
     if (!session) return;

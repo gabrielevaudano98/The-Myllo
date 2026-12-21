@@ -45,6 +45,8 @@ const ImportExportScreen = React.lazy(() => importWithRetry(() => import('./page
 
 export const App: React.FC = () => {
   const { userId, workspaceId, lostWorkspaceId, isLoading, sessionError, refreshSession } = useSession();
+  // Nothing of the previous account stays outside its workspace: tab title and notifications (#4).
+  useEffect(() => userId ? () => { toast.remove(); document.title = 'Myllo · Preventivi'; } : undefined, [userId]);
   const reset = new URLSearchParams(location.search).get('auth') === 'reset';
   if (reset) return <Login />;
   if (isLoading) return <Waiting label="Verifica dell’accesso…" />;

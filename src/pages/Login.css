@@ -85,9 +85,12 @@
   color: var(--auth-ink); background: var(--auth-card); font-size: 16px; font-weight: 400;
   transition: border-color .16s, box-shadow .16s;
 }
-.auth-field input::placeholder { color: var(--auth-muted); opacity: .8; }
+.auth-field input::placeholder { color: var(--auth-muted); opacity: 1; }
 .auth-field input:hover:not(:focus) { border-color: var(--color-line-strong); }
 .auth-field input:focus { border-color: var(--color-primary); }
+.auth-field input[aria-invalid="true"] { border-color: var(--color-danger); }
+.auth-field-error { display: flex; align-items: flex-start; gap: 6px; color: var(--color-danger); font-size: 13px; line-height: 1.45; font-weight: 550; }
+.auth-field-error svg { flex-shrink: 0; margin-top: 1px; }
 .auth-password-wrap { position: relative; }
 .auth-password-wrap input { padding-right: 56px; }
 .auth-password-toggle { position: absolute; inset: 3px 4px 3px auto; width: 45px; border-radius: 7px; color: var(--auth-muted); }
@@ -105,18 +108,24 @@
 .auth-magic:hover:not(:disabled) { background: var(--auth-hover); }
 .auth-text-button { color: var(--auth-link); font-size: 14px; text-underline-offset: 3px; }
 .auth-text-button:hover:not(:disabled), .auth-back:hover:not(:disabled) { text-decoration: underline; }
-.auth-back { color: var(--auth-link); margin-bottom: 25px; padding-block: 5px; }
+.auth-back { color: var(--auth-link); margin-bottom: 18px; min-height: 44px; }
+/* 44px touch target without moving the text: the extra height is cancelled by the margin. */
+.auth-text-button { min-width: 44px; padding-block: 17px 8px; margin-block: -17px -8px; }
 .auth-switch, .auth-secondary {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 5px 8px;
   color: var(--auth-muted); font-size: 14px; margin-top: 24px; text-align: center;
 }
+/* Verify and register extras stack several links: give them real rows so targets never overlap. */
+.auth-secondary .auth-text-button, .auth-verify-address .auth-text-button { min-height: 44px; padding-block: 8px; margin-block: 0; }
+.auth-secondary ~ .auth-switch .auth-text-button { min-height: 44px; padding-block: 8px; margin-block: 0; }
 .auth-switch { border-top: 1px solid var(--color-line); padding-top: 22px; }
 .auth-hint { color: var(--auth-muted); font-size: 12.5px; line-height: 1.5; font-weight: 400; }
 .auth-message { display: flex; align-items: flex-start; gap: 9px; font-size: 14px; line-height: 1.5; padding: 12px; border: 1px solid; border-radius: var(--radius-md); margin-bottom: 17px; }
 .auth-message svg { flex-shrink: 0; margin-top: 1px; }
 .auth-error { background: var(--color-danger-surface); border-color: color-mix(in srgb, var(--color-danger) 35%, transparent); color: var(--color-danger); }
+.auth-offline { background: var(--color-sunken); border-color: var(--color-line-control); color: var(--auth-ink); }
 .auth-success { background: var(--color-success-surface); border-color: color-mix(in srgb, var(--color-success) 35%, transparent); color: var(--color-success); }
-.auth-verify-address { display: flex; align-items: center; gap: 8px; color: var(--auth-muted); margin-bottom: 22px; font-size: 14px; overflow-wrap: anywhere; }
+.auth-verify-address { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--auth-muted); margin-bottom: 22px; font-size: 14px; overflow-wrap: anywhere; }
 .auth-verify-address svg { flex-shrink: 0; }
 .auth-field .auth-code { letter-spacing: .3em; font-size: 21px; text-align: center; font-variant-numeric: tabular-nums; }
 .auth-shell button:disabled { opacity: .56; cursor: not-allowed; }

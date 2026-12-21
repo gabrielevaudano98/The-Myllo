@@ -3,7 +3,7 @@ import { Trash2, Pencil, Check, X, Plus, Copy, ArrowUp, ArrowDown } from 'lucide
 import { Button, Card, EmptyState, IconButton, InlineStatus, TextField } from '../../components/ui';
 import { QuoteModuleInstance, CustomModule, Quote } from '../../types';
 import { canMoveInstance, duplicateInstance, moveInstance, planTemplateToggle, removeInstance as withoutInstance, templateInstances, toggleTemplate as toggledTemplate, type MoveDirection } from '../domain/modules';
-import { canConfirmDraft, initialModuleEditor, isDraftDirty, moduleEditorReducer, type ModuleEditorAction, type ModuleEditorState } from '../domain/moduleEditor';
+import { canConfirmDraft, initialModuleEditor, isDraftDirty, moduleEditorReducer, type ModuleDraft, type ModuleEditorAction, type ModuleEditorState } from '../domain/moduleEditor';
 import { RichTextEditor } from './RichTextEditor';
 import { ConfirmationModal } from './ConfirmationModal';
 
@@ -13,19 +13,26 @@ export interface QuoteWizardStep1Handle {
   save: () => boolean;
   /** Closes the open module restoring its initial value. */
   discard: () => void;
+  /** The open module with unconfirmed changes, if any. */
+  draft: () => ModuleDraft | null;
 }
 
 interface Props {
   quote: Quote;
   templates: CustomModule[];
+  /** Module left open when the session ended (#4); read on mount. */
+  resumeDraft?: ModuleDraft;
   onEditingChange: (status: ModuleEditingStatus) => void;
   onChange: (updates: { customModules?: Quote['customModules'] }) => void;
 }
 
 const createModuleId = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2, 11);
 
-const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, templates, onChange, onEditingChange }, ref) => {
-  const [editor, setEditor] = useState<ModuleEditorState>(() => initialModuleEditor(quote.customModules || []));
+const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, templates, resumeDraft, onChange, onEditingChange }, ref) => {
+  const [editor, setEditor] = useState<ModuleEditorState>(() => {
+    const initial = initialModuleEditor(quote.customModules || []);
+    return resumeDraft ? moduleEditorReducer(initial, { type: 'resume', draft: resumeDraft }) : initial;
+  });
   const editorRef = useRef(editor);
   const [notice, setNotice] = useState('');
   const [pendingRemove, setPendingRemove] = useState<QuoteModuleInstance | null>(null);
@@ -62,9 +69,13 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
   useImperativeHandle(ref, () => ({
     save: () => dispatch({ type: 'confirm' }).draft === null,
     discard: () => { dispatch({ type: 'cancel' }); },
+    draft: () => isDraftDirty(editorRef.current.draft) ? editorRef.current.draft : null,
   }));
 
+  const loadedQuoteId = useRef(quote.id);
   useEffect(() => {
+    if (loadedQuoteId.current === quote.id) return;
+    loadedQuoteId.current = quote.id;
     dispatch({ type: 'reset', items: quote.customModules || [] });
     setNotice('');
     setPendingRemove(null);

@@ -36,7 +36,12 @@ import { BackLink } from '../components/BackLink';
 import '../styles/quote-editor.css';
 import toast from 'react-hot-toast';
 import { logger } from '../services/logger';
-import { acceptQuoteOverwrite, useQuoteConflict } from '../hooks/useQuoteConflict';
+import { acceptQuoteOverwrite, reportQuoteConflict, useQuoteConflict } from '../hooks/useQuoteConflict';
+import { useSessionDraft } from '../hooks/useSessionDraft';
+import { quoteRevision } from '../domain/quoteRevision';
+import { recoveryVerdict, type QuoteRecovery } from '../domain/quoteRecovery';
+import type { ModuleDraft } from '../domain/moduleEditor';
+import { LEAVE_DISCARD_EVENT } from '../navigation/useWorkspaceRouter';
 import { saveStatusView, type SaveState } from '../services/errors';
 
 // What undo/redo restores: rows, quantities and prices. Sends and other documents are untouched.
@@ -158,8 +163,9 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   // Single serialised writer: every write carries the editor's latest full quote.
   const persistQuote = useRef(onUpdateQuote);
   persistQuote.current = onUpdateQuote;
+  const attempted = useRef<Quote | null>(null);
   const writerRef = useRef<LatestWriter<Quote> | null>(null);
-  if (!writerRef.current) writerRef.current = createLatestWriter<Quote>(async quote => (await persistQuote.current?.(quote)) === true, status => {
+  if (!writerRef.current) writerRef.current = createLatestWriter<Quote>(async quote => { attempted.current = quote; return (await persistQuote.current?.(quote)) === true; }, status => {
     // Stamp the actual local acknowledgement, not a render/effect (which may miss batched transitions).
     if (status === 'ready') {
       setSavedAt(new Date());
@@ -277,6 +283,52 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     void writer.write(next);
   }, [writer]);
 
+  // #4: the session can end mid-edit and this editor is then unmounted. Edits the archive has not
+  // accepted yet, an open module and an incomplete discount are kept for this account only.
+  const [recovered, setRecovered] = useState<{ serial: number; module?: ModuleDraft } | null>(null);
+  const discardRecovery = useSessionDraft<QuoteRecovery>('quote', selectedQuote.id, () => {
+    const kept: QuoteRecovery = {};
+    if (writer.unsaved) {
+      kept.quote = latestQuote.current;
+      kept.bases = [quoteRevision(selectedQuote), attempted.current && quoteRevision(attempted.current)].filter((base): base is string => Boolean(base));
+    }
+    const module = step1Ref.current?.draft();
+    if (module) kept.module = module;
+    if (parseDiscountText(discountTextRef.current) === null) kept.discountText = discountTextRef.current;
+    return Object.keys(kept).length ? kept : null;
+  }, kept => {
+    // Amounts under review need their own confirmation first: the copy waits for the next opening.
+    if (needsPricingReview) return;
+    // New edits already typed here win: the older copy must not come back over them later.
+    if (writer.version > 0) { void discardRecovery(); return; }
+    const verdict = recoveryVerdict(kept, selectedQuote);
+    const quote = verdict === 'apply' || verdict === 'conflict' ? kept.quote : undefined;
+    if (!quote && !kept.module && kept.discountText === undefined) { void discardRecovery(); return; }
+    if (quote) {
+      if (verdict === 'conflict') reportQuoteConflict({ quoteId: quote.id, current: quoteRevision(selectedQuote), deleted: false });
+      updateQuoteData(reconcileIncoming(quote, selectedQuote, true));
+    }
+    const text = kept.discountText ?? (quote ? formatDiscountText(quote.discount) : null);
+    if (text !== null) { discountTextRef.current = text; setDiscountText(text); }
+    if (kept.module) {
+      // A new module puts the focus in its own title.
+      if (!kept.module.isNew) { pendingFocus.current = 'quote-step-title'; if (step === 3) focusPending(); }
+      setStep(3);
+      setModuleStatus({ editing: true, dirty: true, canSave: Boolean(kept.module.title.trim()) });
+    }
+    setRecovered(previous => ({ serial: (previous?.serial ?? 0) + 1, module: kept.module }));
+    if (verdict !== 'conflict') toast.success('Modifiche recuperate.', { id: 'session-recovery' });
+  });
+  // The kept copy goes away once everything it held is stored, or the user gives it up.
+  const recoverySettled = recovered !== null && writeStatus === 'ready' && !editingModule && parseDiscountText(discountText) !== null;
+  useEffect(() => {
+    if (!recovered) return;
+    if (recoverySettled) { void discardRecovery(); setRecovered(previous => previous && { serial: previous.serial }); }
+    const giveUp = () => { void discardRecovery(); };
+    window.addEventListener(LEAVE_DISCARD_EVENT, giveUp);
+    return () => window.removeEventListener(LEAVE_DISCARD_EVENT, giveUp);
+  }, [recovered === null, recoverySettled, discardRecovery]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const applyHistory = useCallback((direction: 'undo' | 'redo') => {
     if (writeStatus !== 'ready' || editingModule || reviewing.current) return;
     const current = snapshotOf(latestQuote.current);
@@ -298,6 +350,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     setLocalQuote(next);
     let outcome: SaveOutcome | null = null;
     const ok = await writer.write(next, async quote => {
+      attempted.current = quote;
       outcome = toSaveOutcome(await onSaveRoom(quote, options), navigator.onLine);
       return outcome.ok;
     });
@@ -642,7 +695,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   </div>;
 
   return (
-    <div className="quote-editor" data-step={step}>
+    // Fields keep their own text while typing: a recovered document (#4) mounts them again.
+    <div key={recovered?.serial ?? 0} className="quote-editor" data-step={step}>
       {roomFormActive ? (
         localQuote.type === QuoteType.INTERNI && <RoomForm initialData={editingRoomId ? localQuote.rooms.find(room => room.id === editingRoomId) : undefined} onSave={saveRoom} onCancel={onCancelRoom} quoteId={localQuote.id} />
       ) : (
@@ -663,7 +717,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
             {conflict && <InlineStatus tone="danger" title={conflict.deleted ? 'Preventivo eliminato in un’altra scheda.' : 'Preventivo modificato altrove.'}
               action={<div className="quote-conflict-actions">
                 {!conflict.deleted && <Button variant="outline" onClick={() => { acceptQuoteOverwrite(localQuote.id); updateQuoteData({}); }}>Sovrascrivi con la mia versione</Button>}
-                <Button variant="outline" onClick={() => window.location.reload()}>{conflict.deleted ? 'Ricarica' : 'Usa l’altra versione'}</Button>
+                <Button variant="outline" onClick={() => void discardRecovery().then(() => window.location.reload())}>{conflict.deleted ? 'Ricarica' : 'Usa l’altra versione'}</Button>
               </div>}>
               {conflict.deleted
                 ? 'Le modifiche di questa pagina non possono essere salvate. Ricarica per tornare all’archivio aggiornato.'
@@ -723,7 +777,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                 )
               ) : step === 3 ? (
                 <div className="quote-stack">
-                  <QuoteWizardStep1 ref={step1Ref} quote={localQuote} templates={templatesForQuote(companySettings.savedModules, localQuote)} onChange={updateQuoteData} onEditingChange={updateModuleStatus} />
+                  <QuoteWizardStep1 resumeDraft={recovered?.module} ref={step1Ref} quote={localQuote} templates={templatesForQuote(companySettings.savedModules, localQuote)} onChange={updateQuoteData} onEditingChange={updateModuleStatus} />
                   <section className="ui-card" aria-labelledby="quote-notes-title">
                     <h3 id="quote-notes-title" className="ui-card__title quote-notes-title">Note finali</h3>
                     <TextAreaField id="quote-notes" label="Testo delle note" optional hint="Compaiono alla fine del PDF, dopo i moduli"

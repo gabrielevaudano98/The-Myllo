@@ -503,6 +503,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
         { id: 'quote-conflict', duration: 10000 });
         return false;
       }
+      // The session ended during the write: the editor keeps the edit for this account (#4).
+      if (error instanceof Error && error.message === 'OFFLINE_SCOPE_CHANGED') return false;
       toast.error(error instanceof offline.StorageFullError ? error.message : 'Salvataggio sul dispositivo non riuscito. Verifica lo spazio libero prima di uscire.', {id: 'save-failed', duration: 10000});
       return false;
     }

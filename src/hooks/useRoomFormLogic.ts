@@ -25,7 +25,9 @@ export const useRoomFormLogic = (
   const [customName, setCustomName] = useState(initialData && !initialIsPreset ? initialData.name : '');
 
   // #43: new rooms are measured (length × width × height); saved manual rooms reopen in manual mode.
-  const savedAuto = Boolean(initialData?.dimensions && initialData.dimensions.length > 0);
+  // A resumed draft may still miss a measure (NaN) and stays in measured mode; manual rooms store 0 × 0.
+  const measured = (value: number | undefined) => value !== undefined && (value > 0 || Number.isNaN(value));
+  const savedAuto = measured(initialData?.dimensions?.length) || measured(initialData?.dimensions?.width);
   const [calcMode, setCalcMode] = useState<CalculationMode>(!initialData || savedAuto ? 'auto' : 'manual');
 
   // Missing measures are NaN (an empty field), not 0, so "empty" and "zero" get different messages.
