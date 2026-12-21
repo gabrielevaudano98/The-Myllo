@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from '../api/send-quote.ts';
+import handler, { RATE_LIMIT_MAX, resetRateLimit } from '../api/send-quote.ts';
 import { resetIdempotencyStore } from '../api/_lib/idempotency.ts';
 import { sendIdempotencyKey } from '../src/domain/sendIdempotency.ts';
 
-test.beforeEach(() => resetIdempotencyStore());
+test.beforeEach(() => { resetIdempotencyStore(); resetRateLimit(); });
 
 const body = {
   clientId: 'fixture-client', quoteId: 'fixture-quote', fileName: 'preventivo.pdf',

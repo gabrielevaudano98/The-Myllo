@@ -6,14 +6,22 @@ type VercelRequest = {
 type VercelResponse = {
   status: (code: number) => VercelResponse;
   json: (body: unknown) => void;
+  setHeader?: (name: string, value: string) => void;
 };
 
 import { createHash } from 'node:crypto';
-import { bearerToken } from './_lib/session.ts';
+import { bearerToken, isExpiredToken, rateLimitKey } from './_lib/session.ts';
+import { createRateLimiter, fetchWithTimeout, DATA_API_TIMEOUT_MS, PROVIDER_TIMEOUT_MS } from './_lib/limits.ts';
 import { isValidIdempotencyKey, isDeliverableAddress, providerKey, claim, complete, release } from './_lib/idempotency.ts';
 import { selectTransport, simulateSend, isNonProduction } from './_lib/mailTransport.ts';
 import { recomputeStoredQuote, verifyClientTotal } from './_lib/quoteTotals.ts';
 import { createLogger, newRequestId } from '../src/services/logger.ts';
+
+// Best-effort per-user cap on sends (#31): each call can cost a provider email with a PDF attachment.
+export const RATE_LIMIT_MAX = 20;
+export const RATE_LIMIT_WINDOW_MS = 60_000;
+const limiter = createRateLimiter(RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS);
+export const resetRateLimit = limiter.reset;
 
 const safeFileName = (value: string) => value.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
 
@@ -37,11 +45,11 @@ async function recordDelivery(
 ): Promise<'saved' | 'failed'> {
   try {
     if (!row.user_id) throw new Error('missing_user');
-    const response = await fetch(`${dataApiUrl.replace(/\/$/, '')}/quote_deliveries`, {
+    const response = await fetchWithTimeout(`${dataApiUrl.replace(/\/$/, '')}/quote_deliveries`, {
       method: 'POST',
       headers: { Authorization: token, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
       body: JSON.stringify({ ...row, status: 'accepted' }),
-    });
+    }, DATA_API_TIMEOUT_MS);
     if (!response.ok) throw new Error(`status_${response.status}`);
     return 'saved';
   } catch (error) {
@@ -60,6 +68,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const token = bearerToken(req.headers);
   if (!token) {
     res.status(401).json({ error: 'Accedi per inviare un preventivo.' });
+    return;
+  }
+
+  if (isExpiredToken(token)) {
+    res.status(401).json({ error: 'Sessione non valida o scaduta.' });
     return;
   }
 
@@ -123,7 +136,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const clientUrl = new URL(`${dataApiUrl.replace(/\/$/, '')}/clients`);
     clientUrl.searchParams.set('id', `eq.${clientId}`);
     clientUrl.searchParams.set('select', 'id,name,email');
-    const clientResponse = await fetch(clientUrl, { headers });
+    const clientResponse = await fetchWithTimeout(clientUrl, { headers }, DATA_API_TIMEOUT_MS);
+    const retryAfter = clientResponse.ok ? limiter.take(rateLimitKey(token)) : 0;
+    if (retryAfter) {
+      res.setHeader?.('Retry-After', String(retryAfter));
+      refuse(res, 429, 'RATE_LIMITED', 'Troppi invii in poco tempo. Nessun messaggio è stato inviato: riprova tra poco.', 'safe');
+      return;
+    }
     if (!clientResponse.ok) {
       res.status(401).json({ error: 'Sessione non valida o non autorizzata.' });
       return;
@@ -151,7 +170,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     quoteUrl.searchParams.set('id', `eq.${quoteId}`);
     quoteUrl.searchParams.set('client_id', `eq.${clientId}`);
     quoteUrl.searchParams.set('select', 'id,user_id,quote_number,quote_data');
-    const quoteResponse = await fetch(quoteUrl, { headers });
+    const quoteResponse = await fetchWithTimeout(quoteUrl, { headers }, DATA_API_TIMEOUT_MS);
     if (!quoteResponse.ok) {
       res.status(401).json({ error: 'Sessione non valida o non autorizzata.' });
       return;
@@ -245,7 +264,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     let resendResponse: Response;
     try {
-      resendResponse = await fetch('https://api.resend.com/emails', {
+      resendResponse = await fetchWithTimeout('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': dedupeKey },
       body: JSON.stringify({
@@ -256,7 +275,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         html: `<p>Ciao ${escapedName},</p><p>in allegato trovi il tuo preventivo ${number.replace(/[<>&]/g, "")}.</p><p>Myllo</p>`,
         attachments: [{ filename: attachmentName, content: pdfBase64 }],
       }),
-      });
+      }, PROVIDER_TIMEOUT_MS);
     } catch (error) {
       // The request may have reached the provider before the connection failed.
       log.error('provider_unreachable', { error: error instanceof Error ? error.name : 'unknown' });

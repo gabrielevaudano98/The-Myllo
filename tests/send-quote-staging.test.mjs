@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler from '../api/send-quote.ts';
+import handler, { resetRateLimit } from '../api/send-quote.ts';
 import { recordedMessages, isAllowlisted } from '../api/_lib/mailTransport.ts';
 
 const pdf = Buffer.from('%PDF-1.4\nSYNTHETIC-MARKER\n%%EOF').toString('base64');
 let seq = 0;
+test.beforeEach(() => resetRateLimit());
 const body = { clientId: 'c1', quoteId: 'q1', fileName: 'p.pdf', pdfBase64: pdf };
 const KEYS = ['VERCEL_ENV', 'EMAIL_TEST_ALLOWLIST', 'EMAIL_TRANSPORT', 'EMAIL_SIMULATOR_OUTCOME', 'RESEND_API_KEY', 'VITE_NEON_DATA_API_URL'];
 
