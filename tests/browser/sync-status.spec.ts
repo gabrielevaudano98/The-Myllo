@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 const scope = 'synthetic-sync-status';
 const fixtureUrl = '/tests/visual/offline-recovery.html';
@@ -60,6 +60,12 @@ async function installQueueReadProbe(page: Page) {
   });
 }
 
+// Every sync state is one header icon; actions live in the panel it opens.
+async function openPanel(strip: Locator) {
+  const trigger = strip.locator('.workspace-sync-trigger');
+  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+}
+
 async function dispatchQueueChange(page: Page) {
   await page.evaluate(() => window.dispatchEvent(new Event('myllo:queue')));
 }
@@ -101,6 +107,7 @@ test('queue status distinguishes unreadable, waiting, replay error and confirmed
 
   // IDB recovery while offline uses the retry button without reloading the app.
   await page.evaluate(() => { window.syncStatusProbe.failRead = false; });
+  await openPanel(strip);
   await strip.getByRole('button', { name: 'Riprova verifica' }).click();
   await expect(strip).toHaveAttribute('data-sync-state', 'offline');
   await expect(live).toContainText('2 modifiche da sincronizzare.');
@@ -125,9 +132,11 @@ test('queue status distinguishes unreadable, waiting, replay error and confirmed
   // Fail closed on a browser without the lock primitive. No network upload is
   // attempted and the actual replay state becomes an explicit recoverable error.
   await page.evaluate(() => { window.syncStatusProbe.locksAvailable = false; });
+  await openPanel(strip);
   await strip.getByRole('button', { name: 'Sincronizza ora' }).click();
   await expect(strip).toHaveAttribute('data-sync-state', 'sync-error');
   await expect(live).toContainText('Non è possibile coordinare la sincronizzazione');
+  await openPanel(strip);
   await expect(strip.getByRole('button', { name: 'Riprova sincronizzazione' })).toBeVisible();
 
   // Simulate acknowledgements of both synthetic entries (no production writes).
@@ -140,18 +149,22 @@ test('queue status distinguishes unreadable, waiting, replay error and confirmed
     for (const entry of entries) await offlineRecovery.offline.clearQueueItem(entry.key, scope);
     window.syncStatusProbe.locksAvailable = true;
   }, scope);
+  await openPanel(strip);
   await strip.getByRole('button', { name: 'Riprova sincronizzazione' }).click();
   await expect(strip).toHaveAttribute('data-sync-state', 'confirmed');
   await expect(live).toHaveText('Sincronizzato');
+  await openPanel(strip);
   await expect(strip.locator('time')).toBeVisible();
   expect(await live.evaluate(node => node === window.syncStatusProbe.liveNode)).toBe(true);
   await expect(strip).not.toContainText('dati aggiornati');
   await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('queue-confirmed-empty.png') });
   // The quiet state is a single icon: its status appears only on hover/focus.
-  const tooltip = strip.locator('.workspace-sync-tooltip');
+  const tooltip = strip.locator('.workspace-sync-panel');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(0, 0);
   await expect(tooltip).toBeHidden();
-  await strip.focus();
+  await strip.locator('.workspace-sync-trigger').focus();
   await expect(tooltip).toBeVisible();
   await expect(tooltip).toContainText('Sincronizzato');
   await expect(tooltip).toContainText('Ultima sincronizzazione riuscita');
@@ -177,7 +190,8 @@ test('#101 a newer-format outbox entry is kept and asks for an app update instea
   await expect(strip).toHaveAttribute('data-sync-state', 'unsupported');
   await expect(strip.getByRole('status')).toHaveText(/Una modifica richiede una versione più recente di Myllo ed è conservata sul dispositivo/);
   await expect(strip).not.toContainText('Sincronizzato');
-  await strip.getByRole('button', { name: 'Aggiorna l’app' }).click();
+  await openPanel(strip);
+  await strip.getByRole('button', { name: 'Aggiorna l’app', exact: true }).click();
   await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   await expect(strip).toHaveAttribute('data-sync-state', 'unsupported');
   const queue = await page.evaluate(async scope => {
@@ -230,7 +244,7 @@ test('#29 a durable server wait is actionable without offering an early retry', 
   await expect(strip).toHaveAttribute('data-sync-state', 'pending');
   await expect(strip.getByRole('status')).toContainText('Il server chiede di attendere. Nuovo tentativo non prima del');
   await expect(strip.getByRole('status')).toContainText('Le modifiche restano sul dispositivo.');
-  await expect(strip.getByRole('button')).toHaveCount(0);
+  await expect(strip.locator('.workspace-sync-panel button')).toHaveCount(0);
   expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await page.screenshot({ path: test.info().outputPath('queue-server-wait.png') });
   // The only tab that wrote the wait was closed. This remaining tab must wake

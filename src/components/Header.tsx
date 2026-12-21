@@ -89,15 +89,15 @@ function syncPresentation(view: SyncView) {
   };
   if (replay.state === 'error') return { state: 'sync-error', text: syncErrorLabel(replay.reason), Icon: AlertCircle, action: 'Riprova sincronizzazione' };
   if (replay.state === 'syncing') return { state: 'syncing', text: 'Sincronizzazione in corso…', Icon: RefreshCw };
-  if (read.count) return { state: 'pending', text: waitingLabel(read.count), Icon: Clock3, action: 'Sincronizza ora' };
+  if (read.count) return { state: 'pending', text: waitingLabel(read.count), Icon: RefreshCw, action: 'Sincronizza ora' };
   // Nothing waits on this device. This is a claim about the local outbox only,
   // never about freshness of the remote archive ("dati aggiornati").
   return { state: 'confirmed', text: 'Sincronizzato', Icon: CheckCircle2 };
 }
 
 const timeFormatter = new Intl.DateTimeFormat('it-IT', { dateStyle: 'short', timeStyle: 'short' });
-// States that need nothing from the user are a single small icon at the end of
-// the header (details on hover/focus); the others become a full-width notice.
+// Quiet states need nothing from the user: their panel also opens on hover.
+// Attention states show a coloured badge on the icon and open on tap.
 const quietStates = new Set(['confirmed', 'unknown', 'syncing']);
 
 export function Header({ section, onNavigate }: { section: WorkspaceSection; onNavigate?: (section: WorkspaceSection) => void }) {
@@ -219,41 +219,54 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
   const certainLabel = view.replay.lastConfirmedAt != null ? 'Ultima sincronizzazione riuscita' : 'Ultima verifica';
   const quiet = quietStates.has(state);
   const certainTitle = certainAt == null ? undefined : `${certainLabel}: ${timeFormatter.format(certainAt)}`;
+  const [open, setOpen] = React.useState(false);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const panelId = React.useId();
+  // The panel closes on Escape or a press outside it, like any popover.
+  React.useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: Event) => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey); };
+  }, [open]);
   return <header className="mast workspace-header"><div className="workspace-header-inner"><Brand/>
     {onNavigate ? <AppNav section={section} onNavigate={onNavigate}/>
       : <span className="workspace-section">{navSections.find(item => item.id === section)?.label}</span>}
-  <div className="workspace-sync" data-sync-state={state} data-sync-tone={quiet ? 'quiet' : 'notice'}
-    {...(quiet ? { tabIndex: 0, role: 'group', 'aria-label': [text, certainTitle].filter(Boolean).join('. ') } : {})}>
-    {/* Quiet states show only an icon; this visual tooltip repeats the status
-        on hover/focus. Screen readers read the live region and time below. */}
-    {quiet && <span className="workspace-sync-tooltip" aria-hidden="true">
-      <strong>{text}</strong>{certainTitle && <span>{certainTitle}</span>}
-    </span>}
-    <div className="workspace-sync-message">
-      <Icon aria-hidden="true" size={quiet ? 16 : 18} className="workspace-sync-icon" />
-      {/* Keep the live region mounted; identical messages do not create a new
-          announcement. Timestamp and retry control deliberately live outside it. */}
-      <span role="status" aria-live="polite" aria-atomic="true">{text}</span>
-    </div>
-    <div className="workspace-sync-detail">
-      <span className="workspace-sync-time">
-        {certainAt == null
-          ? (quiet ? null : 'Nessuna verifica ancora.')
-          : quiet
-            ? <>{certainLabel}: <time dateTime={new Date(certainAt).toISOString()}>{timeFormatter.format(certainAt)}</time></>
+  {/* Every sync state is one icon at the end of the header. Nothing takes a row
+      of its own: details and actions open from the icon (tap, click, Enter)
+      and quiet states also show them on hover. */}
+  <div ref={rootRef} className="workspace-sync" data-sync-state={state} data-sync-tone={quiet ? 'quiet' : 'attention'} data-open={open ? 'true' : 'false'}>
+    <button type="button" className="workspace-sync-trigger" aria-expanded={open} aria-controls={panelId}
+      aria-label={['Stato della sincronizzazione', text, certainTitle].filter(Boolean).join('. ')}
+      onClick={() => setOpen(value => !value)}>
+      <Icon aria-hidden="true" size={18} className="workspace-sync-icon" />
+      {!quiet && <span className="workspace-sync-badge" aria-hidden="true"/>}
+    </button>
+    {/* Keep the live region mounted; identical messages do not create a new
+        announcement. It is visually hidden: the panel repeats it for sighted users. */}
+    <span className="workspace-sync-live" role="status" aria-live="polite" aria-atomic="true">{text}</span>
+    <div id={panelId} className="workspace-sync-panel" role="group" aria-label="Dettagli sincronizzazione">
+      <strong aria-hidden="true">{text}</strong>
+      <div className="workspace-sync-detail">
+        <span className="workspace-sync-time">
+          {certainAt == null
+            ? (quiet ? null : 'Nessuna verifica ancora.')
             : <>{certainLabel}: <time dateTime={new Date(certainAt).toISOString()}>{timeFormatter.format(certainAt)}</time></>}
-      </span>
-      {action && <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={onAction}>{action}</button>}
+        </span>
+        {action && <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={onAction}>{action}</button>}
+      </div>
+      {state === 'blocked' && view.read.kind === 'known' && <ul className="workspace-sync-blocked" aria-label="Modifiche rifiutate dal server">
+        {view.read.blockedOperations.map(op => <li key={String(op.key)}>
+          <span>{operationLabels[op.type] ?? 'Modifica'}{op.label ? `: ${op.label}` : ''} — {op.revisionConflict ? 'modificato anche su un altro dispositivo dopo l’ultima sincronizzazione' : blockReasonLabels[op.reason] ?? blockReasonLabels.rejected}</span>
+          {op.revisionConflict ? <>
+            <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Sovrascrivi con la mia versione</button>
+            <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={() => discardEntryAction.current(op.key)}>Usa la versione del server</button>
+          </> : <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Riprova</button>}
+        </li>)}
+      </ul>}
     </div>
-    {state === 'blocked' && view.read.kind === 'known' && <ul className="workspace-sync-blocked" aria-label="Modifiche rifiutate dal server">
-      {view.read.blockedOperations.map(op => <li key={String(op.key)}>
-        <span>{operationLabels[op.type] ?? 'Modifica'}{op.label ? `: ${op.label}` : ''} — {op.revisionConflict ? 'modificato anche su un altro dispositivo dopo l’ultima sincronizzazione' : blockReasonLabels[op.reason] ?? blockReasonLabels.rejected}</span>
-        {op.revisionConflict ? <>
-          <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Sovrascrivi con la mia versione</button>
-          <button type="button" className="workspace-sync-retry" disabled={view.retrying} onClick={() => discardEntryAction.current(op.key)}>Usa la versione del server</button>
-        </> : <button type="button" className="workspace-sync-retry" disabled={view.retrying || !view.online} onClick={() => retryEntryAction.current(op.key)}>Riprova</button>}
-      </li>)}
-    </ul>}
   </div>
   </div>
   </header>;
