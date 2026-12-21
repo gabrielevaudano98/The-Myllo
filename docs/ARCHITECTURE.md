@@ -42,7 +42,7 @@ flowchart TD
   end
   subgraph Vercel["Vercel / myllo.tyave.com"]
     Static["Asset statici Vite"]
-    Priv["API send-quote / translate / auth-email"]
+    Priv["API send-quote / translate / auth-email / auth-notice / auth-events"]
   end
   subgraph Neon["Neon"]
     Auth["Auth"]

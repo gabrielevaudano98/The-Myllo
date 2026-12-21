@@ -18,6 +18,13 @@ Oggi Neon invia le email di accesso via SMTP Resend (`accesso@mail.tyave.com`); 
 2. Neon Auth (progetto the-myllo, branch main): abilitare il webhook sugli eventi di email di accesso con URL `https://myllo.tyave.com/api/auth-email` (tool `update_auth_webhooks`, timeout 5 s).
 3. Provare un accesso con un account di test autorizzato; verificare la mail e i log Vercel (nessun segreto nei log).
 
+## Avviso "password modificata" (#7)
+Neon Auth non ha un evento di cambio password. Per i soli link `forget-password` il cui `callbackURL` ha origine esatta `https://myllo.tyave.com`, `api/auth-email.js` aggiunge al `callbackURL` il parametro `notice`: email, id evento e scadenza (scadenza del link + 10 min) cifrati con AES-256-GCM, chiave derivata (HKDF) da `RESEND_AUTH_API_KEY`. In ogni caso inatteso il link originale resta invariato. Dopo un reset riuscito il browser invia il valore a `POST /api/auth-notice`, che spedisce l'email "La password di Myllo è stata modificata" (senza link) con `Idempotency-Key: auth-notice/<eventId>`: ripetere la chiamata non produce una seconda email.
+
+- Funziona solo con il webhook attivo (senza, Neon invia il link originale) e con la stessa chiave: ruotare `RESEND_AUTH_API_KEY` invalida gli avvisi in sospeso.
+- Limite: l'avviso parte dal browser. Se la pagina viene chiusa, o chi possiede il link cambia la password chiamando Neon Auth direttamente, l'email non parte. Non è un controllo di sicurezza.
+- Verifica dopo l'attivazione (account di test autorizzato): il link di recupero torna a Myllo con `notice`, e dopo il reset arriva una sola email di avviso.
+
 ## Rollback
 Disabilitare il webhook in Neon Auth: Neon torna a inviare via SMTP Resend come oggi. Nessuna migrazione di dati.
 

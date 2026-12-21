@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
+import { openNotice } from '../api/_lib/resetNotice.js';
 
 const AUTH = 'https://auth.example.invalid/fixture/auth';
 const JWKS = AUTH + '/.well-known/jwks.json';
@@ -242,4 +243,54 @@ test('auth email: provider errors do not claim delivery; retry keeps exact same 
     assert.equal((await handler.fetch(request(event()))).status, 502);
     assert.equal(sends(calls).length, 1);
   }, { resendThrows: true });
+});
+
+const APP = 'https://myllo.tyave.com/?auth=reset';
+const resetLink = (callbackURL = APP, path = '/reset-password/synthetic-reset-token') =>
+  AUTH + path + '?callbackURL=' + encodeURIComponent(callbackURL);
+const linkEvent = (link_url, extra = {}) => event({ event_type: 'send.magic_link',
+  event_data: { link_type: 'forget-password', link_url, expires_at: new Date(Date.now() + 300000).toISOString(), ...extra } });
+const sentLink = call => JSON.parse(call.opts.body).text.split('\n\n')[2];
+
+test('auth email: recovery link gains a sealed notice, stable across redeliveries', async () => {
+  await simulate(async (handler, calls) => {
+    const payload = linkEvent(resetLink());
+    assert.equal((await handler.fetch(request(payload))).status, 200);
+    assert.equal((await handler.fetch(request(payload))).status, 200);
+    const [first, second] = sends(calls);
+    assert.equal(first.opts.body, second.opts.body, 'same Idempotency-Key needs the same body');
+    const link = new URL(sentLink(first));
+    assert.equal(link.pathname, new URL(AUTH).pathname + '/reset-password/synthetic-reset-token');
+    const callback = new URL(link.searchParams.get('callbackURL'));
+    assert.equal(callback.origin, 'https://myllo.tyave.com');
+    assert.equal(callback.searchParams.get('auth'), 'reset');
+    const notice = callback.searchParams.get('notice');
+    assert.ok(!notice.includes('account'));
+    assert.deepEqual(openNotice(notice, 'synthetic-auth-only'), {
+      email: 'account@example.invalid', eventId: payload.event_id,
+      expiresAt: Date.parse(payload.event_data.expires_at) + 600000,
+    });
+  });
+});
+
+test('auth email: any unexpected recovery link is sent unchanged', async () => {
+  await simulate(async (handler, calls) => {
+    const unchanged = [
+      linkEvent(resetLink('https://myllo.tyave.com.evil.invalid/?auth=reset')),
+      linkEvent(resetLink('http://myllo.tyave.com/?auth=reset')),
+      linkEvent(resetLink('https://myllo.tyave.com:444/?auth=reset')),
+      linkEvent(resetLink('/?auth=reset')),
+      linkEvent(resetLink(APP + '&notice=existing')),
+      linkEvent(resetLink() + '&callbackURL=' + encodeURIComponent(APP)),
+      linkEvent(resetLink(APP, '/verify')),
+      linkEvent(resetLink(APP, '/reset-password/a/b')),
+      linkEvent(AUTH + '/reset-password/synthetic-reset-token'),
+      linkEvent(resetLink(), { link_type: 'sign-in' }),
+      linkEvent(resetLink(), { expires_at: new Date(Date.now() + 25 * 3600000).toISOString() }),
+    ];
+    for (const payload of unchanged) {
+      assert.equal((await handler.fetch(request(payload))).status, 200);
+      assert.equal(sentLink(sends(calls).at(-1)), new URL(payload.event_data.link_url).href);
+    }
+  });
 });
