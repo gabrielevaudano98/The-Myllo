@@ -1,6 +1,6 @@
 import type { Client, Quote } from '../../types';
 // Lightweight IndexedDB helper + sync queue for offline-first support.
-// Stores: clients, quotes, settings, queue
+// Stores: clients, quotes, settings, queue, blobs + generic v3 stores (see DB_VERSION)
 // Queue entries are objects: { id(auto), v: number, type: string, payload: any, keys: string[], ts: number }
 
 import * as remoteDb from './db';
@@ -9,9 +9,23 @@ import { isCompleteArchive, type CompleteArchive } from './archiveContract';
 import { backoffDelay, classifyRemoteError, CREATE_CONTENT_CONFLICT, REVISION_CONFLICT, validRetryDeadline, withDeadline, type BlockReason, type RemoteFailure } from '../domain/syncRetry';
 import { checkRevision, checkRevisionWith, clientRevision, quoteRevision, settingsRevision as settingsContentRevision } from '../domain/quoteRevision';
 export { classifyRemoteError, backoffDelay } from '../domain/syncRetry';
+import { getOperation, operationKeys, registerOperation, supportsPayloadVersion, type OutboxOperation, type OutboxRunContext } from './outbox/registry';
 
 const DB_NAME_PREFIX = 'the_myllo_offline_';
-const DB_VERSION = 2;
+// v3 (0.0.4 platform, released alone as 0.0.3.1): one additive upgrade with the
+// generic stores the whole milestone needs, so later features never bump it:
+// - `entities`: any small synced record, key [kind, id], indexes by kind and
+//   by [kind, parent] (catalog items, templates, sites, cached status...);
+// - `uploads`: attachment upload queue, separate from the data outbox; bytes
+//   stay in `blobs` until the server confirms the upload;
+// - `quote_index`: light archive index (#58), the only store whose indexes
+//   are known in advance.
+// Existing stores and every pending queue entry are kept untouched.
+const DB_VERSION = 3;
+export const OFFLINE_DB_VERSION = DB_VERSION;
+/** Stores this build needs; a newer database must contain at least these. */
+export const OFFLINE_STORES = ['clients', 'quotes', 'settings', 'queue', 'blobs', 'entities', 'uploads', 'quote_index'] as const;
+export type OfflineStore = typeof OFFLINE_STORES[number];
 let activeUserScope = 'guest';
 let scopeGeneration = 0;
 let queueChannel: BroadcastChannel | null = null;
@@ -20,6 +34,86 @@ let dbPromise: Promise<IDBDatabase> | null = null;
 // connection for a schema change. Reloading the app resets this in-memory gate.
 const changedScopes = new Set<string>();
 
+/** Additive schema upgrade: create what is missing, never delete or rewrite. */
+function upgradeSchema(idb: IDBDatabase, tx: IDBTransaction | null) {
+  if (!idb.objectStoreNames.contains('clients')) {
+    idb.createObjectStore('clients', { keyPath: 'id' });
+  }
+  if (!idb.objectStoreNames.contains('quotes')) {
+    const s = idb.createObjectStore('quotes', { keyPath: 'id' });
+    try { s.createIndex('by_client', 'client_id', { unique: false }); } catch {}
+  }
+  if (!idb.objectStoreNames.contains('settings')) {
+    idb.createObjectStore('settings', { keyPath: 'id' });
+  }
+  if (!idb.objectStoreNames.contains('queue')) {
+    idb.createObjectStore('queue', { autoIncrement: true });
+  }
+  // Photo bytes live apart from quote metadata (#123), keyed by content hash.
+  if (!idb.objectStoreNames.contains('blobs')) {
+    idb.createObjectStore('blobs', { keyPath: 'hash' });
+  }
+  const ensureIndex = (store: IDBObjectStore, name: string, keyPath: string | string[]) => {
+    if (!store.indexNames.contains(name)) store.createIndex(name, keyPath, { unique: false });
+  };
+  const storeOf = (name: string, options: IDBObjectStoreParameters) =>
+    idb.objectStoreNames.contains(name) ? tx?.objectStore(name) ?? null : idb.createObjectStore(name, options);
+  const entities = storeOf('entities', { keyPath: ['kind', 'id'] });
+  if (entities) { ensureIndex(entities, 'by_kind', 'kind'); ensureIndex(entities, 'by_kind_parent', ['kind', 'parent']); }
+  const uploads = storeOf('uploads', { keyPath: 'id' });
+  if (uploads) { ensureIndex(uploads, 'by_status', 'status'); ensureIndex(uploads, 'by_blob', 'blobRef'); }
+  const index = storeOf('quote_index', { keyPath: 'id' });
+  if (index) { ensureIndex(index, 'by_client', 'clientId'); ensureIndex(index, 'by_updated', 'updatedAt'); ensureIndex(index, 'by_status', 'status'); }
+}
+
+const missingStores = (db: IDBDatabase) => OFFLINE_STORES.filter(name => !db.objectStoreNames.contains(name));
+
+/**
+ * Open the scoped database. A database already upgraded by a newer build
+ * (VersionError: e.g. after a web rollback from 0.0.4.x to this build) is
+ * opened at its current version instead, as long as it still has every store
+ * this build uses: upgrades are additive by contract, so nothing this build
+ * reads changed meaning, and queue entries it cannot interpret stay
+ * quarantined. Builds before 0.0.3.1 lack this fallback (docs/adr/0002).
+ */
+function openRequest(name: string): Promise<{ db: IDBDatabase; abandoned: () => boolean }> {
+  const attempt = (version?: number) => new Promise<{ db: IDBDatabase; abandoned: () => boolean }>((resolve, reject) => {
+    let abandoned = false;
+    const req = version === undefined ? indexedDB.open(name) : indexedDB.open(name, version);
+    req.onupgradeneeded = (ev) => {
+      const target = ev.target as IDBOpenDBRequest;
+      upgradeSchema(target.result, target.transaction);
+    };
+    req.onsuccess = () => {
+      // The caller already gave up (blocked): release the late connection.
+      if (abandoned) { req.result.close(); return; }
+      resolve({ db: req.result, abandoned: () => abandoned });
+    };
+    req.onerror = () => reject(req.error);
+    // An open request cannot be cancelled. Close any eventual connection.
+    req.onblocked = () => {
+      abandoned = true;
+      reject(new Error('OFFLINE_DB_BLOCKED'));
+    };
+  });
+  return attempt(DB_VERSION).then(async opened => {
+    // Same version but stores missing (a hand-patched or interrupted schema):
+    // heal with one more additive upgrade rather than failing every transaction.
+    if (!missingStores(opened.db).length) return opened;
+    const version = opened.db.version;
+    opened.db.close();
+    return attempt(version + 1);
+  }, async (error: unknown) => {
+    if ((error as { name?: unknown } | null)?.name !== 'VersionError') throw error;
+    const opened = await attempt();
+    if (opened.db.version < DB_VERSION || missingStores(opened.db).length) {
+      opened.db.close();
+      throw error;
+    }
+    return opened;
+  });
+}
+
 async function openDb(userId?: string | null): Promise<IDBDatabase> {
   const generation = scopeGeneration;
   const scope = userId ? encodeURIComponent(userId) : activeUserScope;
@@ -27,55 +121,24 @@ async function openDb(userId?: string | null): Promise<IDBDatabase> {
   if (changedScopes.has(scope)) throw new Error('OFFLINE_DB_VERSION_CHANGED');
   let opening = dbPromise;
   if (!opening) {
-    opening = new Promise<IDBDatabase>((resolve, reject) => {
-      let abandoned = false;
-      const req = indexedDB.open(`${DB_NAME_PREFIX}${scope}`, DB_VERSION);
-      req.onupgradeneeded = (ev) => {
-        const idb = (ev.target as IDBOpenDBRequest).result;
-        if (!idb.objectStoreNames.contains('clients')) {
-          idb.createObjectStore('clients', { keyPath: 'id' });
-        }
-        if (!idb.objectStoreNames.contains('quotes')) {
-          const s = idb.createObjectStore('quotes', { keyPath: 'id' });
-          try { s.createIndex('by_client', 'client_id', { unique: false }); } catch {}
-        }
-        if (!idb.objectStoreNames.contains('settings')) {
-          idb.createObjectStore('settings', { keyPath: 'id' });
-        }
-        if (!idb.objectStoreNames.contains('queue')) {
-          idb.createObjectStore('queue', { autoIncrement: true });
-        }
-        // Photo bytes live apart from quote metadata (#123), keyed by content hash.
-        if (!idb.objectStoreNames.contains('blobs')) {
-          idb.createObjectStore('blobs', { keyPath: 'hash' });
-        }
+    opening = openRequest(`${DB_NAME_PREFIX}${scope}`).then(({ db, abandoned }) => {
+      if (abandoned()) { db.close(); throw new Error('OFFLINE_DB_BLOCKED'); }
+      const invalidate = () => {
+        const isCurrent = dbPromise === opening && activeUserScope === scope;
+        // close() disallows new transactions immediately but lets existing
+        // transactions finish; never delete the database to unblock an upgrade.
+        db.close();
+        if (isCurrent) dbPromise = null;
+        return isCurrent;
       };
-      req.onsuccess = () => {
-        const db = req.result;
-        if (abandoned) { db.close(); return; }
-        const invalidate = () => {
-          const isCurrent = dbPromise === opening && activeUserScope === scope;
-          // close() disallows new transactions immediately but lets existing
-          // transactions finish; never delete the database to unblock an upgrade.
-          db.close();
-          if (isCurrent) dbPromise = null;
-          return isCurrent;
-        };
-        db.onversionchange = (event) => {
-          // A genuine upgrade or deletion request supersedes this tab's schema.
-          // Preserve known durable work, including any transaction already active.
-          if (event && (event.newVersion === null || event.newVersion > db.version)) changedScopes.add(scope);
-          if (invalidate()) window.dispatchEvent(new Event('myllo:offline-versionchange'));
-        };
-        db.onclose = () => { invalidate(); };
-        resolve(db);
+      db.onversionchange = (event) => {
+        // A genuine upgrade or deletion request supersedes this tab's schema.
+        // Preserve known durable work, including any transaction already active.
+        if (event && (event.newVersion === null || event.newVersion > db.version)) changedScopes.add(scope);
+        if (invalidate()) window.dispatchEvent(new Event('myllo:offline-versionchange'));
       };
-      req.onerror = () => reject(req.error);
-      // An open request cannot be cancelled. Close any eventual connection.
-      req.onblocked = () => {
-        abandoned = true;
-        reject(new Error('OFFLINE_DB_BLOCKED'));
-      };
+      db.onclose = () => { invalidate(); };
+      return db;
     });
     dbPromise = opening;
   }
@@ -104,6 +167,8 @@ export const QUEUE_FORMAT_VERSION = 1;
 // server rejected, retried only on explicit request.
 type QueueEntry = {
   v?: number; type: string; payload: any; keys?: string[]; ts: number;
+  // Payload revision of a registered (extension) operation; absent = 1.
+  pv?: number;
   attempts?: number; nextAttemptAt?: number; retryAfterAt?: number; lastError?: string;
   blocked?: { reason: BlockReason; at: number; code?: string };
   // #30: revision of the server copy this edit or deletion was derived from
@@ -130,7 +195,23 @@ function recordOf(type: string, payload: any): RecordRef | null {
   }
 }
 const revisionFor: Record<RecordKind, (value: unknown) => string | null> = { quote: quoteRevision, client: clientRevision, settings: settingsContentRevision };
-const sameRecord = (a: RecordRef | null, b: RecordRef | null) => !!a && !!b && a.kind === b.kind && a.id === b.id;
+const sameRecord = (a: { kind: string; id: string } | null, b: { kind: string; id: string } | null) => !!a && !!b && a.kind === b.kind && a.id === b.id;
+// Operations implemented here; every other type is an extension from the registry.
+const CORE_OPERATION_TYPES = new Set(['createClient', 'updateClient', 'deleteClient', 'createQuote', 'updateQuote', 'deleteQuote', 'upsertCompanySettings', 'restoreClient', 'restoreQuote', 'purgeClient', 'purgeQuote']);
+/** Record identity for "keep the server copy": core records, or what an extension declares. */
+function conflictRecordOf(type: string, payload: any): { kind: string; id: string } | null {
+  if (CORE_OPERATION_TYPES.has(type)) return recordOf(type, payload);
+  try {
+    const record = getOperation(type)?.record?.(payload);
+    return record && typeof record.kind === 'string' && typeof record.id === 'string' && record.kind && record.id ? { kind: `x:${record.kind}`, id: record.id } : null;
+  } catch { return null; }
+}
+function safeLabel(type: string, payload: unknown): string | undefined {
+  try {
+    const label = getOperation(type)?.label?.(payload);
+    return typeof label === 'string' && label ? label.slice(0, 120) : undefined;
+  } catch { return undefined; }
+}
 
 function derivedKeys(type: string, payload: any): string[] | null {
   if (!payload || typeof payload !== 'object') return null;
@@ -146,13 +227,15 @@ function derivedKeys(type: string, payload: any): string[] | null {
   // A restored quote needs its customer live: ordered after the customer's operations.
   else if (type === 'restoreQuote') keys = [client(payload.clientId), quote(payload.quoteId)];
   else if (type === 'upsertCompanySettings') keys = ['settings'];
-  else return null;
+  // Any other kind comes from the operation registry (0.0.4 extensions).
+  else return CORE_OPERATION_TYPES.has(type) ? null : operationKeys(type, payload);
   return keys.every(Boolean) ? keys as string[] : null;
 }
 
 function queueEntry(type: string, payload: any, extraKeys: string[] = []): QueueEntry {
   const keys = derivedKeys(type, payload);
-  return { v: QUEUE_FORMAT_VERSION, type, payload, ...(keys ? { keys: [...new Set([...keys, ...extraKeys])] } : {}), ts: Date.now() };
+  const pv = CORE_OPERATION_TYPES.has(type) ? undefined : getOperation(type)?.payloadVersion;
+  return { v: QUEUE_FORMAT_VERSION, type, payload, ...(keys ? { keys: [...new Set([...keys, ...extraKeys])] } : {}), ts: Date.now(), ...(pv && pv > 1 ? { pv } : {}) };
 }
 
 // Dependency keys of a stored entry: as declared by the build that wrote it,
@@ -167,7 +250,7 @@ function interpretable(entry: QueueEntry | undefined): entry is QueueEntry {
   if (!entry || typeof entry !== 'object') return false;
   const version = entry.v ?? 1;
   return Number.isSafeInteger(version) && version >= 1 && version <= QUEUE_FORMAT_VERSION &&
-    Object.prototype.hasOwnProperty.call(operationHandlers, entry.type) && derivedKeys(entry.type, entry.payload) !== null;
+    supportsPayloadVersion(entry.type, entry.pv) && derivedKeys(entry.type, entry.payload) !== null;
 }
 
 // Basic helpers
@@ -335,13 +418,20 @@ function hydrateInTx(tx: IDBTransaction, quotes: any[], done: () => void) {
   });
 }
 
-/** Delete blobs no quote or queued operation references; skipped if the queue holds an entry this build cannot read. */
+/** Stores sweepInTx reads: every transaction that sweeps must include them. */
+const SWEEP_STORES: OfflineStore[] = ['blobs', 'quotes', 'queue', 'settings', 'uploads', 'entities'];
+const withSweep = (stores: OfflineStore[]) => [...new Set([...stores, ...SWEEP_STORES])];
+
+/** Delete blobs no quote, queued operation, pending upload or entity references; skipped if the queue holds an entry this build cannot read. */
 function sweepInTx(tx: IDBTransaction, candidates?: Set<string>) {
   if (candidates && !candidates.size) return;
   const blobs = tx.objectStore('blobs');
   const quotes = tx.objectStore('quotes').getAll();
   // Documents in the local trash (#50) keep their photos until restored or purged.
   const trash = tx.objectStore('settings').get(TRASH_ID);
+  // v3: pending uploads and generic entities may reference blobs too.
+  const uploads = tx.objectStore('uploads').getAll();
+  const entities = tx.objectStore('entities').getAll();
   const queue = tx.objectStore('queue').getAll();
   const keys = candidates ? null : blobs.getAllKeys();
   // Requests complete in issue order, so the last one sees all results.
@@ -349,6 +439,8 @@ function sweepInTx(tx: IDBTransaction, candidates?: Set<string>) {
     if ((queue.result as QueueEntry[]).some(entry => !interpretable(entry))) return;
     const used = referencedHashes(quotes.result.map((row: any) => row.quote_data));
     referencedHashes(trash.result ?? null, used);
+    referencedHashes(uploads.result, used);
+    referencedHashes(entities.result, used);
     referencedHashes((queue.result as QueueEntry[]).map(entry => entry.payload), used);
     for (const hash of candidates ?? keys!.result) if (!used.has(String(hash))) blobs.delete(hash);
   };
@@ -357,7 +449,7 @@ function sweepInTx(tx: IDBTransaction, candidates?: Set<string>) {
 export async function sweepBlobs(userId?: string | null) {
   const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
-    const tx = idb.transaction(['blobs', 'quotes', 'queue', 'settings'], 'readwrite');
+    const tx = idb.transaction(SWEEP_STORES, 'readwrite');
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error);
     sweepInTx(tx);
@@ -378,12 +470,17 @@ export interface StorageReport { classification: StorageClassification; estimate
 function readStorageInput(tx: IDBTransaction, done: (input: StorageInputData) => void) {
   const blobs = tx.objectStore('blobs').getAll();
   const quotes = tx.objectStore('quotes').getAll();
+  // Pending uploads and entities count as data only on this device (v3).
+  const uploads = tx.objectStore('uploads').getAll();
+  const entities = tx.objectStore('entities').getAll();
   const queue = tx.objectStore('queue').getAll();
-  // Requests complete in issue order: the last one sees all three results.
+  // Requests complete in issue order: the last one sees all results.
   queue.onsuccess = () => done({
     blobs: blobs.result.map((b: any) => ({ hash: String(b.hash), size: typeof b.size === 'number' ? b.size : String(b.dataUrl ?? '').length })),
     quotes: quotes.result.filter((row: any) => row?.id && row.quote_data).map((row: any) => ({ id: String(row.id), quote_data: row.quote_data })),
-    queue: queue.result.map((entry: QueueEntry) => ({ payload: entry?.payload })),
+    queue: [...queue.result.map((entry: QueueEntry) => ({ payload: entry?.payload })),
+      ...uploads.result.map((upload: unknown) => ({ payload: { upload } })),
+      ...entities.result.map((entity: unknown) => ({ payload: { entity } }))],
     queueUnreadable: queue.result.some((entry: QueueEntry) => !interpretable(entry)),
   });
 }
@@ -393,7 +490,7 @@ type StorageInputData = Parameters<typeof classifyBlobs>[0];
 export async function getStorageReport(userId?: string | null): Promise<StorageReport> {
   const idb = await openDb(userId);
   const input = await new Promise<StorageInputData>((resolve, reject) => {
-    const tx = idb.transaction(['blobs', 'quotes', 'queue'], 'readonly');
+    const tx = idb.transaction(['blobs', 'quotes', 'queue', 'uploads', 'entities'], 'readonly');
     tx.onabort = () => reject(tx.error);
     readStorageInput(tx, resolve);
   });
@@ -406,7 +503,7 @@ export async function getStorageReport(userId?: string | null): Promise<StorageR
 export async function cleanupStorage(categories: CleanupCategory[], userId?: string | null): Promise<{ count: number; bytes: number }> {
   const idb = await openDb(userId);
   return new Promise((resolve, reject) => {
-    const tx = idb.transaction(['blobs', 'quotes', 'queue'], 'readwrite');
+    const tx = idb.transaction(['blobs', 'quotes', 'queue', 'uploads', 'entities'], 'readwrite');
     let result = { count: 0, bytes: 0 };
     tx.oncomplete = () => resolve(result);
     tx.onabort = () => reject(tx.error);
@@ -674,7 +771,7 @@ export const saveQuote = async (clientId: string, quote: any, userId?: string | 
   const { stored, blobs } = await externalizeQuote(quote);
   const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
-    const tx = idb.transaction(['quotes', 'settings', 'blobs', 'queue'], 'readwrite');
+    const tx = idb.transaction(withSweep(['quotes', 'settings', 'blobs', 'queue']), 'readwrite');
     advanceToken(tx);
     const store = tx.objectStore('quotes');
     putBlobs(tx, blobs);
@@ -1041,7 +1138,7 @@ export async function stagePurge(items: { clients?: string[]; quotes?: string[] 
   const quotes = new Set(items.quotes ?? []);
   const db = await openDb(userId);
   return new Promise<number>((resolve, reject) => {
-    const tx = db.transaction(['clients', 'quotes', 'queue', 'settings', 'blobs'], 'readwrite');
+    const tx = db.transaction(withSweep(['clients', 'quotes', 'queue', 'settings', 'blobs']), 'readwrite');
     let count = 0;
     tx.oncomplete = () => { notifyQueue(true, true); resolve(count); };
     tx.onabort = () => reject(saveError(tx.error));
@@ -1120,6 +1217,75 @@ export const replaceClientsAndQuotes = async (archive: CompleteArchive, userId: 
   return replaced;
 };
 
+// ---------------------------------------------------------------------------
+// Platform hooks for src/services/localStore.ts (0.0.4). Not for UI code.
+// ---------------------------------------------------------------------------
+export class UnknownOperationError extends Error {
+  readonly code = 'OUTBOX_OPERATION_UNKNOWN';
+  constructor(readonly type: string) { super(`Operazione non registrata: ${type}`); this.name = 'UnknownOperationError'; }
+}
+
+export interface OfflineTxContext {
+  /** Queue an operation in this transaction. It must be registered and its payload must yield keys. */
+  enqueue(type: string, payload: unknown, extraKeys?: string[]): void;
+  /** Abort the transaction and reject with this error. */
+  fail(error: Error): void;
+  /** Dependency keys of every committed queue entry, as written (null = unreadable: may touch anything). */
+  readQueueKeys(done: (keys: (string[] | null)[]) => void): void;
+  /** Delete blobs no record references any more (requires the sweep stores, added automatically for readwrite). */
+  sweep(candidates?: Set<string>): void;
+}
+
+/**
+ * Run one IndexedDB transaction on the scoped database. A readwrite body may
+ * stage local rows and queue entries atomically: either both commit or none.
+ * Queue writes advance the snapshot token and notify other tabs.
+ */
+export async function withOfflineTransaction<T>(
+  userId: string,
+  stores: OfflineStore[],
+  mode: IDBTransactionMode,
+  body: (tx: IDBTransaction, context: OfflineTxContext) => T,
+  options: { records?: boolean } = {},
+): Promise<T> {
+  const db = await openDb(userId);
+  const scope = mode === 'readwrite' ? withSweep([...stores, 'queue', 'settings']) : [...new Set([...stores, 'queue' as const])];
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction(scope, mode);
+    let failure: Error | null = null;
+    let enqueued = false;
+    let result: T;
+    tx.oncomplete = () => {
+      if (enqueued || options.records) notifyQueue(true, options.records === true);
+      resolve(result);
+    };
+    tx.onabort = () => reject(failure ?? saveError(tx.error ?? new Error('OFFLINE_TX_ABORTED')));
+    const context: OfflineTxContext = {
+      enqueue(type, payload, extraKeys = []) {
+        const entry = queueEntry(type, payload, extraKeys);
+        if (!interpretable(entry)) throw new UnknownOperationError(type);
+        if (!enqueued) advanceToken(tx);
+        enqueued = true;
+        tx.objectStore('queue').add(entry);
+      },
+      fail(error) { failure = error; try { tx.abort(); } catch { /* finished */ } },
+      readQueueKeys(done) {
+        const read = tx.objectStore('queue').getAll();
+        read.onsuccess = () => done((read.result as QueueEntry[]).map(entry => entryKeys(entry)));
+      },
+      sweep(candidates) { sweepInTx(tx, candidates); },
+    };
+    try { result = body(tx, context); }
+    catch (error) {
+      failure = error instanceof Error ? error : new Error(String(error));
+      try { tx.abort(); } catch { /* finished */ }
+    }
+  });
+}
+
+/** Content hash used for the `blobs` store (same as photos). */
+export const blobHash = (dataUrl: string) => hashDataUrl(dataUrl);
+
 function notifyQueue(broadcast = true, records = false) {
   window.dispatchEvent(new Event('myllo:queue'));
   if (broadcast) {
@@ -1181,11 +1347,12 @@ export const peekQueue = async (userId?: string | null, hydrate = true): Promise
 
 // `context.expectedRevision`: server revision observed by the revision check
 // just before the write (migrated schema, #30); the write is conditioned on it.
-type OperationContext = { expectedRevision?: number };
-type OperationHandler = (payload: any, userId: string, entry: QueueEntry, context: OperationContext) => Promise<{ quoteNumber?: string | number } | void>;
-// The replayable operations of this build. A type missing here, or an entry
-// written by a newer format, is quarantined and never deleted.
-const operationHandlers: Record<string, OperationHandler> = {
+type CoreHandler = (payload: any, userId: string, entry: QueueEntry, context: OutboxRunContext) => Promise<{ quoteNumber?: string | number } | void>;
+// The built-in replayable operations. They are registered in the outbox
+// registry like any extension, but keep their dedicated acknowledgement,
+// revision check and rebasing below. A type unknown to the registry, or an
+// entry written by a newer format, is quarantined and never deleted.
+const coreHandlers: Record<string, CoreHandler> = {
   createClient: async (payload, userId, entry) => { await remoteDb.createClient(payload.client, userId, entry.overwrite ? { overwrite: true } : undefined); },
   updateClient: async (payload, userId, _entry, context) => { await remoteDb.updateClient(payload.client, userId, context); },
   deleteClient: async (payload, userId, _entry, context) => { await remoteDb.deleteClient(payload.clientId, userId, context); },
@@ -1199,6 +1366,36 @@ const operationHandlers: Record<string, OperationHandler> = {
   purgeClient: async (payload, userId, entry) => { await remoteDb.purgeClient(payload.clientId, userId, entry.overwrite ? { force: true } : {}); },
   purgeQuote: async (payload, userId, entry) => { await remoteDb.purgeQuote(payload.quoteId, userId, entry.overwrite ? { force: true } : {}); },
 };
+for (const [type, handler] of Object.entries(coreHandlers)) {
+  registerOperation({
+    type,
+    keys: payload => derivedKeys(type, payload),
+    run: (payload, context) => handler(payload, context.userId, context.entry as QueueEntry, context),
+  });
+}
+
+/**
+ * Acknowledge an extension operation: optional local bookkeeping declared by
+ * the operation and removal of exactly this entry, in one transaction. If the
+ * bookkeeping throws, nothing is committed and the entry stays queued.
+ */
+async function acknowledgeExtension(key: IDBValidKey, operation: OutboxOperation, payload: unknown, result: unknown, userId: string) {
+  const db = await openDb(userId);
+  await new Promise<void>((resolve, reject) => {
+    const stores = [...new Set(['queue', 'settings', ...(operation.ackStores ?? [])])];
+    const tx = db.transaction(stores, 'readwrite');
+    tx.oncomplete = () => { notifyQueue(true, Boolean(operation.ackStores?.length)); resolve(); };
+    tx.onabort = () => reject(saveError(tx.error ?? new Error('OUTBOX_ACK_ABORTED')));
+    try {
+      advanceToken(tx);
+      tx.objectStore('queue').delete(key);
+      operation.onAcknowledged?.(tx, payload, result);
+    } catch (error) {
+      try { tx.abort(); } catch { /* already finished */ }
+      reject(saveError(error));
+    }
+  });
+}
 
 /**
  * Split the committed queue, in order, into entries this build may send now
@@ -1257,7 +1454,7 @@ export async function queueStatus(userId?: string | null) {
   const { quarantined, held, waiting, rejected, serverWaiting, serverRetryAt } = planReplay(entries);
   const manualSendable = planReplay(entries, { ignoreBackoff: true }).sendable.length;
   const blockedOperations: BlockedOperation[] = rejected.map(({ key, value }) => {
-    const label = value.payload?.client?.name ?? value.payload?.quote?.subject;
+    const label = CORE_OPERATION_TYPES.has(value.type) ? value.payload?.client?.name ?? value.payload?.quote?.subject : safeLabel(value.type, value.payload);
     return { key: key!, type: value.type, reason: value.blocked.reason, at: value.blocked.at, ...(typeof label === 'string' && label ? { label } : {}),
       ...(value.blocked.code === REVISION_CONFLICT ? { revisionConflict: true as const } : {}),
       ...(value.blocked.code === CREATE_CONTENT_CONFLICT ? { contentConflict: true as const } : {}) };
@@ -1365,7 +1562,7 @@ export async function discardConflictingEdit(key: IDBValidKey, userId: string): 
       const current = read.result as QueueEntry | undefined;
       const code = current?.blocked?.code;
       if (!interpretable(current) || (code !== REVISION_CONFLICT && code !== CREATE_CONTENT_CONFLICT)) return;
-      const record = recordOf(current.type, current.payload);
+      const record = conflictRecordOf(current.type, current.payload);
       if (!record) return;
       advanceToken(tx);
       changed = true;
@@ -1374,7 +1571,7 @@ export async function discardConflictingEdit(key: IDBValidKey, userId: string): 
         const item = cursor.result;
         if (!item) return;
         const entry = item.value as QueueEntry;
-        if (interpretable(entry) && sameRecord(recordOf(entry.type, entry.payload), record)) item.delete();
+        if (interpretable(entry) && sameRecord(conflictRecordOf(entry.type, entry.payload), record)) item.delete();
         item.continue();
       };
     };
@@ -1501,7 +1698,7 @@ export async function stageQuote(clientId: string, quote: Quote, userId?: string
   const { stored, blobs } = await externalizeQuote(quote);
   const db = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(['quotes','queue', 'settings', 'blobs'], 'readwrite');
+    const tx = db.transaction(withSweep(['quotes', 'queue', 'settings', 'blobs']), 'readwrite');
     let conflict: QuoteConflictError | null = null;
     let synced: string | undefined;
     advanceToken(tx);
@@ -1755,6 +1952,7 @@ async function replay(userId: string, generation: number, manual = false): Promi
       const keys = entryKeys(value)!;
       if (keys.some(k => failedKeys.has(k))) { keys.forEach(k => failedKeys.add(k)); continue; }
       let quoteNumber: string | number | undefined;
+      let extensionResult: unknown;
       try {
         // #30: never overwrite or delete a server copy changed by another
         // device after this operation was based on it. Read-then-write
@@ -1766,7 +1964,7 @@ async function replay(userId: string, generation: number, manual = false): Promi
         // On the migrated schema the check also yields the server revision it
         // saw, and the write below is conditioned on it: a concurrent write in
         // between makes it affect 0 rows and become an explicit conflict.
-        const context: OperationContext = {};
+        const context: { expectedRevision?: number } = {};
         if (record && !type.startsWith('create') && typeof base === 'string' && base) {
           const meta: { revision?: number } = {};
           const verdict = await checkRemoteRevision(record, base, userId, meta);
@@ -1776,7 +1974,9 @@ async function replay(userId: string, generation: number, manual = false): Promi
           stopped = interruption(userId, generation);
           if (stopped) return stopped;
         }
-        quoteNumber = (await withDeadline(operationHandlers[type](payload, userId, value as QueueEntry, context)))?.quoteNumber;
+        const result = await withDeadline(getOperation(type)!.run(payload, { userId, entry: value as QueueEntry, ...context }));
+        if (CORE_OPERATION_TYPES.has(type)) quoteNumber = (result as { quoteNumber?: string | number } | undefined)?.quoteNumber;
+        else extensionResult = result;
       } catch (error) {
         stopped = interruption(userId, generation);
         if (stopped?.outcome === 'unauthorized') return stopped;
@@ -1802,7 +2002,8 @@ async function replay(userId: string, generation: number, manual = false): Promi
         if (type === 'createQuote') await acknowledgeCreatedQuote(key, payload.quote, quoteNumber, userId);
         else if (type === 'updateQuote') await acknowledgeUpdatedQuote(key, payload.quote, userId);
         else if (type === 'createClient' || type === 'updateClient' || type === 'upsertCompanySettings') await acknowledgeRecord(key, recordOf(type, payload)!, userId);
-        else await clearQueueItem(key, userId);
+        else if (CORE_OPERATION_TYPES.has(type)) await clearQueueItem(key, userId);
+        else await acknowledgeExtension(key, getOperation(type)!, payload, extensionResult, userId);
         const record = recordOf(type, payload);
         const revision = record && record.value !== null ? revisionFor[record.kind](record.value) : null;
         if (record && revision) acknowledged.set(`${record.kind}:${record.id}`, revision);

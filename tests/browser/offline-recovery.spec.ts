@@ -44,7 +44,7 @@ async function seedArchive(context: BrowserContext) {
 
 async function installOpenProbe(page: Page, { transientFailure = false, upgrade = false } = {}) {
   // An isolated test override emulates the next DB schema version, without
-  // changing the production DB_VERSION (now 2) or deleting existing object stores.
+  // changing the production DB_VERSION (now 3) or deleting existing object stores.
   await page.addInitScript(({ dbName, transientFailure, upgrade }) => {
     const original = indexedDB.open.bind(indexedDB);
     const probe = { opens: 0, connection: null as IDBDatabase | null, versionchange: false, writing: false, writeCompleted: false };
@@ -57,7 +57,7 @@ async function installOpenProbe(page: Page, { transientFailure = false, upgrade 
         queueMicrotask(() => request.onerror?.(new Event('error')));
         return request as unknown as IDBOpenDBRequest;
       }
-      const request = original(name, upgrade ? 3 : version);
+      const request = original(name, upgrade ? 4 : version);
       request.addEventListener('success', () => {
         probe.connection = request.result;
         request.result.addEventListener('versionchange', () => { probe.versionchange = true; });
@@ -113,7 +113,7 @@ test('blocked upgrade: close the other tab and retry, preserving drafts, image d
   // Legacy client intentionally does not handle versionchange, like a tab
   // running code from before the recovery fix.
   await blocker.evaluate(dbName => new Promise<void>((resolve, reject) => {
-    const request = indexedDB.open(dbName, 2);
+    const request = indexedDB.open(dbName);
     request.onsuccess = () => { window.blockedConnection = request.result; resolve(); };
     request.onerror = () => reject(request.error);
   }), dbName);
@@ -125,7 +125,7 @@ test('blocked upgrade: close the other tab and retry, preserving drafts, image d
   await blocker.close();
   await doubleRetry(page);
   await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => window.offlineProbe.connection?.version)).toBe(3);
+  expect(await page.evaluate(() => window.offlineProbe.connection?.version)).toBe(4);
   expect(await snapshotFromWorkspace(page)).toEqual(before);
 });
 
@@ -167,7 +167,7 @@ test('two tabs: versionchange releases a connection after an active write, prese
   await upgraded.goto('/');
   await expect(upgraded.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.offlineProbe.versionchange && window.offlineProbe.writeCompleted)).toBe(true);
-  expect(await upgraded.evaluate(() => window.offlineProbe.connection?.version)).toBe(3);
+  expect(await upgraded.evaluate(() => window.offlineProbe.connection?.version)).toBe(4);
   await expect(page.getByText(/Un’altra scheda sta aggiornando l’archivio locale/)).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('old-tab-reload-notice.png') });
   const rejected = await page.evaluate(async scope => {
