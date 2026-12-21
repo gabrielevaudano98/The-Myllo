@@ -51,7 +51,7 @@ const noop = () => {};
 // &error: creation fails, so the dialog shows its inline failure with the typed data kept.
 const createQuote = async () => { if (params.has('error')) throw new Error('fixture'); };
 // Fake session: no auth client, network or IndexedDB in the visual fixture.
-const session = { session: null, isLoading: false, userId: 'fixture-user', refreshSession: async () => false, signOut: async () => {}, sessionError: false };
+const session = { session: { session: { id: 'fixture-session', userId: 'fixture-user' }, user: { id: 'fixture-user' } }, isLoading: false, userId: 'fixture-user', refreshSession: async () => false, signOut: async () => {}, sessionError: false };
 const savedRoom = async () => ({ ok: true as const, syncPending: false });
 const savedSettings = async () => ({ kind: 'saved' as const, settings, sync: 'scheduled' as const });
 
