@@ -130,7 +130,8 @@ export function Login() {
     setRecoveringMagic(false);
     setMode(next); setPassword(''); setShow(false); setOtp(''); setError(''); setNotice('');
   };
-  const run = async (execute: (signal: AbortSignal) => Promise<void>, action = 'form') => {
+  // `execute` resolves true when the page is navigating away: keep the busy state until the browser leaves.
+  const run = async (execute: (signal: AbortSignal) => Promise<void | boolean>, action = 'form') => {
     if (pending.current) return;
     if (!navigator.onLine) { setError('Sei offline. Riconnettiti e riprova.'); return; }
     const attempt = new AbortController();
@@ -148,13 +149,16 @@ export function Login() {
       setError('La richiesta ha impiegato troppo tempo. Controlla la connessione e riprova.');
       finish();
     }, 20_000);
+    let leaving = false;
     try {
-      await execute(attempt.signal);
+      leaving = (await execute(attempt.signal)) === true;
     } catch {
       if (!attempt.signal.aborted) setError('Connessione al servizio interrotta. Riprova tra poco.');
     } finally {
       clearTimeout(timer);
-      if (!attempt.signal.aborted) finish();
+      if (!attempt.signal.aborted && !leaving) finish();
+      // Back/forward cache can restore this page after the redirect: make it usable again.
+      if (leaving) addEventListener('pageshow', e => { if (e.persisted) finish(); }, { once: true });
     }
   };
   const acceptSession = async (signal: AbortSignal) => {
@@ -249,6 +253,7 @@ export function Login() {
     const url = result.data?.url;
     if (!url || !isProviderRedirect(provider, url)) { setError(errorText(null)); return; }
     location.assign(url);
+    return true;
   }, provider);
   const passwordMode = mode === 'login' || mode === 'register' || mode === 'reset';
   const emailMode = mode !== 'reset' && mode !== 'verify';
@@ -293,7 +298,7 @@ export function Login() {
                 onClick={() => social(provider)} className="auth-provider">
                 {busyAction === provider ? <Loader2 className="auth-spin" size={20} aria-hidden="true"/>
                   : provider === 'google' ? <GoogleMark /> : <span className="auth-provider-initial" aria-hidden="true">{providers[provider][0]}</span>}
-                <span>{busyAction === provider ? 'Connessione…' : 'Continua con ' + providers[provider]}</span>
+                <span>{busyAction === provider ? 'Apro ' + providers[provider] + '…' : 'Continua con ' + providers[provider]}</span>
               </button>)}
             </div>
             <div className="auth-divider"><span>oppure con email</span></div>
