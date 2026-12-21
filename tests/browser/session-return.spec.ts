@@ -241,6 +241,13 @@ test('a quote changed elsewhere meanwhile is not overwritten by the recovered ed
   await expect(subject(page)).toHaveValue('Modifica in corso, versione finale');
   expect(await storedSubjects(page, 'alfa')).toEqual(['Versione di un altro dispositivo']);
   page.on('dialog', dialog => void dialog.accept());
+  // A busy device: the kept copy is deleted late, and the reload must wait for it.
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>(resolve => { const open = indexedDB.open('the_myllo_room_drafts'); open.onsuccess = () => resolve(open.result); });
+    const store = db.transaction('drafts', 'readwrite').objectStore('drafts');
+    const until = Date.now() + 1000;
+    await new Promise<void>(started => { const spin = () => { store.count().onsuccess = () => { started(); if (Date.now() < until) spin(); }; }; spin(); });
+  });
   await banner.getByRole('button', { name: 'Usa l’altra versione' }).click();
   await expect(subject(page)).toHaveValue('Versione di un altro dispositivo');
   await expect(banner).toHaveCount(0);

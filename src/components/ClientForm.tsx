@@ -91,7 +91,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
   const discardRecovery = useSessionDraft<{ info: Fields; kind: CustomerKind; identity: Identity | null }>('client', initialData?.id ?? 'new',
     () => dirty ? { info, kind, identity: identity.current } : null,
     kept => {
-      discardRecovery();
+      void discardRecovery();
       if (dirty) return;
       identity.current = kept.identity;
       setInfo(kept.info); setKind(kept.kind);

@@ -27,7 +27,8 @@ export function useSessionDraft<T>(kind: SessionDraftKind, id: string, capture: 
     return () => { alive = false; window.removeEventListener(SESSION_ENDED_EVENT, keep); };
   }, [userId, kind, id]);
 
-  return useCallback(() => {
-    if (userId) void discardSessionDraft(userId, kind, id).catch(() => { /* offered again next time */ });
+  // Resolves when the copy is gone: wait for it before reloading, or the page may leave first.
+  return useCallback(async () => {
+    if (userId) await discardSessionDraft(userId, kind, id).catch(() => { /* offered again next time */ });
   }, [userId, kind, id]);
 }

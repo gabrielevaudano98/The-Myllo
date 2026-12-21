@@ -299,7 +299,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     if (needsPricingReview || writer.version > 0) return;
     const verdict = recoveryVerdict(kept, selectedQuote);
     const quote = verdict === 'apply' || verdict === 'conflict' ? kept.quote : undefined;
-    if (!quote && !kept.module && kept.discountText === undefined) { discardRecovery(); return; }
+    if (!quote && !kept.module && kept.discountText === undefined) { void discardRecovery(); return; }
     if (quote) {
       if (verdict === 'conflict') reportQuoteConflict({ quoteId: quote.id, current: quoteRevision(selectedQuote), deleted: false });
       updateQuoteData(reconcileIncoming(quote, selectedQuote, true));
@@ -317,9 +317,10 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const recoverySettled = recovered !== null && writeStatus === 'ready' && !editingModule && parseDiscountText(discountText) !== null;
   useEffect(() => {
     if (!recovered) return;
-    if (recoverySettled) { discardRecovery(); setRecovered(previous => previous && { serial: previous.serial }); }
-    window.addEventListener(LEAVE_DISCARD_EVENT, discardRecovery);
-    return () => window.removeEventListener(LEAVE_DISCARD_EVENT, discardRecovery);
+    if (recoverySettled) { void discardRecovery(); setRecovered(previous => previous && { serial: previous.serial }); }
+    const giveUp = () => { void discardRecovery(); };
+    window.addEventListener(LEAVE_DISCARD_EVENT, giveUp);
+    return () => window.removeEventListener(LEAVE_DISCARD_EVENT, giveUp);
   }, [recovered === null, recoverySettled, discardRecovery]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const applyHistory = useCallback((direction: 'undo' | 'redo') => {
@@ -712,7 +713,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
             {conflict && <InlineStatus tone="danger" title={conflict.deleted ? 'Preventivo eliminato in un’altra scheda.' : 'Preventivo modificato altrove.'}
               action={<div className="quote-conflict-actions">
                 {!conflict.deleted && <Button variant="outline" onClick={() => { acceptQuoteOverwrite(localQuote.id); updateQuoteData({}); }}>Sovrascrivi con la mia versione</Button>}
-                <Button variant="outline" onClick={() => { discardRecovery(); window.location.reload(); }}>{conflict.deleted ? 'Ricarica' : 'Usa l’altra versione'}</Button>
+                <Button variant="outline" onClick={() => void discardRecovery().then(() => window.location.reload())}>{conflict.deleted ? 'Ricarica' : 'Usa l’altra versione'}</Button>
               </div>}>
               {conflict.deleted
                 ? 'Le modifiche di questa pagina non possono essere salvate. Ricarica per tornare all’archivio aggiornato.'
