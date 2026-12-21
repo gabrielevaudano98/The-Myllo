@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, Mail, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, Mail, AlertCircle, CheckCircle2, WifiOff } from 'lucide-react';
 import './Login.css';
 import { Brand } from '../components/Header';
 import { useSession } from '../contexts/SessionContext';
@@ -8,7 +8,7 @@ import { withReturn } from '../navigation/returnTo';
 
 type Mode = 'login' | 'register' | 'verify' | 'forgot' | 'magic' | 'reset';
 const titles: Record<Mode, string> = {
-  login: 'Bentornato.', register: 'Crea il tuo account.', verify: 'Verifica la tua email.',
+  login: 'Bentornato.', register: 'Crea il tuo account.', verify: 'Controlla la tua posta.',
   forgot: 'Recupera la password.', magic: 'Accedi senza password.', reset: 'Scegli una nuova password.',
 };
 const labels: Record<Mode, string> = {
@@ -47,6 +47,29 @@ function isProviderRedirect(provider: Provider, value?: string) {
   } catch { return false; }
 }
 type AuthError = { code?: string; status?: number } | null | undefined;
+
+type Field = 'name' | 'email' | 'password' | 'otp';
+const fieldIds: Record<Field, string> = { name: 'auth-name', email: 'auth-email', password: 'access-password', otp: 'auth-otp' };
+const modeFields: Record<Mode, Field[]> = {
+  login: ['email', 'password'], register: ['name', 'email', 'password'], verify: ['otp'],
+  forgot: ['email'], magic: ['email'], reset: ['password'],
+};
+// Identical for a new and an already registered address: sign-up must not reveal which one it was.
+const signUpNotice = 'Se l’indirizzo può essere registrato, riceverai un codice. Hai già un account? Accedi o recupera la password.';
+const otpErrors = ['INVALID_OTP', 'OTP_EXPIRED', 'TOO_MANY_ATTEMPTS'];
+function fieldProblem(field: Field, value: string, newPassword: boolean) {
+  switch (field) {
+    case 'name': return value.trim() ? '' : 'Inserisci il tuo nome.';
+    case 'email':
+      if (!value.trim()) return 'Inserisci il tuo indirizzo email.';
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? '' : 'Scrivi un indirizzo email completo, per esempio nome@esempio.it.';
+    case 'password':
+      if (!value) return 'Inserisci la password.';
+      if (newPassword && value.length < 12) return 'La password deve avere almeno 12 caratteri.';
+      return value.length > 128 ? 'La password può avere al massimo 128 caratteri.' : '';
+    case 'otp': return /^\d{6}$/.test(value) ? '' : 'Inserisci il codice di 6 cifre.';
+  }
+}
 
 function errorText(error: AuthError) {
   switch (error?.code?.toUpperCase()) {
@@ -98,6 +121,24 @@ export function Login() {
     ? 'Password aggiornata. Accedi con quella nuova.' : '');
   const [retryAt, setRetryAt] = useState({ verify: 0, forgot: 0, magic: 0 });
   const [now, setNow] = useState(Date.now);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
+  const [focusRequest, setFocusRequest] = useState<{ field: Field } | null>(null);
+  const [verifyFrom, setVerifyFrom] = useState<'login' | 'register'>('register');
+  const [tokenDead, setTokenDead] = useState(() => mode === 'reset' && (!resetToken || settings().has('error')));
+  const [offline, setOffline] = useState(() => !navigator.onLine);
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
+  }, []);
+  useEffect(() => {
+    if (!focusRequest) return;
+    const input = document.getElementById(fieldIds[focusRequest.field]);
+    // Re-focus so the field and its error are announced even if it already had focus.
+    if (document.activeElement === input) input?.blur();
+    input?.focus();
+  }, [focusRequest]);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const alertRef = useRef<HTMLParagraphElement>(null);
@@ -131,7 +172,33 @@ export function Login() {
     if (settings().has('auth')) history.replaceState(null, '', location.pathname);
     setRecoveringMagic(false);
     setMode(next); setPassword(''); setShow(false); setOtp(''); setError(''); setNotice('');
+    setFieldErrors({});
   };
+  const validate = (fields: Field[]) => {
+    const values: Record<Field, string> = { name, email, password, otp };
+    const problems: Partial<Record<Field, string>> = {};
+    for (const field of fields) {
+      const problem = fieldProblem(field, values[field], mode !== 'login');
+      if (problem) problems[field] = problem;
+    }
+    setFieldErrors(problems);
+    const first = fields.find(field => problems[field]);
+    if (!first) return true;
+    setError(''); setFocusRequest({ field: first });
+    return false;
+  };
+  const edit = (field: Field, set: (value: string) => void, value: string) => {
+    set(value);
+    if (fieldErrors[field]) setFieldErrors(previous => ({ ...previous, [field]: undefined }));
+  };
+  const invalid = (field: Field, describedBy?: string) => ({
+    id: fieldIds[field],
+    'aria-invalid': fieldErrors[field] ? true : undefined,
+    'aria-describedby': [describedBy, fieldErrors[field] && fieldIds[field] + '-error'].filter(Boolean).join(' ') || undefined,
+  });
+  const fieldError = (field: Field) => fieldErrors[field] && <p id={fieldIds[field] + '-error'} className="auth-field-error">
+    <AlertCircle size={16} aria-hidden="true"/><span>{fieldErrors[field]}</span>
+  </p>;
   // `execute` resolves true when the page is navigating away: keep the busy state until the browser leaves.
   const run = async (execute: (signal: AbortSignal) => Promise<void | boolean>, action = 'form') => {
     if (pending.current) return;
@@ -169,7 +236,7 @@ export function Login() {
     }
   };
   const verifyAddress = async (address: string, signal: AbortSignal) => {
-    setMode('verify'); setPassword(''); setShow(false);
+    setMode('verify'); setPassword(''); setShow(false); setFieldErrors({});
     // Switching screens must not bypass the resend delay.
     if (Date.now() < retryAt.verify) {
       setNotice('Attendi prima di richiedere un nuovo codice.');
@@ -186,13 +253,14 @@ export function Login() {
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if ((mode === 'magic' || mode === 'forgot') && Date.now() < retryAt[mode]) return;
+    if (!validate(modeFields[mode])) return;
     void run(async signal => {
       const address = email.trim();
       switch (mode) {
         case 'login': {
           const result = await neonAuth.signIn.email({ email: address, password }, { signal });
           if (signal.aborted) return;
-          if (result.error?.code === 'EMAIL_NOT_VERIFIED') await verifyAddress(address, signal);
+          if (result.error?.code === 'EMAIL_NOT_VERIFIED') { setVerifyFrom('login'); await verifyAddress(address, signal); }
           else if (result.error) setError(errorText(result.error));
           else await acceptSession(signal);
           break;
@@ -200,19 +268,24 @@ export function Login() {
         case 'register': {
           const result = await neonAuth.signUp.email({ name: name.trim(), email: address, password }, { signal });
           if (signal.aborted) return;
-          if (result.error?.code === 'USER_ALREADY_EXISTS' || result.error?.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL') {
-            setNotice('Puoi provare ad accedere o a recuperare la password.');
-          } else if (result.error) setError(errorText(result.error));
+          const exists = result.error?.code?.toUpperCase().startsWith('USER_ALREADY_EXISTS');
+          if (result.error && !exists) setError(errorText(result.error));
           else {
-            setMode('verify'); setPassword(''); setShow(false); armResend('verify');
-            setNotice('Controlla la posta in arrivo e la cartella spam.');
+            setMode('verify'); setVerifyFrom('register'); setPassword(''); setShow(false); armResend('verify');
+            setNotice(signUpNotice);
           }
           break;
         }
         case 'verify': {
           const result = await neonAuth.emailOtp.verifyEmail({ email: address, otp: otp.trim() }, { signal });
           if (signal.aborted) return;
-          if (result.error) { setError(errorText(result.error)); break; }
+          if (result.error) {
+            const code = result.error.code?.toUpperCase() || '';
+            if (otpErrors.includes(code)) {
+              setOtp(''); setFieldErrors({ otp: errorText(result.error) }); setFocusRequest({ field: 'otp' });
+            } else setError(errorText(result.error));
+            break;
+          }
           if (!await refreshSession(signal) && !signal.aborted) {
             setMode('login'); setOtp(''); setNotice('Email verificata. Accedi con la tua password.');
           }
@@ -222,7 +295,7 @@ export function Login() {
           armResend('forgot');
           const result = await neonAuth.requestPasswordReset({ email: address, redirectTo: callback('reset') }, { signal });
           if (signal.aborted) return;
-          if (result.error && result.error.status !== 404) setError(errorText(result.error));
+          if (result.error && result.error.status !== 404 && result.error.code?.toUpperCase() !== 'USER_NOT_FOUND') setError(errorText(result.error));
           else setNotice('Se esiste un account associato, riceverai le istruzioni. Controlla anche lo spam.');
           break;
         }
@@ -235,10 +308,13 @@ export function Login() {
           break;
         }
         case 'reset': {
-          if (!resetToken) { setError('Il link è scaduto o non è valido. Richiedine uno nuovo.'); break; }
+          if (!resetToken) { setTokenDead(true); setError('Il link è scaduto o non è valido. Richiedine uno nuovo.'); break; }
           const result = await neonAuth.resetPassword({ token: resetToken, newPassword: password }, { signal });
           if (signal.aborted) return;
-          if (result.error) setError(errorText(result.error));
+          if (result.error) {
+            if (result.error.code?.toUpperCase() === 'INVALID_TOKEN') setTokenDead(true);
+            setError(errorText(result.error));
+          }
           else {
             location.replace(callback('password-updated'));
           }
@@ -257,19 +333,31 @@ export function Login() {
     location.assign(url);
     return true;
   }, provider);
+  const correctEmail = () => {
+    if (pending.current) return;
+    change(verifyFrom);
+    setFocusRequest({ field: 'email' });
+  };
+  // For someone who already received a code (e.g. closed the page): nothing is sent.
+  const haveCode = () => {
+    if (pending.current || !validate(['email'])) return;
+    change('verify');
+    setVerifyFrom('register');
+  };
   const passwordMode = mode === 'login' || mode === 'register' || mode === 'reset';
   const emailMode = mode !== 'reset' && mode !== 'verify';
   const primaryMode = mode === 'login' || mode === 'register';
   const modeDescription: Record<Mode, string> = {
     login: 'Accedi per continuare il tuo lavoro.',
     register: 'Organizza i tuoi clienti e prepara i tuoi preventivi.',
-    verify: 'Inserisci il codice di 6 cifre inviato al tuo indirizzo email.',
+    verify: 'Inserisci il codice di 6 cifre ricevuto via email. Il codice scade dopo pochi minuti.',
     forgot: 'Ti invieremo le istruzioni per scegliere una nuova password.',
     magic: 'Ricevi un link personale per accedere al tuo account, valido per 10 minuti.',
     reset: 'Scegli una password sicura per proteggere il tuo account.',
   };
   const returning = mode === 'login';
-  const emailHint = email.replace(/^(.).+(@.+)$/, '$1•••$2');
+  const emailHint = email.trim().replace(/^(.)[^@]*(@.+)$/, '$1•••$2');
+  const deadReset = mode === 'reset' && tokenDead;
   const showSocial = primaryMode && enabledProviders.length > 0;
   const waitingForLink = (mode === 'magic' || mode === 'forgot') && remaining > 0;
 
@@ -306,65 +394,89 @@ export function Login() {
             <div className="auth-divider"><span>oppure con email</span></div>
           </>}
 
+          {offline && <p role="status" className="auth-message auth-offline">
+            <WifiOff size={19} aria-hidden="true"/><span>Sei offline. Per continuare serve la connessione.</span>
+          </p>}
           {error && <p ref={alertRef} tabIndex={-1} role="alert" className="auth-message auth-error">
             <AlertCircle size={19} aria-hidden="true"/><span>{error}</span>
           </p>}
           {notice && <p role="status" className="auth-message auth-success">
             <CheckCircle2 size={19} aria-hidden="true"/><span>{notice}</span>
           </p>}
-          {mode === 'verify' && <div className="auth-verify-address"><Mail size={18} aria-hidden="true"/><span>{emailHint}</span></div>}
+          {mode === 'verify' && <div className="auth-verify-address"><Mail size={18} aria-hidden="true"/><span>{emailHint}</span>
+            <button type="button" className="auth-text-button" disabled={busy} onClick={correctEmail}>Correggi email</button>
+          </div>}
 
-          <form onSubmit={submit} className="auth-form" aria-busy={busy}>
-            {mode === 'register' && <label className="auth-field">Nome
-              <input autoComplete="name" required maxLength={100} value={name}
-                placeholder="Il tuo nome" onChange={event => setName(event.target.value)} />
-            </label>}
-            {emailMode && <label className="auth-field">Email
-              <input type="email" inputMode="email" autoComplete="email" required maxLength={254}
-                placeholder="nome@esempio.it" value={email} onChange={event => setEmail(event.target.value)} />
-            </label>}
+          {deadReset ? <button type="button" className="auth-submit" onClick={() => change('forgot')}>
+            Richiedi un nuovo link <ArrowRight size={18} aria-hidden="true"/>
+          </button> : <form noValidate onSubmit={submit} className="auth-form" aria-busy={busy}>
+            {mode === 'register' && <div className="auth-field">
+              <label htmlFor={fieldIds.name}>Nome</label>
+              <input {...invalid('name')} autoComplete="name" required maxLength={100} value={name}
+                placeholder="Il tuo nome" onChange={event => edit('name', setName, event.target.value)} />
+              {fieldError('name')}
+            </div>}
+            {emailMode && <div className="auth-field">
+              <label htmlFor={fieldIds.email}>Email</label>
+              <input {...invalid('email')} type="email" inputMode="email" autoComplete="email" required maxLength={254}
+                placeholder="nome@esempio.it" value={email} onChange={event => edit('email', setEmail, event.target.value)} />
+              {fieldError('email')}
+            </div>}
             {passwordMode && <div className="auth-field">
               <div className="auth-field-label">
                 <label htmlFor="access-password">Password</label>
                 {returning && <button type="button" className="auth-text-button" disabled={busy} onClick={() => change('forgot')}>Password dimenticata?</button>}
               </div>
               <div className="auth-password-wrap">
-                <input id="access-password" type={show ? 'text' : 'password'}
+                <input {...invalid('password', returning ? undefined : 'password-policy')} type={show ? 'text' : 'password'}
                   autoComplete={returning ? 'current-password' : 'new-password'} required
                   minLength={returning ? undefined : 12} maxLength={128}
-                  aria-describedby={returning ? undefined : 'password-policy'}
                   placeholder={returning ? 'La tua password' : 'Almeno 12 caratteri'}
-                  value={password} onChange={event => setPassword(event.target.value)} />
+                  value={password} onChange={event => edit('password', setPassword, event.target.value)} />
                 <button type="button" className="auth-password-toggle" aria-controls="access-password"
                   aria-label={show ? 'Nascondi password' : 'Mostra password'} aria-pressed={show}
                   onClick={() => setShow(!show)}>{show ? <EyeOff size={20} aria-hidden="true"/> : <Eye size={20} aria-hidden="true"/>}</button>
               </div>
+              {fieldError('password')}
               {!returning && <p id="password-policy" className="auth-hint">Usa almeno 12 caratteri.</p>}
             </div>}
-            {mode === 'verify' && <label className="auth-field">Codice di verifica
-              <input className="auth-code" autoComplete="one-time-code" inputMode="numeric"
-                pattern="[0-9]{6}" maxLength={6} required placeholder="000000" value={otp}
-                onChange={event => setOtp(event.target.value.replace(/\D/g, '').slice(0,6))} />
-            </label>}
-            <button type="submit" className="auth-submit"
-              disabled={busy || waitingForLink || (mode === 'reset' && !resetToken)}>
+            {mode === 'verify' && <div className="auth-field">
+              <label htmlFor={fieldIds.otp}>Codice di verifica</label>
+              {/* No maxLength: it would cut a pasted "123 456" before the spaces are removed. */}
+              <input {...invalid('otp')} className="auth-code" autoComplete="one-time-code" inputMode="numeric"
+                required placeholder="000000" value={otp}
+                onChange={event => edit('otp', setOtp, event.target.value.replace(/\D/g, '').slice(0,6))} />
+              {fieldError('otp')}
+            </div>}
+            {mode === 'forgot' && enabledProviders.includes('google') && <p className="auth-hint">
+              Di solito entri con Google? Puoi continuare con Google dalla schermata di accesso, oppure impostare da qui anche una password.
+            </p>}
+            <button type="submit" className="auth-submit" disabled={busy || waitingForLink}>
               {busyAction === 'form' && <Loader2 size={19} className="auth-spin" aria-hidden="true"/>}
               {busyAction === 'form' ? 'Attendi…' : waitingForLink ? 'Riprova tra ' + remaining + ' s' : recoveringMagic && mode === 'magic' ? 'Richiedi un nuovo link' : labels[mode]}
               {!busy && !waitingForLink && <ArrowRight size={18} aria-hidden="true"/>}
             </button>
-          </form>
+          </form>}
 
           {returning && magicEnabled && <button type="button" className="auth-magic" disabled={busy} onClick={() => change('magic')}>
             <Mail size={18} aria-hidden="true"/> Accedi con un link via email
           </button>}
           {mode === 'verify' && <div className="auth-secondary">
-            <span>Non hai ricevuto il codice?</span>
+            <span>Non è arrivato il codice?</span>
             <button type="button" className="auth-text-button" disabled={busy || remaining > 0}
               onClick={() => void run(signal => verifyAddress(email.trim(), signal), 'resend')}>
               {busyAction === 'resend' ? 'Invio…' : remaining ? 'Invia di nuovo tra ' + remaining + ' s' : 'Invia un nuovo codice'}
             </button>
           </div>}
-          {mode === 'reset' && <div className="auth-secondary">
+          {mode === 'verify' && <div className="auth-switch">
+            <span>Hai già un account?</span>
+            <button type="button" disabled={busy} className="auth-text-button" onClick={() => change('login')}>Accedi</button>
+            <button type="button" disabled={busy} className="auth-text-button" onClick={() => change('forgot')}>Recupera password</button>
+          </div>}
+          {mode === 'register' && <div className="auth-secondary">
+            <button type="button" disabled={busy} className="auth-text-button" onClick={haveCode}>Ho già un codice</button>
+          </div>}
+          {mode === 'reset' && !tokenDead && <div className="auth-secondary">
             <button type="button" className="auth-text-button" disabled={busy} onClick={() => change('forgot')}>Richiedi un nuovo link</button>
           </div>}
           {primaryMode && <div className="auth-switch">
