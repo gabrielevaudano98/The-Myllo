@@ -45,6 +45,7 @@ import { LEAVE_DISCARD_EVENT } from '../navigation/useWorkspaceRouter';
 import { saveStatusView, type SaveState } from '../services/errors';
 import { useSession } from '../contexts/SessionContext';
 import { useQuoteCommerce } from '../hooks/useQuoteCommerce';
+import { useQuoteCatalog } from '../hooks/useQuoteCatalog';
 import { QuoteStatusChip } from '../components/QuoteStatusChip';
 import { QuoteRevisions, RevisionEditNotice } from '../components/QuoteRevisions';
 import { QuoteShareBar, type ShareChannel, type ShareOutcome } from '../components/QuoteShareBar';
@@ -210,6 +211,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   // Options of the last generation, so the email can rebuild an optimized copy without touching pdfDoc.
   const lastPdfRun = useRef<{ lang: string; options: Record<string, unknown>; quote: Quote; client: ClientInfo } | null>(null);
   // 0.0.4 slots (status, revisions, share bar, deliveries): null/hidden on servers without the migrations.
+  const catalog = useQuoteCatalog(userId);
   const commerce = useQuoteCommerce({ quote: localQuote, client: { ...selectedClientInfo, email: clientEmail }, company: companySettings, userId, workspaceId });
   const { handleSendEmail, isSendingEmail, lightCopyOffer, confirmLightCopy, dismissLightCopy } = useQuoteEmail(
     pdfDoc, pdfName, pdfDelivery?.client || selectedClientInfo, pdfDelivery?.quote || localQuote,
@@ -892,9 +894,9 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                           // #43: only per-m² rows still equal to the previous area follow it.
                           workItems: relinkAreaItems(localQuote.workItems ?? [], localQuote.externalArea, externalArea),
                         })}
-                        setWorkItems={workItems => updateQuoteData({ workItems })} />
+                        setWorkItems={workItems => updateQuoteData({ workItems })} catalog={catalog} />
                     ) : (
-                      <GenericEditor workItems={localQuote.workItems} setWorkItems={workItems => updateQuoteData({ workItems })} />
+                      <GenericEditor workItems={localQuote.workItems} setWorkItems={workItems => updateQuoteData({ workItems })} catalog={catalog} />
                     )}
                     <RenderingPhotosSection photos={localQuote.renderingPhotos || []} documentId={localQuote.id} onCommand={applyPhotos} />
                   </div>
