@@ -110,3 +110,45 @@ dominio e dati; restano `main` e `pre-0003-20261221` (conservato).
 
 Correggere la 0006, ripetere la prova allegati su un nuovo branch, poi chiedere l'OK per la produzione secondo il
 [runbook](MIGRATION-RUNBOOK-004.md).
+
+## 8. Riprova allegati (test-004b)
+
+**Esito: passata.** Il difetto del §1 non si presenta più. La produzione non è stata modificata.
+
+Ambiente: branch `test-004b-20261222` (`br-royal-leaf-bg2tgxrj`), figlio di `main` con copia dei dati, database
+`the_myllo`, Data API e Neon Auth reali, due account sintetici `@example.com`. File 0004–0012 del commit `a796339`,
+ognuno in una transazione (via SQL-over-HTTP, ruolo `the_myllo_app`), e poi i `.down.sql` da 0012 a 0004.
+34/34 controlli passati. `authenticated` resta senza `USAGE` sullo schema `auth`.
+
+L'elenco dei 12 controlli del §1 non era registrato voce per voce: questi sono i 12 eseguiti ora.
+
+| # | Controllo allegati (Data API, due JWT) | Esito |
+| --- | --- | --- |
+| 1 | Inserimento su preventivo: impresa e cliente dal preventivo, autore, chiave opaca, `pending` | passato |
+| 2 | Inserimento sul solo cliente | passato |
+| 3 | Logo aziendale senza preventivo né cliente | passato |
+| 4 | A legge i tre | passato |
+| 5 | B non legge quelli di A | passato |
+| 6 | B non modifica né elimina | passato |
+| 7 | B non inserisce sul preventivo o nell'impresa di A | passato |
+| 8 | Senza token e con token anonimo non si inserisce | passato |
+| 9 | B invitato (flag acceso solo sul branch) legge e inserisce, non carica il logo | passato |
+| 10 | B rimosso non vede e non inserisce | passato |
+| 11 | `myllo_attachment_ready`: dimensione errata rifiutata, poi `ready`; `authenticated` non può chiamarla | passato (chiamata dal proprietario, non dal ruolo di manutenzione) |
+| 12 | Cestino con ora del server, PDF di revisione non eliminabile, `purge_claim` / `purge_done` | passato (data arretrata a mano; storage non coinvolto) |
+
+| Regressione | Esito |
+| --- | --- |
+| A inserisce e legge cliente e preventivo; A e B non si vedono | passato |
+| Senza token e con token anonimo: nessuna lettura di clienti, preventivi, allegati | passato |
+| `myllo_uid()` rifiutata a chi non ha accesso; ad A e B restituisce solo il proprio id | passato |
+| Conteggi e `max(quote_number)` invariati dopo 0004–0012 | passato |
+| Dopo il ritorno indietro: `myllo_uid` assente; righe, hash, tabelle e funzioni di `public` come prima (righe sintetiche eliminate prima) | passato |
+
+**Errore intermittente del §4, riprodotto una volta:** la prima `myllo_ensure_workspace` di un account appena
+registrato ha risposto 403 `42501 myllo:not_authenticated`; il nuovo tentativo dopo 2 secondi è riuscito. Non dipende
+dalla 0006. Resta da verificare che il client riprovi.
+
+Modifiche solo sul branch: password di `the_myllo_app` rigenerata, verifica e invio email disattivati, webhook di
+Auth spento, dominio fidato `https://test-004b.example.com`, flag inviti. Branch **cancellato**; restano `main` e
+`pre-0003-20261221`. Configurazione Auth di produzione riletta prima e dopo: invariata.

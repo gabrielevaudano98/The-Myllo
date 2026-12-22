@@ -60,7 +60,7 @@
       "owner": "migrazioni su Neon (branch di prova, poi OK)",
       "evidence": "docs/NEON-BRANCH-TEST-004.md",
       "date": "2026-12-22",
-      "note": "Provate su branch temporaneo: applicazione, isolamento e ritorno indietro ok; difetto bloccante nella 0006 (inserimento allegati). Da correggere e riprovare, poi OK del proprietario"
+      "note": "Difetto 0006 corretto (a796339) e riprovato su branch temporaneo test-004b (docs/NEON-BRANCH-TEST-004.md §8): 0004-0012, allegati 12/12 e ritorno indietro ok. Resta l’OK del proprietario per la produzione"
     },
     {
       "id": "provider-settings",
@@ -415,10 +415,10 @@
         {
           "id": "C1",
           "text": "Accesso tra imprese negato; formato e dimensione; rete interrotta; nessuna foto locale persa; PDF",
-          "status": "planned",
-          "evidence": "tests/attachments-api.test.mjs, tests/attachments-queue.test.mjs, tests/attachments-migration.test.mjs, tests/browser/attachments.spec.ts @ ffe87f3",
+          "status": "passed",
+          "evidence": "tests/attachments-api.test.mjs, tests/attachments-queue.test.mjs, tests/attachments-migration.test.mjs, tests/browser/attachments.spec.ts @ ffe87f3; docs/NEON-BRANCH-TEST-004.md §8 @ a796339 (Data API reale, accesso tra imprese)",
           "date": "2026-12-22",
-          "note": "su Neon l’inserimento degli allegati fallisce (0006, docs/NEON-BRANCH-TEST-004.md §1); i test locali non lo rilevano"
+          "note": "formato, dimensione, rete interrotta e coda locale coperti dai test locali; su Neon inserimento e isolamento riprovati dopo la correzione della 0006"
         },
         {
           "id": "C2",
