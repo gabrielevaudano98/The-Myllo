@@ -4,6 +4,7 @@ BEGIN;
 DELETE FROM public.myllo_migrations WHERE version = '0006';
 DROP TABLE IF EXISTS public.attachments;
 DROP FUNCTION IF EXISTS public.myllo_attachments_insert();
+DROP FUNCTION IF EXISTS public.myllo_uid();
 DROP FUNCTION IF EXISTS public.myllo_attachments_update();
 DROP FUNCTION IF EXISTS public.myllo_attachment_ready(uuid, bigint, text);
 DO $$

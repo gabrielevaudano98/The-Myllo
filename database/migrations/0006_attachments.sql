@@ -49,6 +49,21 @@ CREATE INDEX IF NOT EXISTS attachments_purge_idx ON public.attachments (status, 
 
 -- Server-owned columns, parent consistency, and the persistent per-workspace
 -- limits (the Data API can be called directly, so they cannot live in api/).
+-- On Neon the role authenticated has no USAGE on schema auth, so an INVOKER trigger cannot call
+-- auth.user_id() directly (403 "permission denied for schema auth", found on a Neon branch, 22 Dec 2026).
+-- This narrow DEFINER helper returns only the caller's own id.
+CREATE OR REPLACE FUNCTION public.myllo_uid() RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+  SELECT auth.user_id()::text
+$$;
+REVOKE ALL ON FUNCTION public.myllo_uid() FROM PUBLIC;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anonymous') THEN
+    REVOKE ALL ON FUNCTION public.myllo_uid() FROM anonymous;
+  END IF;
+END $$;
+GRANT EXECUTE ON FUNCTION public.myllo_uid() TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.myllo_attachments_insert() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public AS $$
 DECLARE
@@ -63,7 +78,7 @@ BEGIN
   NEW.created_at := now();
   NEW.ready_at := NULL;
   NEW.deleted_at := NULL;
-  NEW.created_by := coalesce(auth.user_id()::text, NEW.created_by);
+  NEW.created_by := coalesce(public.myllo_uid(), NEW.created_by);
 
   IF NEW.quote_id IS NOT NULL THEN
     SELECT q.workspace_id, q.client_id INTO parent_workspace, parent_client
@@ -83,7 +98,7 @@ BEGIN
     NEW.workspace_id := parent_workspace;
   ELSE
     -- Company logo: the automatically created workspace of the caller (ADR 0011).
-    NEW.workspace_id := coalesce(NEW.workspace_id, 'ws_' || auth.user_id()::text);
+    NEW.workspace_id := coalesce(NEW.workspace_id, 'ws_' || public.myllo_uid());
   END IF;
 
   -- Serialize inserts of one workspace so the totals below cannot be raced.

@@ -18,12 +18,12 @@ Migrazioni del commit `d4e6ba5`.
   `SECURITY INVOKER` di `public` che usa `auth.`; le policy non sono toccate.
 - Perché il test locale non lo vede: l'emulazione di `scripts/verify-migrations.sh` non riproduce questa mancanza
   di privilegio (deduzione dal fatto che i test locali passano).
-- Correzione proposta, **provata solo sul branch, non applicata al repository**: una funzione
+- Correzione, provata sul branch e **ora applicata al repository** (0006, `.down.sql` e allow-list in `verify-migrations.sh`): una funzione
   `public.myllo_uid()` (`SQL STABLE SECURITY DEFINER`, `search_path` fisso, restituisce `auth.user_id()`;
   `REVOKE` da `PUBLIC, anonymous`, `GRANT` ad `authenticated`) usata nel trigger al posto di `auth.user_id()`.
   Con la correzione 12/12 controlli sugli allegati passano (inserimento, lettura, isolamento A/B, membro, rimozione,
-  logo, coda di cancellazione). La 0006 non è in produzione, quindi si può correggere il file; il `.down.sql` deve
-  eliminare anche la funzione, e il test locale va reso fedele a Neon.
+  logo, coda di cancellazione). La 0006 non è in produzione, quindi il file è stato corretto. Da ripetere: la prova allegati su un
+  nuovo branch con il file corretto, prima della produzione.
 
 ## 2. Migrazioni
 
