@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { fetchWithTimeout, DATA_API_TIMEOUT_MS } from './_lib/limits.ts';
 import { createLogger, newRequestId } from '../src/services/logger.ts';
 
 // The signature covers the exact bytes Resend sent, so the body must not be
@@ -15,18 +16,33 @@ const EVENT_STATUS: Record<string, 'delivered' | 'delayed' | 'bounced' | 'compla
   'email.bounced': 'bounced',
   'email.complained': 'complained',
   'email.failed': 'failed',
+  'email.suppressed': 'failed',
 };
 
-// Statuses a row may move FROM, per target status. A late "delayed" or an
-// out-of-order "delivered" can never overwrite a terminal outcome; a complaint
-// or bounce may still follow a delivery. Fixed literals, never user input.
+/** Non-personal category of a failure. The provider's free text is never stored: it contains the address. */
+export function deliveryReason(type: string, data: { bounce?: { type?: unknown; subType?: unknown } } | undefined): string | null {
+  if (type === 'email.suppressed') return 'suppressed';
+  if (type !== 'email.bounced') return type === 'email.failed' ? 'other' : null;
+  const kind = String(data?.bounce?.type ?? '');
+  const sub = String(data?.bounce?.subType ?? '');
+  if (/suppress/i.test(sub)) return 'suppressed';
+  if (/mailboxfull/i.test(sub)) return 'mailbox_full';
+  if (/transient/i.test(kind)) return 'temporary';
+  return /permanent/i.test(kind) && /^(general|noemail)?$/i.test(sub) ? 'invalid_address' : 'other';
+}
+
+// Fallback used until migration 0009 is applied. Same ranking as the database function:
+// accepted < delayed < failed < delivered < bounced < complained, so the final status
+// does not depend on the order the events arrive in. Fixed literals, never user input.
 const ALLOWED_FROM: Record<string, string[]> = {
   delayed: ['accepted'],
-  delivered: ['accepted', 'delayed'],
-  bounced: ['accepted', 'delayed', 'delivered'],
   failed: ['accepted', 'delayed'],
-  complained: ['accepted', 'delayed', 'delivered', 'bounced'],
+  delivered: ['accepted', 'delayed', 'failed'],
+  bounced: ['accepted', 'delayed', 'failed', 'delivered'],
+  complained: ['accepted', 'delayed', 'failed', 'delivered', 'bounced'],
 };
+
+const APPLY_EVENT_SQL = 'SELECT public.myllo_apply_delivery_event($1, $2, $3, $4, $5::timestamptz) AS outcome';
 
 export const updateSql = (status: string) =>
   'UPDATE public.quote_deliveries SET status = $1, last_event_at = now(), updated_at = now() ' +
@@ -65,7 +81,7 @@ export async function handleWebhook(raw: string | null, header: (name: string) =
     return json(401, { error: 'Firma non valida.' });
   }
 
-  let event: { type?: unknown; data?: { email_id?: unknown } };
+  let event: { type?: unknown; created_at?: unknown; data?: { email_id?: unknown; bounce?: { type?: unknown; subType?: unknown } } };
   try {
     event = JSON.parse(raw);
   } catch {
@@ -75,19 +91,31 @@ export async function handleWebhook(raw: string | null, header: (name: string) =
   const status = EVENT_STATUS[type];
   const emailId = event.data?.email_id;
   if (!status || typeof emailId !== 'string' || !/^[\w-]{1,100}$/.test(emailId)) return json(200, { ignored: true });
+  const occurredAt = typeof event.created_at === 'string' && !Number.isNaN(Date.parse(event.created_at))
+    ? new Date(event.created_at).toISOString() : null;
 
   const ref = createHash('sha256').update(emailId).digest('hex').slice(0, 8);
   try {
     const host = new URL(databaseUrl).hostname;
-    const response = await fetch(`https://${host}/sql`, {
+    const run = (query: string, params: Array<string | null>) => fetchWithTimeout(`https://${host}/sql`, {
       method: 'POST',
       headers: { 'Neon-Connection-String': databaseUrl, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: updateSql(status), params: [status, emailId] }),
-    });
-    if (!response.ok) throw new Error(`sql_status_${response.status}`);
-    const result = await response.json().catch(() => null) as { rowCount?: number } | null;
-    log.warn('delivery_event', { type, status, ref, updated: result?.rowCount ?? null });
-    // Unknown message id (not ours / already terminal): still 200 so Resend does not retry.
+      body: JSON.stringify({ query, params }),
+    }, DATA_API_TIMEOUT_MS);
+    // Deduplicated by the provider's event id (stable across retries).
+    let response = await run(APPLY_EVENT_SQL, [id.slice(0, 128), emailId, status, deliveryReason(type, event.data), occurredAt]);
+    let fallback = false;
+    if (!response.ok) {
+      const failure = await response.json().catch(() => null) as { code?: unknown } | null;
+      if (failure?.code !== '42883') throw new Error(`sql_status_${response.status}`);
+      fallback = true; // migration 0009 not applied yet
+      response = await run(updateSql(status), [status, emailId]);
+      if (!response.ok) throw new Error(`sql_status_${response.status}`);
+    }
+    const result = await response.json().catch(() => null) as { rowCount?: number; rows?: Array<{ outcome?: unknown }> } | null;
+    const outcome = fallback ? (result?.rowCount ? 'applied' : 'ignored') : String(result?.rows?.[0]?.outcome ?? 'unknown');
+    log.warn('delivery_event', { type, status, ref, outcome });
+    // Unknown message id (not ours / not recorded yet) or duplicate: still 200 so Resend does not retry.
     return json(200, { received: true });
   } catch (error) {
     log.error('delivery_event_failed', { type, status, ref, error: error instanceof Error ? error.message : 'unknown' });
