@@ -22,6 +22,7 @@ Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono
 - Le email partono con il nome della tua impresa e le risposte arrivano a te. Vedi se l'email è stata consegnata o no, e puoi correggere l'indirizzo e reinviare.
 
 ### I miei prezzi e modelli
+- La prima volta spunti le lavorazioni che fai e correggi i prezzi in un'unica schermata. Nelle stanze trovi solo il tuo elenco, e una stanza nuova parte dal tuo prezzo della tinteggiatura.
 - Salvi una voce dalla riga e la ritrovi mentre scrivi. Unità: m², metro, ora, pezzo, a corpo. Puoi importare ed esportare il listino in CSV (anche da Excel italiano).
 - Duplica un preventivo o una stanza; salva un preventivo come modello. I dati del cliente non vengono copiati.
 

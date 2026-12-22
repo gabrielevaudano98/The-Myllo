@@ -3,6 +3,7 @@
 // call is aborted by the spec, so the flows run as on a phone without connection.
 //   ?commerce=1  commercial snapshot present (migration 0005): status, revisions, reminder
 //   ?catalog=1   «I miei prezzi» with three entries (0007 known to be applied)
+//   ?painting=1  with catalog: also the user's own price for Tinteggiatura
 //   ?rows=N      N work rows · ?forfettario=1 one optional row and the forfettario wording
 //   ?nophone=1   client without telephone
 //   ?interni=1   interior quote with one room and the room form · ?storage=1 photo storage known active
@@ -62,6 +63,7 @@ async function seed() {
       buildItem({ name: 'Idropittura lavabile', category: 'tinteggiatura', unit: 'm2', priceCents: 700 }, { id: 'c1' }),
       buildItem({ name: 'Rasatura armata', category: 'rasatura', unit: 'm2', priceCents: 1400 }, { id: 'c2' }),
       buildItem({ name: 'Protezione pavimenti', category: 'protezioni', unit: 'corpo', priceCents: 8000 }, { id: 'c3' }),
+      ...(params.has('painting') ? [buildItem({ name: 'Tinteggiatura', category: 'tinteggiatura', unit: 'm2', priceCents: 950 }, { id: 'c4' })] : []),
     ];
     await cacheEntities(CATALOG_KIND, items.map(value => ({ id: value.id, value, synced: value.updatedAt })), USER);
   }
@@ -86,7 +88,7 @@ function Fixture() {
         })),
       })}</output>
       <QuoteEditor selectedQuote={quote} selectedClientInfo={client} companySettings={settings} onBack={() => {}}
-        editingRoomId={editing} isRoomFormActive={!!editing} onAddRoom={() => {}} onEditRoom={item => setEditing(item.id)} onCancelRoom={() => setEditing(null)}
+        editingRoomId={editing} isRoomFormActive={!!editing} onAddRoom={() => setEditing('new')} onEditRoom={item => setEditing(item.id)} onCancelRoom={() => setEditing(null)}
         onSaveRoom={updated => { setQuote(updated); setEditing(null); return true; }} rememberStep={false}
         onUpdateQuote={async updated => { setQuote(updated); return true; }} />
     </main>

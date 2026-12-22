@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, Plus, Upload } from 'lucide-react';
+import { Download, ListChecks, Plus, Upload } from 'lucide-react';
 import { Button, Dialog, EmptyState, InlineStatus, Select, TextAreaField, TextField } from '../../components/ui';
 import { BackLink } from '../components/BackLink';
 import { CatalogImport } from '../components/CatalogImport';
+import { CatalogStarter } from '../components/CatalogStarter';
 import { useSession } from '../contexts/SessionContext';
 import {
   buildItem, CATALOG_CATEGORIES, CATALOG_UNITS, exportCatalogCsv, findExisting, isUsed, MAX_NAME, priceLabel, searchCatalog, validateDraft,
   type CatalogDraft, type CatalogFieldErrors,
 } from '../domain/catalog';
+import { missingStarters } from '../domain/catalogStarter';
 import { parseItalianNumber } from '../domain/csv';
 import { loadCatalog, removeCatalogItem, stageCatalogItem, type Loaded } from '../services/outbox/catalogOps';
 import { activeRole } from '../services/workspace';
@@ -34,7 +36,7 @@ function ItemForm({ item, canDelete, onSave, onRemove, onClose }: {
   item: CatalogItem | null; canDelete: boolean; onSave: CatalogViewProps['onSave']; onRemove: CatalogViewProps['onRemove']; onClose: () => void;
 }) {
   const [form, setForm] = useState({
-    name: item?.name ?? '', category: item?.category ?? 'tinteggiatura', unit: (item?.unit ?? 'm2') as CatalogUnit,
+    name: item?.name ?? '', category: item?.category ?? 'altro', unit: (item?.unit ?? 'm2') as CatalogUnit,
     price: euroText(item?.priceCents), cost: euroText(item?.costCents), notes: item?.notes ?? '',
   });
   const [errors, setErrors] = useState<CatalogFieldErrors>({});
@@ -95,32 +97,35 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, c
   /** undefined: closed; null: new entry. */
   const [editing, setEditing] = useState<CatalogItem | null | undefined>(undefined);
   const [importing, setImporting] = useState(false);
+  const [starting, setStarting] = useState(false);
   const usable = state === 'ready' && canEdit;
   const found = searchCatalog(items, query, { includeInactive: showInactive });
   const inactive = items.filter(item => !item.active).length;
-  const add = <Button iconStart={<Plus size={18} aria-hidden="true" />} onClick={() => setEditing(null)}>Aggiungi voce</Button>;
+  const starters = missingStarters(items);
+  const addMany = async (drafts: CatalogDraft[]) => {
+    // A retry after a partial failure skips what is already saved.
+    for (const draft of drafts) if (!findExisting(items, draft.name, draft.unit)) await onSave(buildItem(draft), true);
+  };
+  const add = <Button variant={items.length ? 'primary' : 'outline'} iconStart={<Plus size={18} aria-hidden="true" />} onClick={() => setEditing(null)}>Aggiungi voce</Button>;
   const upload = <Button variant="outline" iconStart={<Upload size={18} aria-hidden="true" />} onClick={() => setImporting(true)}>Importa da Excel o CSV</Button>;
 
   return (
     <div className="catalog">
       <div><BackLink label="Impostazioni" onClick={onBack} /></div>
       <h1 className="catalog__title">I miei prezzi</h1>
-      <p className="catalog__intro">Le voci che usi di più, da inserire nei preventivi. Se cambi un prezzo, i preventivi già fatti non cambiano.</p>
+      <p className="catalog__intro">Le lavorazioni che fai, con i tuoi prezzi: le ritrovi pronte in ogni preventivo. Se cambi un prezzo, i preventivi già fatti non cambiano.</p>
       {state === 'loading' && <p className="catalog__muted" role="status">Carico i tuoi prezzi…</p>}
       {state === 'unavailable' && <InlineStatus tone="info">Il listino non è ancora disponibile.</InlineStatus>}
       {state === 'unknown' && <InlineStatus tone="offline">Il listino si apre quando torni online.</InlineStatus>}
       {state === 'ready' && !fresh && <InlineStatus tone="offline">Sei senza rete: vedi la copia sul dispositivo. Le modifiche partono alla connessione.</InlineStatus>}
       {state === 'ready' && !items.length && (
-        <EmptyState title="Non hai ancora prezzi salvati" description="Aggiungi la prima voce oppure importa il tuo listino."
-          action={canEdit ? add : undefined} secondaryAction={canEdit ? upload : undefined} />
+        <EmptyState title="Non hai ancora prezzi salvati" description="Parti dall’elenco delle lavorazioni comuni: spunta quelle che fai e correggi i prezzi."
+          action={canEdit ? <Button iconStart={<ListChecks size={18} aria-hidden="true" />} onClick={() => setStarting(true)}>Scegli le tue lavorazioni</Button> : undefined}
+          secondaryAction={canEdit ? <>{add}{upload}</> : undefined} />
       )}
       {state === 'ready' && items.length > 0 && (
         <>
-          <div className="catalog__actions">
-            {usable && add}
-            {usable && upload}
-            <Button variant="ghost" iconStart={<Download size={18} aria-hidden="true" />} onClick={() => downloadCsv('listino.csv', exportCatalogCsv(items))}>Esporta CSV</Button>
-          </div>
+          {usable && <div className="catalog__actions">{add}</div>}
           <TextField label="Cerca" type="search" value={query} onChange={event => setQuery(event.target.value)} />
           {inactive > 0 && (
             <label className="catalog-check">
@@ -151,15 +156,22 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, c
               </section>
             );
           })}
+          <div className="catalog__actions">
+            {usable && starters.length > 0 && <Button variant="outline" iconStart={<ListChecks size={18} aria-hidden="true" />} onClick={() => setStarting(true)}>Aggiungi dalle comuni</Button>}
+            {usable && upload}
+            <Button variant="ghost" iconStart={<Download size={18} aria-hidden="true" />} onClick={() => downloadCsv('listino.csv', exportCatalogCsv(items))}>Esporta CSV</Button>
+          </div>
         </>
       )}
       <Dialog open={editing !== undefined} onClose={() => setEditing(undefined)} title={editing ? 'Modifica voce' : 'Nuova voce'} variant="sheet">
         {editing !== undefined && <ItemForm key={editing?.id ?? 'new'} item={editing} canDelete={canDelete} onSave={onSave} onRemove={onRemove} onClose={() => setEditing(undefined)} />}
       </Dialog>
       <Dialog open={importing} onClose={() => setImporting(false)} title="Importa da Excel o CSV" variant="sheet" size="wide">
-        {importing && <CatalogImport existing={items} onClose={() => setImporting(false)}
-          // A retry after a partial failure skips what is already saved.
-          onImport={async drafts => { for (const draft of drafts) if (!findExisting(items, draft.name, draft.unit)) await onSave(buildItem(draft), true); }} />}
+        {importing && <CatalogImport existing={items} onClose={() => setImporting(false)} onImport={addMany} />}
+      </Dialog>
+      <Dialog open={starting} onClose={() => setStarting(false)} title="Scegli le tue lavorazioni" variant="sheet" size="wide"
+        description="Spunta quelle che fai e scrivi il tuo prezzo. Potrai cambiarle quando vuoi.">
+        {starting && <CatalogStarter starters={starters} onClose={() => setStarting(false)} onSave={addMany} />}
       </Dialog>
     </div>
   );

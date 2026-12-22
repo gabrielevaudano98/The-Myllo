@@ -4,6 +4,7 @@
    position: sticky inside it. Clip instead, so the navigation and the save bar can stick. */
 html body:has(.settings-page) { overflow: clip visible; }
 .settings-head { display: grid; gap: var(--space-2); justify-items: start; }
+.settings-head__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); inline-size: 100%; }
 .settings-page h1 { font: 400 var(--text-headline)/1.15 var(--font-display); letter-spacing: -.02em; margin: 0; }
 .settings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .settings-content { display: grid; gap: var(--space-10); min-width: 0; max-width: 46rem; width: 100%; }

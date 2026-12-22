@@ -1,3 +1,4 @@
+import type { RowCatalog } from '../../src/hooks/useQuoteCatalog';
 import { createRoot } from 'react-dom/client';
 import { useRef, useState } from 'react';
 import { SessionContext } from '../../src/contexts/SessionContext';
@@ -52,7 +53,7 @@ const noop = () => {};
 // &error: creation fails, so the dialog shows its inline failure with the typed data kept.
 const createQuote = async () => { if (params.has('error')) throw new Error('fixture'); };
 // Fake session: no auth client, network or IndexedDB in the visual fixture.
-const session = { session: { session: { id: 'fixture-session', userId: 'fixture-user' }, user: { id: 'fixture-user' } }, isLoading: false, userId: 'fixture-user', refreshSession: async () => false, signOut: async () => {}, sessionError: false, workspaceId: null, lostWorkspaceId: null };
+const session = { session: { session: { id: 'fixture-session', userId: 'fixture-user' }, user: { id: 'fixture-user' } }, isLoading: false, userId: 'fixture-user', refreshSession: async () => false, signOut: async () => { if (params.get('signout') === 'fail') throw new Error('fixture'); }, sessionError: false, workspaceId: null, lostWorkspaceId: null };
 const savedRoom = async () => ({ ok: true as const, syncPending: false });
 const savedSettings = async () => ({ kind: 'saved' as const, settings, sync: 'scheduled' as const });
 
@@ -104,12 +105,23 @@ function ClientFixture() {
   </main></AppLayout>;
 }
 
+/** ?view=room&late=1: the user's price list arrives when «__catalogArrives» is called, after the form opened. */
+function LateRoom() {
+  const [catalog, setCatalog] = useState<RowCatalog | null>(null);
+  (window as unknown as { __catalogArrives: () => void }).__catalogArrives = () => {
+    const own = Array.from({ length: 9 }, (_, i) => ({ id: `o${i}`, name: `Voce ${i + 1}`, billing: 'fixed' as const, priceCents: 1000 }));
+    setCatalog({ entries: own, search: () => [], paints: [{ name: 'Lavabile', price: 7 }], paintDefault: { type: 'Lavabile', price: 7 },
+      pick: () => null, pickExtra: () => null, saveState: () => null, save: noop });
+  };
+  return <main className="workspace-main"><RoomForm onSave={savedRoom} onCancel={noop} quoteId="fx-quote" catalog={catalog} /></main>;
+}
+
 function Screen() {
   if (view === 'client') return <ClientFixture />;
   switch (view) {
     case 'settings-router': return <SettingsRouter />;
     case 'login': return <Login />;
-    case 'room': return <main className="workspace-main"><RoomForm onSave={savedRoom} onCancel={noop} quoteId="fx-quote" /></main>;
+    case 'room': return params.has('late') ? <LateRoom /> : <main className="workspace-main"><RoomForm onSave={savedRoom} onCancel={noop} quoteId="fx-quote" /></main>;
     case 'quote': return <main className="workspace-main"><QuoteEditor selectedQuote={quote} selectedClientInfo={info} companySettings={settings}
       onBack={noop} onAddRoom={noop} onEditRoom={noop} onSaveRoom={() => true} onCancelRoom={noop} onUpdateQuote={async () => true} /></main>;
     case 'dialog': return <><main className="workspace-main"><Dashboard documents={false} setDocuments={noop} onOpenQuote={noop} filteredClients={[client, ...others]}

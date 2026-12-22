@@ -93,7 +93,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
 const newId = () => Math.random().toString(36).slice(2, 11);
 
 const RoomFormBody: React.FC<RoomFormProps & { draftScope: DraftScope | null; savedPhotoIds: ReadonlySet<string> }> = ({ initialData, onSave, onCancel, draftScope, catalog, quoteId, savedPhotoIds }) => {
-  const { state, setters, calculations, measureErrors, constructRoomData } = useRoomFormLogic(initialData);
+  const { state, setters, calculations, measureErrors, constructRoomData, paintRevision } = useRoomFormLogic(initialData, catalog?.paintDefault);
 
   // Errors appear for a field once it has been left, and for every field after a save attempt.
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
@@ -164,7 +164,16 @@ const RoomFormBody: React.FC<RoomFormProps & { draftScope: DraftScope | null; sa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeId]);
   const snapshotJson = JSON.stringify(snapshot);
+  const seen = useRef({ json: snapshotJson, paintRevision });
+  const [, setBaselineMoved] = useState(0);
   useEffect(() => {
+    const before = seen.current;
+    seen.current = { json: snapshotJson, paintRevision };
+    // Own prices that arrived late are the starting point of an untouched room, not a change.
+    if (before.paintRevision !== paintRevision && before.json === baseline.current) {
+      baseline.current = snapshotJson;
+      setBaselineMoved(count => count + 1); // `dirty` was read before this effect
+    }
     if (baseline.current === null) { baseline.current = snapshotJson; return; }
     if (!draftScope || done.current || snapshotJson === baseline.current) return;
     writer.current?.schedule(snapshot);

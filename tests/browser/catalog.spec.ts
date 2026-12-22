@@ -71,6 +71,59 @@ test('price list screen: add, edit and import an Italian Excel file, light and d
   await expect(page.getByRole('button', { name: /Stucco veneziano/ })).toContainText('45,00/m²');
 });
 
+test('guided start: tick the works, correct the prices, save them all at once', async ({ page }) => {
+  await page.goto(`${fixture}?view=screen&empty=1`);
+  await page.getByRole('button', { name: 'Scegli le tue lavorazioni' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Scegli le tue lavorazioni' });
+  await expect(dialog.getByRole('checkbox', { name: 'Tinteggiatura' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Sigma Contour' })).not.toBeChecked();
+  await clean(page);
+  // The name keeps readable room beside or above its price, on the narrowest phone too.
+  for (const row of await dialog.locator('.catalog-starter__row .catalog-check').all()) expect((await row.boundingBox())!.width).toBeGreaterThan(130);
+  const price = dialog.getByRole('textbox', { name: 'Prezzo Tinteggiatura, euro al metro quadrato' });
+  await price.fill('nove');
+  await expect(dialog.getByRole('button', { name: /^Salva/ })).toBeDisabled();
+  await price.fill('9,50');
+  await dialog.getByRole('checkbox', { name: 'Raschiatura' }).uncheck();
+  await expect(dialog.getByRole('textbox', { name: /Prezzo Raschiatura/ })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Salva 13 voci' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Tinteggiatura/ })).toContainText('9,50/m²');
+  await expect(page.getByRole('button', { name: /^Raschiatura/ })).toHaveCount(0);
+  await clean(page);
+  // What was left out can still be added later, without what is already there.
+  await page.getByRole('button', { name: 'Aggiungi dalle comuni' }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'Raschiatura' })).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: 'Tinteggiatura' })).toHaveCount(0);
+});
+
+test('own prices arriving after the room opened are its start, not an edit; an edited price stays', async ({ page }) => {
+  const arrive = () => page.evaluate(() => (window as unknown as { __catalogArrives: () => void }).__catalogArrives());
+  const leaveBlocked = () => page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; });
+  const price = page.getByRole('group', { name: 'Dettagli Tinteggiatura' }).getByRole('textbox', { name: /^Prezzo/ });
+  const open = async () => {
+    await page.goto('/tests/visual/regression.html?view=room&late=1');
+    await page.getByRole('button', { name: /^Tinteggiatura/ }).click();
+    await expect(price).toHaveValue('13');
+  };
+  await open();
+  await arrive();
+  await expect(price).toHaveValue('7');
+  expect(await leaveBlocked()).toBe(false);
+  // Without an own price, Tinteggiatura is still found by searching a long list.
+  await page.getByRole('button', { name: 'Aggiungi lavorazione' }).click();
+  const picker = page.getByRole('dialog', { name: 'Aggiungi lavorazione' });
+  await picker.getByLabel('Cerca').fill('tint');
+  await expect(picker.getByRole('button', { name: /Tinteggiatura/ })).toBeVisible();
+
+  await open();
+  await price.fill('20');
+  await arrive();
+  await expect(page.getByRole('group', { name: 'Dettagli Tinteggiatura' }).getByLabel('Prodotto').locator('option', { hasText: 'Lavabile' })).toHaveCount(1);
+  await expect(price).toHaveValue('20');
+  expect(await leaveBlocked()).toBe(true);
+});
+
 test('templates: what will be copied is shown before anything is created', async ({ page }) => {
   await page.goto(`${fixture}?view=template`);
   await clean(page);

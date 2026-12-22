@@ -1,11 +1,13 @@
 // «I miei prezzi» while writing a quote (slot row-catalog, #53). Hidden on a server without 0007
 // and while the price list is empty: the «Aggiungi voce» button stays as in 0.0.3. The first
-// «Salva nei miei prezzi» on a row creates the list.
+// «Salva nei miei prezzi» on a row creates the list. Rooms offer the whole list instead of the
+// common works, and start from its painting price.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CatalogItem, ExtraItem, WorkItem } from '../../types';
-import { loadCatalog, markCatalogItemUsed, stageCatalogItem } from '../services/outbox/catalogOps';
+import { loadCatalog, loadLocalCatalog, markCatalogItemUsed, stageCatalogItem } from '../services/outbox/catalogOps';
 import { scheduleSync } from '../services/offline';
 import { buildItem, draftFromRow, findExisting, searchCatalog, toExtraItem, toView, toWorkItem, unitOfBilling, type CatalogItemView } from '../domain/catalog';
+import { paintDefault, paintProducts, type PaintProduct } from '../domain/catalogStarter';
 import { logger } from '../services/logger';
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'exists' | null;
@@ -13,8 +15,13 @@ export type SaveState = 'idle' | 'saving' | 'saved' | 'exists' | null;
 /** What QuoteWorkItems needs: absent props mean «no price list». */
 export interface RowCatalog {
   /** null = no picker (no price list, or empty). */
-  search: (query: string) => CatalogItemView[] | null;
+  search: (query: string, limit?: number) => CatalogItemView[] | null;
   pick: (view: CatalogItemView, id: string, qty?: number) => WorkItem | null;
+  /** Every active entry, most used first; empty when the user has no price list yet. */
+  entries: CatalogItemView[];
+  /** Paints of a room and what a new room starts with. */
+  paints: PaintProduct[];
+  paintDefault: { type: string; price: number };
   /** Same as `pick`, for the works of a room. */
   pickExtra: (view: CatalogItemView, id: string) => ExtraItem | null;
   saveState: (row: CatalogRow) => SaveState;
@@ -31,13 +38,22 @@ export function useQuoteCatalog(userId: string | null): RowCatalog | null {
   useEffect(() => {
     if (!userId) return;
     let active = true;
-    loadCatalog(userId).then(loaded => { if (active) { setState(loaded.state); setItems(loaded.items); } },
+    let settled = false;
+    const show = (loaded: Awaited<ReturnType<typeof loadCatalog>>) => { if (active) { setState(loaded.state); setItems(loaded.items); } };
+    // The device copy first: a room opened right away already has the user's prices.
+    void loadLocalCatalog(userId).then(local => { if (!settled && local.state === 'ready') show(local); }, () => {});
+    loadCatalog(userId).then(loaded => { settled = true; show(loaded); },
       error => logger.warn('catalog.load_failed', { error }));
     return () => { active = false; };
   }, [userId]);
 
   const activeItems = useMemo(() => items.filter(item => item.active !== false), [items]);
-  const search = useCallback((query: string) => activeItems.length ? searchCatalog(activeItems, query, { limit: 8 }).map(toView) : null, [activeItems]);
+  const search = useCallback((query: string, limit = 8) => activeItems.length ? searchCatalog(activeItems, query, { limit }).map(toView) : null, [activeItems]);
+
+  const ranked = useMemo(() => searchCatalog(activeItems, ''), [activeItems]);
+  const entries = useMemo(() => ranked.map(toView), [ranked]);
+  const paints = useMemo(() => paintProducts(ranked), [ranked]);
+  const startPaint = useMemo(() => paintDefault(ranked), [ranked]);
 
   const use = useCallback((view: CatalogItemView) => {
     const item = items.find(entry => entry.id === view.id);
@@ -76,5 +92,6 @@ export function useQuoteCatalog(userId: string | null): RowCatalog | null {
     });
   }, [userId, state]);
 
-  return useMemo(() => state === 'ready' ? { search, pick, pickExtra, saveState, save } : null, [state, search, pick, pickExtra, saveState, save]);
+  return useMemo(() => state === 'ready' ? { search, entries, paints, paintDefault: startPaint, pick, pickExtra, saveState, save } : null,
+    [state, search, entries, paints, startPaint, pick, pickExtra, saveState, save]);
 }
