@@ -8,7 +8,8 @@ import { inlineClientInfo } from './domain/quoteArchive';
 import type { NewQuoteTarget } from './components/NewQuoteDialog';
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
+import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, type QuoteTemplate } from '../types';
+import { duplicateQuote, quoteFromTemplate } from './domain/templates';
 import AppLayout from './components/AppLayout';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { InlineStatus, Skeleton, Button } from '../components/ui';
@@ -273,18 +274,31 @@ const Workspace: React.FC = () => {
     });
   };
 
-  const handleCreateQuote = async (type: QuoteType, subject?: string) => {
+  // «Da modello» (#54) brings the template body; otherwise the company's «Documento e condizioni».
+  const startingContent = (template?: QuoteTemplate): Partial<Quote> => {
+    if (!template) return companySettings.pricingDefaults ? { pricing: companySettings.pricingDefaults } : {};
+    const { id: _id, createdAt: _created, date: _date, subject: _subject, ...body } = quoteFromTemplate(template);
+    return { pricing: companySettings.pricingDefaults, ...body };
+  };
+  const handleCreateQuote = async (type: QuoteType, subject?: string, template?: QuoteTemplate) => {
     if (!selectedClient) return;
-    const created = await createQuote(selectedClient.info.id, type, subject, undefined, companySettings.pricingDefaults);
+    const created = await createQuote(selectedClient.info.id, type, subject, undefined, startingContent(template));
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
 
   // One new-quote flow (#39, #42) from Home, the archives and the client row menu: an existing
   // client, or a new one with just the name. The router decides where the editor returns (#41).
-  const handleCreateQuoteFor = async (target: NewQuoteTarget, type: QuoteType, subject?: string) => {
+  const handleCreateQuoteFor = async (target: NewQuoteTarget, type: QuoteType, subject?: string, template?: QuoteTemplate) => {
     const clientId = target.kind === 'existing' ? target.clientId : (await createClient(inlineClientInfo(target.id, target.name))).id;
-    const created = await createQuote(clientId, type, subject, undefined, companySettings.pricingDefaults);
+    const created = await createQuote(clientId, type, subject, undefined, startingContent(template));
     setNewQuote({ open: false, clientId: null });
+    navigate({ name: 'quote', quoteId: created.id }, { force: true });
+  };
+
+  // «Duplica preventivo» (#54): same client, new number and date; status starts from draft.
+  const handleDuplicateQuote = async (clientId: string, source: Quote) => {
+    const { id: _id, createdAt: _created, date: _date, ...body } = duplicateQuote(source, { sameClient: true });
+    const created = await createQuote(clientId, source.type, body.subject, undefined, body);
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
 
@@ -381,6 +395,7 @@ const Workspace: React.FC = () => {
           preferenceScope={userId}
           onCreateQuote={handleCreateQuoteFor}
           onDeleteQuote={requestDeleteQuoteOf}
+          onDuplicateQuote={handleDuplicateQuote}
           searchTerm={searchTerm}
           setSearchTerm={setSearchTerm}
           sortOption={sortOption}
@@ -409,9 +424,10 @@ const Workspace: React.FC = () => {
           backLabel={backLabel ?? 'Clienti'}
           onBack={() => back({ force: true })}
           onEditClient={() => navigate({ name: 'client-edit', clientId: selectedClient.info.id })}
-          onCreateQuote={(type, subject) => handleCreateQuote(type, subject)}
+          onCreateQuote={(type, subject, template) => handleCreateQuote(type, subject, template)}
           onOpenQuote={openQuote}
           onDeleteQuote={requestDeleteQuote}
+          onDuplicateQuote={selectedClient ? quote => handleDuplicateQuote(selectedClient.info.id, quote) : undefined}
         />;
       case 'quote':
       case 'room':

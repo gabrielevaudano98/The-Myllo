@@ -1,7 +1,9 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Plus, Search } from 'lucide-react';
+import { AlertCircle, LayoutTemplate, Plus, Search } from 'lucide-react';
 import { Button, Dialog, InlineStatus, SegmentedControl, TextField } from '../../components/ui';
-import { QuoteType, type Client } from '../../types';
+import { QuoteType, type Client, type QuoteTemplate } from '../../types';
+import { TemplatePicker } from './TemplatePicker';
+import { useQuoteTemplates } from '../hooks/useQuoteTemplates';
 import { customerDescriptor, customerMatches, validCustomerName } from '../domain/customer';
 import { quoteDay, TYPE_LABELS } from '../domain/quoteArchive';
 import { QUOTE_TYPE_COPY } from '../domain/quoteSteps';
@@ -29,7 +31,7 @@ export interface NewQuoteDialogProps {
   /** Client sheet / row menu mode: the client is already known and not shown as a choice. */
   fixedClient?: { id: string; name: string };
   /** Creates the quote (and the client if new) and opens the editor. Rejects on failure. */
-  onCreate: (target: NewQuoteTarget, type: QuoteType, subject?: string) => Promise<void> | void;
+  onCreate: (target: NewQuoteTarget, type: QuoteType, subject?: string, template?: QuoteTemplate) => Promise<void> | void;
 }
 
 /**
@@ -51,6 +53,10 @@ export const NewQuoteDialog: React.FC<NewQuoteDialogProps> = ({ open, onClose, c
   const [failure, setFailure] = useState('');
   const [choiceError, setChoiceError] = useState('');
   const [nameError, setNameError] = useState('');
+  // «Da modello» (#54): only once the impresa has saved a template.
+  const { templates } = useQuoteTemplates(open);
+  const [template, setTemplate] = useState<QuoteTemplate | null>(null);
+  const [pickingTemplate, setPickingTemplate] = useState(false);
   const submitting = useRef(false);
   const attemptId = useRef(newId());
   const nameInput = useRef<HTMLInputElement>(null);
@@ -63,7 +69,7 @@ export const NewQuoteDialog: React.FC<NewQuoteDialogProps> = ({ open, onClose, c
   useEffect(() => {
     if (!open) return;
     setQuery(''); setNewName(''); setType(QuoteType.INTERNI); setSubject('');
-    setFailure(''); setChoiceError(''); setNameError(''); setBusy(false);
+    setFailure(''); setChoiceError(''); setNameError(''); setBusy(false); setTemplate(null); setPickingTemplate(false);
     const preset = clientId && clients.some(c => c.info.id === clientId) ? clientId : null;
     setChoice(fixedClient ? fixedClient.id : preset ?? (clients.length ? null : NEW));
     attemptId.current = newId();
@@ -105,7 +111,7 @@ export const NewQuoteDialog: React.FC<NewQuoteDialogProps> = ({ open, onClose, c
     setBusy(true);
     setFailure('');
     try {
-      await onCreate(target, type, subject.trim().slice(0, SUBJECT_MAX) || undefined);
+      await onCreate(target, type, subject.trim().slice(0, SUBJECT_MAX) || undefined, template ?? undefined);
     } catch {
       setFailure('Non riesco a creare il preventivo. I dati inseriti restano qui: controlla lo spazio disponibile e riprova.');
     } finally {
@@ -165,6 +171,18 @@ export const NewQuoteDialog: React.FC<NewQuoteDialogProps> = ({ open, onClose, c
         ) : (
           <NameField inputRef={nameInput} label="Nome del cliente" value={newName} error={nameError} autoFocus
             onChange={value => { setNewName(value); if (nameError) setNameError(''); }} />
+        ))}
+        {templates && (template ? (
+          <InlineStatus tone="info" action={<Button variant="ghost" onClick={() => setTemplate(null)}>Togli modello</Button>}>
+            Da modello: «{template.name}». I dati del cliente non vengono copiati.
+          </InlineStatus>
+        ) : pickingTemplate ? (
+          <TemplatePicker templates={templates} onUse={chosen => {
+            setTemplate(chosen); setType(chosen.quoteType); setPickingTemplate(false);
+            if (!subject.trim() && chosen.content.subject) setSubject(chosen.content.subject.slice(0, SUBJECT_MAX));
+          }} />
+        ) : (
+          <Button variant="ghost" className="new-quote__back" iconStart={<LayoutTemplate aria-hidden="true" size={18} />} onClick={() => setPickingTemplate(true)}>Da modello</Button>
         ))}
         <div className="new-quote__type">
           <SegmentedControl label="Tipo di lavoro" value={type} onChange={setType}

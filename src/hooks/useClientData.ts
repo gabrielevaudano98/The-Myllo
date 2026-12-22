@@ -2,7 +2,7 @@ import { normalizeCustomerName, validCustomerName } from '../domain/customer';
 import { creationStamp } from '../domain/quote';
 import toast from 'react-hot-toast';
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
-import { Client, ClientInfo, Quote, CompanySettings, QuoteType, Pricing } from '../../types';
+import { Client, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import * as remoteDb from '../services/db';
 import * as offline from '../services/offline';
 import { cacheQuoteDetail, fetchCompleteArchive, quoteIndexAvailable, readLocalArchiveState, readLocalQuoteIndex, readQuoteDetail } from '../services/archiveSnapshot';
@@ -470,7 +470,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
   }, [deferred, isAuthenticated, setHiddenKey, userId]);
 
   // Create quote
-  const handleCreateQuote = useCallback(async (clientId: string, type: QuoteType = QuoteType.INTERNI, subject?: string, language?: string, pricing?: Pricing) => {
+  const handleCreateQuote = useCallback(async (clientId: string, type: QuoteType = QuoteType.INTERNI, subject?: string, language?: string, extra?: Partial<Quote>) => {
     if (!isAuthenticated || !userId) throw new Error("OFFLINE_SCOPE_CHANGED");
     revision.current++;
     const quote: Quote = {
@@ -483,14 +483,14 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       subject: subject ? subject.trim().slice(0, 55) : undefined,
       customModules: [],
       pdfLanguage: language || (clients.find(c => c.info.id === clientId)?.info.pdfLanguage) || 'it',
-      // «Documento e condizioni» (0.0.4): only when the company set them; otherwise as in 0.0.3.
-      ...(pricing ? { pricing: structuredClone(pricing) } : {}),
     };
 
     if (type === QuoteType.ESTERNI || type === QuoteType.GENERICA) {
       quote.workItems = [];
       if (type === QuoteType.ESTERNI) quote.externalArea = 0;
     }
+    // 0.0.4: template body (#54) and «Documento e condizioni» (#59). Nothing set = exactly as in 0.0.3.
+    if (extra) for (const [key, value] of Object.entries(extra)) if (value !== undefined) (quote as unknown as Record<string, unknown>)[key] = structuredClone(value);
 
     await offline.stageNewQuote(clientId, quote, userId);
     const created = quoteRevision(quote);

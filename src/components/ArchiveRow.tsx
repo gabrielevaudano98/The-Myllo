@@ -1,3 +1,4 @@
+import { isQuoteShell } from '../domain/quoteIndex';
 import React, { useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { Menu, type MenuItem } from '../../components/ui';
@@ -111,9 +112,11 @@ export const QuoteCollection: React.FC<{
   onOpen: (entry: QuoteEntry) => void;
   onOpenClient?: (entry: QuoteEntry) => void;
   onDelete?: (entry: QuoteEntry) => void;
+  /** «Duplica preventivo» (#54): a new draft for the same client, prices and rooms included. */
+  onDuplicate?: (entry: QuoteEntry) => void;
   /** Slot quote-status (read only). Drafts show no chip: the list stays as in 0.0.3 until something is sent. */
   statuses?: Map<string, QuoteStatusView> | null;
-}> = ({ entries, showClient, label, sortColumn, sortDirection = 'descending', onOpen, onOpenClient, onDelete, statuses }) => {
+}> = ({ entries, showClient, label, sortColumn, sortDirection = 'descending', onOpen, onOpenClient, onDelete, onDuplicate, statuses }) => {
   const chip = (q: Quote) => {
     const view = statuses?.get(q.id);
     return view && (view.status !== 'draft' || view.archived) ? <> <QuoteStatusChip view={view} size="sm" /></> : null;
@@ -121,6 +124,7 @@ export const QuoteCollection: React.FC<{
   const wide = useMediaQuery('(min-width: 980px)');
   const items = (entry: QuoteEntry): MenuItem[] => [
     ...(showClient && onOpenClient ? [{ id: 'client', label: 'Apri cliente', onSelect: () => onOpenClient(entry) }] : []),
+    ...(onDuplicate && !isQuoteShell(entry.quote) ? [{ id: 'duplicate', label: 'Duplica preventivo', onSelect: () => onDuplicate(entry) }] : []),
     ...(onDelete ? [{ id: 'delete', label: 'Elimina preventivo', tone: 'danger' as const, separated: true, onSelect: () => onDelete(entry) }] : []),
   ];
   const sortOf = (column: 'date' | 'client' | 'amount') => sortColumn === column ? sortDirection : undefined;

@@ -2,7 +2,7 @@ import '../styles/registry.css';
 import React, { useState } from 'react';
 import { FilePlus2, FileText, Mail, Pencil, Phone, Plus } from 'lucide-react';
 import { Button, EmptyState } from '../../components/ui';
-import type { Client, QuoteType } from '../../types';
+import type { Client, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { compareQuotesNewest, money, sumMoney } from '../domain/quote';
 import { plural } from '../domain/quoteArchive';
 import { QuoteCollection } from '../components/ArchiveRow';
@@ -17,15 +17,16 @@ interface ClientDetailsProps {
   /** Name of the place "back" returns to (default the client archive). */
   backLabel?: string;
   onEditClient: () => void;
-  onCreateQuote: (type: QuoteType, subject?: string) => void | Promise<void>;
+  onCreateQuote: (type: QuoteType, subject?: string, template?: QuoteTemplate) => void | Promise<void>;
   onOpenQuote: (quoteId: string) => void;
   onDeleteQuote: (quoteId: string) => void;
+  onDuplicateQuote?: (quote: Quote) => void;
 }
 
 const telHref = (phone: string) => 'tel:' + phone.replace(/[^\d+]/g, '');
 
 /** Client sheet (#38): actionable contacts, registry data, and the client's quotes with the archive rows. */
-export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote }) => {
+export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDuplicateQuote }) => {
   const [creating, setCreating] = useState(false);
   const statuses = useQuoteStatuses();
   if (!client) return null;
@@ -82,14 +83,15 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
           ) : <>
             {quotes.length > 0 && <QuoteCollection label={'Preventivi di ' + info.name}
               entries={quotes.map(quote => ({ quote, clientId: info.id, clientName: info.name }))} statuses={statuses}
-              onOpen={entry => onOpenQuote(entry.quote.id)} onDelete={entry => onDeleteQuote(entry.quote.id)} />}
+              onOpen={entry => onOpenQuote(entry.quote.id)} onDelete={entry => onDeleteQuote(entry.quote.id)}
+              onDuplicate={onDuplicateQuote ? entry => onDuplicateQuote(entry.quote) : undefined} />}
             {unreadable.length > 0 && <div className="client-sheet__unreadable">{unreadable.map(u => <UnreadableQuoteRow key={'u' + u.id} quote={u} />)}</div>}
           </>}
         </section>
       </div>
 
       <NewQuoteDialog open={creating} onClose={() => setCreating(false)} fixedClient={{ id: info.id, name: info.name }}
-        onCreate={async (_target, type, subject) => { await onCreateQuote(type, subject); setCreating(false); }} />
+        onCreate={async (_target, type, subject, template) => { await onCreateQuote(type, subject, template); setCreating(false); }} />
     </div>
   );
 };
