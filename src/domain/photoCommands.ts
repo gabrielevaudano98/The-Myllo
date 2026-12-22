@@ -25,6 +25,13 @@ export function applyPhotoCommand(photos: RenderingPhoto[], command: PhotoComman
   }
 }
 
+/** Server copy of a photo (#61): no local bytes once it is on the private storage. */
+export function withoutUploadedBytes<T extends RenderingPhoto>(photo: T): T {
+  if (!photo || typeof photo !== 'object' || !photo.attachmentId) return photo;
+  const { blobRef: _ref, ...rest } = photo as T & { blobRef?: string };
+  return { ...rest, dataUrl: '' } as T;
+}
+
 export const MAX_PHOTO_INPUT_BYTES = 8 * 1024 * 1024;
 
 export type FileCheck = 'ok' | 'not-image' | 'too-large';

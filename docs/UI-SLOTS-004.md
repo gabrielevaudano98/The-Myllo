@@ -249,7 +249,7 @@ export interface SaveToCatalogButtonProps {
 ### `photos` — foto con stato di caricamento
 
 ```ts
-export type UploadState = 'local' | 'queued' | 'waiting-network' | 'uploading' | 'ready' | 'failed';
+export type UploadState = 'local' | 'queued' | 'waiting-network' | 'uploading' | 'ready' | 'failed' | 'deleted';
 
 export interface AttachmentView {
   id: string;
@@ -275,6 +275,7 @@ export interface AttachmentUploaderProps {
   onVisibilityChange: (id: string, visibility: 'client' | 'internal') => void;
   onRemove: (id: string) => void;
   onRetry: (id: string) => void;
+  onOpen?: (id: string) => void;
   onReorder?: (ids: string[]) => void;
   disabled?: boolean;
 }
@@ -287,7 +288,8 @@ export interface AttachmentThumbProps {
 ```
 
 - **Posizione.** Dentro la disclosure note e foto della stanza (foto del sopralluogo, predefinito «Solo per te») e nella sezione rendering (predefinito «Visibile al cliente»).
-- **Stati.** Miniatura con etichetta: «In caricamento 40%», «In attesa di rete», «Caricata», «Non caricata — Riprova». Nessuna foto bloccante: l'editor resta usabile durante 20 caricamenti. Quota: «Hai usato 1,2 GB di 5 GB».
+- **Stati.** Miniatura con etichetta: «In caricamento 40%», «In attesa di rete», «Caricata», «Non caricata — Riprova», «In coda», «Solo su questo dispositivo», «Eliminata». Nessuna foto bloccante: l'editor resta usabile durante 20 caricamenti. Quota: «Hai usato 1,2 GB di 5 GB».
+- **Montaggio (P3-A).** `thumbUrl` è un URL `blob:` o firmato, non un data URL (con 20 foto blocca il rendering). La sincronizzazione è `startPhotoSync` di `src/services/attachments/migrator.ts` (passare `isBusy`/`onBusyLink` per il preventivo aperto); le foto nuove si preparano con `preparePhotos` e si aggiungono al documento; prima del PDF si chiama `resolvePdfImages(quote, pdfImageSources(userId))`.
 - **Vuoto/nascosto.** Nessuna foto → solo «Aggiungi foto» (fotocamera o galleria). `storageAvailable` falso → comportamento di oggi.
 - **Barra superiore.** Il conteggio della coda («3 foto in caricamento») entra nel testo dell'indicatore di sincronizzazione **esistente** (vedi `header-*`), non in un nuovo badge.
 - **Principi.** Offline è normale: la foto è salvata sul telefono e si carica dopo.

@@ -25,14 +25,21 @@ const usesV2Row = (row: unknown, billingKey: 'billing' | 'type') =>
  * Version a quote must be stored with, computed per document (#59):
  * - 1 for everything a 0.0.3 build prices the same way (all 0.0.3 documents);
  * - 2 as soon as the document has `pricing` (VAT, discount %, «arrotonda a», deposit, validity),
- *   a row with an `optional` flag or a `per_m` / `per_piece` unit.
+ *   a row with an `optional` flag or a `per_m` / `per_piece` unit, or a photo with `attachmentId` /
+ *   `visibility` (#61).
  * The checks look at the presence of the keys, not their values (`optional: false` counts), so a
  * document never steps back to 1 when an option is switched off again: the editor keeps the keys.
  * Switching a unit back to m²/a corpo/ore is the only way back to 1, and that document then prices
  * identically in a 0.0.3 build.
  */
+// #61: a 0.0.3 build would print an internal photo, or lose a photo whose bytes left quote_data.
+const usesV2Photos = (photos: unknown) => Array.isArray(photos)
+  && photos.some(photo => isPlainObject(photo) && (photo.attachmentId !== undefined || photo.visibility !== undefined));
+
 export function requiredQuoteSchemaVersion(quote: unknown): 1 | 2 {
   if (!isPlainObject(quote)) return 1;
+  if (usesV2Photos(quote.renderingPhotos)) return 2;
+  if (Array.isArray(quote.rooms) && quote.rooms.some(room => isPlainObject(room) && usesV2Photos(room.referencePhotos))) return 2;
   if (quote.pricing !== undefined && quote.pricing !== null) return 2;
   if (Array.isArray(quote.workItems) && quote.workItems.some(item => usesV2Row(item, 'billing'))) return 2;
   if (Array.isArray(quote.rooms) && quote.rooms.some(room => isPlainObject(room) && Array.isArray(room.extras)

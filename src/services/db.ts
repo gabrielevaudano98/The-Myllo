@@ -3,6 +3,7 @@ import { Client, ClientInfo, Quote } from '../../types';
 import { classifyRemoteError, CREATE_CONTENT_CONFLICT, REVISION_CONFLICT } from '../domain/syncRetry';
 import { mapClientRows, quoteSchemaVersionForWrite } from './contracts/records';
 import { TRASH_RETENTION_DAYS } from '../domain/trash';
+import { withoutUploadedBytes } from '../domain/photoCommands';
 import { activeRole, insertWorkspace, rowScope, type RowScope } from './workspace';
 
 export { rowScope };
@@ -263,8 +264,12 @@ const sanitizeQuoteForDb = (quote: Quote): Quote & { schemaVersion: number } => 
     };
   });
 
+  // #61: once the private storage confirmed a rendering, its bytes leave quote_data.
+  const renderingPhotos = quote.renderingPhotos?.map(withoutUploadedBytes);
+
   return {
     ...quote,
+    ...(renderingPhotos ? { renderingPhotos } : {}),
     // Per document (#59): 0.0.3 documents stay at 1, documents using the new pricing get 2;
     // never below the stored version (ADR 0012 §6, guard MY426 of 0005).
     schemaVersion: quoteSchemaVersionForWrite(quote),

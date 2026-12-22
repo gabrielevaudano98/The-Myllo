@@ -176,3 +176,14 @@ test('storage report and cleanup remove only recoverable blobs (#107)', async ()
   assert.equal(after.classification.localOnly.count, 1);
   assert.equal(after.estimate, null);
 });
+
+test('a photo already on the private storage keeps its local bytes through saves (#61)', { skip: !hasBlobs }, async () => {
+  const scope = 'photo-attachment';
+  await offline.setUserScope(scope);
+  await offline.saveClient({ id: 'c', name: 'Client' }, scope);
+  const linked = { ...photo(3, 's'), attachmentId: '11111111-1111-5111-8111-111111111111' };
+  await offline.stageQuote('c', { ...quoteWith([]), renderingPhotos: [linked] }, scope);
+  await offline.sweepBlobs(scope);
+  assert.equal((await readAll(scope, 'blobs')).length, 1, 'never removed automatically');
+  assert.equal((await offline.getAllClientsWithQuotes(scope))[0].quotes[0].renderingPhotos[0].dataUrl, linked.dataUrl);
+});

@@ -969,6 +969,13 @@ const replaceRecords = async (archive: CompleteArchive, userId: string, isCurren
                   else if (!photo.dataUrl && local?.blobRef) (photo as any).blobRef = local.blobRef;
                 }
               }
+              // #61: renderings on the private storage come back without bytes; keep the local ones.
+              for (const photo of (q.renderingPhotos ?? []) as any[]) {
+                if (!photo.attachmentId || photo.dataUrl) continue;
+                const local = previous?.renderingPhotos?.find(p => p.id === photo.id) as any;
+                if (local?.dataUrl) photo.dataUrl = local.dataUrl;
+                else if (local?.blobRef) photo.blobRef = local.blobRef;
+              }
               // The archive copy is the server's: remember its revision (#30).
               const synced = quoteRevision(q);
               quotes.put({id: q.id, client_id: info.id, quote_data: q, ...(synced ? { synced } : {})});

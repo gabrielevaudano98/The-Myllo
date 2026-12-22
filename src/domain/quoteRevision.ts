@@ -16,13 +16,15 @@ function stripPhotoBytes(photo: unknown): unknown {
   return Object.fromEntries(Object.entries(photo).filter(([key]) => !PHOTO_BYTES.has(key)));
 }
 
-// db.sanitizeQuoteForDb keeps only id and name of reference photos and drops
-// an empty list: apply the same reduction on every side.
+// db.sanitizeQuoteForDb drops the bytes of reference photos and an empty list: compare id, name and
+// the #61 sync fields (absent on 0.0.3 documents, so their revision is unchanged) on every side.
+const PHOTO_FIELDS = ['id', 'name', 'attachmentId', 'visibility', 'caption'] as const;
 function projectRoom(room: unknown): unknown {
   if (!room || typeof room !== 'object' || Array.isArray(room)) return room;
   const photos = (room as { referencePhotos?: unknown }).referencePhotos;
   const reduced = Array.isArray(photos) && photos.length
-    ? photos.map(photo => photo && typeof photo === 'object' ? { id: (photo as { id?: unknown }).id, name: (photo as { name?: unknown }).name } : photo)
+    ? photos.map(photo => photo && typeof photo === 'object'
+      ? Object.fromEntries(PHOTO_FIELDS.map(key => [key, (photo as Record<string, unknown>)[key]])) : photo)
     : undefined;
   return { ...room, referencePhotos: reduced };
 }
