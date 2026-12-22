@@ -57,7 +57,10 @@
       "id": "neon-migrations",
       "kind": "owner",
       "status": "pending-owner",
-      "owner": "migrazioni su Neon (branch di prova, poi OK)"
+      "owner": "migrazioni su Neon (branch di prova, poi OK)",
+      "evidence": "docs/NEON-BRANCH-TEST-004.md",
+      "date": "2026-12-22",
+      "note": "Provate su branch temporaneo: applicazione, isolamento e ritorno indietro ok; difetto bloccante nella 0006 (inserimento allegati). Da correggere e riprovare, poi OK del proprietario"
     },
     {
       "id": "provider-settings",
@@ -224,9 +227,9 @@
         {
           "id": "C4",
           "text": "Migrazione dello storico verificata sui dati di produzione (0004)",
-          "status": "pending-owner",
-          "owner": "migrazioni su Neon (branch di prova, poi OK)",
-          "evidence": "database/tests/0004_workspaces.sql @ ffe87f3"
+          "status": "passed",
+          "evidence": "docs/NEON-BRANCH-TEST-004.md §2 (copia dei dati di produzione su branch; non applicata in produzione)",
+          "date": "2026-12-22"
         },
         {
           "id": "C5",
@@ -412,9 +415,10 @@
         {
           "id": "C1",
           "text": "Accesso tra imprese negato; formato e dimensione; rete interrotta; nessuna foto locale persa; PDF",
-          "status": "passed",
+          "status": "planned",
           "evidence": "tests/attachments-api.test.mjs, tests/attachments-queue.test.mjs, tests/attachments-migration.test.mjs, tests/browser/attachments.spec.ts @ ffe87f3",
-          "date": "2026-12-22"
+          "date": "2026-12-22",
+          "note": "su Neon l’inserimento degli allegati fallisce (0006, docs/NEON-BRANCH-TEST-004.md §1); i test locali non lo rilevano"
         },
         {
           "id": "C2",
