@@ -9,13 +9,14 @@ In produzione si applicano seguendo [docs/MIGRATION-RUNBOOK-004.md](../../docs/M
 | --- | --- | --- | --- | --- |
 | 0002 | `0002_quote_deliveries` | registro invii | - | esistente |
 | 0003 | `0003_trash_and_revisions` | cestino e revisioni tecniche | - | esistente |
-| 0004 | `0004_workspaces` | imprese, membri, inviti, `workspace_id` con backfill, policy sostituite | 1 | da fare |
-| 0005 | `0005_revisions_status` | numerazione per impresa, stato del preventivo, revisioni immutabili | 1 | da fare |
-| 0006 | `0006_attachments` | allegati | 1 | da fare |
-| 0007 | `0007_catalog_templates` | listino e modelli | 2 | da fare |
-| 0008 | `0008_client_area_delivery` | area cliente pubblica (link, risposte, limite persistente, ruolo `myllo_public`); invii con P2-B | 2 | parte pubblica fatta |
-| 0009 | `0009_quote_index` | colonne e indici per liste e ricerca | 2 | da fare |
-| 0010 | `0010_follow_up` | promemoria, export, eliminazione impresa | 3 | da fare |
+| 0004 | `0004_workspaces` | imprese, membri, inviti, `workspace_id` con backfill, policy sostituite | 1 | in repo, non applicata |
+| 0005 | `0005_revisions_status` | numerazione per impresa, stato del preventivo, revisioni immutabili | 1 | in repo, non applicata |
+| 0006 | `0006_attachments` | allegati | 1 | in repo, non applicata |
+| 0007 | `0007_catalog_templates` | listino e modelli | 2 | in repo, non applicata |
+| 0008 | `0008_client_area_delivery` | area cliente pubblica (link, risposte, limite persistente, ruolo `myllo_public`) | 2 | in repo, non applicata |
+| 0009 | `0009_delivery_events` | eventi di consegna deduplicati, limite invii persistente per impresa | 2 | in repo, non applicata |
+| 0010 | `0010_quote_index` | colonne e indici per liste e ricerca | 2 | da fare |
+| 0011 | `0011_follow_up` | promemoria, export, eliminazione impresa | 3 | da fare |
 
 Un numero non si riusa e non si salta avanti senza aggiornare questa tabella. Non esiste una 0013 "contract":
 la 0004 sostituisce subito le policy.
