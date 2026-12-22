@@ -49,6 +49,8 @@ test('1 · imbianchino da solo, offline: il PDF parte su WhatsApp senza passaggi
 test('2 · collaboratore: aggiunge una voce da «I miei prezzi» con il prezzo dell’impresa', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?catalog=1');
   await phase(page, /^2 Lavori/).click();
+  // Opening a step moves the focus to its title two frames later: typing before that would close the list.
+  await expect(page.locator('#quote-step-title')).toBeFocused();
   const search = page.getByRole('combobox', { name: 'Aggiungi voce' });
   await search.fill('idro');
   await expect(page.getByRole('listbox', { name: 'I miei prezzi' }).getByRole('option').first()).toContainText('Idropittura lavabile');

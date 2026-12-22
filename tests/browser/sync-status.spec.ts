@@ -111,8 +111,13 @@ test('queue status distinguishes unreadable, waiting, replay error and confirmed
   await strip.getByRole('button', { name: 'Riprova verifica' }).click();
   await expect(strip).toHaveAttribute('data-sync-state', 'offline');
   await expect(live).toContainText('2 modifiche da sincronizzare.');
-  const lastCertain = await strip.locator('time').getAttribute('datetime');
-  expect(lastCertain).toBeTruthy();
+  // The retry reads the queue twice (before and after the replay attempt): take the time once it has settled.
+  let lastCertain: string | null = null;
+  await expect.poll(async () => {
+    const previous = lastCertain;
+    lastCertain = await strip.locator('time').getAttribute('datetime');
+    return !!lastCertain && lastCertain === previous;
+  }, { intervals: [300] }).toBe(true);
   expect(await live.evaluate(node => node === window.syncStatusProbe.liveNode)).toBe(true);
 
   // A subsequent failure must retain the timestamp of the last certain local

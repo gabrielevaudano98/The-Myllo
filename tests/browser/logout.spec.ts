@@ -48,3 +48,18 @@ test('a failed server sign-out does not pretend the user is logged out', async (
   await page.waitForTimeout(300);
   await expect(page.getByRole('heading', { name: 'Sessione synthetic' })).toBeVisible();
 });
+
+test('«Esci senza salvare» gives up the unsaved work and asks only once', async ({ page }) => {
+  let browserQuestions = 0;
+  page.on('dialog', dialog => { browserQuestions++; void dialog.accept(); });
+  await signIn(page);
+  await page.getByRole('button', { name: 'Modifica' }).click();
+  await page.getByRole('button', { name: 'Esci dall’account' }).click();
+  expect(await page.evaluate(() => sessionStorage.getItem('draft-given-up'))).toBeNull();
+  await page.getByRole('button', { name: 'Esci senza salvare' }).click();
+  await expect(page.getByRole('button', { name: 'Accedi', exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('signed-out-calls'))).toBe('1');
+  expect(await page.evaluate(() => sessionStorage.getItem('draft-given-up'))).toBe('yes');
+  await page.waitForTimeout(300);
+  expect(browserQuestions).toBe(0);
+});

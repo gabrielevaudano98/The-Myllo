@@ -130,6 +130,12 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
   font-size: var(--text-small); text-align: start; white-space: normal;
   opacity: 0; visibility: hidden; transform: translateY(-2px);
 }
+/* Sign-out closes the row; the sync panel is narrower by its width, so it fits a phone. */
+.workspace-header .workspace-exit { flex: 0 0 auto; margin-inline-start: calc(var(--space-2) * -1); margin-inline-end: -6px; color: var(--color-ink-muted); }
+.workspace-sync:has(+ .workspace-exit) { margin-inline-end: 0; }
+/* Phones: the nav is docked at the bottom, so the free space goes before the two icons. */
+@media (max-width: 599px) { .workspace-sync:has(+ .workspace-exit) { margin-inline-start: auto; } }
+.workspace-sync:has(+ .workspace-exit) .workspace-sync-panel { max-width: min(340px, calc(100vw - 32px - var(--size-target))); }
 .workspace-sync-panel > strong { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .workspace-sync[data-open="true"] .workspace-sync-panel {
   opacity: 1; visibility: visible; transform: none;

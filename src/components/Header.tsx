@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import React from 'react';
 import { AlertCircle, CheckCircle2, Clock3, CloudOff, RefreshCw } from 'lucide-react';
 import { AppNav, navSections } from './AppNav';
+import { SignOutButton } from './SignOutButton';
 import type { Section } from '../navigation/routes';
 
 /* The mark: an "M" written in one go like a signature on a quote. Rising strokes are wide like a
@@ -279,7 +280,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
   return <header className="mast workspace-header"><div className="workspace-header-inner"><Brand/>
     {onNavigate ? <AppNav section={section} onNavigate={onNavigate}/>
       : <span className="workspace-section">{navSections.find(item => item.id === section)?.label}</span>}
-  {/* Every sync state is one icon at the end of the header. Nothing takes a row
+  {/* Every sync state is one icon near the end of the header (sign-out is last). Nothing takes a row
       of its own: details and actions open from the icon (tap, click, Enter)
       and quiet states also show them on hover. */}
   <div ref={rootRef} className="workspace-sync" data-sync-state={state} data-sync-tone={quiet ? 'quiet' : 'attention'} data-open={open ? 'true' : 'false'}>
@@ -316,6 +317,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
       </ul>}
     </div>
   </div>
+  {userId && <SignOutButton variant="icon" className="workspace-exit" />}
   </div>
   </header>;
 }

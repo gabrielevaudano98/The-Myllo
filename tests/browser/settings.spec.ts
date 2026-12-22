@@ -100,18 +100,39 @@ test('«Esci senza salvare» from the navigation discards the draft; «Gestisci 
 });
 
 
-test('sign-out is one tap from the top of Settings and asks only with unsaved changes', async ({ page }) => {
-  await page.goto('/tests/visual/regression.html?view=settings&signout=fail');
-  const exit = page.getByRole('button', { name: 'Esci dall’account' });
-  await expect(exit).toHaveCount(1);
-  await expect(exit).toBeInViewport({ ratio: 1 });
-  await exit.click();
-  await expect(page.getByRole('alertdialog')).toHaveCount(0);
-  await expect(page.getByText('Non è stato possibile uscire. Controlla la connessione e riprova.')).toBeInViewport();
-  await expect(exit).toBeEnabled();
+test('sign-out: icon at the end of the header and button in Account; asks only with unsaved changes', async ({ page }) => {
+  await page.goto('/tests/visual/regression.html?view=settings-router&signout=fail#/impostazioni');
+  const icon = page.locator('.workspace-header').getByRole('button', { name: 'Esci dall’account' });
+  await expect(icon).toBeInViewport({ ratio: 1 });
+  const box = (await icon.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  const sync = (await page.locator('.workspace-header .workspace-sync-trigger').boundingBox())!;
+  expect(box.x - (sync.x + sync.width)).toBeGreaterThanOrEqual(0);
+  expect(box.x - (sync.x + sync.width)).toBeLessThanOrEqual(16); // the two icons sit together at the end
+  if (page.viewportSize()!.width >= 600) expect(box.x).toBeGreaterThan((await page.getByRole('link', { name: 'Impostazioni' }).boundingBox())!.x);
+  // The sync panel still fits the screen beside the new icon.
+  await page.locator('.workspace-header .workspace-sync-trigger').click();
+  const panel = (await page.locator('.workspace-sync-panel').boundingBox())!;
+  expect(panel.x).toBeGreaterThanOrEqual(0);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.keyboard.press('Escape');
+
+  const failed = page.getByRole('alertdialog', { name: 'Non è stato possibile uscire' });
+  const unsaved = page.getByRole('alertdialog', { name: 'Uscire senza salvare?' });
+  for (const exit of [icon, page.locator('#account').getByRole('button', { name: 'Esci dall’account' })]) {
+    await exit.click();
+    await expect(unsaved).toHaveCount(0);
+    await failed.getByRole('button', { name: 'Chiudi', exact: true }).last().click();
+    await expect(failed).toBeHidden();
+    await expect(exit).toBeEnabled();
+  }
   await page.getByRole('textbox', { name: /Ragione sociale/ }).fill('Bottega in modifica');
-  await exit.click();
-  await expect(page.getByRole('alertdialog', { name: 'Uscire senza salvare?' })).toBeVisible();
+  await icon.click();
+  await unsaved.getByRole('button', { name: 'Continua a modificare' }).click();
+  await expect(page.getByRole('textbox', { name: /Ragione sociale/ })).toHaveValue('Bottega in modifica');
+  await icon.click();
+  await unsaved.getByRole('button', { name: 'Esci senza salvare' }).click();
+  await expect(failed).toBeVisible();
 });
 
 test('slow local write and full storage never report a false save; retry retains the form', async ({ page }) => {
