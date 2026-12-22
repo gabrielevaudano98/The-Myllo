@@ -35,6 +35,10 @@ export interface PricingSummaryProps {
 type Regime = VatSetting['mode'];
 type RateChoice = '22' | '10' | '4' | 'other';
 
+// Typed once outside JSX: the dev component tagger cannot parse JSX type arguments.
+const RateControl = SegmentedControl<RateChoice>;
+const KindControl = SegmentedControl<'amount' | 'percent'>;
+
 const euros = (amountCents: number) => money(amountCents / 100);
 const fromEuros = (value: number) => (Number.isFinite(value) ? cents(value) : 0);
 const isPreset = (rate: number | undefined) => VAT_PRESETS.some(preset => preset === rate);
@@ -100,7 +104,7 @@ export function PricingPanel({ value, totals, defaults, onChange, errors = {}, r
               { value: 'forfettario', label: 'Senza IVA — regime forfettario' },
             ]} />
           {vat.mode === 'rate' && <>
-            <SegmentedControl<RateChoice> label="Aliquota" value={rateChoice} onChange={setRate}
+            <RateControl label="Aliquota" value={rateChoice} onChange={setRate}
               options={[{ value: '22', label: '22%' }, { value: '10', label: '10%' }, { value: '4', label: '4%' }, { value: 'other', label: 'Altra' }]} />
             {rateChoice === 'other' && <NumberField label="Altra aliquota" unit="%" unitName="per cento"
               value={vat.ratePct ?? Number.NaN} onChange={rate => set({ vat: { mode: 'rate', ratePct: rate } })} />}
@@ -117,7 +121,7 @@ export function PricingPanel({ value, totals, defaults, onChange, errors = {}, r
         <fieldset className="pricing__group" disabled={readOnly}>
           <legend className="pricing__legend">Sconto e arrotondamento</legend>
           <div className="pricing__row">
-            <SegmentedControl<'amount' | 'percent'> label="Sconto in" value={discountKind}
+            <KindControl label="Sconto in" value={discountKind}
               onChange={kind => set({ discount: kind === 'amount' ? { kind, cents: 0 } : { kind, pct: 0 } })}
               options={[{ value: 'amount', label: '€' }, { value: 'percent', label: '%' }]} />
             {discountKind === 'percent'
@@ -137,7 +141,7 @@ export function PricingPanel({ value, totals, defaults, onChange, errors = {}, r
         <fieldset className="pricing__group" disabled={readOnly}>
           <legend className="pricing__legend">Pagamento e validità</legend>
           <div className="pricing__row">
-            <SegmentedControl<'percent' | 'amount'> label="Acconto in" value={depositKind}
+            <KindControl label="Acconto in" value={depositKind}
               onChange={kind => setPayment(kind === 'amount'
                 ? { depositCents: totals.depositCents ?? 0, depositPct: undefined }
                 : { depositPct: value.payment?.depositPct ?? defaults.payment?.depositPct ?? 30, depositCents: undefined })}

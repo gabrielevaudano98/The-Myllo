@@ -120,7 +120,7 @@ test('summary: edit links return to the right step and the PDF is one action awa
   await page.getByRole('button', { name: 'Crea PDF' }).click();
   await expect(page.getByRole('dialog', { name: 'Lingua e opzioni PDF' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await summary.getByRole('button', { name: 'Invia per email' }).click();
+  await summary.getByRole('button', { name: 'Email', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Lingua e opzioni PDF' })).toBeVisible();
 });
 
