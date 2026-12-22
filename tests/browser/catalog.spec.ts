@@ -78,6 +78,8 @@ test('guided start: tick the works, correct the prices, save them all at once', 
   await expect(dialog.getByRole('checkbox', { name: 'Tinteggiatura' })).toBeChecked();
   await expect(dialog.getByRole('checkbox', { name: 'Sigma Contour' })).not.toBeChecked();
   await clean(page);
+  // The name keeps readable room beside or above its price, on the narrowest phone too.
+  for (const row of await dialog.locator('.catalog-starter__row .catalog-check').all()) expect((await row.boundingBox())!.width).toBeGreaterThan(130);
   const price = dialog.getByRole('textbox', { name: 'Prezzo Tinteggiatura, euro al metro quadrato' });
   await price.fill('nove');
   await expect(dialog.getByRole('button', { name: /^Salva/ })).toBeDisabled();

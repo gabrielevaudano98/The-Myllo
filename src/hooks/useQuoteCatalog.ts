@@ -50,9 +50,10 @@ export function useQuoteCatalog(userId: string | null): RowCatalog | null {
   const activeItems = useMemo(() => items.filter(item => item.active !== false), [items]);
   const search = useCallback((query: string, limit = 8) => activeItems.length ? searchCatalog(activeItems, query, { limit }).map(toView) : null, [activeItems]);
 
-  const entries = useMemo(() => searchCatalog(activeItems, '').map(toView), [activeItems]);
-  const paints = useMemo(() => paintProducts(searchCatalog(activeItems, '')), [activeItems]);
-  const startPaint = useMemo(() => paintDefault(searchCatalog(activeItems, '')), [activeItems]);
+  const ranked = useMemo(() => searchCatalog(activeItems, ''), [activeItems]);
+  const entries = useMemo(() => ranked.map(toView), [ranked]);
+  const paints = useMemo(() => paintProducts(ranked), [ranked]);
+  const startPaint = useMemo(() => paintDefault(ranked), [ranked]);
 
   const use = useCallback((view: CatalogItemView) => {
     const item = items.find(entry => entry.id === view.id);
