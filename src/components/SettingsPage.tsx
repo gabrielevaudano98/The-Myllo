@@ -76,6 +76,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
   // The in-memory draft follows the edits (it survives the «Gestisci moduli» round trip) until
   // the user chooses to leave without saving: from then on nothing writes it back.
   const discarded = useRef(false);
+  // Still here after a failed sign-out: an edit made from now on is a new draft.
+  useEffect(() => { discarded.current = false; }, [edits]);
   useEffect(() => { if (!discarded.current) draftStore.set(accountId, dirty); });
   const discardDraft = () => { discarded.current = true; draftStore.discard(accountId); };
   useEffect(() => {

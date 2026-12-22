@@ -29,11 +29,11 @@ export function isLeaveBlocked(): boolean {
 }
 
 /**
- * Dispatched on window when the user confirms «Esci senza salvare» in the router's leave
- * dialog: screens that keep an in-memory draft across navigations discard it.
+ * Dispatched on window when the user confirms «Esci senza salvare» (router leave dialog or
+ * sign-out): screens that keep an in-memory draft across navigations discard it.
  */
 export const LEAVE_DISCARD_EVENT = 'myllo:leave-discard';
-const announceDiscard = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(LEAVE_DISCARD_EVENT)); };
+export const announceDiscard = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(LEAVE_DISCARD_EVENT)); };
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const mainElement = () => document.getElementById('workspace-main');

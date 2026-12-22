@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { authClient as neonAuth, onAuthStateChange } from '../services/auth';
 import { activeWorkspaceId, readWorkspaces, refreshWorkspaces, subscribeWorkspaces, userScope } from '../services/workspace';
@@ -150,10 +151,16 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (result.error) throw result.error;
       generation.current++;
       rememberIdentity(null);
-      setOfflineUserId(null);
-      setSession(null);
-      setSessionError(false);
-      setIsLoading(false);
+      // The sign-in page must not see the address of the document just left.
+      window.history.replaceState(null, '', window.location.pathname);
+      // Close the workspace before the reload: a screen with unsaved work, already confirmed,
+      // would otherwise make the browser ask a second time.
+      flushSync(() => {
+        setOfflineUserId(null);
+        setSession(null);
+        setSessionError(false);
+        setIsLoading(false);
+      });
       // Reload the app after confirmed server logout to discard in-memory
       // data and SDK caches without deleting per-user offline drafts.
       window.location.replace(window.location.pathname);

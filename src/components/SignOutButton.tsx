@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { Button, Dialog, IconButton } from '../../components/ui';
 import { useSession } from '../contexts/SessionContext';
-import { isLeaveBlocked } from '../navigation/useWorkspaceRouter';
+import { announceDiscard, isLeaveBlocked } from '../navigation/useWorkspaceRouter';
 
 const LABEL = 'Esci dall’account';
 
@@ -37,7 +37,7 @@ export function SignOutButton({ variant, disabled, className }: SignOutButtonPro
         description="Le modifiche non salvate in questa schermata andranno perse."
         footer={<>
           <Button variant="outline" data-autofocus onClick={close}>Continua a modificare</Button>
-          <Button variant="danger-solid" onClick={() => void run()}>Esci senza salvare</Button>
+          <Button variant="danger-solid" onClick={() => { announceDiscard(); void run(); }}>Esci senza salvare</Button>
         </>} />
       <Dialog open={ask === 'failed'} onClose={close} role="alertdialog" variant="sheet" title="Non è stato possibile uscire"
         description="Sei ancora dentro il tuo account. Controlla la connessione e riprova."
