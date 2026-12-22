@@ -75,7 +75,7 @@ export function buildQuoteView(payload: PublicQuotePayload): QuoteView {
   const locale = lang === 'it' ? 'it-IT' : 'en-GB';
   const money = (cents: number) => formatMoney(cents / 100, locale);
   const pl = (key: string, values?: Record<string, string>) => pricingLabel(lang, key, values);
-  const unitLabel = (billing: string) => billing === 'per_sqm' ? 'mq' : billing === 'per_hour' ? 'h' : billing === 'per_m' ? pl('UOM_M')
+  const unitLabel = (billing: string) => billing === 'per_sqm' ? label(lang, 'unitSqm') : billing === 'per_hour' ? 'h' : billing === 'per_m' ? pl('UOM_M')
     : billing === 'per_piece' ? pl('UOM_PIECE') : lang === 'it' ? 'a corpo' : 'lump sum';
   const quantity = (line: { qty: number; billing: string; price: number }) =>
     label(lang, 'qtyAt', { qty: formatNumber(line.qty, locale), unit: unitLabel(line.billing), price: formatMoney(line.price, locale, 4) });
@@ -137,7 +137,7 @@ export function buildQuoteView(payload: PublicQuotePayload): QuoteView {
   }
 
   const company = payload.company ?? {};
-  const fiscal = [text(company.vat) && `P. IVA ${text(company.vat)}`, text(company.cf) && text(company.cf) !== text(company.vat) && `C.F. ${text(company.cf)}`].filter(Boolean).join(' · ');
+  const fiscal = [text(company.vat) && `${label(lang, 'vatNo')} ${text(company.vat)}`, text(company.cf) && text(company.cf) !== text(company.vat) && `${label(lang, 'taxCode')} ${text(company.cf)}`].filter(Boolean).join(' · ');
   const validUntil = payload.revision.validUntil ?? breakdown.validUntil;
 
   return {
