@@ -53,7 +53,9 @@ export interface PdfGenerationOptions {
   translationCache?: Map<string, string>;
 }
 
-export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean, excludeQr?: boolean, imageSelection?: PdfImageSelection, imageOptimization?: { maxDimension: number; quality: number } } & PdfGenerationOptions): Promise<jsPDF> => {
+export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean, excludeQr?: boolean, imageSelection?: PdfImageSelection, imageOptimization?: { maxDimension: number; quality: number };
+  /** false: the professional's texts are printed as written (the customer page has no translation service). */
+  translate?: boolean } & PdfGenerationOptions): Promise<jsPDF> => {
   const signal = options?.signal;
   const throwIfAborted = () => { if (signal?.aborted) throw new TranslationAbortError(); };
   throwIfAborted();
@@ -153,7 +155,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
 
   const translations = new Map<string, Promise<string>>();
   const safeTranslate = (text?: string) => {
-    if (!text || lang === 'it') return Promise.resolve(text || '');
+    if (!text || lang === 'it' || options?.translate === false) return Promise.resolve(text || '');
     let pending = translations.get(text);
     if (!pending) {
       pending = translate(text);
