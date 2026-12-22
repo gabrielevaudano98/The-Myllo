@@ -6,7 +6,9 @@ import { readFileSync } from 'node:fs';
 // are added on top: Vite's inline HMR/refresh preamble, its websocket, and
 // upgrade-insecure-requests removed because the test server is plain http.
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
-const production: string = vercel.headers[0].headers.find((h: { key: string }) => h.key === 'Content-Security-Policy' || h.key === 'Content-Security-Policy-Report-Only').value;
+// The global entry (source "/(.*)") carries the CSP; other entries (/sw.js, /c) come before it.
+const globalHeaders = vercel.headers.find((e: { source: string }) => e.source === '/(.*)').headers;
+const production: string = globalHeaders.find((h: { key: string }) => h.key === 'Content-Security-Policy' || h.key === 'Content-Security-Policy-Report-Only').value;
 const devCsp = production
   .replace(/;?\s*upgrade-insecure-requests/, '')
   .replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
