@@ -35,7 +35,7 @@ export const PRICING_LABELS: Record<string, Record<string, string>> = {
     TOTAL: 'Total',
     VAT_INCLUDED_SHORT: 'VAT {rate}% included',
     VAT_EXCLUDED_SHORT: 'VAT excluded',
-    VAT_FORFETTARIO_SHORT: 'No VAT (flat-rate scheme)',
+    VAT_FORFETTARIO_SHORT: 'VAT-exempt flat-rate scheme',
     VALID_UNTIL: 'Valid until',
     DEPOSIT: 'Deposit on acceptance',
     DEPOSIT_PCT: 'Deposit on acceptance ({pct}%)',
