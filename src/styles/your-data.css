@@ -1,0 +1,16 @@
+/* Import/export and «I tuoi dati» (#65, #63). Tokens only; 44 px targets; dark theme through tokens. */
+.your-data { display: grid; gap: var(--space-5, 1.5rem); width: 100%; max-width: 48rem; margin: 0 auto; min-width: 0; align-content: start; }
+.your-data h1 { margin: 0; font-family: var(--font-heading, Georgia, serif); font-size: var(--text-title, 1.5rem); color: var(--color-ink); }
+.your-data section { display: grid; gap: var(--space-3); min-width: 0; }
+.your-data h2 { margin: 0; font-size: var(--text-lead); font-weight: var(--weight-semibold); color: var(--color-ink); }
+.your-data h3 { margin: 0; font-size: var(--text-body); font-weight: var(--weight-semibold); color: var(--color-ink); }
+.your-data p { margin: 0; color: var(--color-ink); overflow-wrap: anywhere; }
+.your-data .your-data__muted { font-size: var(--text-small); color: var(--color-ink-muted); }
+.your-data ul { margin: 0; padding-left: 1.25rem; font-size: var(--text-small); color: var(--color-ink); overflow-wrap: anywhere; }
+.your-data__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.your-data__file { display: block; width: 100%; min-height: 44px; margin-top: var(--space-2); padding-block: 0.5rem; color: var(--color-ink); }
+.your-data__file:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.your-data__columns { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+.your-data__duplicates { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.your-data .your-data__duplicates { padding-left: 0; }
+.your-data__duplicates li { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface); min-width: 0; }

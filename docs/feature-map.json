@@ -8,7 +8,7 @@
     },
     "clients": {
       "owner": "Terra (UX) + Sol",
-      "files": ["^src/components/ClientForm", "^src/components/ArchiveRow", "^src/pages/(ClientDetails|Dashboard|TrashScreen)\\.tsx$", "^src/hooks/useClientData", "^src/domain/(clientSort|customer|deferredDeletion|deleteConfirmation|trash)\\.ts$", "^src/services/(archiveSnapshot|archiveContract)\\.ts$", "^src/services/contracts/", "^src/pages/ImportExportScreen\\.tsx$"]
+      "files": ["^src/components/ClientForm", "^src/components/ArchiveRow", "^src/pages/(ClientDetails|Dashboard|TrashScreen)\\.tsx$", "^src/hooks/useClientData", "^src/domain/(clientSort|customer|deferredDeletion|deleteConfirmation|trash)\\.ts$", "^src/services/(archiveSnapshot|archiveContract)\\.ts$", "^src/services/contracts/", "^src/pages/ImportExportScreen\\.tsx$", "^src/domain/clientImport\\.ts$"]
     },
     "quotes": {
       "owner": "Terra (UX) + Luna (test)",
@@ -20,7 +20,7 @@
     },
     "settings": {
       "owner": "Terra (UX) + Sol",
-      "files": ["^src/components/(SettingsNav|SettingsPage|StoragePanel)", "^src/pages/SettingsScreen\\.tsx$", "^src/domain/(settings|company|storageUsage)", "^src/services/preferences\\.ts$"]
+      "files": ["^src/components/(SettingsNav|SettingsPage|StoragePanel)", "^src/pages/SettingsScreen\\.tsx$", "^src/domain/(settings|company|storageUsage)", "^src/services/preferences\\.ts$", "^src/components/YourDataSection\\.tsx$", "^src/services/exportWorkspace\\.ts$"]
     },
     "shared": {
       "owner": "Astra (integrazione)",

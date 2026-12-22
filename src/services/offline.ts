@@ -630,7 +630,12 @@ export const saveClient = async (client: any, userId?: string | null) => {
 };
 
 // Keep the customer mutation and its future upload in the same transaction.
-export async function stageClient(client: import('../../types').ClientInfo, operation: 'createClient' | 'updateClient', userId: string) {
+export const stageClient = (client: import('../../types').ClientInfo, operation: 'createClient' | 'updateClient', userId: string) =>
+  stageClientBatch([{ client, operation }], userId);
+
+/** Many customers at once (#65 import): every row and its queue entry commit together, or none. */
+export async function stageClientBatch(changes: { client: import('../../types').ClientInfo; operation: 'createClient' | 'updateClient' }[], userId: string) {
+  if (!changes.length) return;
   const idb = await openDb(userId);
   return new Promise<void>((resolve, reject) => {
     const tx = idb.transaction(['clients', 'queue', 'settings'], 'readwrite');
@@ -641,14 +646,16 @@ export async function stageClient(client: import('../../types').ClientInfo, oper
       // Keep the revision of the last server copy beside the record (#30);
       // an update records it as the base it was derived from.
       const clients = tx.objectStore('clients');
-      const previous = clients.get(client.id);
-      previous.onsuccess = () => {
-        const synced = syncedOf(previous.result).synced;
-        clients.put(synced ? { ...client, synced } : client);
-        const entry = queueEntry(operation, { client });
-        if (synced && operation === 'updateClient') entry.base = synced;
-        tx.objectStore('queue').add(entry);
-      };
+      for (const { client, operation } of changes) {
+        const previous = clients.get(client.id);
+        previous.onsuccess = () => {
+          const synced = syncedOf(previous.result).synced;
+          clients.put(synced ? { ...client, synced } : client);
+          const entry = queueEntry(operation, { client });
+          if (synced && operation === 'updateClient') entry.base = synced;
+          tx.objectStore('queue').add(entry);
+        };
+      }
     } catch (error) {
       tx.abort();
       reject(saveError(error));
@@ -1278,7 +1285,16 @@ export async function countScopeWork(scope: string): Promise<ScopeWork> {
 
 /** Delete a workspace database, releasing this tab's connection first. */
 export async function deleteScopeDatabase(scope: string): Promise<void> {
-  const name = lostScopeName(scope);
+  await dropDatabase(scope, lostScopeName(scope));
+}
+
+/** «Chiudi account» (#63): the account's own database, after the server deleted its data. */
+export async function deleteOwnDatabase(userId: string): Promise<void> {
+  const scope = userScope(userId);
+  await dropDatabase(scope, `${DB_NAME_PREFIX}${scope}`);
+}
+
+async function dropDatabase(scope: string, name: string): Promise<void> {
   if (scope === activeUserScope) await changeUserScope(undefined, true);
   await new Promise<void>((resolve, reject) => {
     const request = indexedDB.deleteDatabase(name);
