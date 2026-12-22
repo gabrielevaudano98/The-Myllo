@@ -95,7 +95,14 @@ export function createMembersApi(client: MembersClient) {
     },
 
     async ensureWorkspace(): Promise<string> {
-      return text(await call('myllo_ensure_workspace'));
+      try {
+        return text(await call('myllo_ensure_workspace'));
+      } catch {
+        // On Neon the first call of a brand-new account can be refused once while the token settles
+        // (seen on a test branch, 22 Dec 2026): one retry after a short pause.
+        await new Promise(resolve => setTimeout(resolve, 600));
+        return text(await call('myllo_ensure_workspace'));
+      }
     },
 
     async listWorkspaces(): Promise<WorkspaceSummary[]> {
