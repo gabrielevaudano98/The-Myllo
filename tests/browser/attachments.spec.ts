@@ -21,7 +21,7 @@ const clean = async (page: Page) => {
 test('every state is written out, light and dark, with 44 px targets', async ({ page }) => {
   for (const theme of ['light', 'dark']) {
     await page.goto(`${fixture}?theme=${theme}`);
-    for (const label of ['In coda', 'In caricamento 40%', 'Caricata', 'Non caricata', 'Solo su questo dispositivo', 'In attesa di rete', 'Eliminata']) {
+    for (const label of ['In coda', 'In caricamento', 'Caricata', 'Non caricata', 'Solo su questo dispositivo', 'In attesa di rete', 'Eliminata']) {
       await expect(page.getByText(label, { exact: true })).toBeVisible();
     }
     await expect(page.getByText('Hai usato 1,20 GB di 5,00 GB')).toBeVisible();

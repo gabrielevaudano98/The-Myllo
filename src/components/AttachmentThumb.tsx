@@ -13,8 +13,6 @@ export interface AttachmentView {
   caption: string;
   visibility: 'client' | 'internal';
   state: UploadState;
-  /** 0–1 while uploading. */
-  progress?: number;
   error?: string;
 }
 
@@ -34,18 +32,11 @@ const STATES: Record<UploadState, { label: string; icon: LucideIcon }> = {
   deleted: { label: 'Eliminata', icon: Trash2 },
 };
 
-const percent = (progress: number | undefined) =>
-  typeof progress === 'number' && Number.isFinite(progress) ? Math.round(Math.min(1, Math.max(0, progress)) * 100) : null;
-
-export function uploadStateLabel(item: Pick<AttachmentView, 'state' | 'progress'>): string {
-  const value = item.state === 'uploading' ? percent(item.progress) : null;
-  return value === null ? STATES[item.state].label : `${STATES[item.state].label} ${value}%`;
-}
+export const uploadStateLabel = (item: Pick<AttachmentView, 'state'>): string => STATES[item.state].label;
 
 /** Thumbnail with its upload state, always as text and icon (never colour alone). */
 export function AttachmentThumb({ item, onOpen, onRetry }: AttachmentThumbProps) {
   const Icon = STATES[item.state].icon;
-  const value = item.state === 'uploading' ? percent(item.progress) : null;
   const deleted = item.state === 'deleted';
   return (
     <div className={`attachment-thumb attachment-thumb--${item.state}`}>
@@ -62,7 +53,6 @@ export function AttachmentThumb({ item, onOpen, onRetry }: AttachmentThumbProps)
         <Icon aria-hidden="true" size={16} className={item.state === 'uploading' ? 'ui-spinner' : undefined} />
         <span>{uploadStateLabel(item)}</span>
       </p>
-      {value !== null && <progress className="attachment-thumb__progress" max={100} value={value} aria-label={`Caricamento di ${item.name}`} />}
       {item.state === 'failed' && <>
         {item.error && <p className="attachment-thumb__error">{item.error}</p>}
         {onRetry && <Button variant="outline" onClick={onRetry} aria-label={`Riprova a caricare ${item.name}`}>Riprova</Button>}

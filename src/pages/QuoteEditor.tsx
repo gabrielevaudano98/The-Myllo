@@ -21,7 +21,7 @@ import { QuoteReviewStep } from '../components/QuoteReviewStep';
 import { Button, InlineStatus, TextAreaField, TextField } from '../../components/ui';
 import { blockingIssue, nextStep, parseStoredStep, resumeStep, previousStep, QUOTE_TYPE_COPY, reviewLines, stepCopy, stepProgress, stepStorageKey, type QuoteStep, type StepIssue } from '../domain/quoteSteps';
 import { RoomForm, type RoomSaveOptions } from '../components/RoomForm';
-import { AlertTriangle, ArrowRight, CheckCircle2, Download, Eye, Info, Loader2, Mail, Undo2, Redo2, WifiOff, XCircle } from 'lucide-react';
+import { BookmarkPlus, AlertTriangle, ArrowRight, CheckCircle2, Download, Eye, Info, Loader2, Mail, Undo2, Redo2, WifiOff, XCircle } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
 import { LightCopyDialog } from '../components/LightCopyDialog';
@@ -56,6 +56,9 @@ import { pricingInput, quotePricing } from '../domain/quote';
 import { copyText, shareMessage, whatsappUrl } from '../services/shareLinks';
 import { applyPhotoLink, pdfImageSources, type PhotoLink } from '../services/attachments/migrator';
 import { resolvePdfImages } from '../domain/pdfImages';
+import { copyName, duplicateRoom } from '../domain/roomMeasurements';
+import { useQuoteTemplates } from '../hooks/useQuoteTemplates';
+import { importWithRetry } from '../services/chunkRecovery';
 import type { Pricing } from '../../types';
 
 // What undo/redo restores: rows, quantities and prices. Sends and other documents are untouched.
@@ -120,6 +123,8 @@ type QuoteEditorContentProps = QuoteEditorProps & { selectedQuote: Quote; select
  * every hook below runs unconditionally (Rules of Hooks). No `key`: switching document keeps the
  * same editor instance, which reconciles the new quote itself (step, history, local copy).
  */
+const SaveAsTemplate = React.lazy(() => importWithRetry(() => import('../components/SaveAsTemplate')));
+
 export const QuoteEditor: React.FC<QuoteEditorProps> = props => {
   const { selectedQuote, selectedClientInfo } = props;
   if (!selectedQuote || !selectedClientInfo) return null;
@@ -212,6 +217,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const lastPdfRun = useRef<{ lang: string; options: Record<string, unknown>; quote: Quote; client: ClientInfo } | null>(null);
   // 0.0.4 slots (status, revisions, share bar, deliveries): null/hidden on servers without the migrations.
   const catalog = useQuoteCatalog(userId);
+  const quoteTemplates = useQuoteTemplates(step === 4);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const commerce = useQuoteCommerce({ quote: localQuote, client: { ...selectedClientInfo, email: clientEmail }, company: companySettings, userId, workspaceId });
   const { handleSendEmail, isSendingEmail, lightCopyOffer, confirmLightCopy, dismissLightCopy } = useQuoteEmail(
     pdfDoc, pdfName, pdfDelivery?.client || selectedClientInfo, pdfDelivery?.quote || localQuote,
@@ -676,6 +683,15 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     setAsk({ title: `Eliminare “${room.name}”?`, message: 'La stanza verrà rimossa dal preventivo.', confirmLabel: 'Elimina stanza', danger: true,
       run: () => updateQuoteData({ rooms: latestQuote.current.rooms.filter(item => item.id !== id) }) });
   });
+  const duplicateRoomInQuote = (id: string) => runWhenSaved(() => {
+    const rooms = latestQuote.current.rooms;
+    const room = rooms.find(item => item.id === id);
+    if (!room) return;
+    // Same rule as «Duplica stanza» inside the room: notes and photos stay on the original.
+    const name = copyName(room.name, rooms.map(item => item.name));
+    updateQuoteData({ rooms: [...rooms, duplicateRoom(room, name, () => crypto.randomUUID())] });
+    toast.success(`«${name}» aggiunta: stesse misure e lavorazioni di «${room.name}».`);
+  });
   const changeSubject = (subject: string) => {
     if (stepError?.field === 'quote-subject' && subject.trim()) setStepError(null);
     updateQuoteData({ subject });
@@ -799,6 +815,12 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     <QuoteRevisions revisions={Array.isArray(commerce.revisions) && commerce.revisions.length === 0 ? null : commerce.revisions}
       count={commerce.revisionCount} onOpen={commerce.loadRevisions} onRetry={commerce.loadRevisions}
       showAuthor={false} onOpenPdf={id => void openRevisionPdf(id)} />
+    {quoteTemplates.available && <div className="quote-delivery__actions">
+      <Button variant="ghost" iconStart={<BookmarkPlus size={18} aria-hidden />} disabled={!isReady} onClick={() => setSavingTemplate(true)}>Salva come modello</Button>
+    </div>}
+    {savingTemplate && <React.Suspense fallback={null}>
+      <SaveAsTemplate quote={localQuote} client={selectedClientInfo} onSave={quoteTemplates.save} onClose={() => setSavingTemplate(false)} />
+    </React.Suspense>}
   </div>;
   // SLOT-004: quote-pricing — replaces the euro discount of 0.0.3 once the panel is used.
   const pricing = <div id="quote-pricing" tabIndex={-1} className="quote-pricing-slot">
@@ -811,7 +833,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     // Fields keep their own text while typing: a recovered document (#4) mounts them again.
     <div key={recovered?.serial ?? 0} className="quote-editor" data-step={step}>
       {roomFormActive ? (
-        localQuote.type === QuoteType.INTERNI && <RoomForm initialData={editingRoomId ? localQuote.rooms.find(room => room.id === editingRoomId) : undefined} onSave={saveRoom} onCancel={onCancelRoom} quoteId={localQuote.id} />
+        localQuote.type === QuoteType.INTERNI && <RoomForm initialData={editingRoomId ? localQuote.rooms.find(room => room.id === editingRoomId) : undefined} onSave={saveRoom} onCancel={onCancelRoom} quoteId={localQuote.id} catalog={catalog} />
       ) : (
         <>
           <header className="quote-editor-header">
@@ -884,7 +906,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                   <QuotePreview embedded quote={localQuote} onChange={updateQuoteData} onNext={() => goTo(3)} roomActionsDisabled={!isReady}
                     discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText}
                     onAddRoom={() => runWhenSaved(onAddRoom)} onEditRoom={room => runWhenSaved(() => onEditRoom(room))}
-                    onRemoveRoom={removeRoom} onPhotoCommand={applyPhotos} />
+                    onRemoveRoom={removeRoom} onDuplicateRoom={duplicateRoomInQuote} onPhotoCommand={applyPhotos} />
                 ) : (
                   <div className="quote-stack">
                     {localQuote.type === QuoteType.ESTERNI ? (

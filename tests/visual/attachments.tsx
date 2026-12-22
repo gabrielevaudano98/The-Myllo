@@ -16,7 +16,7 @@ const states: UploadState[] = ['queued', 'uploading', 'ready', 'failed', 'local'
 const seed: AttachmentView[] = states.map((state, i) => ({
   id: state, name: `foto-${i + 1}.jpg`, thumbUrl: state === 'waiting-network' ? undefined : thumb, caption: state === 'ready' ? 'Muffa sul soffitto' : '',
   visibility: i % 2 ? 'client' : 'internal', state,
-  ...(state === 'uploading' ? { progress: 0.4 } : {}), ...(state === 'failed' ? { error: 'Caricamento non riuscito.' } : {}),
+  ...(state === 'failed' ? { error: 'Caricamento non riuscito.' } : {}),
 }));
 
 function Demo() {

@@ -259,8 +259,6 @@ export interface AttachmentView {
   caption: string;
   visibility: 'client' | 'internal';
   state: UploadState;
-  /** 0–1 durante il caricamento. */
-  progress?: number;
   error?: string;
 }
 

@@ -1,4 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { Suspense, useRef, useState } from 'react';
+import { useStorageActive } from '../../hooks/useStorageActive';
+import { importWithRetry } from '../../services/chunkRecovery';
 import { Camera, ChevronDown, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ReferencePhoto } from '../../../types';
@@ -15,8 +17,14 @@ interface InternalSectionProps {
   legacyClientNote?: boolean;
   setClientNotesReviewed?: (val: boolean) => void;
   referencePhotos: ReferencePhoto[];
-  setReferencePhotos: (photos: ReferencePhoto[]) => void;
+  setReferencePhotos: React.Dispatch<React.SetStateAction<ReferencePhoto[]>>;
+  quoteId?: string;
+  /** Photos already in the stored room: the others are uploaded after «Salva stanza». */
+  savedPhotoIds?: ReadonlySet<string>;
 }
+
+// The cast keeps the component generic over the photo type, which React.lazy would lose.
+const PhotoAttachments = React.lazy(() => importWithRetry(() => import('../PhotoAttachments'))) as unknown as typeof import('../PhotoAttachments').default;
 
 const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8MB
 
@@ -26,6 +34,8 @@ export const InternalSection: React.FC<InternalSectionProps> = (props) => {
   const filled = [clientNotes.trim() && 'nota per il cliente', internalNotes.trim() && 'nota interna'].filter(Boolean) as string[];
   const [open, setOpen] = useState(filled.length > 0 || referencePhotos.length > 0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const storage = useStorageActive(referencePhotos.some(photo => photo.attachmentId));
+  const { quoteId, savedPhotoIds } = props;
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
@@ -83,6 +93,12 @@ export const InternalSection: React.FC<InternalSectionProps> = (props) => {
 
         <div className="room-photos" role="group" aria-labelledby="room-photos-title">
           <h3 id="room-photos-title" className="room-subtitle">Foto della stanza</h3>
+          {storage.active && storage.userId && quoteId ? (open || referencePhotos.length > 0) && <Suspense fallback={<p className="room-hint" role="status">Carico le foto…</p>}>
+            <p className="room-hint">Le foto partono dopo «Salva stanza». Nel PDF va solo ciò che è «Visibile al cliente».</p>
+            <PhotoAttachments kind="reference" captionKey="caption" photos={referencePhotos} quoteId={quoteId} userId={storage.userId}
+              saved={savedPhotoIds}
+              onUpdate={setReferencePhotos} />
+          </Suspense> : <>
           <p className="room-hint">Fino a 8 MB ciascuna, ottimizzate sul telefono. Puoi mostrarle nel PDF</p>
           {referencePhotos.length > 0 && (
             <ul className="room-photos__grid">
@@ -99,6 +115,7 @@ export const InternalSection: React.FC<InternalSectionProps> = (props) => {
             <Button variant="outline" iconStart={<Camera size={18} />} onClick={() => fileInput.current?.click()}>Aggiungi foto</Button>
             <input ref={fileInput} id="photo-upload" type="file" multiple accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={handlePhotoUpload} />
           </div>
+          </>}
         </div>
       </div>
     </section>

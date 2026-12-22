@@ -7,7 +7,8 @@ import type { RenderingPhoto } from '../../types.ts';
 export type PhotoCommand =
   | { type: 'add'; photos: RenderingPhoto[] }
   | { type: 'caption'; id: string; description: string }
-  | { type: 'remove'; id: string };
+  | { type: 'remove'; id: string }
+  | { type: 'update'; apply: (current: RenderingPhoto[]) => RenderingPhoto[] };
 
 export function applyPhotoCommand(photos: RenderingPhoto[], command: PhotoCommand, removed: ReadonlySet<string> = new Set()): RenderingPhoto[] {
   switch (command.type) {
@@ -20,6 +21,8 @@ export function applyPhotoCommand(photos: RenderingPhoto[], command: PhotoComman
       return photos.some(photo => photo.id === command.id)
         ? photos.map(photo => photo.id === command.id ? { ...photo, description: command.description } : photo)
         : photos;
+    case 'update':
+      return command.apply(photos);
     case 'remove':
       return photos.some(photo => photo.id === command.id) ? photos.filter(photo => photo.id !== command.id) : photos;
   }

@@ -1,4 +1,4 @@
-import { ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Copy, Plus, Trash2 } from 'lucide-react';
 import { useId } from 'react';
 import type { CalculatedRoom, Quote } from '../../types';
 import { totals, money } from '../domain/quote';
@@ -26,6 +26,7 @@ interface QuotePreviewProps extends QuoteSummaryProps {
   onAddRoom: () => void;
   onEditRoom: (room: CalculatedRoom) => void;
   onRemoveRoom: (id: string) => void;
+  onDuplicateRoom?: (id: string) => void;
   onPhotoCommand: (command: PhotoCommand, removed: ReadonlySet<string>) => void;
   /** Inside the editor shell (#44): amounts and step actions live in the shared summary column. */
   embedded?: boolean;
@@ -62,7 +63,7 @@ export function QuoteSummary({ quote, onNext, discountText, discountError, onDis
   );
 }
 
-export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onPhotoCommand, onChange, onNext, roomActionsDisabled, discountText, discountError, onDiscountChange, embedded }: QuotePreviewProps) {
+export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onDuplicateRoom, onPhotoCommand, onChange, onNext, roomActionsDisabled, discountText, discountError, onDiscountChange, embedded }: QuotePreviewProps) {
   const rooms = (
       <div className="quote-stack">
         <section className="book quote-panel">
@@ -85,6 +86,8 @@ export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onPho
                 {hasPendingClientNote(room) && <small style={{ display: "block" }} data-note="pending"><b>{PENDING_NOTE_LABEL}:</b> {room.clientNotes}</small>}
                 {room.internalNotes?.trim() && <small style={{ display: "block" }} data-note="internal"><b>{INTERNAL_NOTE_LABEL}:</b> {room.internalNotes}</small>}
               </div>}
+              {onDuplicateRoom && <button type="button" className="quote-icon" aria-label={`Duplica stanza ${room.name}`} title="Duplica stanza"
+                disabled={roomActionsDisabled} onClick={() => onDuplicateRoom(room.id)}><Copy size={18} aria-hidden /></button>}
               <button type="button" className="quote-icon" aria-label={`Elimina ambiente ${room.name}`} disabled={roomActionsDisabled} onClick={() => onRemoveRoom(room.id)}><Trash2 size={18} aria-hidden /></button>
             </div>
             );
