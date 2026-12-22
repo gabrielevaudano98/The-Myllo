@@ -297,15 +297,8 @@ export interface AttachmentThumbProps {
 ### `work-site` — indirizzo del lavoro (#62 ridotta)
 
 ```ts
-export interface WorkSite {
-  sameAsClient: boolean;
-  address?: string;
-  zip?: string;
-  city?: string;
-  province?: string;
-  /** Piano, citofono, chiavi, parcheggio… */
-  notes?: string;
-}
+// `WorkSite` di types.ts (regola 7): address, zip?, city?, province?, notes? (piano, citofono, chiavi,
+// parcheggio), sameAsClient?, notesInPdf? (le note si stampano solo se true).
 
 export interface WorkSiteFieldsProps {
   value: WorkSite | undefined;
@@ -316,7 +309,7 @@ export interface WorkSiteFieldsProps {
 }
 ```
 
-- **Posizione.** Passo «Dettagli», sotto l'oggetto. Una casella «Il lavoro è all'indirizzo del cliente» spuntata per impostazione predefinita; tolta la spunta appaiono indirizzo e note pratiche, con «Apri in Mappe».
+- **Posizione.** Passo «Dettagli», sotto l'oggetto. Chiuso: solo il pulsante «Aggiungi luogo dei lavori». Aperto: casella «Il lavoro è all'indirizzo del cliente» (non spuntata), indirizzo, note pratiche, «Stampa le note nel PDF» e «Apri in Mappe».
 - **Vuoto/nascosto.** `value` assente = uguale al cliente: nessun campo in più, nessun passaggio in più. Il PDF stampa «Luogo dei lavori» solo se diverso dal cliente.
 - **Testi.** «Indirizzo del lavoro», «Note pratiche (piano, citofono, accesso)», «Apri in Mappe». Mai «cantiere» come entità separata in 0.0.4.
 

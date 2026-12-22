@@ -51,8 +51,12 @@ $$;
 -- Serve solo a calcolare `diverged` (copia di lavoro sul server ≠ documento inviato).
 CREATE OR REPLACE FUNCTION public.myllo_quote_content(doc jsonb) RETURNS jsonb
 LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog, public AS $$
-  SELECT jsonb_strip_nulls(public.myllo_strip_keys(coalesce(doc, '{}'::jsonb), ARRAY['dataUrl', 'blobRef', 'sha256'])
-                           - 'schemaVersion' - 'quoteNumber')
+  SELECT jsonb_strip_nulls(public.myllo_strip_keys(
+      -- #62: le note sul luogo dei lavori sono interne (non entrano nello snapshot) se non marcate per il PDF.
+      CASE WHEN jsonb_typeof(doc -> 'workSite') = 'object'
+             AND NOT (coalesce(doc #>> '{workSite,notesInPdf}', '') = 'true' AND coalesce(doc #>> '{workSite,sameAsClient}', '') <> 'true')
+           THEN doc #- '{workSite,notes}' ELSE coalesce(doc, '{}'::jsonb) END,
+      ARRAY['dataUrl', 'blobRef', 'sha256']) - 'schemaVersion' - 'quoteNumber')
 $$;
 
 -- schemaVersion di un documento; assente o non numerico = 1 (documenti 0.0.1–0.0.3, ADR 0008).
