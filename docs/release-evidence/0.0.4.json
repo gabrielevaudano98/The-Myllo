@@ -289,14 +289,15 @@
         {
           "id": "C3",
           "text": "Revoca del link, «Aperto il» ed elenco delle risposte nell’app",
-          "status": "planned",
-          "note": "RPC e servizio presenti; nell’app si vede solo lo stato Accettato/Rifiutato: nessun comando di revoca, data di apertura, nome o messaggio del cliente"
+          "status": "passed",
+          "evidence": "tests/client-link.test.mjs, tests/browser/client-link.spec.ts @ 87f701e",
+          "date": "2026-12-22"
         },
         {
           "id": "C4",
           "text": "PDF scaricabile dalla pagina cliente",
           "status": "planned",
-          "note": "la pagina mostra il contenuto, non offre il PDF"
+          "note": "la pagina mostra il contenuto, non offre il PDF: l’app non salva ancora il PDF della revisione (pdf_object_key sempre vuoto); servono caricamento del PDF all’invio e URL firmato da api/public-quote"
         },
         {
           "id": "C5",
@@ -424,8 +425,9 @@
         {
           "id": "C3",
           "text": "Cancellazione dei file eliminati dal server",
-          "status": "planned",
-          "note": "job di purge non attivo (docs/RETENTION.md §3)"
+          "status": "passed",
+          "evidence": "tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql (storage simulato; in produzione servono migrazione 0012 e variabili) @ 87f701e",
+          "date": "2026-12-22"
         },
         {
           "id": "C4",
@@ -482,8 +484,9 @@
         {
           "id": "C4",
           "text": "Cancellazione di allegati e dati derivati",
-          "status": "planned",
-          "note": "coda presente, job di purge non attivo"
+          "status": "passed",
+          "evidence": "tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql (storage simulato; in produzione servono migrazione 0012 e variabili) @ 87f701e",
+          "date": "2026-12-22"
         }
       ]
     },

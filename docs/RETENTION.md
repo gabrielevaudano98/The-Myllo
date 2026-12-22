@@ -16,8 +16,8 @@ Principio guida: conservare il minimo necessario per la prova commerciale e per 
 | Indirizzo IP (in forma HMAC) nelle risposte | azzerato dopo 90 giorni dal cron giornaliero (`myllo_public_maintenance`) | 90 giorni (ipotesi: il tempo di una contestazione o di un abuso) | confermata nel codice; durata da confermare con il consulente | `api/cron/maintenance.ts`, migrazione 0008 |
 | Chiavi di frequenza (`public_throttle`, hash del token e HMAC dell'IP) | eliminate dopo 2 giorni dal cron | 2 giorni | confermata nel codice | migrazione 0008 |
 | Condivisioni (`quote_shares`, hash del token, primo e ultimo accesso) | scadenza del link: 30 giorni di default, massimo 90 giorni | invariato; alla scadenza il link non apre più, la riga resta come traccia fino alla cancellazione del preventivo | confermata nel codice; cancellazione della riga da decidere | migrazione 0008 |
-| Allegati (foto dei lavori, planimetrie) | soft delete con `deleted_at`; il job di purge **non è ancora attivo** (la funzione di manutenzione non lo esegue) | 30 giorni dopo `deleted_at`; oggetti `pending` non completati dopo 24 ore; oggetti `pinned` mai | **da implementare**; la regola è in ADR 0013 §4 | `docs/adr/0013-allegati-e-area-cliente.md`, migrazione 0006 |
-| Coda di cancellazione degli oggetti (`attachment_purge_queue`) | riempita da «Chiudi account»; svuotata dal job di purge, che non è ancora attivo | cancellazione degli oggetti entro 7 giorni dalla richiesta, verificata con HEAD | **da implementare** | migrazione 0012 |
+| Allegati (foto dei lavori, planimetrie) | soft delete con `deleted_at`; il cron giornaliero elimina riga e file dopo 30 giorni, i caricamenti `pending` dopo 24 ore e i file di preventivi o clienti eliminati definitivamente; oggetti `pinned` mai | 30 giorni dopo `deleted_at`; oggetti `pending` non completati dopo 24 ore; oggetti `pinned` mai | implementata (migrazione 0012, a lotti di 100 al giorno); attiva dopo migrazione e variabili | `docs/adr/0013-allegati-e-area-cliente.md`, `api/cron/maintenance.ts` |
+| Coda di cancellazione degli oggetti (`attachment_purge_queue`) | riempita da «Chiudi account» e dalla pulizia; svuotata dal cron giornaliero solo dopo la conferma dello storage (204 o 404) | cancellazione degli oggetti entro 7 giorni dalla richiesta | implementata (100 oggetti al giorno: con code più lunghe il tempo cresce) | migrazione 0012 |
 | Foto e dati sul dispositivo (IndexedDB) | restano finché l'utente non elimina o non esce dall'account; se la membership cade, il DB locale di quell'impresa è cancellato (ADR 0011) | invariato; cancellazione alla perdita di accesso | confermata nel codice | `docs/adr/0011-impresa-e-ruoli.md` |
 | Registro invii (`quote_deliveries`, ID provider, stato, SHA-256 del documento) | con il preventivo | conservato come la revisione inviata | **da confermare con il consulente** | migrazione 0002 |
 | Eventi di consegna (`quote_delivery_events`) | con il preventivo | 12 mesi dopo l'evento, poi cancellazione (sufficienti per «Non consegnato») | proposta; cancellazione da implementare | migrazione 0009 |
@@ -36,9 +36,9 @@ Principio guida: conservare il minimo necessario per la prova commerciale e per 
 - Dopo la cancellazione definitiva restano nei backup fino alla scadenza della finestra di ripristino (vedi `docs/BACKUP-RESTORE.md`). Questo va scritto nell'informativa.
 - Revisioni inviate e risposte del cliente sono in conflitto potenziale con la cancellazione: la decisione va presa con il consulente prima di esporre un tasto «cancella» per le revisioni inviate.
 
-## 3. Implementazione prevista (non ancora in questo ramo)
+## 3. Implementazione
 
-1. Job di purge degli allegati (ADR 0013 §4): `deleted_at` oltre 30 giorni, `pending` oltre 24 ore, esclusi `pinned`; poi svuotamento di `attachment_purge_queue` con HEAD di conferma. Nel cron di manutenzione, con ruolo `myllo_maintenance`.
+1. ~~Job di purge degli allegati~~: fatto (cron di manutenzione, funzioni `myllo_attachment_purge_claim`/`_done`).
 2. Job per `myllo_purge_expired_trash` senza dipendere dall'apertura di Eliminati (pg_cron se disponibile, altrimenti il cron giornaliero già esistente).
 3. Eventi di consegna: cancellazione dopo 12 mesi.
 4. Test: un test di database per ogni job, con dati sintetici e con `pinned` a `true` (`database/tests/`).
@@ -53,4 +53,4 @@ Ogni nuova scadenza va riportata in questo documento e nell'informativa prima de
 | D2 | Durata del registro attività (`workspace_audit`) | 12, 24 o 60 mesi |
 | D3 | Durata degli IP in forma HMAC | 90 giorni (proposta) o meno |
 | D4 | Finestra dei backup per la cancellazione | 6 ore PITR + 14 giorni snapshot (proposta) o altro |
-| D5 | Attivazione del job di purge degli allegati | prima della 0.0.4 o dopo, con avviso |
+| D5 | Attivazione del job di purge degli allegati | si attiva con la migrazione 0012 e le variabili dello storage su Vercel |

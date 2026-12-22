@@ -42,11 +42,8 @@ Il gate 0.0.4 si apre solo se:
 
 ## Cosa manca, oltre al proprietario
 
-- #57 C3 — Revoca del link, «Aperto il» ed elenco delle risposte nell’app: RPC e servizio presenti; nell’app si vede solo lo stato Accettato/Rifiutato: nessun comando di revoca, data di apertura, nome o messaggio del cliente.
 - #57 C4 — PDF scaricabile dalla pagina cliente: la pagina mostra il contenuto, non offre il PDF.
 - #58 C2 — Budget LCP/INP misurati: docs/PERF-004-indice.md misura richieste e dati in Node, non LCP/INP.
-- #61 C3 — Cancellazione dei file eliminati dal server: job di purge non attivo (docs/RETENTION.md §3).
-- #63 C4 — Cancellazione di allegati e dati derivati: coda presente, job di purge non attivo.
 - #68 C2 — Test 0.0.3 e suite verdi in CI: visual verde in CI; unico test browser rosso su 8af62fb corretto in ffe87f3, CI da rieseguire.
 
 Per ciascuno si può implementare prima del rilascio oppure il proprietario decide il rinvio (e il criterio diventa `deferred`).
@@ -105,8 +102,8 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 |---|---|---|
 | C1 Link non enumerabile, scadenza, revoca e revisione superata lato server; dati limitati | superato | tests/public-quote.test.mjs, database/tests/0008_client_area.sql, database/tests/security_004_public.sql @ ffe87f3 |
 | C2 Accetta, rifiuta, domanda con consenso e orario; nessuna promessa di firma | superato | tests/browser/client-area.spec.ts @ ffe87f3 |
-| C3 Revoca del link, «Aperto il» ed elenco delle risposte nell’app | **da fare** | RPC e servizio presenti; nell’app si vede solo lo stato Accettato/Rifiutato: nessun comando di revoca, data di apertura, nome o messaggio del cliente |
-| C4 PDF scaricabile dalla pagina cliente | **da fare** | la pagina mostra il contenuto, non offre il PDF |
+| C3 Revoca del link, «Aperto il» ed elenco delle risposte nell’app | superato | tests/client-link.test.mjs, tests/browser/client-link.spec.ts @ 87f701e |
+| C4 PDF scaricabile dalla pagina cliente | **da fare** | la pagina mostra il contenuto, non offre il PDF: l’app non salva ancora il PDF della revisione (`pdf_object_key` sempre vuoto); servono caricamento del PDF all’invio e URL firmato da `api/public-quote` |
 | C5 Testi di accettazione e informativa, ruolo myllo_public, variabili, limite WAF | attende il proprietario | legale, Neon, Vercel |
 | C6 Firma col dito | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
@@ -142,7 +139,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 |---|---|---|
 | C1 Accesso tra imprese negato; formato e dimensione; rete interrotta; nessuna foto locale persa; PDF | superato | tests/attachments-api.test.mjs, tests/attachments-queue.test.mjs, tests/attachments-migration.test.mjs, tests/browser/attachments.spec.ts @ ffe87f3 |
 | C2 Bucket privato, CORS, credenziali e prova di sincronizzazione tra due dispositivi | attende il proprietario | Neon Object Storage, Vercel, dispositivi |
-| C3 Cancellazione dei file eliminati dal server | **da fare** | job di purge non attivo (docs/RETENTION.md §3) |
+| C3 Cancellazione dei file eliminati dal server | superato | tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql @ 87f701e (storage simulato; in produzione servono migrazione 0012 e variabili) |
 | C4 Planimetrie PDF e galleria prima/dopo | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
 ### #62 Luogo dei lavori
@@ -159,7 +156,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 | C1 Inventario dei flussi, export e chiusura account | superato | tests/import-export.test.mjs, database/tests/0012_export_delete.sql @ ffe87f3 |
 | C2 Restore provato su ambiente isolato con RPO/RTO reali | attende il proprietario | OK del proprietario e branch Neon |
 | C3 Informativa, DPA, retention | attende il proprietario | consulente |
-| C4 Cancellazione di allegati e dati derivati | **da fare** | coda presente, job di purge non attivo |
+| C4 Cancellazione di allegati e dati derivati | superato | tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql @ 87f701e (storage simulato; in produzione servono migrazione 0012 e variabili) |
 
 ### #64 Promemoria
 

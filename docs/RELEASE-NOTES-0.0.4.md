@@ -48,7 +48,7 @@ Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono
 
 ## Cosa non c'è ancora
 
-- Nell'app si vede solo lo stato Accettato o Rifiutato: non ci sono ancora «Aperto il», nome e messaggio del cliente, né il comando per revocare un link (il server li gestisce). Le domande del cliente ti arrivano su WhatsApp, telefono o email; non compaiono nell'app e non c'è un avviso automatico delle risposte.
+- Le domande del cliente ti arrivano su WhatsApp, telefono o email e nell'app le vedi nel riepilogo del preventivo; non c'è un avviso automatico delle risposte.
 - La pagina del cliente non offre il download del PDF.
 - La cancellazione automatica dei file eliminati dal server non è attiva ([RETENTION.md](RETENTION.md) §3).
 - Rimandato: passkey (#184), scheda cantiere, sola lettura, conversione e andamento, notifiche push, traduzione dell'interfaccia, prova di carico.
@@ -67,7 +67,7 @@ Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono
 | 0009 | eventi di consegna e limite invii |
 | 0010 | indice dei preventivi |
 | 0011 | promemoria di richiamo |
-| 0012 | export e chiusura account |
+| 0012 | export e chiusura account; pulizia giornaliera dei file eliminati |
 
 Procedura: [MIGRATION-RUNBOOK-004.md](MIGRATION-RUNBOOK-004.md), una alla volta, con branch di protezione. Ordine: migrazioni, poi web.
 
