@@ -62,7 +62,8 @@ export function parseHash(hash: string): Route | null {
     if (b === 'catalogo' && !c) return { name: 'catalog' };
     if (b === 'importa-esporta' && !c) return { name: 'import-export' };
   }
-  if (a === 'invito' && b && !c) return { name: 'invite', token: b };
+  // An empty token is the address after the app has put the secret aside (services/inviteToken).
+  if (a === 'invito' && !c) return { name: 'invite', token: b ?? '' };
   return { name: 'not-found' };
 }
 
@@ -83,7 +84,7 @@ export function formatRoute(route: Route): string {
     case 'trash': return '#/impostazioni/eliminati';
     case 'catalog': return '#/impostazioni/catalogo';
     case 'import-export': return '#/impostazioni/importa-esporta';
-    case 'invite': return `#/invito/${enc(route.token)}`;
+    case 'invite': return route.token ? `#/invito/${enc(route.token)}` : '#/invito';
     case 'not-found': return '#/non-trovata';
   }
 }

@@ -4,7 +4,7 @@
   "features": {
     "auth": {
       "owner": "Sol (architettura/backend)",
-      "files": ["^src/services/(auth|authNotice|authTelemetry|sessionDrafts)\\.ts$", "^src/contexts/SessionContext", "^src/hooks/(useAuth|useSessionDraft)\\.ts$", "^src/pages/Login", "^src/components/AccountSecurity", "^src/integrations/neon/", "^src/pages/InviteScreen\\.tsx$", "^src/services/(workspace|workspaceScope|workspaceCleanup)\\.ts$", "^src/hooks/useRole\\.ts$", "^src/components/WorkspaceLostNotice\\.tsx$"]
+      "files": ["^src/services/(auth|authNotice|authTelemetry|sessionDrafts)\\.ts$", "^src/contexts/SessionContext", "^src/hooks/(useAuth|useSessionDraft)\\.ts$", "^src/pages/Login", "^src/components/AccountSecurity", "^src/integrations/neon/", "^src/pages/InviteScreen\\.tsx$", "^src/services/(workspace|workspaceScope|workspaceCleanup)\\.ts$", "^src/hooks/useRole\\.ts$", "^src/components/WorkspaceLostNotice\\.tsx$", "^src/components/(CollaboratorsSection|WorkspaceMenu)\\.tsx$", "^src/hooks/useMembers\\.ts$", "^src/domain/members\\.ts$", "^src/services/remote/members\\.ts$", "^src/services/inviteToken\\.ts$"]
     },
     "clients": {
       "owner": "Terra (UX) + Sol",

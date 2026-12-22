@@ -15,8 +15,10 @@ test('0.0.4 routes round-trip through their hash', () => {
   assert.equal(formatRoute(importExport), '#/impostazioni/importa-esporta');
 });
 
-test('an invite link without a token, or with extra segments, is not a screen', () => {
-  for (const hash of ['#/invito', '#/invito/a/b', '#/impostazioni/catalogo/x', '#/impostazioni/importa-esporta/x']) {
+test('the invite address without its token is still the invite screen; extra segments are not a screen', () => {
+  assert.deepEqual(parseHash('#/invito'), { name: 'invite', token: '' });
+  assert.equal(formatRoute({ name: 'invite', token: '' }), '#/invito');
+  for (const hash of ['#/invito/a/b', '#/impostazioni/catalogo/x', '#/impostazioni/importa-esporta/x']) {
     assert.deepEqual(parseHash(hash), { name: 'not-found' }, hash);
   }
 });

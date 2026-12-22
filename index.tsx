@@ -9,7 +9,10 @@ import './src/services/outbox/revisionOps';
 // Price list and template operations (#53, #54), also needed before any replay.
 import './src/services/outbox/catalogOps';
 import { registerPwa } from './src/services/pwa';
+import { installInviteCapture } from './src/services/inviteToken';
 
+// Before anything reads the address: an invitation token leaves it at once (#55).
+installInviteCapture();
 applyTheme(readTheme());
 // Offline shell and install prompt (#70): production builds only, never in the native app.
 if (import.meta.env.PROD) registerPwa();
