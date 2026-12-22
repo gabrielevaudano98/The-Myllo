@@ -123,6 +123,7 @@ type QuoteEditorContentProps = QuoteEditorProps & { selectedQuote: Quote; select
  * every hook below runs unconditionally (Rules of Hooks). No `key`: switching document keeps the
  * same editor instance, which reconciles the new quote itself (step, history, local copy).
  */
+const ClientLinkPanel = React.lazy(() => importWithRetry(() => import('../components/ClientLinkPanel')));
 const SaveAsTemplate = React.lazy(() => importWithRetry(() => import('../components/SaveAsTemplate')));
 
 export const QuoteEditor: React.FC<QuoteEditorProps> = props => {
@@ -806,6 +807,9 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       busy={isSendingEmail ? 'email' : pdfGenerating ? 'whatsapp' : null}
       hasClientPhone={Boolean(selectedClientInfo.phone?.trim())} hasClientEmail={isValidEmail(clientEmail)}
       onShare={shareQuote} onConfirmSent={confirmSent} onRemindLater={commerce.followUpAvailable ? commerce.remindLater : undefined} />
+    {commerce.linkAvailable && <React.Suspense fallback={null}>
+      <ClientLinkPanel quoteId={localQuote.id} userId={userId} lastSentRevisionId={commerce.record?.lastSentRevisionId ?? null} />
+    </React.Suspense>}
     {pdfCurrent && <div className="quote-delivery__actions">
       <Button variant="outline" size="lg" iconStart={<Eye size={18} aria-hidden />} disabled={!canFinalize} onClick={() => setIsPdfModalOpen(true)}>Apri anteprima</Button>
     </div>}

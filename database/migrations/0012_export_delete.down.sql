@@ -4,6 +4,8 @@
 BEGIN;
 
 DROP FUNCTION IF EXISTS public.myllo_delete_workspace(text, text);
+DROP FUNCTION IF EXISTS public.myllo_attachment_purge_claim(integer);
+DROP FUNCTION IF EXISTS public.myllo_attachment_purge_done(jsonb, jsonb);
 DROP TABLE IF EXISTS public.attachment_purge_queue;
 
 DO $$

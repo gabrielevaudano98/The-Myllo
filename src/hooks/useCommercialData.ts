@@ -96,11 +96,15 @@ export function useCommercialData(userId: string | null, workspaceId: string | n
     };
     void show();
     void refresh();
+    // Back to the app: the customer may have answered from the link in the meantime (#57).
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('myllo:queue', onQueue);
     window.addEventListener('online', onQueue);
     return () => {
       active = false;
       clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('myllo:queue', onQueue);
       window.removeEventListener('online', onQueue);
     };
