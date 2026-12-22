@@ -36,7 +36,7 @@ function ItemForm({ item, canDelete, onSave, onRemove, onClose }: {
   item: CatalogItem | null; canDelete: boolean; onSave: CatalogViewProps['onSave']; onRemove: CatalogViewProps['onRemove']; onClose: () => void;
 }) {
   const [form, setForm] = useState({
-    name: item?.name ?? '', category: item?.category ?? 'tinteggiatura', unit: (item?.unit ?? 'm2') as CatalogUnit,
+    name: item?.name ?? '', category: item?.category ?? 'altro', unit: (item?.unit ?? 'm2') as CatalogUnit,
     price: euroText(item?.priceCents), cost: euroText(item?.costCents), notes: item?.notes ?? '',
   });
   const [errors, setErrors] = useState<CatalogFieldErrors>({});

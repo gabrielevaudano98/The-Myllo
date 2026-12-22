@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { COMMON_EXTRAS, PAINT_TYPES } from '../../constants/rooms';
-import { priceLabel, unitOfBilling, type CatalogItemView } from '../../domain/catalog';
+import { normalizeText, priceLabel, unitOfBilling, type CatalogItemView } from '../../domain/catalog';
 import { paintProducts } from '../../domain/catalogStarter';
 import { Button, Dialog, IconButton, SegmentedControl, Select, TextField } from '../../../components/ui';
 import { NumberField } from '../../../components/ui/NumberInput';
@@ -129,7 +129,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
   const shownOwn = matches ? works.filter(view => matches.has(view.id)) : works;
   // With a price list only Tinteggiatura stays from the common works, until the user prices it.
   const presets = COMMON_EXTRAS.filter(preset => preset.name !== 'Lavorazione' // the custom row
-    && (!own.length || (isPaintingExtra(preset) && !query.trim() && !own.some(view => isPaintingExtra(view)))));
+    && (!own.length || (isPaintingExtra(preset) && normalizeText(preset.name).includes(normalizeText(query)) && !own.some(view => isPaintingExtra(view)))));
   const closePicker = () => { setPicker(false); setQuery(''); };
 
   const addOwn = (view: CatalogItemView) => {
@@ -326,7 +326,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
           {presets.map(preset => pickerRow(preset.name, `${money(preset.defaultPrice)}/${UNIT_SHORT[(preset.type as Billing) || 'per_sqm']}`, () => addExtra(preset)))}
           {shownOwn.map(view => pickerRow(view.name, priceLabel(view.priceCents, unitOfBilling(view.billing)), () => addOwn(view), view.id))}
         </ul>
-        {own.length > 0 && query.trim() && !shownOwn.length && <p className="room-hint" role="status">Nessuna lavorazione trovata.</p>}
+        {own.length > 0 && query.trim() && !shownOwn.length && !presets.length && <p className="room-hint" role="status">Nessuna lavorazione trovata.</p>}
         {catalog && !own.length && <p className="room-hint">Vuoi trovare qui i tuoi prezzi? Impostali una volta sola in Impostazioni, «I miei prezzi».</p>}
       </Dialog>
 

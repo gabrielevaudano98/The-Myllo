@@ -165,11 +165,15 @@ const RoomFormBody: React.FC<RoomFormProps & { draftScope: DraftScope | null; sa
   }, [scopeId]);
   const snapshotJson = JSON.stringify(snapshot);
   const seen = useRef({ json: snapshotJson, paintRevision });
+  const [, setBaselineMoved] = useState(0);
   useEffect(() => {
     const before = seen.current;
     seen.current = { json: snapshotJson, paintRevision };
     // Own prices that arrived late are the starting point of an untouched room, not a change.
-    if (before.paintRevision !== paintRevision && before.json === baseline.current) baseline.current = null;
+    if (before.paintRevision !== paintRevision && before.json === baseline.current) {
+      baseline.current = snapshotJson;
+      setBaselineMoved(count => count + 1); // `dirty` was read before this effect
+    }
     if (baseline.current === null) { baseline.current = snapshotJson; return; }
     if (!draftScope || done.current || snapshotJson === baseline.current) return;
     writer.current?.schedule(snapshot);
