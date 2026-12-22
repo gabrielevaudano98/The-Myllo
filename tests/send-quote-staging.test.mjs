@@ -21,6 +21,8 @@ async function run(env, email = 'qa@staging.example.invalid') {
     const v = String(url);
     if (v.startsWith('https://neon.example.invalid/clients')) return new Response(JSON.stringify([{ id: 'c1', name: 'Test', email }]));
     if (v.startsWith('https://neon.example.invalid/quotes')) return new Response(JSON.stringify([{ id: 'q1', quote_number: 7, quote_data: { id: 'q1', type: 'GENERICA', discount: 0, totalCost: 50, workItems: [{ id: 'w', name: 'Prova', price: 50, qty: 1, billing: 'fixed' }] } }]));
+    if (v.startsWith('https://neon.example.invalid/company_settings')) return new Response('[]');
+    if (v.startsWith('https://neon.example.invalid/rpc/')) return new Response('{}', { status: 404 });
     external.push(v);
     return new Response('{}', { status: 200 });
   };

@@ -15,6 +15,12 @@ import { createRateLimiter, fetchWithTimeout, DATA_API_TIMEOUT_MS, PROVIDER_TIME
 import { isValidIdempotencyKey, isDeliverableAddress, providerKey, claim, complete, release } from './_lib/idempotency.ts';
 import { selectTransport, simulateSend, isNonProduction } from './_lib/mailTransport.ts';
 import { recomputeStoredQuote, verifyClientTotal } from './_lib/quoteTotals.ts';
+import { renderQuoteEmail, senderHeader, replyToAddress, inlineLogo, type EmailBrand } from './_lib/emailTemplates.ts';
+import { getShareUrlForRevision } from './_lib/shareLink.ts';
+import { companySnapshot, clientSnapshot, stripBytes, printedRef, isUuid, RENDERER_ID } from '../src/domain/revisionSnapshot.ts';
+import { validUntilFrom } from '../src/domain/quoteLifecycle.ts';
+import type { ClientInfo, CompanySettings, Quote } from '../types.ts';
+import type { QuoteTotalsCents } from './_lib/quoteTotals.ts';
 import { createLogger, newRequestId } from '../src/services/logger.ts';
 
 // Best-effort per-user cap on sends (#31): each call can cost a provider email with a PDF attachment.
@@ -40,22 +46,125 @@ const refuse = (res: VercelResponse, status: number, code: string, error: string
 // shown from the client record. Failure to record never turns a sent email into an error.
 async function recordDelivery(
   dataApiUrl: string, token: string,
-  row: { user_id?: string; workspace_id?: string; quote_id: string; client_id: string; provider: string; provider_message_id: string | null; idempotency_key: string; document_sha256: string; document_bytes: number },
+  row: { user_id?: string; workspace_id?: string; quote_id: string; client_id: string; provider: string; provider_message_id: string | null; idempotency_key: string; document_sha256: string; document_bytes: number; revision_id?: string },
   log: ReturnType<typeof createLogger>,
 ): Promise<'saved' | 'failed'> {
   try {
     if (!row.user_id) throw new Error('missing_user');
-    const response = await fetchWithTimeout(`${dataApiUrl.replace(/\/$/, '')}/quote_deliveries`, {
+    const insert = (body: object) => fetchWithTimeout(`${dataApiUrl.replace(/\/$/, '')}/quote_deliveries`, {
       method: 'POST',
       headers: { Authorization: token, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify({ ...row, status: 'accepted' }),
+      body: JSON.stringify({ ...body, status: 'accepted' }),
     }, DATA_API_TIMEOUT_MS);
+    let response = await insert(row);
+    if (!response.ok && row.revision_id) {
+      // `revision_id` exists only after migration 0009: record the send without it.
+      const { revision_id: _missing, ...base } = row;
+      response = await insert(base);
+    }
     if (!response.ok) throw new Error(`status_${response.status}`);
     return 'saved';
   } catch (error) {
     log.error('delivery_record_failed', { error: error instanceof Error ? error.message : 'unknown' });
     return 'failed';
   }
+}
+
+const rpc = (dataApiUrl: string, token: string, name: string, args: object) =>
+  fetchWithTimeout(`${dataApiUrl.replace(/\/$/, '')}/rpc/${name}`, {
+    method: 'POST',
+    headers: { Authorization: token, Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(args),
+  }, DATA_API_TIMEOUT_MS);
+
+/** Persistent per-company limit (0009). 0 = proceed; unavailable falls back to the in-memory limiter. */
+async function takeSendSlot(dataApiUrl: string, token: string, quoteId: string, log: ReturnType<typeof createLogger>): Promise<number> {
+  try {
+    const response = await rpc(dataApiUrl, token, 'myllo_take_send_slot', { p_quote_id: quoteId });
+    if (!response.ok) {
+      if (response.status !== 404) log.warn('send_limit_unavailable', { status: response.status });
+      return 0;
+    }
+    const wait = await response.json() as unknown;
+    return typeof wait === 'number' && wait > 0 ? wait : 0;
+  } catch {
+    log.warn('send_limit_unavailable');
+    return 0;
+  }
+}
+
+/** The artisan's company data. A failure only means an unbranded email, never a blocked send. */
+async function loadCompany(dataApiUrl: string, token: string, column: 'workspace_id' | 'user_id', value: string | undefined): Promise<CompanySettings | null> {
+  if (!value) return null;
+  try {
+    const url = new URL(`${dataApiUrl.replace(/\/$/, '')}/company_settings`);
+    url.searchParams.set(column, `eq.${value}`);
+    url.searchParams.set('select', 'settings');
+    const response = await fetchWithTimeout(url, { headers: { Authorization: token, Accept: 'application/json' } }, DATA_API_TIMEOUT_MS);
+    if (!response.ok) return null;
+    const rows = await response.json() as Array<{ settings?: CompanySettings }>;
+    return rows[0]?.settings ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Stable per attempt, so a retry replays the same revision instead of creating another one. */
+const derivedRevisionId = (seed: string) => {
+  const h = createHash('sha256').update(`myllo-revision|${seed}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+};
+
+type ClientRow = { id: string; name: string; email: string; address?: string; city?: string; zip?: string; province?: string; tax_id?: string; phone?: string; created_at?: string; pdf_language?: string };
+type QuoteRow = { id: string; user_id?: string; workspace_id?: string | null; quote_number: number; quote_data?: unknown };
+
+type Recorded = { kind: 'recorded'; id: string; revisionNo: number } | { kind: 'unavailable' } | { kind: 'failed' };
+
+/** Records what is about to leave (#56) with myllo_record_revision, from the server copy just verified. */
+async function recordRevision(
+  dataApiUrl: string, token: string,
+  input: { id: string; quote: QuoteRow; client: ClientRow; company: CompanySettings | null; totals: QuoteTotalsCents; pdfSha256: string },
+  log: ReturnType<typeof createLogger>,
+): Promise<Recorded> {
+  const { quote, client, totals } = input;
+  const data = quote.quote_data as Quote;
+  const sentAt = new Date().toISOString();
+  const taxed = totals.vatMode === 'rate';
+  const info: ClientInfo = {
+    id: client.id, name: client.name, email: client.email, address: client.address ?? '', city: client.city ?? '', zip: client.zip ?? '',
+    province: client.province ?? '', taxId: client.tax_id ?? '', phone: client.phone ?? '', createdAt: client.created_at ?? '', pdfLanguage: client.pdf_language,
+  };
+  try {
+    const response = await rpc(dataApiUrl, token, 'myllo_record_revision', {
+      p_revision_id: input.id,
+      p_quote_id: quote.id,
+      p_channel: 'email',
+      p_printed_ref: printedRef({ id: quote.id, quoteNumber: String(quote.quote_number) }).printedRef,
+      p_quote_snapshot: stripBytes(data),
+      p_totals: { subtotal: totals.subtotalCents, discount: totals.discountCents, net: totals.netCents, vat: taxed ? totals.vatCents : null, gross: taxed ? totals.totalCents : null },
+      p_renderer: RENDERER_ID,
+      p_client_snapshot: clientSnapshot(info),
+      p_company_snapshot: companySnapshot(input.company),
+      p_sent_at: sentAt,
+      p_valid_until: validUntilFrom(sentAt, data.pricing?.validityDays),
+      p_pdf_object_key: null,
+      p_pdf_sha256: input.pdfSha256,
+    });
+    if (response.ok) {
+      const row = await response.json() as { id?: unknown; revision_no?: unknown };
+      return { kind: 'recorded', id: String(row.id ?? input.id), revisionNo: Number(row.revision_no) };
+    }
+    const code = (await response.json().catch(() => null) as { code?: unknown } | null)?.code;
+    // Migration 0005 absent, or a document over the snapshot size cap (23514): send without a revision.
+    if (response.status === 404 && code !== 'P0002' || code === 'PGRST202' || code === '42883' || code === '23514') {
+      if (code === '23514') log.warn('revision_too_large');
+      return { kind: 'unavailable' };
+    }
+    log.error('revision_record_failed', { status: response.status, reason: typeof code === 'string' ? code : 'unknown' });
+  } catch (error) {
+    log.error('revision_record_failed', { error: error instanceof Error ? error.name : 'unknown' });
+  }
+  return { kind: 'failed' };
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -87,7 +196,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  const body = req.body as { clientId?: string; quoteId?: string; pdfBase64?: string; fileName?: string; expectedEmail?: string; expectedQuoteNumber?: string | null; expectedTotalCents?: unknown; idempotencyKey?: string } | undefined;
+  const body = req.body as { clientId?: string; quoteId?: string; pdfBase64?: string; fileName?: string; expectedEmail?: string; expectedQuoteNumber?: string | null; expectedTotalCents?: unknown; idempotencyKey?: string; revisionId?: unknown; shareUrl?: unknown } | undefined;
   const { clientId, quoteId, pdfBase64, fileName, expectedEmail, expectedQuoteNumber, expectedTotalCents, idempotencyKey } = body || {};
   if (typeof clientId !== 'string' || typeof quoteId !== 'string' ||
       typeof pdfBase64 !== 'string' || typeof fileName !== 'string' || !fileName.trim()) {
@@ -135,7 +244,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const clientUrl = new URL(`${dataApiUrl.replace(/\/$/, '')}/clients`);
     clientUrl.searchParams.set('id', `eq.${clientId}`);
-    clientUrl.searchParams.set('select', 'id,name,email');
+    // Every column: the client snapshot of the revision records the address as sent.
+    clientUrl.searchParams.set('select', '*');
     const clientResponse = await fetchWithTimeout(clientUrl, { headers }, DATA_API_TIMEOUT_MS);
     const retryAfter = clientResponse.ok ? limiter.take(rateLimitKey(token)) : 0;
     if (retryAfter) {
@@ -147,7 +257,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       res.status(401).json({ error: 'Sessione non valida o non autorizzata.' });
       return;
     }
-    const clients = await clientResponse.json() as Array<{ id: string; name: string; email: string }>;
+    const clients = await clientResponse.json() as ClientRow[];
     const client = clients[0];
     if (!client) {
       res.status(404).json({ error: 'Cliente non trovato.' });
@@ -176,7 +286,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       res.status(401).json({ error: 'Sessione non valida o non autorizzata.' });
       return;
     }
-    const quotes = await quoteResponse.json() as Array<{ id: string; user_id?: string; workspace_id?: string | null; quote_number: number; quote_data?: unknown }>;
+    const quotes = await quoteResponse.json() as QuoteRow[];
     const quote = quotes[0];
     if (!quote) {
       res.status(404).json({ error: 'Preventivo non trovato per questo cliente.' });
@@ -237,13 +347,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       user_id: senderId !== 'session' ? senderId : quote.workspace_id ? undefined : quote.user_id,
       ...(quote.workspace_id ? { workspace_id: quote.workspace_id } : {}),
     };
-    const sender = process.env.RESEND_FROM_EMAIL?.replace(/^The Myllo\s*</i, 'Myllo <') || 'Myllo <preventivi@mail.tyave.com>';
-    const number = quote.quote_number ? `#${quote.quote_number}` : '';
-    const subject = `Il tuo preventivo ${number}`.trim();
-    const escapedName = client.name.replace(/[&<>"']/g, (char) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-    }[char] as string));
-
     const attachmentName = safeFileName(fileName.replace(/\.pdf$/i, "")) + ".pdf";
     const transport = selectTransport(process.env, recipient);
     if (transport === 'blocked') {
@@ -251,6 +354,46 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       refuse(res, 403, 'EMAIL_RECIPIENT_NOT_ALLOWED', 'Destinatario non autorizzato in questo ambiente di test. Nessun messaggio è stato inviato.', 'after-review');
       return;
     }
+    if (transport !== 'simulator' && !resendApiKey) {
+      refuse(res, 503, 'EMAIL_NOT_CONFIGURED', 'Invio email non ancora configurato. Nessun messaggio è stato inviato.', 'safe');
+      return;
+    }
+    const wait = await takeSendSlot(dataApiUrl, token, quote.id, log);
+    if (wait) {
+      res.setHeader?.('Retry-After', String(wait));
+      refuse(res, 429, 'RATE_LIMITED', 'Troppi invii per la tua impresa. Nessun messaggio è stato inviato: riprova più tardi.', 'safe');
+      return;
+    }
+    const company = await loadCompany(dataApiUrl, token,
+      quote.workspace_id ? 'workspace_id' : 'user_id', quote.workspace_id ?? owner.user_id);
+
+    // The revision exists before the email leaves: the client link belongs to a revision.
+    const recorded = await recordRevision(dataApiUrl, token, {
+      id: isUuid(body?.revisionId) ? body.revisionId.toLowerCase() : derivedRevisionId(dedupeKey),
+      quote, client, company, totals: totalsCheck.totals,
+      pdfSha256: createHash('sha256').update(Buffer.from(pdfBase64, 'base64')).digest('hex'),
+    }, log);
+    if (recorded.kind === 'failed') {
+      refuse(res, 503, 'REVISION_NOT_RECORDED', 'Non riesco a registrare il preventivo inviato. Nessun messaggio è stato inviato: riprova tra poco.', 'safe');
+      return;
+    }
+    const revision = recorded.kind === 'recorded' ? { revisionId: recorded.id, revisionNo: recorded.revisionNo } : {};
+    const shareUrl = recorded.kind === 'recorded'
+      ? await getShareUrlForRevision({ revisionId: recorded.id, quoteId: quote.id, token, dataApiUrl, clientShareUrl: body?.shareUrl, env: process.env })
+      : null;
+
+    const brand: EmailBrand = { name: company?.name, email: company?.email, phone: company?.phone };
+    const logo = inlineLogo(company?.logo);
+    const email = renderQuoteEmail({ brand, clientName: client.name, quoteNumber: String(quote.quote_number ?? ''), shareUrl, logoContentId: logo?.content_id });
+    const sender = senderHeader(brand.name, process.env.RESEND_FROM_EMAIL);
+    const replyTo = replyToAddress(brand.email);
+    const subject = email.subject;
+    const delivery = {
+      ...owner, quote_id: quote.id, client_id: clientId, idempotency_key: idempotencyKey,
+      document_sha256: reference.document.sha256, document_bytes: reference.document.bytes,
+      ...(recorded.kind === 'recorded' ? { revision_id: recorded.id } : {}),
+    };
+
     if (transport === 'simulator') {
       const outcome = await simulateSend(process.env, { to: [recipient], subject, attachments: [{ filename: attachmentName, content: pdfBase64 }] });
       if (!outcome.ok) {
@@ -259,17 +402,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         else refuse(res, 502, 'EMAIL_REJECTED', 'Il servizio email non ha accettato il messaggio. Nessun messaggio è stato inviato.', 'safe');
         return;
       }
-      const record = await recordDelivery(dataApiUrl, token, { ...owner, quote_id: quote.id, client_id: clientId, provider: 'simulator', provider_message_id: null, idempotency_key: idempotencyKey, document_sha256: reference.document.sha256, document_bytes: reference.document.bytes }, log);
-      const result = { sent: true, status: 'accepted', deliveryStatus: 'accepted', record, simulated: true, recipient, ...reference };
+      const record = await recordDelivery(dataApiUrl, token, { ...delivery, provider: 'simulator', provider_message_id: null }, log);
+      const result = { sent: true, status: 'accepted', deliveryStatus: 'accepted', record, simulated: true, recipient, ...reference, ...revision };
       complete(dedupeKey, result);
       res.status(200).json(result);
       return;
     }
-    if (!resendApiKey) {
-      refuse(res, 503, 'EMAIL_NOT_CONFIGURED', 'Invio email non ancora configurato. Nessun messaggio è stato inviato.', 'safe');
-      return;
-    }
-
     let resendResponse: Response;
     try {
       resendResponse = await fetchWithTimeout('https://api.resend.com/emails', {
@@ -278,10 +416,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       body: JSON.stringify({
         from: sender,
         to: [recipient],
+        ...(replyTo ? { reply_to: replyTo } : {}),
         subject,
-        text: `Ciao ${client.name}, in allegato trovi il tuo preventivo ${number}.\n\nMyllo`,
-        html: `<p>Ciao ${escapedName},</p><p>in allegato trovi il tuo preventivo ${number.replace(/[<>&]/g, "")}.</p><p>Myllo</p>`,
-        attachments: [{ filename: attachmentName, content: pdfBase64 }],
+        text: email.text,
+        html: email.html,
+        attachments: [{ filename: attachmentName, content: pdfBase64 }, ...(logo ? [logo] : [])],
       }),
       }, PROVIDER_TIMEOUT_MS);
     } catch (error) {
@@ -308,12 +447,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const accepted = await resendResponse.json().catch(() => null) as { id?: unknown } | null;
     const messageId = typeof accepted?.id === 'string' && /^[\w-]{1,100}$/.test(accepted.id) ? accepted.id : undefined;
-    const record = await recordDelivery(dataApiUrl, token, { ...owner, quote_id: quote.id, client_id: clientId, provider: 'resend', provider_message_id: messageId ?? null, idempotency_key: idempotencyKey, document_sha256: reference.document.sha256, document_bytes: reference.document.bytes }, log);
-    const result = { sent: true, status: 'accepted', deliveryStatus: 'accepted', record, recipient, ...reference, ...(messageId ? { messageId } : {}) };
+    const record = await recordDelivery(dataApiUrl, token, { ...delivery, provider: 'resend', provider_message_id: messageId ?? null }, log);
+    const result = { sent: true, status: 'accepted', deliveryStatus: 'accepted', record, recipient, ...reference, ...revision, ...(messageId ? { messageId } : {}) };
     complete(dedupeKey, result);
     res.status(200).json(result);
   } catch (error) {
-    log.error('request_failed', { error });
+    log.error('request_failed', { error: error instanceof Error ? error.name : 'unknown' });
     refuse(res, 500, 'SEND_FAILED', 'Errore durante la preparazione dell’invio. Nessun messaggio è stato inviato.', 'safe');
   }
   finally {

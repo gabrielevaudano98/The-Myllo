@@ -69,3 +69,13 @@ Se la riga resta `accepted`: controllare i log del webhook in Resend e la rispos
    DROP ROLE IF EXISTS myllo_webhook_login;
    ```
    poi eseguire `database/migrations/0002_quote_deliveries.down.sql` (elimina la tabella e tutti gli storici di invio).
+
+## 0.0.4: cronologia, deduplica e brand (#60)
+
+1. Applicare `database/migrations/0009_delivery_events.sql` (dopo 0004 e 0005), poi aggiornare la cache dello schema del Data API. Senza la migrazione il webhook e l'invio continuano a funzionare come prima.
+2. Resend, Webhooks: agli eventi del passo 4 aggiungere `email.suppressed`.
+3. Resend, Domains, `mail.tyave.com`: **Open tracking e Click tracking disattivati** (si configurano per dominio, non dal codice).
+4. Facoltativo, solo quando l'area cliente è attiva: `MYLLO_CLIENT_LINKS=1` (e `PUBLIC_APP_URL` se diverso da `https://myllo.tyave.com`).
+5. Verifica con un invio proprio: mittente «Impresa tramite Myllo», «Rispondi» va all'email dell'impresa, logo visibile, nessun pixel nel sorgente del messaggio.
+
+Rollback del database: `0009_delivery_events.down.sql` (elimina la cronologia degli eventi).

@@ -27,6 +27,8 @@ async function simulate(overrides = {}, { email = 'fixture@example.com', number 
     calls.push({ url: value, opts });
     if (value.startsWith('https://neon.example.invalid/clients')) return new Response(JSON.stringify([{ id: 'fixture-client', name: 'Cliente test', email }]));
     if (value.startsWith('https://neon.example.invalid/quotes')) return new Response(JSON.stringify([{ id: 'fixture-quote', user_id: 'user-1', quote_number: number, quote_data: quoteData, workspace_id: workspaceId }]));
+    if (value.startsWith('https://neon.example.invalid/company_settings')) return new Response('[]');
+    if (value.startsWith('https://neon.example.invalid/rpc/')) return new Response('{"code":"PGRST202"}', { status: 404 });
     if (value === 'https://neon.example.invalid/quote_deliveries') return new Response(null, { status: recordStatus });
     if (value === 'https://api.resend.com/emails') {
       if (unreachable) throw new TypeError('synthetic network failure');
