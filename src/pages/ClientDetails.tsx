@@ -9,6 +9,7 @@ import { QuoteCollection } from '../components/ArchiveRow';
 import { NewQuoteDialog } from '../components/NewQuoteDialog';
 import { UnreadableQuoteRow } from '../components/UnreadableQuoteRow';
 import { BackLink } from '../components/BackLink';
+import { useQuoteStatuses } from '../hooks/useQuoteStatuses';
 
 interface ClientDetailsProps {
   client?: Client | null;
@@ -26,6 +27,7 @@ const telHref = (phone: string) => 'tel:' + phone.replace(/[^\d+]/g, '');
 /** Client sheet (#38): actionable contacts, registry data, and the client's quotes with the archive rows. */
 export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote }) => {
   const [creating, setCreating] = useState(false);
+  const statuses = useQuoteStatuses();
   if (!client) return null;
   const { info } = client;
   const phone = info.phone?.trim();
@@ -79,7 +81,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
               action={<Button iconStart={<FilePlus2 aria-hidden="true" size={18} />} onClick={() => setCreating(true)}>Crea preventivo</Button>} />
           ) : <>
             {quotes.length > 0 && <QuoteCollection label={'Preventivi di ' + info.name}
-              entries={quotes.map(quote => ({ quote, clientId: info.id, clientName: info.name }))}
+              entries={quotes.map(quote => ({ quote, clientId: info.id, clientName: info.name }))} statuses={statuses}
               onOpen={entry => onOpenQuote(entry.quote.id)} onDelete={entry => onDeleteQuote(entry.quote.id)} />}
             {unreadable.length > 0 && <div className="client-sheet__unreadable">{unreadable.map(u => <UnreadableQuoteRow key={'u' + u.id} quote={u} />)}</div>}
           </>}

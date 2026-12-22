@@ -9,6 +9,8 @@ import {
   readQuoteSort, readView, SORT_LABELS, TYPE_LABELS, writeView, type QuoteFilters, type QuotePeriod, type QuoteSort, type QuoteTypeFilter,
 } from '../domain/quoteArchive';
 import '../styles/registry.css';
+import { useOnline, useQuoteStatuses } from '../hooks/useQuoteStatuses';
+import { DEVICE_ONLY_RESULTS } from '../domain/quoteIndex';
 
 export interface QuotesArchiveProps {
   /** Every client of the account (unfiltered): rows, totals and the client picker. */
@@ -37,8 +39,12 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
   const setFilters = (next: QuoteFilters) => { setFiltersState(next); writeView(viewKey, { filters: next }); };
   const setSort = (next: QuoteSort) => { setSortState(next); persistQuoteSort(scope, next); };
 
+  const statuses = useQuoteStatuses();
+  const online = useOnline();
   const total = useMemo(() => clients.reduce((n, c) => n + c.quotes.length, 0), [clients]);
-  const rows = useMemo(() => archiveRows(clients, searchTerm, filters, sort), [clients, searchTerm, filters, sort]);
+  // «Togli dalla lista» (#52): out of the list, still found by searching.
+  const rows = useMemo(() => archiveRows(clients, searchTerm, filters, sort)
+    .filter(({ quote }) => searchTerm.trim() || !statuses?.get(quote.id)?.archived), [clients, searchTerm, filters, sort, statuses]);
   const entries: QuoteEntry[] = rows.map(({ client, quote }) => ({ quote, clientId: client.info.id, clientName: client.info.name }));
 
   // Returning from a quote restores the scroll position of this list (filters come from the session view).
@@ -83,11 +89,11 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
           </div>
         </div>
         <div className="archive__status">
-          <p role="status" className="archive__count">{status}</p>
+          <p role="status" className="archive__count">{status}{term && !online && <> · <span data-testid="device-only">{DEVICE_ONLY_RESULTS}</span></>}</p>
           {(filtered || term) && rows.length > 0 && <Button variant="ghost" onClick={reset}>Azzera filtri</Button>}
         </div>
         {rows.length ? (
-          <QuoteCollection entries={entries} showClient label="Elenco preventivi" sortColumn={sortColumn}
+          <QuoteCollection entries={entries} showClient statuses={statuses} label="Elenco preventivi" sortColumn={sortColumn}
             sortDirection={sort === 'oldest' || sort === 'client' ? 'ascending' : 'descending'}
             onOpen={entry => onOpenQuote(entry.quote.id, entry.clientId)}
             onOpenClient={onOpenClient ? entry => onOpenClient(entry.clientId) : undefined}
