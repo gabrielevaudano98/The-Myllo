@@ -355,6 +355,19 @@ BEGIN
                     OR (jsonb_typeof(e.value) = 'number' AND (e.value::text)::numeric <> trunc((e.value::text)::numeric))) THEN
     RAISE EXCEPTION 'MYLLO_INVALID_REVISION' USING ERRCODE = '22023';
   END IF;
+  -- SECURITY-REVIEW-004 S-03: la chiave del PDF fissato deve essere quella di un file «revision_pdf» della
+  -- STESSA impresa. Le chiavi le sceglie il server (0006) e la riga esiste prima che il dispositivo le conosca;
+  -- senza questo controllo un Collaboratore potrebbe registrare la chiave di un file di un'altra impresa e
+  -- farla firmare in lettura a chi un giorno servirà pdf_object_key (area cliente, «Scarica il PDF inviato»).
+  IF p_pdf_object_key IS NOT NULL THEN
+    IF to_regclass('public.attachments') IS NULL THEN
+      RAISE EXCEPTION 'MYLLO_INVALID_REVISION' USING ERRCODE = '22023', DETAIL = 'pdf_object_key without attachments';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.attachments a
+                    WHERE a.object_key = p_pdf_object_key AND a.workspace_id = q.workspace_id AND a.kind = 'revision_pdf') THEN
+      RAISE EXCEPTION 'MYLLO_INVALID_REVISION' USING ERRCODE = '22023', DETAIL = 'pdf_object_key is not a PDF of this company';
+    END IF;
+  END IF;
 
   -- Serializza le registrazioni dello stesso preventivo sulla riga di stato.
   INSERT INTO public.quote_status (quote_id, workspace_id) VALUES (q.id, q.workspace_id) ON CONFLICT (quote_id) DO NOTHING;

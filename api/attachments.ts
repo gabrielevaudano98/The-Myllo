@@ -5,6 +5,7 @@
 
 import { bearerToken, isExpiredToken, rateLimitKey } from './_lib/session.ts';
 import { createRateLimiter, fetchWithTimeout, DATA_API_TIMEOUT_MS } from './_lib/limits.ts';
+import { errorReason } from './_lib/errorReason.ts';
 import { storageConfig, presignPut, presignGet, headObject, deleteObject, GET_EXPIRES_S, type StorageConfig } from './_lib/storage.ts';
 import { createLogger, newRequestId } from '../src/services/logger.ts';
 
@@ -172,7 +173,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       res.status(error.status).json({ code: error.code, error: error.message });
       return;
     }
-    log.error('request_failed', { error: error instanceof Error ? error.message : 'unknown' });
+    log.error('request_failed', { error: errorReason(error) });
     res.status(502).json({ code: 'STORAGE_FAILED', error: 'Archivio foto non raggiungibile: riprova.' });
   }
 }

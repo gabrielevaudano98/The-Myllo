@@ -37,6 +37,11 @@ SQL
 # Worst case of the provider's defaults: every new function in public executable by the Data API
 # roles. Each migration must revoke explicitly what is internal (checked by the gates below).
 P -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO authenticated, anonymous" >/dev/null
+# Same worst case for tables and sequences (P4-A, SECURITY-REVIEW-004 S-02): the provider may have granted
+# every privilege on new tables, TRUNCATE included, which ignores RLS. Each migration must take back what a
+# Data API role must not hold (checked by database/tests/security_004_*.sql).
+P -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO authenticated, anonymous" >/dev/null
+P -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO authenticated, anonymous" >/dev/null
 [ "$(P -c "SELECT rolsuper FROM pg_roles WHERE rolname = current_user")" = f ] || { echo "FAIL: migration owner is a superuser"; exit 1; }
 
 # 1. Baseline schema, applied twice (idempotent).

@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { errorReason } from './_lib/errorReason.ts';
 import { fetchWithTimeout, DATA_API_TIMEOUT_MS } from './_lib/limits.ts';
 import { createLogger, newRequestId } from '../src/services/logger.ts';
 
@@ -118,7 +119,7 @@ export async function handleWebhook(raw: string | null, header: (name: string) =
     // Unknown message id (not ours / not recorded yet) or duplicate: still 200 so Resend does not retry.
     return json(200, { received: true });
   } catch (error) {
-    log.error('delivery_event_failed', { type, status, ref, error: error instanceof Error ? error.message : 'unknown' });
+    log.error('delivery_event_failed', { type, status, ref, error: errorReason(error) });
     return json(500, { error: 'Aggiornamento non riuscito.' });
   }
 }

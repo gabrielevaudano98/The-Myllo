@@ -55,6 +55,7 @@ export interface QuoteView {
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+const SAFE_LOGO = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 /** «15 gennaio 2027» / «15 January 2027» for an ISO day, read as a calendar day (no time zone shift). */
 export function formatDay(iso: string | null | undefined, lang: PublicLang): string {
@@ -146,7 +147,9 @@ export function buildQuoteView(payload: PublicQuotePayload): QuoteView {
     company: {
       name: text(company.name),
       lines: [text(company.address), text(company.city), fiscal].filter(Boolean),
-      ...(company.logo ? { logo: company.logo } : {}),
+      // SECURITY-REVIEW-004 S-07: the database already accepts only PNG/JPEG data URLs; the page checks again,
+      // so a future change upstream can never turn the logo into a remote or scriptable image source.
+      ...(typeof company.logo === 'string' && SAFE_LOGO.test(company.logo) ? { logo: company.logo } : {}),
       ...(text(company.phone) ? { phone: text(company.phone) } : {}),
       ...(text(company.email) ? { email: text(company.email) } : {}),
       ...(text(company.website) ? { website: text(company.website) } : {}),

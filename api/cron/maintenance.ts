@@ -3,6 +3,7 @@
 // Runs as myllo_maintenance (MAINTENANCE_DATABASE_URL), which may execute only the maintenance functions.
 // Today: expired rate-limit counters and IP HMACs older than 90 days in customer responses.
 import { timingSafeEqual } from 'node:crypto';
+import { errorReason } from '../_lib/errorReason.ts';
 import { fetchWithTimeout, DATA_API_TIMEOUT_MS } from '../_lib/limits.ts';
 import { createLogger, newRequestId } from '../../src/services/logger.ts';
 
@@ -42,7 +43,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     log.warn('maintenance_done', { summary });
     res.status(200).json({ status: 'ok', summary });
   } catch (error) {
-    log.error('maintenance_failed', { error: error instanceof Error ? error.message : 'unknown' });
+    log.error('maintenance_failed', { error: errorReason(error) });
     res.status(502).json({ status: 'failed' });
   }
 }

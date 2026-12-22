@@ -8,6 +8,7 @@
 // was sent → 410 { status: 'superseded' } with no content.
 import { callPublic, clientIp, ipHmac, publicDbConfig, type PublicResult } from './_lib/publicDb.ts';
 import { createRateLimiter } from './_lib/limits.ts';
+import { errorReason } from './_lib/errorReason.ts';
 import { createLogger, newRequestId } from '../src/services/logger.ts';
 import { CONSENT_VERSION } from '../src/public/consent.ts';
 
@@ -91,7 +92,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     log.warn('client_response', { kind, outcome: result.status });
     return reply(result);
   } catch (error) {
-    log.error('public_quote_failed', { op, error: error instanceof Error ? error.message : 'unknown' });
+    log.error('public_quote_failed', { op, error: errorReason(error) });
     res.status(502).json({ status: 'unavailable' });
   }
 }

@@ -26,8 +26,11 @@ export const personalWorkspaceId = (userId: string) => `ws_${userId}`;
  * database name, so no local migration; any other one gets `userId~workspaceId`.
  */
 export function workspaceScope(userId: string, workspaceId: string): string {
-  if (workspaceId === personalWorkspaceId(userId)) return encodeURIComponent(userId);
+  // `~` is the separator and encodeURIComponent leaves it as is: it is escaped in every part, the
+  // personal scope included (SECURITY-REVIEW-004 S-09: account «a~b» would otherwise open the database
+  // of account «a» in company «b»). Account ids are UUIDs, so today's names do not change.
   const part = (value: string) => encodeURIComponent(value).split('~').join('%7E');
+  if (workspaceId === personalWorkspaceId(userId)) return part(userId);
   return `${part(userId)}~${part(workspaceId)}`;
 }
 

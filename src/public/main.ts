@@ -27,7 +27,10 @@ let lang: PublicLang = publicLang(navigator.language);
 const t = (key: LabelKey, values?: Record<string, string>) => label(lang, key, values);
 
 function readToken(): string {
-  const raw = decodeURIComponent(location.hash.replace(/^#\/?/, '')).trim();
+  // SECURITY-REVIEW-004 S-08: a broken percent-escape (a link cut by a chat app) must show «link not valid»,
+  // not throw while the module loads and leave a blank page.
+  let raw = '';
+  try { raw = decodeURIComponent(location.hash.replace(/^#\/?/, '')).trim(); } catch { return ''; }
   return /^[A-Za-z0-9_-]{43}$/.test(raw) ? raw : '';
 }
 const token = readToken();

@@ -437,6 +437,16 @@ GRANT SELECT ON public.workspaces, public.workspace_members, public.workspace_au
   public.myllo_flags, public.myllo_migrations TO authenticated;
 GRANT SELECT (id, workspace_id, role, label, expires_at, revoked_at, accepted_by, accepted_at, created_by, created_at)
   ON public.workspace_invites TO authenticated;
+-- SECURITY-REVIEW-004 S-02: the baseline tables were granted before this review and never had the
+-- provider's default privileges taken back. TRUNCATE ignores RLS (one call would empty every company's
+-- archive) and REFERENCES/TRIGGER are not needed by any app role; anonymous needs nothing at all.
+-- SELECT/INSERT/UPDATE/DELETE for authenticated are unchanged (RLS decides the rows).
+REVOKE TRUNCATE, REFERENCES, TRIGGER ON public.clients, public.quotes, public.company_settings, public.quote_deliveries
+  FROM PUBLIC, authenticated;
+REVOKE ALL ON public.clients, public.quotes, public.company_settings, public.quote_deliveries FROM anonymous;
+-- Send records: users only insert (0002); outcomes come from the webhook role. Without an UPDATE/DELETE
+-- policy RLS already refuses every row; the grant goes too, so a future permissive policy cannot open it.
+REVOKE UPDATE, DELETE ON public.quote_deliveries FROM PUBLIC, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 8. RPCs (PostgREST /rpc). Errors: 42501 = not allowed; P0001 'myllo:<code>' otherwise.

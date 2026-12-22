@@ -10,6 +10,7 @@ type VercelResponse = {
 };
 
 import { createHash } from 'node:crypto';
+import { errorReason } from './_lib/errorReason.ts';
 import { bearerToken, isExpiredToken, rateLimitKey } from './_lib/session.ts';
 import { createRateLimiter, fetchWithTimeout, DATA_API_TIMEOUT_MS, PROVIDER_TIMEOUT_MS } from './_lib/limits.ts';
 import { isValidIdempotencyKey, isDeliverableAddress, providerKey, claim, complete, release } from './_lib/idempotency.ts';
@@ -65,7 +66,7 @@ async function recordDelivery(
     if (!response.ok) throw new Error(`status_${response.status}`);
     return 'saved';
   } catch (error) {
-    log.error('delivery_record_failed', { error: error instanceof Error ? error.message : 'unknown' });
+    log.error('delivery_record_failed', { error: errorReason(error) });
     return 'failed';
   }
 }
