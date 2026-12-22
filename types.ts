@@ -384,6 +384,10 @@ export interface WorkSite {
   city?: string;
   zip?: string;
   province?: string;
-  /** Practical notes for the job (access, floor, parking). Internal. */
+  /** Practical notes for the job (access, floor, parking). Internal unless `notesInPdf`. */
   notes?: string;
+  /** «Il lavoro è all'indirizzo del cliente»: the typed fields are kept but not used. */
+  sameAsClient?: boolean;
+  /** The notes are printed in the PDF only when true. */
+  notesInPdf?: boolean;
 }

@@ -11,6 +11,7 @@
 import type { ClientInfo, CompanySettings, Quote } from '../../types.ts';
 import { cents, totals as quoteTotals } from './quote.ts';
 import { validUntilFrom } from './quoteLifecycle.ts';
+import { withoutInternalSiteNotes } from './workSite.ts';
 
 export type SendChannel = 'email' | 'whatsapp' | 'link' | 'pdf' | 'manual';
 export const SEND_CHANNELS: readonly SendChannel[] = Object.freeze(['email', 'whatsapp', 'link', 'pdf', 'manual']);
@@ -56,7 +57,9 @@ export function quoteSnapshot(quote: Quote): Record<string, Json> {
     return { ...room, referencePhotos: photos.length > 0 ? photos : undefined };
   });
   const renderingPhotos = Array.isArray(quote.renderingPhotos) ? quote.renderingPhotos.map(photoRef) : quote.renderingPhotos;
-  return stripBytes({ ...quote, rooms, renderingPhotos }) as Record<string, Json>;
+  // #62: the work site notes are internal unless marked for the document.
+  const workSite = withoutInternalSiteNotes(quote.workSite);
+  return stripBytes({ ...quote, rooms, renderingPhotos, workSite }) as Record<string, Json>;
 }
 
 /** Company data as printed; the logo keeps its format, never its bytes; saved templates are not part of a document. */

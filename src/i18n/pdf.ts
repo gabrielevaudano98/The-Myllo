@@ -45,6 +45,8 @@ const LABELS: Record<string, Record<string, string>> = {
     VAT: 'P.IVA',
     FISCAL_CODE: 'C.F.',
     PAGE_OF: 'Pagina {page} di {total}',
+    WORK_SITE: 'Luogo dei lavori',
+    WORK_SITE_NOTES: 'Note sul luogo',
     PROVIDER_NAME_DEFAULT: '',
     ...PRICING_LABELS.it
   },
@@ -80,6 +82,8 @@ const LABELS: Record<string, Record<string, string>> = {
     VAT: 'VAT',
     FISCAL_CODE: 'Tax code',
     PAGE_OF: 'Page {page} of {total}',
+    WORK_SITE: 'Work site',
+    WORK_SITE_NOTES: 'Site notes',
     PROVIDER_NAME_DEFAULT: '',
     ...PRICING_LABELS.en
   },
@@ -115,6 +119,8 @@ const LABELS: Record<string, Record<string, string>> = {
     VAT: 'TVA',
     FISCAL_CODE: 'Code fiscal',
     PAGE_OF: 'Page {page} sur {total}',
+    WORK_SITE: 'Adresse du chantier',
+    WORK_SITE_NOTES: 'Notes sur le chantier',
     PROVIDER_NAME_DEFAULT: '',
     ...PRICING_LABELS.fr
   },
@@ -150,6 +156,8 @@ const LABELS: Record<string, Record<string, string>> = {
     VAT: 'IVA',
     FISCAL_CODE: 'NIF',
     PAGE_OF: 'Página {page} de {total}',
+    WORK_SITE: 'Lugar de la obra',
+    WORK_SITE_NOTES: 'Notas sobre la obra',
     PROVIDER_NAME_DEFAULT: '',
     ...PRICING_LABELS.es
   },
@@ -185,6 +193,8 @@ const LABELS: Record<string, Record<string, string>> = {
     VAT: 'USt-IdNr.',
     FISCAL_CODE: 'Steuer-Nr.',
     PAGE_OF: 'Seite {page} von {total}',
+    WORK_SITE: 'Ort der Arbeiten',
+    WORK_SITE_NOTES: 'Hinweise zum Arbeitsort',
     PROVIDER_NAME_DEFAULT: '',
     ...PRICING_LABELS.de
   },
@@ -220,6 +230,8 @@ const LABELS: Record<string, Record<string, string>> = {
     VAT: 'NIP',
     FISCAL_CODE: 'PESEL/NIP',
     PAGE_OF: 'Strona {page} z {total}',
+    WORK_SITE: 'Miejsce prac',
+    WORK_SITE_NOTES: 'Uwagi o miejscu prac',
     PROVIDER_NAME_DEFAULT: '',
     ...PRICING_LABELS.pl
   }

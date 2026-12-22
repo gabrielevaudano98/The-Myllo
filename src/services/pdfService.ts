@@ -8,6 +8,7 @@ import { Quote, ClientInfo, CompanySettings, QuoteType } from "../../types";
 import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
 import { publicRoomNote } from '../domain/roomNotes';
+import { printedWorkSite } from '../domain/workSite';
 import { translateHtmlRemote, isAbortError, TranslationAbortError } from './translation';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable/es';
@@ -315,6 +316,22 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   for (const value of [client.address, cityLine, client.taxId && `${label('TAX_ID')} ${client.taxId}`].filter(Boolean) as string[]) {
     for (const line of linesFor(value, clientWidth, sizes.body, 'normal')) {
       type(sizes.body, 'normal', COLORS.muted).text(line, margin, currentY);
+      currentY += lineHeight(sizes.body, 1.3);
+    }
+  }
+  // #62: only when set and different from the customer's address; notes only when marked. The
+  // address is data and is never translated.
+  const site = printedWorkSite(quote.workSite, client);
+  const siteBlocks = [
+    site.address && `${label('WORK_SITE')}: ${site.address}`,
+    site.notes && `${label('WORK_SITE_NOTES')}: ${await safeTranslate(site.notes)}`,
+  ].filter(Boolean) as string[];
+  if (siteBlocks.length) currentY += 1.6;
+  for (const value of siteBlocks) {
+    for (const line of linesFor(value, clientWidth, sizes.body, 'normal')) {
+      // Long notes can run past the first page.
+      reserve(lineHeight(sizes.body, 1.3));
+      type(sizes.body, 'normal', COLORS.ink).text(line, margin, currentY);
       currentY += lineHeight(sizes.body, 1.3);
     }
   }

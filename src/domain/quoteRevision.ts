@@ -52,6 +52,8 @@ export function quoteProjection(quote: unknown): Record<string, unknown> | null 
     pdfLanguage: q.pdfLanguage,
     // #59: a pricing change is an edit like any other (absent on 0.0.3 documents: hash unchanged).
     pricing: q.pricing,
+    // #62: same rule for the work site.
+    workSite: q.workSite,
   };
 }
 
