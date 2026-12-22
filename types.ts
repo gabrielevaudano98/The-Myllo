@@ -297,6 +297,9 @@ export interface CatalogItem {
   notes?: string;
   /** False: hidden from insertion but kept for history. */
   active: boolean;
+  /** How many times it was added to a quote; used entries are deactivated, not deleted. */
+  usedCount?: number;
+  lastUsedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

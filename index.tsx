@@ -6,6 +6,8 @@ import { SessionProvider } from './src/contexts/SessionContext';
 import { readTheme, applyTheme } from './src/utils/theme';
 // 0.0.4 outbox operations (P1-C): finalizeQuote / transitionQuote, registered before any replay.
 import './src/services/outbox/revisionOps';
+// Price list and template operations (#53, #54), also needed before any replay.
+import './src/services/outbox/catalogOps';
 import { registerPwa } from './src/services/pwa';
 
 applyTheme(readTheme());
