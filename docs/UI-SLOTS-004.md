@@ -358,7 +358,7 @@ export interface HomeStatsProps {
 }
 ```
 
-- **Posizione.** Home, sopra «Riprendi da dove eri rimasto»: prima `HomeStats` (striscia di 3 numeri tappabili: «Da inviare», «In attesa di risposta», «Accettati questo mese · IVA esclusa»), poi «Da fare oggi» con gli scaduti in evidenza.
+- **Realizzazione (P3-B, vale al posto delle props qui sopra).** Home sopra «Riprendi»: `HomeStats` con «In attesa di risposta», «Accettati negli ultimi 30 giorni», «Da richiamare oggi» (ogni numero apre il suo elenco sotto la striscia; da «In attesa» si imposta il richiamo a 3 o 7 giorni), poi `TodoList` («Da richiamare», «Scadono entro 3 giorni», «Email non consegnate»). Importi per base IVA dichiarata al cliente, mai sommati fra basi diverse. Il montaggio di `QuoteShareBar.onRemindLater` è `stageFollowUp(quoteId, followUpIn(days), userId)` (`src/services/outbox/followUpOps.ts`).
 - **Vuoto/nascosto.** `items` vuoto o `null` → nessuna sezione. `HomeStats` con zero dati non mostra «0 €» in grande: o nulla (account nuovo, c'è già «Per iniziare») o un invito. «Accettati questo mese» sempre su imponibile con «IVA esclusa». Mai «fatturato», «pipeline», «conversione».
 - **Comportamento.** «Rimanda» (domani, tra 3 giorni, scegli data); «Aggiungi al calendario» scarica un `.ics`. Accettato o Rifiutato chiude da solo il richiamo; un preventivo che scade entro 3 giorni compare senza promemoria manuale. Il fuso non si mostra.
 

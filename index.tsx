@@ -8,6 +8,8 @@ import { readTheme, applyTheme } from './src/utils/theme';
 import './src/services/outbox/revisionOps';
 // Price list and template operations (#53, #54), also needed before any replay.
 import './src/services/outbox/catalogOps';
+// «Ricordami di richiamare» (#64).
+import './src/services/outbox/followUpOps';
 import { registerPwa } from './src/services/pwa';
 import { installInviteCapture } from './src/services/inviteToken';
 
