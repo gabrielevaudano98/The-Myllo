@@ -9,18 +9,19 @@ In produzione si applicano seguendo [docs/MIGRATION-RUNBOOK-004.md](../../docs/M
 | --- | --- | --- | --- | --- |
 | 0002 | `0002_quote_deliveries` | registro invii | - | esistente |
 | 0003 | `0003_trash_and_revisions` | cestino e revisioni tecniche | - | esistente |
-| 0004 | `0004_workspaces` | imprese, membri, inviti, `workspace_id` con backfill, policy sostituite | 1 | in repo, non applicata |
-| 0005 | `0005_revisions_status` | numerazione per impresa, stato del preventivo, revisioni immutabili | 1 | in repo, non applicata |
-| 0006 | `0006_attachments` | allegati | 1 | in repo, non applicata |
-| 0007 | `0007_catalog_templates` | listino e modelli | 2 | in repo, non applicata |
-| 0008 | `0008_client_area_delivery` | area cliente pubblica (link, risposte, limite persistente, ruolo `myllo_public`) | 2 | in repo, non applicata |
-| 0009 | `0009_delivery_events` | eventi di consegna deduplicati, limite invii persistente per impresa | 2 | in repo, non applicata |
-| 0010 | `0010_quote_index` | colonne derivate (trigger) e indici per liste e ricerca | 2 | in repo, non applicata |
-| 0011 | `0011_follow_up` | «Ricordami di richiamare» (`quote_status.follow_up_on`, RPC `myllo_set_follow_up`, chiusura automatica) | 3 | in repo, non applicata |
-| 0012 | `0012_export_delete` | «Chiudi account»: RPC `myllo_delete_workspace`, coda dei file da cancellare e funzioni di pulizia per `myllo_maintenance` | 3 | in repo, non applicata |
+| 0004 | `0004_workspaces` | imprese, membri, inviti, `workspace_id` con backfill, policy sostituite | 1 | applicata in produzione il 22/12/2026 |
+| 0005 | `0005_revisions_status` | numerazione per impresa, stato del preventivo, revisioni immutabili | 1 | applicata in produzione il 22/12/2026 |
+| 0006 | `0006_attachments` | allegati | 1 | applicata in produzione il 22/12/2026 |
+| 0007 | `0007_catalog_templates` | listino e modelli | 2 | applicata in produzione il 22/12/2026 |
+| 0008 | `0008_client_area_delivery` | area cliente pubblica (link, risposte, limite persistente, ruolo `myllo_public`) | 2 | applicata in produzione il 22/12/2026 |
+| 0009 | `0009_delivery_events` | eventi di consegna deduplicati, limite invii persistente per impresa | 2 | applicata in produzione il 22/12/2026 |
+| 0010 | `0010_quote_index` | colonne derivate (trigger) e indici per liste e ricerca | 2 | applicata in produzione il 22/12/2026 |
+| 0011 | `0011_follow_up` | «Ricordami di richiamare» (`quote_status.follow_up_on`, RPC `myllo_set_follow_up`, chiusura automatica) | 3 | applicata in produzione il 22/12/2026 |
+| 0012 | `0012_export_delete` | «Chiudi account»: RPC `myllo_delete_workspace`, coda dei file da cancellare e funzioni di pulizia per `myllo_maintenance` | 3 | applicata in produzione il 22/12/2026 |
+| 0013 | `0013_client_link_requirements` | accordo sui dati accettato dal Titolare (`workspace_agreements`, RPC `myllo_accept_agreement`), condizioni per creare un link del cliente, `clientKind` nella pagina | fase 1 legale | in repo, **non applicata** |
 
-Un numero non si riusa e non si salta avanti senza aggiornare questa tabella. Non esiste una 0013 "contract":
-la 0004 sostituisce subito le policy.
+Un numero non si riusa e non si salta avanti senza aggiornare questa tabella. Le policy sono già state
+sostituite dalla 0004: non serve una migrazione "contract".
 
 ## Convenzioni
 

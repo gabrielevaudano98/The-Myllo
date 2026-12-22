@@ -47,6 +47,9 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char] as string));
 
+/** Where the customer reads the company's privacy notice (GDPR art. 13): the page behind the link. */
+const PRIVACY_LINE = 'Nella stessa pagina trova l’informativa sulla privacy.';
+
 export interface QuoteEmailInput {
   brand: EmailBrand;
   clientName: string;
@@ -73,7 +76,7 @@ export function renderQuoteEmail({ brand, clientName, quoteNumber, shareUrl, log
 
   const text = [
     greeting, '', intro,
-    ...(shareUrl ? ['', 'Può vedere il preventivo online e rispondere da qui:', shareUrl] : []),
+    ...(shareUrl ? ['', 'Può vedere il preventivo online da qui:', shareUrl, PRIVACY_LINE] : []),
     ...(contacts.length ? ['', ...contacts] : []),
     ...(company ? ['', 'Cordiali saluti,', company] : []),
     '', '--', 'Inviato con Myllo',
@@ -84,8 +87,9 @@ export function renderQuoteEmail({ brand, clientName, quoteNumber, shareUrl, log
     ? `<img src="cid:${escapeHtml(logoContentId)}" alt="${escapeHtml(company || 'Logo')}" style="display:block;max-width:200px;max-height:80px;border:0">`
     : company ? `<h1 style="margin:0;font-family:Georgia,serif;font-size:22px;color:#17323a">${escapeHtml(company)}</h1>` : '';
   const button = shareUrl
-    ? p('Può vedere il preventivo online e rispondere da qui:')
+    ? p('Può vedere il preventivo online da qui:')
       + p(`<a href="${escapeHtml(shareUrl)}" style="display:inline-block;padding:14px 22px;background:#0f4c5c;color:#ffffff;border-radius:6px;font-weight:bold;text-decoration:none">Vedi il preventivo</a>`)
+      + p(PRIVACY_LINE)
     : '';
   const html = `<!doctype html>
 <html lang="it">

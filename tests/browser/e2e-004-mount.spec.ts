@@ -37,6 +37,11 @@ test('1 · imbianchino da solo, offline: il PDF parte su WhatsApp senza passaggi
   await expect(channels(page).getByRole('button')).toHaveText(['WhatsApp', 'Email']);
   await expect(page.getByText('Sei offline: l’email partirà alla connessione.')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Bozza/ })).toHaveCount(0);
+  // Private or company: never preselected, kept on the quote.
+  const kind = page.getByRole('radiogroup', { name: 'Per chi è questo preventivo?' });
+  await expect(kind.getByRole('radio', { checked: true })).toHaveCount(0);
+  await kind.getByRole('radio', { name: 'Privato' }).click();
+  await expect(kind.getByRole('radio', { name: 'Privato' })).toBeChecked();
   await channels(page).getByRole('button', { name: 'WhatsApp' }).click();
   await expect.poll(async () => (await shared(page)).length, { timeout: 30_000 }).toBe(1);
   const [share] = await shared(page);

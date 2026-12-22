@@ -8,8 +8,7 @@ import { publicRoomNote } from '../domain/roomNotes.ts';
 import { formatMoney, formatNumber } from '../domain/format.ts';
 import { pricingLabel } from '../i18n/pricingLabels.ts';
 import { whatsappNumber } from '../services/shareLinks.ts';
-import { label, publicLang } from './i18n.ts';
-import type { PublicLang } from './consent.ts';
+import { label, publicLang, type PublicLang } from './i18n.ts';
 
 /** Payload of GET /api/public-quote (myllo_public_api.get_quote, status ok). */
 export interface PublicQuotePayload {
@@ -33,7 +32,7 @@ export interface ViewTotal { label: string; amount: string; strong?: boolean }
 export interface QuoteView {
   lang: PublicLang;
   locale: string;
-  company: { name: string; lines: string[]; logo?: string; phone?: string; email?: string; website?: string };
+  company: { name: string; address: string; lines: string[]; logo?: string; phone?: string; email?: string; website?: string };
   clientName: string;
   ref: string;
   revisionNo: number;
@@ -50,8 +49,6 @@ export interface QuoteView {
   notes?: string;
   conditions?: string;
   bankInfo?: string;
-  state: PublicQuotePayload['state'];
-  response: PublicQuotePayload['response'];
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
@@ -61,14 +58,6 @@ const SAFE_LOGO = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 export function formatDay(iso: string | null | undefined, lang: PublicLang): string {
   if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return '';
   return new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString(lang === 'it' ? 'it-IT' : 'en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
-}
-
-/** «14 dic 2026, 18:32» in Italian time for an instant. */
-export function formatInstant(iso: string | null | undefined, lang: PublicLang): string {
-  if (!iso) return '';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 export function buildQuoteView(payload: PublicQuotePayload): QuoteView {
@@ -146,6 +135,7 @@ export function buildQuoteView(payload: PublicQuotePayload): QuoteView {
     locale,
     company: {
       name: text(company.name),
+      address: [text(company.address), text(company.city)].filter(Boolean).join(', '),
       lines: [text(company.address), text(company.city), fiscal].filter(Boolean),
       // SECURITY-REVIEW-004 S-07: the database already accepts only PNG/JPEG data URLs; the page checks again,
       // so a future change upstream can never turn the logo into a remote or scriptable image source.
@@ -171,15 +161,13 @@ export function buildQuoteView(payload: PublicQuotePayload): QuoteView {
     notes: text(quote.notes) || undefined,
     conditions: [text(company.disclaimer), text(company.footnote)].filter(Boolean).join('\n\n') || undefined,
     bankInfo: text(company.bankInfo) || undefined,
-    state: payload.state,
-    response: payload.response,
   };
 }
 
-/** «Ho una domanda» links to the company, with the quote reference prefilled. */
-export function questionLinks(view: QuoteView, message: string) {
+/** Links to the company, with the quote reference prefilled. */
+export function questionLinks(view: QuoteView) {
   const ref = view.ref ? `n. ${view.ref}` : '';
-  const body = [label(view.lang, 'questionRef', { ref }).trim(), view.subject ? `(${view.subject})` : '', message.trim()].filter(Boolean).join(' ').replace(/\s+\n/g, '\n');
+  const body = [label(view.lang, 'questionRef', { ref }).trim(), view.subject ? `(${view.subject})` : ''].filter(Boolean).join(' ');
   const digits = whatsappNumber(view.company.phone);
   return {
     whatsapp: digits ? `https://wa.me/${digits}?text=${encodeURIComponent(body)}` : null,

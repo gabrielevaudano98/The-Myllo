@@ -56,10 +56,9 @@ const ClientLinkPanel: React.FC<ClientLinkPanelProps> = ({ quoteId, userId, last
     <section aria-labelledby="client-link-title" className="grid gap-2 border-t border-line pt-2 text-sm text-ink">
       <h3 id="client-link-title" className="m-0 text-sm font-semibold">Link per il cliente</h3>
       {summary.link.kind !== 'none' && <p className="m-0">{stateLine(summary.link)}</p>}
-      {hasCurrentLink && <p className="m-0 text-ink-muted">
-        {summary.firstOpenedAt
-          ? <>Aperto il {at(summary.firstOpenedAt)}{summary.openCount > 1 && summary.lastOpenedAt && <> · {summary.openCount} aperture, l’ultima il {at(summary.lastOpenedAt)}</>}</>
-          : 'Non ancora aperto'}
+      {/* The read-only page records no openings: only what older links had already recorded is shown. */}
+      {hasCurrentLink && summary.firstOpenedAt && <p className="m-0 text-ink-muted">
+        Aperto il {at(summary.firstOpenedAt)}{summary.openCount > 1 && summary.lastOpenedAt && <> · {summary.openCount} aperture, l’ultima il {at(summary.lastOpenedAt)}</>}
       </p>}
       {summary.responses.length > 0 && <ul aria-label="Risposte del cliente" className="m-0 grid list-none gap-2 p-0">
         {summary.responses.map(r => {
@@ -88,7 +87,7 @@ const ClientLinkPanel: React.FC<ClientLinkPanelProps> = ({ quoteId, userId, last
         open={confirming}
         onClose={() => { if (!busy) setConfirming(false); }}
         title="Revocare il link?"
-        description="Il cliente non potrà più aprire il preventivo né rispondere dal link. Per farglielo rivedere dovrai mandargliene uno nuovo."
+        description="Il cliente non potrà più aprire il preventivo dal link. Per farglielo rivedere dovrai mandargliene uno nuovo."
         footer={<>
           <Button variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>Annulla</Button>
           <Button variant="danger-solid" loading={busy} onClick={() => void confirmRevoke()}>Revoca il link</Button>

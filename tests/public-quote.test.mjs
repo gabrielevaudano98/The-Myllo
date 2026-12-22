@@ -12,7 +12,7 @@ import { build } from 'esbuild';
 import handler, { resetRateLimit } from '../api/public-quote.ts';
 import cron from '../api/cron/maintenance.ts';
 import { ipHmac, clientIp, publicDbConfig } from '../api/_lib/publicDb.ts';
-import { CONSENT_VERSION } from '../src/public/consent.ts';
+import { privacyNotice, PRIVACY_VERSION } from '../src/public/privacy.ts';
 import * as links from '../src/services/shareLinks.ts';
 import { buildQuoteView, questionLinks, formatDay } from '../src/public/document.ts';
 import { label, publicLang } from '../src/public/i18n.ts';
@@ -55,11 +55,9 @@ async function call({ method = 'GET', token = TOKEN, body, env = ENV, answer = (
 
 test.beforeEach(() => resetRateLimit());
 
-test('public-quote: 503 when not configured, 405 for other methods, malformed token never reaches the database', async () => {
+test('public-quote: 503 when not configured, malformed token never reaches the database', async () => {
   assert.equal((await call({ env: {} })).status, 503);
   assert.equal((await call({ env: { PUBLIC_DATABASE_URL: ENV.PUBLIC_DATABASE_URL } })).status, 503, 'the IP secret is required too');
-  const put = await call({ method: 'PUT' });
-  assert.equal(put.status, 405);
   for (const token of ['', 'short', TOKEN + 'x', TOKEN.slice(0, 42) + '!']) {
     const r = await call({ token });
     assert.equal(r.status, 404);
@@ -94,49 +92,45 @@ test('public-quote: uniform answers; superseded and not_found never carry conten
   assert.equal(r.status, 410); assert.deepEqual(r.response, { status: 'superseded' });
   r = await call({ answer: () => ({ status: 'rate_limited' }) });
   assert.equal(r.status, 429); assert.equal(r.headers['Retry-After'], '60');
-  r = await call({ method: 'POST', body: { op: 'respond', kind: 'reject' }, answer: () => ({ status: 'already_decided', kind: 'accept' }) });
-  assert.equal(r.status, 409); assert.equal(r.response.kind, 'accept');
 });
 
-test('public-quote POST opened: explicit beacon calls mark_opened; GET never does', async () => {
-  const get = await call();
-  assert.ok(get.sql.every(s => !s.query.includes('mark_opened')));
-  const r = await call({ method: 'POST', body: { op: 'opened' }, answer: () => ({ status: 'ok', counted: true }) });
-  assert.equal(r.status, 200);
-  assert.deepEqual(r.sql.map(s => s.query), ['SELECT myllo_public_api.mark_opened($1, $2) AS r']);
-  assert.equal((await call({ method: 'POST', body: { op: 'nope' } })).status, 400);
-});
-
-test('public-quote respond: validated before the database, consent version recorded by the server', async () => {
-  const invalid = [
-    { kind: 'accept', name: 'Mario Rossi', consentVersion: CONSENT_VERSION },
-    { kind: 'accept', name: 'Mario Rossi', termsAccepted: true, consentVersion: 'old' },
-    { kind: 'accept', termsAccepted: true, consentVersion: CONSENT_VERSION },
-    { kind: 'accept', name: 'x'.repeat(121), termsAccepted: true, consentVersion: CONSENT_VERSION },
-    { kind: 'accept', name: 'Mario', reason: 'price', termsAccepted: true, consentVersion: CONSENT_VERSION },
-    { kind: 'reject', reason: 'boh' },
-    { kind: 'question', message: 'x'.repeat(2001) },
-    { kind: 'sign' },
-    { kind: 'question', message: { html: '<b>' } },
+test('public-quote is read-only: answers, openings and every other method are refused before the database', async () => {
+  const attempts = [
+    ['POST', { op: 'opened' }],
+    ['POST', { op: 'respond', kind: 'accept', name: 'Mario Rossi', termsAccepted: true, consentVersion: 'acc-2026-12-a' }],
+    ['POST', { op: 'respond', kind: 'reject', reason: 'price' }],
+    ['POST', { op: 'respond', kind: 'question', message: 'Quando iniziate?' }],
+    ['PUT'], ['PATCH'], ['DELETE'],
   ];
-  for (const body of invalid) {
-    const r = await call({ method: 'POST', body: { op: 'respond', ...body } });
-    assert.equal(r.status, 400, JSON.stringify(body));
+  for (const [method, body] of attempts) {
+    const r = await call({ method, body });
+    assert.equal(r.status, 405, method);
+    assert.equal(r.headers.Allow, 'GET');
     assert.equal(r.sql.length, 0, JSON.stringify(body));
   }
-  const accept = await call({ method: 'POST', body: { op: 'respond', kind: 'accept', name: 'Mario Rossi', termsAccepted: true, consentVersion: CONSENT_VERSION } });
-  assert.equal(accept.status, 200);
-  assert.equal(accept.sql[0].query, 'SELECT myllo_public_api.respond($1, $2, $3, $4, $5, $6, $7, $8) AS r');
-  assert.deepEqual(accept.sql[0].params.slice(0, 7), [TOKEN, 'accept', 'Mario Rossi', null, null, true, CONSENT_VERSION]);
-  const reject = await call({ method: 'POST', body: { op: 'respond', kind: 'reject', reason: 'price', message: 'Troppo caro' } });
-  assert.deepEqual(reject.sql[0].params.slice(0, 7), [TOKEN, 'reject', null, 'Troppo caro', 'price', false, null]);
+  assert.deepEqual((await call()).sql.map(s => s.query), ['SELECT myllo_public_api.get_quote($1, $2) AS r'], 'opening the page records nothing else');
 });
 
-test('public-quote: database failure is 502 and logs carry no token, IP, name or message', async () => {
-  const r = await call({ method: 'POST', sqlStatus: 500, body: { op: 'respond', kind: 'question', name: 'Mario Rossi', message: 'Quando iniziate?' } });
+test('privacy notice: names the company, only what the read-only page processes, same sections in both languages', () => {
+  const company = { name: 'Ditta Colori', address: 'Via Roma 1, Torino', email: 'info@ditta.example' };
+  const it = privacyNotice('it', company);
+  const en = privacyNotice('en', company);
+  assert.equal(it.sections.length, en.sections.length);
+  for (const notice of [it, en]) {
+    const text = [notice.short, ...notice.sections.map(s => s.text)].join('\n');
+    for (const value of [company.name, company.address, company.email, 'Neon', 'Vercel', 'Resend', 'Garante']) assert.ok(text.includes(value), value);
+    assert.ok(notice.version.includes(PRIVACY_VERSION));
+  }
+  assert.match(it.short, /Non registriamo quando apri la pagina/);
+  assert.match(it.version, /bozza/);
+  assert.doesNotMatch(JSON.stringify(privacyNotice('it', { name: '', address: '' })), /\bundefined\b|\bnull\b/);
+});
+
+test('public-quote: database failure is 502 and logs carry no token or IP', async () => {
+  const r = await call({ sqlStatus: 500 });
   assert.equal(r.status, 502);
   const logs = r.logs.join('\n');
-  for (const secret of [TOKEN, IP, 'Mario Rossi', 'Quando iniziate', ipHmac(ENV.PUBLIC_IP_HMAC_SECRET, IP)]) assert.ok(!logs.includes(secret), secret);
+  for (const secret of [TOKEN, IP, ipHmac(ENV.PUBLIC_IP_HMAC_SECRET, IP)]) assert.ok(!logs.includes(secret), secret);
   assert.match(logs, /public_quote_failed/);
 });
 
@@ -200,15 +194,11 @@ test('shareLinks: link in the fragment, prefilled Italian text, WhatsApp first-c
   assert.match(links.shareMessage({ url, quoteRef: '7' }), /^Buongiorno, ecco il preventivo n\. 7\./);
 });
 
-test('shareLinks: device token is 32 random bytes; only its SHA-256 goes to the server; creator flag; clipboard', async () => {
+test('shareLinks: device token is 32 random bytes; only its SHA-256 goes to the server; clipboard', async () => {
   const token = links.generateShareToken();
   assert.match(token, /^[A-Za-z0-9_-]{43}$/);
   assert.notEqual(links.generateShareToken(), token);
   assert.equal(await links.shareTokenHash(token), createHash('sha256').update(token).digest('hex'));
-  const stored = new Map();
-  links.markShareCreatorDevice({ setItem: (k, v) => stored.set(k, v) });
-  assert.equal(stored.get('myllo:share-creator'), '1');
-  links.markShareCreatorDevice({ setItem: () => { throw new Error('blocked'); } });
   let copied = '';
   assert.equal(await links.copyText('x', { writeText: async t => { copied = t; } }), true);
   assert.equal(copied, 'x');
@@ -269,9 +259,9 @@ test('view model: generic quote in English, legacy discount, question links to t
   assert.equal(view.sections[0].rows[0].name, 'Painting');
   assert.deepEqual(view.totals.map(t => t.label), ['Subtotal', 'Discount', 'Net total']);
   assert.match(view.headline.amount, /90\.00/);
-  const target = questionLinks(view, 'When can you start?');
+  const target = questionLinks(view);
   assert.ok(target.whatsapp.startsWith('https://wa.me/39011111111?text='));
-  assert.match(decodeURIComponent(target.whatsapp), /quote n\. 45.*When can you start\?/);
+  assert.match(decodeURIComponent(target.whatsapp), /quote n\. 45/);
   assert.equal(target.phone, 'tel:+39011111111');
   assert.ok(target.email.startsWith('mailto:info@ditta.example?subject='));
   assert.equal(publicLang('fr'), 'en');
@@ -299,7 +289,7 @@ test('remote shares: RPC arguments, token returned once, activity mapped without
     if (fn === 'myllo_create_share') return { data: { id: 's1', revision_id: 'r1', quote_id: 'q1', expires_at: '2027-01-15T23:00:00Z', token: TOKEN, replayed: false }, error: null };
     if (fn === 'myllo_revoke_share') return { data: { id: 's1', revoked_at: '2026-12-22T10:00:00Z' }, error: null };
     return { data: { shares: [{ id: 's1', revision_id: 'r1', expires_at: 'e', created_by: 'u', created_at: 'c', first_opened_at: '2026-12-14T17:32:00Z', open_count: 2 }],
-      responses: [{ id: 'x', share_id: 's1', revision_id: 'r1', kind: 'accept', signer_name: 'Mario Rossi', consent_version: CONSENT_VERSION, created_at: 'c' }, { id: 'y', kind: 'weird' }] }, error: null };
+      responses: [{ id: 'x', share_id: 's1', revision_id: 'r1', kind: 'accept', signer_name: 'Mario Rossi', consent_version: 'acc-1', created_at: 'c' }, { id: 'y', kind: 'weird' }] }, error: null };
   } });
   const created = await api.createShare({ revisionId: 'r1' });
   assert.equal(created.token, TOKEN);
