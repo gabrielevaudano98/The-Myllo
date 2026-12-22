@@ -1,7 +1,7 @@
 import { useSession } from '../contexts/SessionContext';
 import { AccountSecurity } from './AccountSecurity';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Building2, Database, FileText, HardDrive, ImagePlus, Info, Layers, LogOut, Mail, Moon, Palette, Receipt, ShieldCheck, Sun, Monitor, QrCode, Tags, Trash2, UserRound, Users } from 'lucide-react';
+import { ArrowRight, Building2, Database, FileText, HardDrive, ImagePlus, Info, Layers, Mail, Moon, Palette, Receipt, ShieldCheck, Sun, Monitor, QrCode, Tags, Trash2, UserRound, Users } from 'lucide-react';
 import { Button, Card, Dialog, InlineStatus, SegmentedControl, TextAreaField, TextField } from '../../components/ui';
 import { CompanyLogo, CompanySettings, Pricing } from '../../types';
 import { TermsFields } from './SettingsPageTerms';
@@ -19,6 +19,7 @@ import type { ThemePreference } from '../utils/theme';
 import '../styles/settings.css';
 import { StoragePanel } from './StoragePanel';
 import { BackLink } from './BackLink';
+import { SignOutButton } from './SignOutButton';
 import { SettingsNav, type SettingsNavGroup } from './SettingsNav';
 import { APP_VERSION_LABEL } from '../utils/appVersion';
 import { saveStatusView, type SaveState } from '../services/errors';
@@ -55,7 +56,7 @@ const companyFields = [
 ] as const;
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onBack, backLabel = 'Home', settings, onSaveSettings, onOpenModules, onOpenTrash, onOpenCatalog, onOpenYourData }) => {
-  const { session, signOut } = useSession();
+  const { session } = useSession();
   const accountId = session?.user.id ?? 'anonymous';
   const [edits, setEdits] = useState<SettingsEdits>(() => pruneEdits(settings, draftStore.get(accountId)));
   const [phase, setPhase] = useState<Record<SettingsSection, Phase>>({ company: { kind: 'idle' }, pdf: { kind: 'idle' }, terms: { kind: 'idle' }, email: { kind: 'idle' } });
@@ -65,14 +66,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
   // «Cambia impresa» (R-45): an entry of the account area, only with at least two imprese.
   const workspaceList = useWorkspaceList();
   const [shown, setShown] = useState<Record<string, boolean>>({});
-  const [signingOut, setSigningOut] = useState(false);
-  const [logoutError, setLogoutError] = useState('');
   const [pending, setPending] = useState<(() => void) | null>(null);
   const dirty = pruneEdits(settings, edits);
   const values: CompanySettings = { ...settings, ...dirty };
   const hasChanges = Object.keys(dirty).length > 0;
   const saving = Object.values(phase).some(p => p.kind === 'saving');
-  const busy = saving || signingOut;
+  const busy = saving;
 
   // The in-memory draft follows the edits (it survives the «Gestisci moduli» round trip) until
   // the user chooses to leave without saving: from then on nothing writes it back.
@@ -97,14 +96,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
     if (!hasChanges) { action(); return; }
     setPending(() => () => { if (discard) discardDraft(); action(); });
   };
-  async function handleSignOut() {
-    setSigningOut(true);
-    setLogoutError('');
-    try { await signOut(); } catch {
-      setLogoutError('Non è stato possibile uscire. Controlla la connessione e riprova.');
-      setSigningOut(false);
-    }
-  }
   const [logoMessage, setLogoMessage] = useState('');
   const [logoBusy, setLogoBusy] = useState(false);
   const logoInput = useRef<HTMLInputElement>(null);
@@ -216,12 +207,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
     <div className="settings-page">
       <div className="settings-head">
         {backLabel !== null && <BackLink label={backLabel} onClick={() => guard(onBack)} disabled={busy} />}
-        <div className="settings-head__row">
-          <h1>Impostazioni</h1>
-          <Button variant="outline" aria-label="Esci dall’account" onClick={() => guard(() => void handleSignOut(), false)} disabled={busy}
-            loading={signingOut} iconStart={<LogOut size={18} aria-hidden/>}>Esci</Button>
-        </div>
-        {logoutError && <InlineStatus tone="danger" live="assertive">{logoutError}</InlineStatus>}
+        <h1>Impostazioni</h1>
       </div>
       <div className="settings-layout">
         <SettingsNav groups={groups} />
@@ -330,7 +316,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
           </div>
 
           <div className="settings-group">
-            <Card id="account" title="Account" description={session?.user.email}>
+            <Card id="account" title="Account" description={session?.user.email} actions={<SignOutButton variant="button" disabled={busy} />}>
               <WorkspaceMenu {...workspaceList} />
             </Card>
 
