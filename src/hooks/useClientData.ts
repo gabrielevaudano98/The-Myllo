@@ -5,7 +5,10 @@ import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } fr
 import { Client, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import * as remoteDb from '../services/db';
 import * as offline from '../services/offline';
-import { fetchCompleteArchive } from '../services/archiveSnapshot';
+import { cacheQuoteDetail, fetchCompleteArchive, quoteIndexAvailable, readLocalArchiveState, readLocalQuoteIndex, readQuoteDetail } from '../services/archiveSnapshot';
+import { isQuoteShell, withIndexShells } from '../domain/quoteIndex';
+import { SUPPORTED_QUOTE_SCHEMA_VERSION } from '../services/contracts/records';
+import type { QuoteDetailOutcome } from './useQuoteDetail';
 import { useAuth } from './useAuth';
 import { DEFAULT_SETTINGS, DEFAULT_SAVED_MODULES } from '../constants/defaults';
 import { logger } from '../services/logger';
@@ -22,6 +25,14 @@ function classifyArchiveError(error: unknown): ArchiveError {
   if (error instanceof Error && error.message === 'OFFLINE_DB_BLOCKED') return 'blocked';
   if (error instanceof Error && (error.name === 'VersionError' || error.message === 'OFFLINE_DB_VERSION_CHANGED')) return 'version-changed';
   return 'unavailable';
+}
+
+/** Local archive (#58a): stored documents plus shells of the indexed quotes not stored on the device. */
+async function loadLocalArchive(userId: string | null | undefined): Promise<Client[]> {
+  const cached: Client[] = await offline.getAllClientsWithQuotes(userId);
+  if (!userId) return cached;
+  const index = await readLocalQuoteIndex(userId).catch(() => []);
+  return withIndexShells(cached, index, SUPPORTED_QUOTE_SCHEMA_VERSION);
 }
 
 const UNDO_TOO_LATE = 'Eliminazione già confermata: non si può più annullare.';
@@ -96,6 +107,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
   const resetBaselines = (list: Client[]) => {
     const next = new Map<string, string>();
     for (const client of list) for (const quote of client.quotes) {
+      // A shell (#58a) has no content: its baseline is set when the document is read.
+      if (isQuoteShell(quote)) continue;
       const revision = quoteRevision(quote);
       if (revision) next.set(quote.id, revision);
     }
@@ -145,7 +158,13 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
         if (token === null || !isCurrent()) return null;
         // Every page must be read and the end of each list proven (#110).
         // A failed or missing page throws here: the local archive is kept.
-        const archive = await fetchCompleteArchive(userId);
+        // #58a: with migration 0010 the lists come from the index; the device
+        // state says which stored documents are still current.
+        const local = await quoteIndexAvailable(userId)
+          ? await readLocalArchiveState(userId, await offline.getAllClientsWithQuotes(userId))
+          : undefined;
+        if (!isCurrent()) return null;
+        const archive = await fetchCompleteArchive(userId, undefined, local);
         const remoteClients = archive.clients;
         if (!isCurrent()) return null;
         // Local writes and the outbox commit atomically. Do not expose a
@@ -196,7 +215,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
         setClients(snapshot.clients);
       } else {
         const [cached, settings, pending] = await Promise.all([
-          offline.getAllClientsWithQuotes(userId), offline.getSettings(userId), offline.pendingCount(userId)
+          loadLocalArchive(userId), offline.getSettings(userId), offline.pendingCount(userId)
         ]);
         if (!mounted) return;
         // Never present a failed first fetch as an empty customer archive.
@@ -279,7 +298,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
           localAgain = false;
           if (!refreshGate.current.allowed) { staleLocal.current = true; return; }
           const version = revision.current;
-          const cached: Client[] = await offline.getAllClientsWithQuotes(userId);
+          const cached: Client[] = await loadLocalArchive(userId);
           if (!mounted) return;
           if (!refreshGate.current.allowed) { staleLocal.current = true; return; }
           if (version !== revision.current || localAgain) continue;
@@ -487,6 +506,12 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       toast.error('Sessione non disponibile. Riprova dopo aver effettuato l’accesso.');
       return false;
     }
+    // #58a: a list row without its document is never saved over the document.
+    if (isQuoteShell(updatedQuote)) {
+      logger.warn('clientdata.shell_save_refused');
+      toast.error('Il preventivo non è ancora stato caricato: le modifiche non sono state salvate.', { id: 'shell-save', duration: 8000 });
+      return false;
+    }
     // A conflict waits for the user's decision: refuse further saves quietly
     // (the editor shows the choice), unless they chose to overwrite.
     const conflict = getQuoteConflict(updatedQuote.id);
@@ -517,11 +542,66 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     return true;
   }, [isAuthenticated, userId]);
 
+  // #58a: read the document of a list row (shell) and keep it on the device.
+  // Concurrent requests for the same quote share one read.
+  const detailLoads = useRef(new Map<string, Promise<QuoteDetailOutcome>>());
+  const loadQuoteDetail = useCallback((clientId: string, quoteId: string): Promise<QuoteDetailOutcome> => {
+    const current = clientsRef.current.find(c => c.info.id === clientId)?.quotes.find(q => q.id === quoteId);
+    if (current && !isQuoteShell(current)) return Promise.resolve('ready');
+    if (!current) return Promise.resolve('missing');
+    if (!isAuthenticated || !userId) return Promise.resolve('error');
+    if (!navigator.onLine) return Promise.resolve('offline');
+    const running = detailLoads.current.get(quoteId);
+    if (running) return running;
+    const load = (async (): Promise<QuoteDetailOutcome> => {
+      const detail = await readQuoteDetail(userId, quoteId);
+      if (!detail || detail.clientId !== clientId) return 'missing';
+      if (detail.unreadable || !detail.quote) {
+        const unreadable = detail.unreadable;
+        setClients(prev => prev.map(c => c.info.id !== clientId ? c : {
+          ...c,
+          quotes: c.quotes.filter(q => q.id !== quoteId),
+          unreadableQuotes: unreadable ? [...(c.unreadableQuotes ?? []).filter(u => u.id !== quoteId), unreadable] : c.unreadableQuotes,
+        }));
+        return 'unreadable';
+      }
+      const document = detail.quote;
+      const stored = await cacheQuoteDetail(userId, { ...detail, quote: document });
+      if (!stored) {
+        // The device got its own copy meanwhile (another tab): show that one.
+        localReloadRef.current?.();
+        return 'error';
+      }
+      const revision = quoteRevision(document);
+      if (revision) baselines.current.set(quoteId, revision);
+      setClients(prev => prev.map(c => c.info.id !== clientId ? c : {
+        ...c, quotes: c.quotes.map(q => q.id === quoteId && isQuoteShell(q) ? document : q),
+      }));
+      return 'ready';
+    })().catch(error => {
+      logger.warn('clientdata.quote_detail_failed', { error });
+      return 'error' as const;
+    }).finally(() => { detailLoads.current.delete(quoteId); });
+    detailLoads.current.set(quoteId, load);
+    return load;
+  }, [isAuthenticated, userId]);
+
   // Delete quote: hidden at once, staged when the undo window ends.
   const handleDeleteQuote = useCallback(async (clientId: string, quoteId: string) => {
     if (!isAuthenticated || !userId) throw new Error('OFFLINE_SCOPE_CHANGED');
-    const quote = clientsRef.current.find(c => c.info.id === clientId)?.quotes.find(q => q.id === quoteId);
+    let quote = clientsRef.current.find(c => c.info.id === clientId)?.quotes.find(q => q.id === quoteId);
     if (!quote) return;
+    // #58a: a list row is deleted with its document (the trash keeps what is restored).
+    if (isQuoteShell(quote)) {
+      const outcome = await loadQuoteDetail(clientId, quoteId);
+      if (outcome !== 'ready') {
+        toast.error(outcome === 'offline'
+          ? 'Questo preventivo non è salvato sul dispositivo: collegati a internet per eliminarlo.'
+          : 'Non è stato possibile eliminare il preventivo. Riprova.', { id: 'shell-delete', duration: 8000 });
+        return;
+      }
+      quote = clientsRef.current.find(c => c.info.id === clientId)?.quotes.find(q => q.id === quoteId) ?? quote;
+    }
     const key = `quote:${quoteId}`;
     const scheduled = deferred.schedule(key, async () => {
       // Committed (window ended or page hidden): the Annulla toast would now do nothing.
@@ -545,7 +625,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       if (deferred.undo(key)) { revision.current++; setHiddenKey(key, false); }
       else toast.error(UNDO_TOO_LATE, { id: `${key}-late`, duration: 6000 });
     }, UNDO_WINDOW_MS, 'Altre azioni per ' + (quote.subject?.trim() || 'Preventivo ' + quoteLabel(quote)));
-  }, [deferred, isAuthenticated, setHiddenKey, userId]);
+  }, [deferred, isAuthenticated, loadQuoteDetail, setHiddenKey, userId]);
 
   return {
     clients: visibleClients,
@@ -556,5 +636,6 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     handleCreateQuote,
     handleUpdateQuote,
     handleDeleteQuote,
+    loadQuoteDetail,
   };
 };
