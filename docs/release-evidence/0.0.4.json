@@ -6,10 +6,9 @@
     {
       "id": "automated-suite",
       "kind": "automated",
-      "status": "planned",
-      "evidence": null,
-      "date": "2026-12-22",
-      "note": "In locale su ffe87f3: typecheck, lint (0 errori), npm test 864/864, build, bundle 240,1/250 KiB, test:migrations, test:compat 21/21, spec browser 0.0.4 su desktop. In CI su 8af62fb: visual verde, browser 1071 passati e 1 fallito (PWA, corretto in ffe87f3, 6/6 in locale). Manca la CI completa sul commit pubblicato"
+      "status": "passed",
+      "evidence": "CI verde su 5db83b2",
+      "date": "2026-12-22"
     },
     {
       "id": "e2e-icp-scenarios",
@@ -56,11 +55,9 @@
     {
       "id": "neon-migrations",
       "kind": "owner",
-      "status": "pending-owner",
-      "owner": "migrazioni su Neon (branch di prova, poi OK)",
-      "evidence": "docs/NEON-BRANCH-TEST-004.md",
-      "date": "2026-12-22",
-      "note": "Difetto 0006 corretto (a796339) e riprovato su branch temporaneo test-004b (docs/NEON-BRANCH-TEST-004.md §8): 0004-0012, allegati 12/12 e ritorno indietro ok. Resta l’OK del proprietario per la produzione"
+      "status": "passed",
+      "evidence": "docs/NEON-BRANCH-TEST-004.md: prova su branch con Data API (§3, §8) e «Produzione»",
+      "date": "2026-12-22"
     },
     {
       "id": "provider-settings",
@@ -135,8 +132,9 @@
         {
           "id": "C5",
           "text": "Stati attivi in produzione (migrazione 0005)",
-          "status": "pending-owner",
-          "owner": "migrazioni su Neon (branch di prova, poi OK)"
+          "status": "passed",
+          "evidence": "migrazioni 0004-0012 applicate in produzione il 2026-12-22 20:06-20:12 UTC (docs/NEON-BRANCH-TEST-004.md «Produzione»)",
+          "date": "2026-12-22"
         }
       ]
     },
@@ -168,8 +166,9 @@
         {
           "id": "C4",
           "text": "Listino attivo in produzione (migrazione 0007)",
-          "status": "pending-owner",
-          "owner": "migrazioni su Neon (branch di prova, poi OK)"
+          "status": "passed",
+          "evidence": "migrazioni 0004-0012 applicate in produzione il 2026-12-22 20:06-20:12 UTC (docs/NEON-BRANCH-TEST-004.md «Produzione»)",
+          "date": "2026-12-22"
         }
       ]
     },
@@ -194,8 +193,9 @@
         {
           "id": "C3",
           "text": "Modelli attivi in produzione (migrazione 0007)",
-          "status": "pending-owner",
-          "owner": "migrazioni su Neon (branch di prova, poi OK)"
+          "status": "passed",
+          "evidence": "migrazioni 0004-0012 applicate in produzione il 2026-12-22 20:06-20:12 UTC (docs/NEON-BRANCH-TEST-004.md «Produzione»)",
+          "date": "2026-12-22"
         }
       ]
     },
@@ -228,7 +228,7 @@
           "id": "C4",
           "text": "Migrazione dello storico verificata sui dati di produzione (0004)",
           "status": "passed",
-          "evidence": "docs/NEON-BRANCH-TEST-004.md §2 (copia dei dati di produzione su branch; non applicata in produzione)",
+          "evidence": "migrazioni 0004-0012 applicate in produzione il 2026-12-22 20:06-20:12 UTC (docs/NEON-BRANCH-TEST-004.md «Produzione»)",
           "date": "2026-12-22"
         },
         {
@@ -260,7 +260,7 @@
           "id": "C3",
           "text": "PDF precedente identico conservato sul server",
           "status": "pending-owner",
-          "owner": "bucket Object Storage e migrazioni 0005/0006"
+          "owner": "bucket Object Storage (migrazioni 0005/0006 in produzione)"
         },
         {
           "id": "C4",
@@ -299,8 +299,9 @@
         {
           "id": "C4",
           "text": "PDF scaricabile dalla pagina cliente",
-          "status": "planned",
-          "note": "la pagina mostra il contenuto, non offre il PDF: l’app non salva ancora il PDF della revisione (pdf_object_key sempre vuoto); servono caricamento del PDF all’invio e URL firmato da api/public-quote"
+          "status": "passed",
+          "evidence": "tests/public-pdf.test.mjs, tests/browser/client-area.spec.ts @ 4c60995: PDF generato nel browser dai soli dati della pagina (senza indirizzo del cliente, luogo dei lavori e foto; testi non tradotti)",
+          "date": "2026-12-22"
         },
         {
           "id": "C5",
@@ -331,8 +332,9 @@
         {
           "id": "C2",
           "text": "Budget LCP/INP misurati",
-          "status": "planned",
-          "note": "docs/PERF-004-indice.md misura richieste e dati in Node, non LCP/INP"
+          "status": "passed",
+          "evidence": "docs/PERF-004-web-vitals.md, npm run perf:vitals @ b223b9e: misurati; LCP mancato su accesso e Home, INP nei limiti",
+          "date": "2026-12-22"
         },
         {
           "id": "C3",
@@ -345,8 +347,9 @@
         {
           "id": "C4",
           "text": "Indice attivo in produzione (migrazione 0010)",
-          "status": "pending-owner",
-          "owner": "migrazioni su Neon (branch di prova, poi OK)"
+          "status": "passed",
+          "evidence": "migrazioni 0004-0012 applicate in produzione il 2026-12-22 20:06-20:12 UTC (docs/NEON-BRANCH-TEST-004.md «Produzione»)",
+          "date": "2026-12-22"
         }
       ]
     },
@@ -397,7 +400,7 @@
           "id": "C2",
           "text": "Mittente verificato, tracciamento disattivato, eventi webhook",
           "status": "pending-owner",
-          "owner": "pannello Resend e migrazione 0009"
+          "owner": "pannello Resend (migrazione 0009 in produzione)"
         },
         {
           "id": "C3",
@@ -430,7 +433,7 @@
           "id": "C3",
           "text": "Cancellazione dei file eliminati dal server",
           "status": "passed",
-          "evidence": "tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql (storage simulato; in produzione servono migrazione 0012 e variabili) @ 87f701e",
+          "evidence": "tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql (storage simulato; in produzione servono le variabili; migrazione 0012 applicata) @ 87f701e",
           "date": "2026-12-22"
         },
         {
@@ -489,7 +492,7 @@
           "id": "C4",
           "text": "Cancellazione di allegati e dati derivati",
           "status": "passed",
-          "evidence": "tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql (storage simulato; in produzione servono migrazione 0012 e variabili) @ 87f701e",
+          "evidence": "tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql (storage simulato; in produzione servono le variabili; migrazione 0012 applicata) @ 87f701e",
           "date": "2026-12-22"
         }
       ]
@@ -515,8 +518,9 @@
         {
           "id": "C3",
           "text": "Promemoria attivi in produzione (migrazione 0011)",
-          "status": "pending-owner",
-          "owner": "migrazioni su Neon (branch di prova, poi OK)"
+          "status": "passed",
+          "evidence": "migrazioni 0004-0012 applicate in produzione il 2026-12-22 20:06-20:12 UTC (docs/NEON-BRANCH-TEST-004.md «Produzione»)",
+          "date": "2026-12-22"
         }
       ]
     },
@@ -555,8 +559,9 @@
         {
           "id": "C5",
           "text": "Export registrato in produzione (migrazione 0012)",
-          "status": "pending-owner",
-          "owner": "migrazioni su Neon (branch di prova, poi OK)"
+          "status": "passed",
+          "evidence": "migrazioni 0004-0012 applicate in produzione il 2026-12-22 20:06-20:12 UTC (docs/NEON-BRANCH-TEST-004.md «Produzione»)",
+          "date": "2026-12-22"
         }
       ]
     },
@@ -613,8 +618,9 @@
         {
           "id": "C2",
           "text": "Test 0.0.3 e suite verdi in CI",
-          "status": "planned",
-          "note": "visual verde in CI; unico test browser rosso su 8af62fb corretto in ffe87f3, CI da rieseguire"
+          "status": "passed",
+          "evidence": "CI verde su 5db83b2",
+          "date": "2026-12-22"
         },
         {
           "id": "C3",
