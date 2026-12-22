@@ -17,7 +17,7 @@ In produzione si applicano seguendo [docs/MIGRATION-RUNBOOK-004.md](../../docs/M
 | 0009 | `0009_delivery_events` | eventi di consegna deduplicati, limite invii persistente per impresa | 2 | in repo, non applicata |
 | 0010 | `0010_quote_index` | colonne derivate (trigger) e indici per liste e ricerca | 2 | in repo, non applicata |
 | 0011 | `0011_follow_up` | «Ricordami di richiamare» (`quote_status.follow_up_on`, RPC `myllo_set_follow_up`, chiusura automatica) | 3 | in repo, non applicata |
-| 0012 | `0012_export_delete` | riservata a P3-D: audit export, eliminazione impresa | 3 | da fare |
+| 0012 | `0012_export_delete` | «Chiudi account»: RPC `myllo_delete_workspace`, coda dei file da cancellare | 3 | in repo, non applicata |
 
 Un numero non si riusa e non si salta avanti senza aggiornare questa tabella. Non esiste una 0013 "contract":
 la 0004 sostituisce subito le policy.
