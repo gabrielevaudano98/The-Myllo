@@ -19,6 +19,25 @@
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
         { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" }
       ]
+    },
+    {
+      "source": "/c",
+      "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }, { "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "Cache-Control", "value": "no-cache" }]
+    },
+    {
+      "source": "/c/(.*)",
+      "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }, { "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "Cache-Control", "value": "no-cache" }]
+    },
+    {
+      "source": "/client.html",
+      "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }, { "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "Cache-Control", "value": "no-cache" }]
     }
+  ],
+  "rewrites": [
+    { "source": "/c", "destination": "/client.html" },
+    { "source": "/c/(.*)", "destination": "/client.html" }
+  ],
+  "crons": [
+    { "path": "/api/cron/maintenance", "schedule": "0 3 * * *" }
   ]
 }

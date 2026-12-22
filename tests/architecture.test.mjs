@@ -55,7 +55,7 @@ const resolveSpecifier = (from, spec) => {
 };
 
 test('every app module is reachable from the entry point or a test', () => {
-  const entries = ['index.html', 'index.tsx', ...walk('tests').filter(file => /\.(tsx?|mjs|html)$/.test(file))];
+  const entries = ['index.html', 'index.tsx', 'client.html', ...walk('tests').filter(file => /\.(tsx?|mjs|html)$/.test(file))];
   const seen = new Set();
   const queue = [...entries];
   while (queue.length) {

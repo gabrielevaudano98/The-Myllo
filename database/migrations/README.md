@@ -13,7 +13,7 @@ In produzione si applicano seguendo [docs/MIGRATION-RUNBOOK-004.md](../../docs/M
 | 0005 | `0005_revisions_status` | numerazione per impresa, stato del preventivo, revisioni immutabili | 1 | da fare |
 | 0006 | `0006_attachments` | allegati | 1 | da fare |
 | 0007 | `0007_catalog_templates` | listino e modelli | 2 | da fare |
-| 0008 | `0008_client_area_delivery` | area cliente pubblica e invii | 2 | da fare |
+| 0008 | `0008_client_area_delivery` | area cliente pubblica (link, risposte, limite persistente, ruolo `myllo_public`); invii con P2-B | 2 | parte pubblica fatta |
 | 0009 | `0009_quote_index` | colonne e indici per liste e ricerca | 2 | da fare |
 | 0010 | `0010_follow_up` | promemoria, export, eliminazione impresa | 3 | da fare |
 

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Own policy for the customer page: only what it uses (the logo arrives as a data: image). -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0f4a42" />
+    <!-- Generic preview: the token is in the fragment, so no quote or customer data can appear here (R-30). -->
+    <meta property="og:title" content="Preventivo da un'impresa su Myllo" />
+    <meta property="og:description" content="Apri il link per vedere il preventivo e rispondere." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Myllo" />
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <title>Preventivo · Myllo</title>
+  </head>
+  <body>
+    <main id="app" aria-busy="true"><p class="c-loading">Caricamento del preventivo…</p></main>
+    <noscript><p>Per vedere il preventivo attiva JavaScript, oppure chiedi il PDF all'impresa.</p></noscript>
+    <script type="module" src="/src/public/main.ts"></script>
+  </body>
+</html>

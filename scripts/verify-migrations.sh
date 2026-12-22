@@ -102,7 +102,7 @@ ok "security gates: no PUBLIC SECURITY DEFINER, RLS on every public table, no ow
 DEFINER_RPC="myllo_my_workspaces myllo_ensure_workspace myllo_list_my_workspaces myllo_schema_info myllo_create_invite
 myllo_invite_preview myllo_accept_invite myllo_revoke_invite myllo_remove_member myllo_leave_workspace myllo_change_role
 myllo_rename_workspace myllo_record_export myllo_record_revision myllo_transition_quote myllo_purge_quote myllo_purge_client
-myllo_purge_expired_trash"
+myllo_purge_expired_trash myllo_create_share myllo_revoke_share"
 EXTRA="$(P -c "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE p.prosecdef AND n.nspname = 'public' AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
     AND NOT p.proname = ANY (string_to_array(regexp_replace('$(echo $DEFINER_RPC)', '\\s+', ' ', 'g'), ' '))")"
