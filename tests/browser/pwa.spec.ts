@@ -39,9 +39,9 @@ test.beforeAll(async ({}, info) => {
       user: { id: scope, name: 'Synthetic account', email: 'pwa@example.invalid', emailVerified: true, createdAt: '2025-01-01T00:00:00.000Z', updatedAt: '2025-01-01T00:00:00.000Z' },
       session: { id: 's', userId: scope, token: 't', expiresAt: '2099-01-01T00:00:00.000Z', createdAt: '2025-01-01T00:00:00.000Z', updatedAt: '2025-01-01T00:00:00.000Z' },
     }));
-    // Data API: unavailable for writes, so a queued change stays queued.
-    if (req.method !== 'GET') return res.writeHead(503).end('{}');
-    res.end('[]');
+    // Data API: unavailable, so the workspace comes from the local archive (an answered empty read
+    // would replace the seeded rows) and a queued change stays queued.
+    res.writeHead(503).end('{}');
   });
   backendUrl = await listen(backend);
   app = createServer((req, res) => {
