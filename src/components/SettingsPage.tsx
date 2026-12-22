@@ -6,7 +6,8 @@ import { Button, Card, Dialog, InlineStatus, SegmentedControl, TextAreaField, Te
 import { CompanyLogo, CompanySettings, Pricing } from '../../types';
 import { TermsFields } from './SettingsPageTerms';
 import { CollaboratorsSection } from './CollaboratorsSection';
-import { useCollaborators } from '../hooks/useMembers';
+import { useCollaborators, useWorkspaceList } from '../hooks/useMembers';
+import { WorkspaceMenu } from './WorkspaceMenu';
 import { sectionMode } from '../domain/members';
 import { LogoError, LOGO_ERROR_MESSAGES, processLogoFile } from '../domain/companyLogo';
 import type { SaveOutcome, SettingsCommand } from '../domain/settingsSave';
@@ -61,6 +62,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
   // Collaboratori (#55): hidden for whoever works alone with invitations off.
   const collaborators = useCollaborators(settings.name);
   const showCollaborators = sectionMode(collaborators) !== 'hidden';
+  // «Cambia impresa» (R-45): an entry of the account area, only with at least two imprese.
+  const workspaceList = useWorkspaceList();
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
@@ -324,6 +327,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
           <div className="settings-group">
             <Card id="account" title="Account" description={session?.user.email}
               actions={<Button variant="outline" onClick={() => guard(() => void handleSignOut(), false)} disabled={busy} iconStart={<LogOut size={18} aria-hidden/>}>{signingOut ? 'Uscita in corso…' : 'Esci dall’account'}</Button>}>
+              <WorkspaceMenu {...workspaceList} />
               {logoutError && <InlineStatus tone="danger">{logoutError}</InlineStatus>}
             </Card>
 

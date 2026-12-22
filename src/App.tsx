@@ -175,6 +175,24 @@ const Workspace: React.FC = () => {
   const roomFormOpen = route.name === 'room' && !roomFallback;
   const editingRoomId = route.name === 'room' && !roomFallback ? route.roomId : null;
 
+  // #61: photos go to the storage in the background (nothing happens while it is not configured).
+  // The open quote is never written under its editor: the editor applies the link itself.
+  const openQuoteId = useRef<string | null>(null);
+  openQuoteId.current = routeQuoteId;
+  useEffect(() => {
+    if (!userId) return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void importWithRetry(() => import('./services/attachments/migrator')).then(({ startPhotoSync }) => {
+      if (cancelled) return;
+      stop = startPhotoSync(userId, {
+        isBusy: id => id === openQuoteId.current,
+        onBusyLink: link => window.dispatchEvent(new CustomEvent('myllo:photo-link', { detail: link })),
+      });
+    }).catch(() => { /* chunk unavailable offline: the next start tries again */ });
+    return () => { cancelled = true; stop?.(); };
+  }, [userId]);
+
   // Full archive (not the search-filtered list) so duplicate hints see every client.
   const clientInfos = useMemo(() => clients.map(c => c.info), [clients]);
 
