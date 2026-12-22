@@ -1,0 +1,169 @@
+--- a/src/services/offline.ts
++++ b/src/services/offline.ts
+@@ -11,7 +11,7 @@
+ export { classifyRemoteError, backoffDelay } from '../domain/syncRetry';
+ 
+ const DB_NAME_PREFIX = 'the_myllo_offline_';
+-const DB_VERSION = 2;
++const DB_VERSION = 3;
+ let activeUserScope = 'guest';
+ let scopeGeneration = 0;
+ let queueChannel: BroadcastChannel | null = null;
+@@ -29,7 +29,9 @@
+   if (!opening) {
+     opening = new Promise<IDBDatabase>((resolve, reject) => {
+       let abandoned = false;
+-      const req = indexedDB.open(`${DB_NAME_PREFIX}${scope}`, DB_VERSION);
++      // 0.0.3.1: a database already upgraded by a later build is opened as it is.
++      const start = (version?: number): void => {
++      const req = version === undefined ? indexedDB.open(`${DB_NAME_PREFIX}${scope}`) : indexedDB.open(`${DB_NAME_PREFIX}${scope}`, version);
+       req.onupgradeneeded = (ev) => {
+         const idb = (ev.target as IDBOpenDBRequest).result;
+         if (!idb.objectStoreNames.contains('clients')) {
+@@ -49,6 +51,15 @@
+         if (!idb.objectStoreNames.contains('blobs')) {
+           idb.createObjectStore('blobs', { keyPath: 'hash' });
+         }
++        // 0.0.4 offline platform (v3), additive: empty stores, same names and indexes.
++        const storeOf = (name: string, keyPath: string | string[], indexes: [string, string | string[]][]) => {
++          if (idb.objectStoreNames.contains(name)) return;
++          const store = idb.createObjectStore(name, { keyPath });
++          for (const [index, path] of indexes) store.createIndex(index, path, { unique: false });
++        };
++        storeOf('entities', ['kind', 'id'], [['by_kind', 'kind'], ['by_kind_parent', ['kind', 'parent']]]);
++        storeOf('uploads', 'id', [['by_status', 'status'], ['by_blob', 'blobRef']]);
++        storeOf('quote_index', 'id', [['by_client', 'clientId'], ['by_updated', 'updatedAt'], ['by_status', 'status']]);
+       };
+       req.onsuccess = () => {
+         const db = req.result;
+@@ -70,12 +81,17 @@
+         db.onclose = () => { invalidate(); };
+         resolve(db);
+       };
+-      req.onerror = () => reject(req.error);
++      req.onerror = () => {
++        if (version !== undefined && req.error?.name === 'VersionError') { start(); return; }
++        reject(req.error);
++      };
+       // An open request cannot be cancelled. Close any eventual connection.
+       req.onblocked = () => {
+         abandoned = true;
+         reject(new Error('OFFLINE_DB_BLOCKED'));
+       };
++      };
++      start(DB_VERSION);
+     });
+     dbPromise = opening;
+   }
+@@ -342,6 +358,9 @@
+   const quotes = tx.objectStore('quotes').getAll();
+   // Documents in the local trash (#50) keep their photos until restored or purged.
+   const trash = tx.objectStore('settings').get(TRASH_ID);
++  // 0.0.3.1: pending uploads and generic records of 0.0.4 reference photo bytes too.
++  const uploads = tx.objectStore('uploads').getAll();
++  const entities = tx.objectStore('entities').getAll();
+   const queue = tx.objectStore('queue').getAll();
+   const keys = candidates ? null : blobs.getAllKeys();
+   // Requests complete in issue order, so the last one sees all results.
+@@ -349,6 +368,8 @@
+     if ((queue.result as QueueEntry[]).some(entry => !interpretable(entry))) return;
+     const used = referencedHashes(quotes.result.map((row: any) => row.quote_data));
+     referencedHashes(trash.result ?? null, used);
++    referencedHashes(uploads.result, used);
++    referencedHashes(entities.result, used);
+     referencedHashes((queue.result as QueueEntry[]).map(entry => entry.payload), used);
+     for (const hash of candidates ?? keys!.result) if (!used.has(String(hash))) blobs.delete(hash);
+   };
+@@ -357,7 +378,7 @@
+ export async function sweepBlobs(userId?: string | null) {
+   const idb = await openDb(userId);
+   return new Promise<void>((resolve, reject) => {
+-    const tx = idb.transaction(['blobs', 'quotes', 'queue', 'settings'], 'readwrite');
++    const tx = idb.transaction(['blobs', 'quotes', 'queue', 'settings', 'uploads', 'entities'], 'readwrite');
+     tx.oncomplete = () => resolve();
+     tx.onabort = () => reject(tx.error);
+     sweepInTx(tx);
+@@ -378,12 +399,14 @@
+ function readStorageInput(tx: IDBTransaction, done: (input: StorageInputData) => void) {
+   const blobs = tx.objectStore('blobs').getAll();
+   const quotes = tx.objectStore('quotes').getAll();
++  const uploads = tx.objectStore('uploads').getAll();
++  const entities = tx.objectStore('entities').getAll();
+   const queue = tx.objectStore('queue').getAll();
+-  // Requests complete in issue order: the last one sees all three results.
++  // Requests complete in issue order: the last one sees all the results.
+   queue.onsuccess = () => done({
+     blobs: blobs.result.map((b: any) => ({ hash: String(b.hash), size: typeof b.size === 'number' ? b.size : String(b.dataUrl ?? '').length })),
+     quotes: quotes.result.filter((row: any) => row?.id && row.quote_data).map((row: any) => ({ id: String(row.id), quote_data: row.quote_data })),
+-    queue: queue.result.map((entry: QueueEntry) => ({ payload: entry?.payload })),
++    queue: [...queue.result.map((entry: QueueEntry) => ({ payload: entry?.payload })), ...[...uploads.result, ...entities.result].map((row: any) => ({ payload: row }))],
+     queueUnreadable: queue.result.some((entry: QueueEntry) => !interpretable(entry)),
+   });
+ }
+@@ -393,7 +416,7 @@
+ export async function getStorageReport(userId?: string | null): Promise<StorageReport> {
+   const idb = await openDb(userId);
+   const input = await new Promise<StorageInputData>((resolve, reject) => {
+-    const tx = idb.transaction(['blobs', 'quotes', 'queue'], 'readonly');
++    const tx = idb.transaction(['blobs', 'quotes', 'queue', 'uploads', 'entities'], 'readonly');
+     tx.onabort = () => reject(tx.error);
+     readStorageInput(tx, resolve);
+   });
+@@ -406,7 +429,7 @@
+ export async function cleanupStorage(categories: CleanupCategory[], userId?: string | null): Promise<{ count: number; bytes: number }> {
+   const idb = await openDb(userId);
+   return new Promise((resolve, reject) => {
+-    const tx = idb.transaction(['blobs', 'quotes', 'queue'], 'readwrite');
++    const tx = idb.transaction(['blobs', 'quotes', 'queue', 'uploads', 'entities'], 'readwrite');
+     let result = { count: 0, bytes: 0 };
+     tx.oncomplete = () => resolve(result);
+     tx.onabort = () => reject(tx.error);
+@@ -674,7 +697,7 @@
+   const { stored, blobs } = await externalizeQuote(quote);
+   const idb = await openDb(userId);
+   return new Promise<void>((resolve, reject) => {
+-    const tx = idb.transaction(['quotes', 'settings', 'blobs', 'queue'], 'readwrite');
++    const tx = idb.transaction(['quotes', 'settings', 'blobs', 'queue', 'uploads', 'entities'], 'readwrite');
+     advanceToken(tx);
+     const store = tx.objectStore('quotes');
+     putBlobs(tx, blobs);
+@@ -693,7 +716,7 @@
+   const { stored, blobs } = await externalizeQuote(quote);
+   const db = await openDb(userId);
+   return new Promise<void>((resolve, reject) => {
+-    const tx = db.transaction(['clients', 'quotes', 'queue', 'settings', 'blobs'], 'readwrite');
++    const tx = db.transaction(['clients', 'quotes', 'queue', 'settings', 'blobs', 'uploads', 'entities'], 'readwrite');
+     let orphan = false;
+     advanceToken(tx);
+     tx.oncomplete = () => { notifyQueue(true, true); resolve(); };
+@@ -1041,7 +1064,7 @@
+   const quotes = new Set(items.quotes ?? []);
+   const db = await openDb(userId);
+   return new Promise<number>((resolve, reject) => {
+-    const tx = db.transaction(['clients', 'quotes', 'queue', 'settings', 'blobs'], 'readwrite');
++    const tx = db.transaction(['clients', 'quotes', 'queue', 'settings', 'blobs', 'uploads', 'entities'], 'readwrite');
+     let count = 0;
+     tx.oncomplete = () => { notifyQueue(true, true); resolve(count); };
+     tx.onabort = () => reject(saveError(tx.error));
+@@ -1501,7 +1524,7 @@
+   const { stored, blobs } = await externalizeQuote(quote);
+   const db = await openDb(userId);
+   return new Promise<void>((resolve, reject) => {
+-    const tx = db.transaction(['quotes','queue', 'settings', 'blobs'], 'readwrite');
++    const tx = db.transaction(['quotes','queue', 'settings', 'blobs', 'uploads', 'entities'], 'readwrite');
+     let conflict: QuoteConflictError | null = null;
+     let synced: string | undefined;
+     advanceToken(tx);
+--- /dev/null
++++ b/public/sw.js
+@@ -0,0 +1,10 @@
++// Myllo kill switch: removes the caches and unregisters. Generated by scripts/build-sw.mjs.
++self.addEventListener('install', () => self.skipWaiting());
++self.addEventListener('activate', event => {
++  // No forced reload: an open draft stays on screen and requests go straight to the network.
++  event.waitUntil((async () => {
++    const keys = await caches.keys();
++    await Promise.all(keys.filter(key => key.startsWith("myllo-shell-")).map(key => caches.delete(key)));
++    await self.registration.unregister();
++  })());
++});

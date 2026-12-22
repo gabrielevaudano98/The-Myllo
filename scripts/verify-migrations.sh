@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Isolated migration + restore proof (#27/#32). Uses a throwaway local PostgreSQL cluster, never Neon
 # or production. Synthetic data only (tests/fixtures/quote-payloads.json).
+# Schema and migrations are applied by a NON-superuser owner (neondb_owner, like Neon), then the
+# security gates and database/tests/*.sql run. See database/migrations/README.md.
 # Needs PostgreSQL binaries (initdb, pg_ctl, psql, pg_dump) and a non-root user (or run via runuser).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -12,18 +14,35 @@ trap '"$BIN/pg_ctl" -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || true; r
 "$BIN/initdb" -D "$WORK/data" -U postgres --auth=trust >/dev/null
 "$BIN/pg_ctl" -D "$WORK/data" -o "-k $WORK -p $PORT -c listen_addresses=''" -l "$WORK/log" -w start >/dev/null
 export PGOPTIONS="-c client_min_messages=warning"
-P() { "$BIN/psql" -v ON_ERROR_STOP=1 -qAt "$@"; }
+# S = cluster superuser (bootstrap only); P = database owner, everything else.
+S() { "$BIN/psql" -v ON_ERROR_STOP=1 -qAt "$@"; }
+P() { S -U neondb_owner "$@"; }
 ok() { echo "ok - $1"; }
 
-P -c "CREATE DATABASE myllo" -d postgres
-export PGDATABASE=myllo
-# Stand-ins for what Neon Auth/Data API provide: the authenticated role and auth.user_id().
-P <<'SQL'
+# Stand-ins for what Neon provides: the non-superuser owner, the Data API roles, auth.user_id().
+# NOBYPASSRLS: stricter than Neon; table owners are not subject to RLS anyway (no FORCE).
+S -d postgres <<'SQL'
+CREATE ROLE neondb_owner LOGIN NOSUPERUSER CREATEDB CREATEROLE NOBYPASSRLS NOREPLICATION;
 CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE anonymous NOLOGIN;
+GRANT authenticated, anonymous TO neondb_owner WITH INHERIT FALSE, SET TRUE;
+CREATE DATABASE myllo OWNER neondb_owner;
+SQL
+export PGDATABASE=myllo
+S <<'SQL'
 CREATE SCHEMA auth;
 CREATE FUNCTION auth.user_id() RETURNS text LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('app.uid', true), '') $$;
-GRANT USAGE ON SCHEMA auth TO authenticated;
+GRANT USAGE ON SCHEMA auth TO neondb_owner, authenticated, anonymous;
 SQL
+# Worst case of the provider's defaults: every new function in public executable by the Data API
+# roles. Each migration must revoke explicitly what is internal (checked by the gates below).
+P -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO authenticated, anonymous" >/dev/null
+# Same worst case for tables and sequences (P4-A, SECURITY-REVIEW-004 S-02): the provider may have granted
+# every privilege on new tables, TRUNCATE included, which ignores RLS. Each migration must take back what a
+# Data API role must not hold (checked by database/tests/security_004_*.sql).
+P -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO authenticated, anonymous" >/dev/null
+P -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO authenticated, anonymous" >/dev/null
+[ "$(P -c "SELECT rolsuper FROM pg_roles WHERE rolname = current_user")" = f ] || { echo "FAIL: migration owner is a superuser"; exit 1; }
 
 # 1. Baseline schema, applied twice (idempotent).
 P -f "$ROOT/database/schema.sql" >/dev/null; P -f "$ROOT/database/schema.sql" >/dev/null
@@ -43,9 +62,71 @@ ok "fixture loaded ($N quotes, 2 accounts)"
 
 # 3. Backup before migrating, then apply every versioned migration in order, twice.
 "$BIN/pg_dump" -Fc myllo -f "$WORK/before.dump"
+for f in $(ls "$ROOT"/database/migrations/*.sql | grep -v '\.down\.sql$' | sort); do
+  [ -f "${f%.sql}.down.sql" ] || { echo "FAIL: $(basename "$f") has no .down.sql"; exit 1; }
+done
 for f in $(ls "$ROOT"/database/migrations/*.sql | grep -v '\.down\.sql$' | sort); do P -f "$f" >/dev/null; P -f "$f" >/dev/null; ok "applied twice: $(basename "$f")"; done
 [ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: migration changed existing quote data"; exit 1; }
 ok "existing quote data unchanged after migrations"
+
+# 3b. Security gates on the migrated schema.
+# SECURITY DEFINER functions callable by PUBLIC/anonymous (the default for new functions), tables
+# without RLS, and views that would bypass RLS by running as their owner.
+GATE_SQL="
+SELECT 'SECURITY DEFINER eseguibile da PUBLIC/anonymous: ' || p.oid::regprocedure
+  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+ WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'auth')
+   AND (has_function_privilege('anonymous', p.oid, 'EXECUTE')
+        OR EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                    WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE'))
+UNION ALL
+SELECT 'tabella senza RLS: ' || c.oid::regclass
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity
+UNION ALL
+SELECT 'vista senza security_invoker: ' || c.oid::regclass
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = 'public' AND (c.relkind = 'm' OR (c.relkind = 'v'
+       AND NOT coalesce(c.reloptions, '{}') && ARRAY['security_invoker=true', 'security_invoker=on']))
+"
+# Self-test first: a gate that cannot fail proves nothing.
+SELF="$(P <<SQL
+BEGIN;
+CREATE TABLE public.gate_probe (id int);
+CREATE VIEW public.gate_probe_view AS SELECT 1 AS id;
+CREATE FUNCTION public.gate_probe_fn() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';
+$GATE_SQL;
+ROLLBACK;
+SQL
+)"
+[ "$(printf '%s\n' "$SELF" | grep -c gate_probe)" = 3 ] || { echo "FAIL: security gates do not detect their probes"; exit 1; }
+FOUND="$(P -c "$GATE_SQL")"
+[ -z "$FOUND" ] || { printf 'FAIL: security gate\n%s\n' "$FOUND"; exit 1; }
+ok "security gates: no PUBLIC SECURITY DEFINER, RLS on every public table, no owner-rights views"
+# SECURITY DEFINER callable by authenticated: only the RPCs meant for the app (allow-list).
+DEFINER_RPC="myllo_my_workspaces myllo_ensure_workspace myllo_list_my_workspaces myllo_schema_info myllo_create_invite
+myllo_invite_preview myllo_accept_invite myllo_revoke_invite myllo_remove_member myllo_leave_workspace myllo_change_role
+myllo_rename_workspace myllo_record_export myllo_record_revision myllo_transition_quote myllo_purge_quote myllo_purge_client
+myllo_purge_expired_trash myllo_create_share myllo_revoke_share
+myllo_take_send_slot myllo_set_follow_up myllo_delete_workspace myllo_uid"
+EXTRA="$(P -c "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE p.prosecdef AND n.nspname = 'public' AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+    AND NOT p.proname = ANY (string_to_array(regexp_replace('$(echo $DEFINER_RPC)', '\\s+', ' ', 'g'), ' '))")"
+[ -z "$EXTRA" ] || { printf 'FAIL: SECURITY DEFINER interna eseguibile da authenticated\n%s\n' "$EXTRA"; exit 1; }
+ok "security gates: authenticated executes only the allow-listed SECURITY DEFINER RPCs"
+
+# 3c. SQL assertion tests, one session each, always rolled back.
+for f in $(ls "$ROOT"/database/tests/*.sql | sort); do
+  P -c "BEGIN" -f "$f" -c "ROLLBACK" >/dev/null || { echo "FAIL: $(basename "$f")"; exit 1; }
+  ok "sql test: $(basename "$f")"
+done
+# 3d. Concurrency tests (many sessions at once): database/tests/*.sh, run with psql in $PSQL as the owner.
+#     They commit their own synthetic rows and must remove them before exiting.
+for f in $(ls "$ROOT"/database/tests/*.sh 2>/dev/null | sort); do
+  PSQL="$BIN/psql" bash "$f" || { echo "FAIL: $(basename "$f")"; exit 1; }
+  ok "concurrency test: $(basename "$f")"
+done
+[ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: sql tests changed data"; exit 1; }
 
 # 4. RLS with two accounts.
 P -c "SET ROLE authenticated; SET app.uid='userA'; SELECT count(*) FROM quotes" | grep -qx "$((N-1))" || { echo "FAIL: userA sees wrong rows"; exit 1; }
@@ -74,11 +155,12 @@ ok "company_settings isolated per account"
 if P -c "SET ROLE authenticated; SET app.uid='userA'; BEGIN; INSERT INTO clients(id,user_id,name) VALUES('c-atom','userA','x'); INSERT INTO quotes(id,client_id,user_id,quote_data) VALUES('q-atom','c-missing','userA','{}'); COMMIT" >/dev/null 2>&1; then echo "FAIL: transaction with a dangling FK committed"; exit 1; fi
 [ "$(P -c "SELECT count(*) FROM clients WHERE id='c-atom'")" = 0 ] || { echo "FAIL: partial write survived"; exit 1; }
 ok "failed transaction leaves no partial write"
-# Document numbers: unique, never reused after a rollback or delete.
-N1="$(P -c "SELECT last_value FROM quotes_quote_number_seq")"
-P -c "SET ROLE authenticated; SET app.uid='userA'; INSERT INTO quotes(id,client_id,user_id) VALUES('q-n1','c1','userA'); DELETE FROM quotes WHERE id='q-n1'; INSERT INTO quotes(id,client_id,user_id) VALUES('q-n2','c1','userA')" >/dev/null
+# Document numbers: unique (globally before 0005, per workspace after it), never reused after a delete.
+P -c "SET ROLE authenticated; SET app.uid='userA'; INSERT INTO quotes(id,client_id,user_id) VALUES('q-n1','c1','userA')" >/dev/null
+N1="$(P -c "SELECT quote_number FROM quotes WHERE id='q-n1'")"
+P -c "SET ROLE authenticated; SET app.uid='userA'; DELETE FROM quotes WHERE id='q-n1'; INSERT INTO quotes(id,client_id,user_id) VALUES('q-n2','c1','userA')" >/dev/null
 [ "$(P -c "SELECT quote_number > $N1 FROM quotes WHERE id='q-n2'")" = t ] || { echo "FAIL: quote number reused"; exit 1; }
-[ "$(P -c "SELECT count(*) - count(DISTINCT quote_number) FROM quotes")" = 0 ] || { echo "FAIL: duplicate quote numbers"; exit 1; }
+[ "$(P -c "SELECT count(*) - count(DISTINCT (coalesce(to_jsonb(q) ->> 'workspace_id', ''), quote_number)) FROM quotes q")" = 0 ] || { echo "FAIL: duplicate quote numbers"; exit 1; }
 P -c "DELETE FROM quotes WHERE id='q-n2'; DELETE FROM company_settings" >/dev/null
 [ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: cleanup changed data"; exit 1; }
 ok "quote numbers stay unique and are never reused"
@@ -108,9 +190,8 @@ for f in $(ls "$ROOT"/database/migrations/*.down.sql | sort -r); do P -f "$f" >/
 ok "down migrations restore the previous schema, data intact"
 
 # 6. Restore proof: drop the database and restore the pre-migration backup into a fresh one.
-P -d postgres -c "DROP DATABASE myllo" ; P -d postgres -c "CREATE DATABASE myllo"
-P -d postgres -c "CREATE ROLE authenticated NOLOGIN" 2>/dev/null || true
-"$BIN/pg_restore" -d myllo --no-owner "$WORK/before.dump" 2>"$WORK/restore.err" || { cat "$WORK/restore.err"; exit 1; }
+S -d postgres -c "DROP DATABASE myllo"; S -d postgres -c "CREATE DATABASE myllo OWNER neondb_owner"
+"$BIN/pg_restore" -U neondb_owner -d myllo --no-owner "$WORK/before.dump" 2>"$WORK/restore.err" || { cat "$WORK/restore.err"; exit 1; }
 [ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: restored data differs"; exit 1; }
 P -c "SET ROLE authenticated; SET app.uid='userA'; SELECT count(*) FROM quotes" | grep -qx "$((N-1))" || { echo "FAIL: RLS missing after restore"; exit 1; }
 ok "restore from backup reproduces data byte-for-byte (jsonb text, quote_number) and RLS"

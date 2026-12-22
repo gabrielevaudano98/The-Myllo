@@ -1,0 +1,98 @@
+// 0.0.4 mount fixture (P3-A): the real QuoteEditor with a signed-in synthetic user, the outbox
+// operations registered as in index.tsx and the device data seeded in IndexedDB. Every network
+// call is aborted by the spec, so the flows run as on a phone without connection.
+//   ?commerce=1  commercial snapshot present (migration 0005): status, revisions, reminder
+//   ?catalog=1   «I miei prezzi» with three entries (0007 known to be applied)
+//   ?rows=N      N work rows · ?forfettario=1 one optional row and the forfettario wording
+//   ?nophone=1   client without telephone
+//   ?interni=1   interior quote with one room and the room form · ?storage=1 photo storage known active
+import { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Toaster } from 'react-hot-toast';
+import '../../src/services/outbox/revisionOps';
+import '../../src/services/outbox/catalogOps';
+import '../../src/services/outbox/followUpOps';
+import '../../src/services/outbox/shareOps';
+import { QuoteEditor } from '../../src/pages/QuoteEditor';
+import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
+import { SessionContext } from '../../src/contexts/SessionContext';
+import { cacheEntities } from '../../src/services/localStore';
+import { setUserScope } from '../../src/services/offline';
+import { CATALOG_KIND } from '../../src/services/outbox/catalogOps';
+import { setPreference } from '../../src/services/preferences';
+import { buildItem } from '../../src/domain/catalog';
+import { priced } from '../../src/domain/quote';
+import { QuoteType, type CalculatedRoom, type ClientInfo, type Quote, type WorkItem } from '../../types';
+import '../../src/index.css';
+import '../../src/styles/workspace.css';
+
+const params = new URLSearchParams(location.search);
+const USER = 'fixture-user';
+const client: ClientInfo = {
+  id: 'mount-client', name: 'Famiglia Rossi', address: 'Via Po 3', city: 'Torino', province: 'TO', zip: '10100',
+  taxId: '', email: 'rossi@example.com', phone: params.has('nophone') ? '' : '+39 333 000 0000', createdAt: '2026-01-01', pdfLanguage: 'it',
+};
+const settings = { ...DEFAULT_SETTINGS, name: 'Imbianchino Bianchi', email: 'bianchi@example.com', address: 'Via Roma 1', city: 'Torino' };
+
+function rows(): WorkItem[] {
+  const count = Number(params.get('rows') ?? 1);
+  const list: WorkItem[] = Array.from({ length: count }, (_, i) => ({ id: `w${i + 1}`, name: `Tinteggiatura vano ${i + 1}`, qty: 10, price: 10, billing: 'per_sqm' }));
+  if (params.has('forfettario')) list.push({ id: 'opt', name: 'Smalto ringhiera', qty: 1, price: 150, billing: 'fixed', optional: true });
+  return list;
+}
+const room: CalculatedRoom = {
+  id: 'r1', name: 'Cucina', surfaceType: 'all' as CalculatedRoom['surfaceType'], priceMode: 'unified', paintType: '', paintCostPerSqm: 0,
+  dimensions: { length: 4, width: 3, height: 2.7 }, areaWalls: 37.8, areaCeiling: 12, totalArea: 49.8, roomTotalCost: 100,
+  extras: [{ id: 'e1', name: 'Protezione', kind: 'custom', price: 100, type: 'fixed', quantity: 1 }],
+};
+
+const initial: Quote = priced({
+  id: 'mount-quote', quoteNumber: '7', type: QuoteType.GENERICA, date: '18/12/2026', subject: 'Tinteggiatura appartamento',
+  rooms: [], totalCost: 0, discount: 0, customModules: [], workItems: rows(), pdfLanguage: 'it',
+  ...(params.has('forfettario') ? { pricing: { vat: { mode: 'forfettario' as const } } } : {}),
+  ...(params.has('interni') ? { type: QuoteType.INTERNI, rooms: [room], workItems: undefined } : {}),
+});
+
+async function seed() {
+  await setUserScope(USER);
+  if (params.has('storage')) setPreference(`myllo:storage:${USER}`, 'ready');
+  if (params.has('catalog')) {
+    setPreference(`myllo:catalog:${USER}`, 'ready');
+    const items = [
+      buildItem({ name: 'Idropittura lavabile', category: 'tinteggiatura', unit: 'm2', priceCents: 700 }, { id: 'c1' }),
+      buildItem({ name: 'Rasatura armata', category: 'rasatura', unit: 'm2', priceCents: 1400 }, { id: 'c2' }),
+      buildItem({ name: 'Protezione pavimenti', category: 'protezioni', unit: 'corpo', priceCents: 8000 }, { id: 'c3' }),
+    ];
+    await cacheEntities(CATALOG_KIND, items.map(value => ({ id: value.id, value, synced: value.updatedAt })), USER);
+  }
+  if (params.has('commerce')) {
+    await cacheEntities('commercialSnapshot', [{ id: 'server', value: { records: [], deliveries: [], followUpAvailable: true } }], USER);
+  }
+}
+
+const session = { session: null, isLoading: false, userId: USER, refreshSession: async () => false, signOut: async () => {}, sessionError: false, workspaceId: null, lostWorkspaceId: null };
+
+function Fixture() {
+  const [quote, setQuote] = useState(initial);
+  const [editing, setEditing] = useState<string | null>(null);
+  return <div className="workspace studio">
+    <main className="workspace-main">
+      <output className="sr-only" data-testid="stored">{JSON.stringify({
+        rows: quote.workItems?.length ?? 0, names: quote.workItems?.map(item => item.name), pricing: quote.pricing ?? null,
+        optional: quote.workItems?.filter(item => item.optional).length ?? 0,
+        rooms: quote.rooms.map(item => ({
+          name: item.name, extras: item.extras.map(extra => `${extra.name}:${extra.price}`),
+          photos: (item.referencePhotos ?? []).map(photo => photo.visibility ?? 'none'),
+        })),
+      })}</output>
+      <QuoteEditor selectedQuote={quote} selectedClientInfo={client} companySettings={settings} onBack={() => {}}
+        editingRoomId={editing} isRoomFormActive={!!editing} onAddRoom={() => {}} onEditRoom={item => setEditing(item.id)} onCancelRoom={() => setEditing(null)}
+        onSaveRoom={updated => { setQuote(updated); setEditing(null); return true; }} rememberStep={false}
+        onUpdateQuote={async updated => { setQuote(updated); return true; }} />
+    </main>
+    <Toaster />
+  </div>;
+}
+
+void seed().finally(() => createRoot(document.getElementById('root')!).render(
+  <SessionContext.Provider value={session as never}><Fixture /></SessionContext.Provider>));

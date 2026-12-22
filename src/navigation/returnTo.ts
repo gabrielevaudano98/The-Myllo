@@ -11,7 +11,9 @@ export function safeReturn(value: unknown): string | null {
   if (typeof value !== 'string' || !value.startsWith('/') || value.length > MAX_LENGTH) return null;
   try {
     const route = parseHash('#' + value);
-    return !route || route.name === 'home' || route.name === 'not-found' ? null : formatRoute(route);
+    if (!route || route.name === 'home' || route.name === 'not-found') return null;
+    // The invite token never travels in the sign-in callback: it waits in sessionStorage.
+    return formatRoute(route.name === 'invite' ? { name: 'invite', token: '' } : route);
   } catch { return null; }
 }
 

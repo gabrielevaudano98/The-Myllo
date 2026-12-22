@@ -21,7 +21,7 @@ import { QuoteReviewStep } from '../components/QuoteReviewStep';
 import { Button, InlineStatus, TextAreaField, TextField } from '../../components/ui';
 import { blockingIssue, nextStep, parseStoredStep, resumeStep, previousStep, QUOTE_TYPE_COPY, reviewLines, stepCopy, stepProgress, stepStorageKey, type QuoteStep, type StepIssue } from '../domain/quoteSteps';
 import { RoomForm, type RoomSaveOptions } from '../components/RoomForm';
-import { AlertTriangle, ArrowRight, CheckCircle2, Download, Eye, Info, Loader2, Mail, Undo2, Redo2, WifiOff, XCircle } from 'lucide-react';
+import { BookmarkPlus, AlertTriangle, ArrowRight, CheckCircle2, Download, Eye, Info, Loader2, Mail, Undo2, Redo2, WifiOff, XCircle } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
 import { LightCopyDialog } from '../components/LightCopyDialog';
@@ -43,6 +43,23 @@ import { recoveryVerdict, type QuoteRecovery } from '../domain/quoteRecovery';
 import type { ModuleDraft } from '../domain/moduleEditor';
 import { LEAVE_DISCARD_EVENT } from '../navigation/useWorkspaceRouter';
 import { saveStatusView, type SaveState } from '../services/errors';
+import { useSession } from '../contexts/SessionContext';
+import { useQuoteCommerce } from '../hooks/useQuoteCommerce';
+import { useQuoteCatalog } from '../hooks/useQuoteCatalog';
+import { QuoteStatusChip } from '../components/QuoteStatusChip';
+import { QuoteRevisions, RevisionEditNotice } from '../components/QuoteRevisions';
+import { QuoteShareBar, type ShareChannel, type ShareOutcome } from '../components/QuoteShareBar';
+import { DeliveryTimeline } from '../components/DeliveryTimeline';
+import { PricingBreakdownList, PricingPanel } from '../components/PricingPanel';
+import { initialPricing, pricingErrors, pricingTotals } from '../domain/pricing';
+import { pricingInput, quotePricing } from '../domain/quote';
+import { copyText, shareMessage, whatsappUrl } from '../services/shareLinks';
+import { applyPhotoLink, pdfImageSources, type PhotoLink } from '../services/attachments/migrator';
+import { resolvePdfImages } from '../domain/pdfImages';
+import { copyName, duplicateRoom } from '../domain/roomMeasurements';
+import { useQuoteTemplates } from '../hooks/useQuoteTemplates';
+import { importWithRetry } from '../services/chunkRecovery';
+import type { Pricing } from '../../types';
 
 // What undo/redo restores: rows, quantities and prices. Sends and other documents are untouched.
 type EditSnapshot = Pick<Quote, 'rooms' | 'workItems' | 'externalArea'>;
@@ -106,6 +123,9 @@ type QuoteEditorContentProps = QuoteEditorProps & { selectedQuote: Quote; select
  * every hook below runs unconditionally (Rules of Hooks). No `key`: switching document keeps the
  * same editor instance, which reconciles the new quote itself (step, history, local copy).
  */
+const ClientLinkPanel = React.lazy(() => importWithRetry(() => import('../components/ClientLinkPanel')));
+const SaveAsTemplate = React.lazy(() => importWithRetry(() => import('../components/SaveAsTemplate')));
+
 export const QuoteEditor: React.FC<QuoteEditorProps> = props => {
   const { selectedQuote, selectedClientInfo } = props;
   if (!selectedQuote || !selectedClientInfo) return null;
@@ -160,6 +180,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const [writeStatus, setWriteStatus] = useState<'ready' | 'saving' | 'failed'>('ready');
   // #30: the stored copy changed elsewhere after this editor loaded it.
   const conflict = useQuoteConflict(selectedQuote.id);
+  const { userId, workspaceId } = useSession();
   // Single serialised writer: every write carries the editor's latest full quote.
   const persistQuote = useRef(onUpdateQuote);
   persistQuote.current = onUpdateQuote;
@@ -195,6 +216,11 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const [returnToSummary, setReturnToSummary] = useState(false);
   // Options of the last generation, so the email can rebuild an optimized copy without touching pdfDoc.
   const lastPdfRun = useRef<{ lang: string; options: Record<string, unknown>; quote: Quote; client: ClientInfo } | null>(null);
+  // 0.0.4 slots (status, revisions, share bar, deliveries): null/hidden on servers without the migrations.
+  const catalog = useQuoteCatalog(userId);
+  const quoteTemplates = useQuoteTemplates(step === 4);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const commerce = useQuoteCommerce({ quote: localQuote, client: { ...selectedClientInfo, email: clientEmail }, company: companySettings, userId, workspaceId });
   const { handleSendEmail, isSendingEmail, lightCopyOffer, confirmLightCopy, dismissLightCopy } = useQuoteEmail(
     pdfDoc, pdfName, pdfDelivery?.client || selectedClientInfo, pdfDelivery?.quote || localQuote,
     { originalImageCount: pdfDoc ? pdfImageCount.current : 0, build: async tier => {
@@ -205,7 +231,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
         ...run.options, translationCache: translationCache.current, imageOptimization: { maxDimension: tier.maxDimension, quality: tier.quality },
       } as never);
       return { doc, imageCount: getEmbeddedPdfImageCount(doc) };
-    } });
+    } }, { prepare: commerce.prepareEmail, onAccepted: id => void commerce.markEmailSent(id) });
 
   const history = useRef<HistoryState<EditSnapshot>>(emptyHistory());
   const historyQuoteId = useRef(selectedQuote.id);
@@ -239,6 +265,9 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   }, [selectedQuote]);
 
   const [pdfVersion, setPdfVersion] = useState<number | null>(null);
+  // Customer link of the send in progress: reused until the user confirms it went out.
+  const pendingLink = useRef<{ shareId: string; token: string; url: string } | null>(null);
+  const [revisionPdf, setRevisionPdf] = useState<{ doc: any; name: string } | null>(null);
 
   // After a step change: focus the requested field, or the step heading (screen readers hear where they are).
   const focusPending = useCallback(() => {
@@ -366,6 +395,19 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     if (renderingPhotos !== current) updateQuoteData({ renderingPhotos });
   }, [updateQuoteData]);
 
+  // #61: a photo confirmed by the server while this editor holds the quote is linked here,
+  // through the same writer (no save conflict). Not an undoable edit.
+  useEffect(() => {
+    const onLink = (event: Event) => {
+      const link = (event as CustomEvent<PhotoLink>).detail;
+      if (!link || link.quoteId !== latestQuote.current.id) return;
+      const next = applyPhotoLink(latestQuote.current, link);
+      if (next !== latestQuote.current) updateQuoteData({ rooms: next.rooms, renderingPhotos: next.renderingPhotos }, true);
+    };
+    window.addEventListener('myllo:photo-link', onLink);
+    return () => window.removeEventListener('myllo:photo-link', onLink);
+  }, [updateQuoteData]);
+
   const applyHistoryRef = useRef(applyHistory);
   applyHistoryRef.current = applyHistory;
   useEffect(() => {
@@ -418,15 +460,16 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     return () => { disposed = true; clearTimeout(timer); window.removeEventListener('online', schedule); };
   }, []);
 
-  const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean, excludeQr: boolean, imageSelection?: import('../domain/pdfImages').PdfImageSelection }) => {
+  /** `preview: false` (WhatsApp share): the document is returned instead of opening the preview. */
+  const handleGeneratePdf = async (selectedLang: string, options: { hideFooter: boolean, showDetails: boolean, showImages: boolean, excludeQr: boolean, imageSelection?: import('../domain/pdfImages').PdfImageSelection }, run: { preview?: boolean } = {}): Promise<any | null> => {
     if (generatingPdf.current || writeStatus !== 'ready' || editingModule || needsPricingReview ||
-        validateDiscountText(latestQuote.current, discountTextRef.current)) return;
+        validateDiscountText(latestQuote.current, discountTextRef.current)) return null;
     const pricingIssue = quotePricingIssue(latestQuote.current);
     if (pricingIssue) {
       toast.error(`${pricingIssue} Completa l’ambiente prima di creare il PDF.`, { duration: 7000 });
-      return;
+      return null;
     }
-    const quoteSnapshot = { ...latestQuote.current, totalCost: totals(latestQuote.current).totalCost, pdfLanguage: selectedLang };
+    let quoteSnapshot = { ...latestQuote.current, totalCost: totals(latestQuote.current).totalCost, pdfLanguage: selectedLang };
     const clientSnapshot = { ...selectedClientInfo };
     const version = writer.version;
     generatingPdf.current = true;
@@ -444,6 +487,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     
     try {
       await preparePdfExport();
+      // #61: photos kept only on the server or in the device store are filled in for printing only.
+      if (userId) quoteSnapshot = (await resolvePdfImages(quoteSnapshot, pdfImageSources(userId))).quote;
       const { generatePDF, getSkippedPdfImages, getUntranslatedBlocks, getEmbeddedPdfImageCount } = await loadPdfService();
       const doc = await generatePDF(quoteSnapshot, clientSnapshot, companySettings, {
         ...options, signal: controller.signal, translationCache: translationCache.current,
@@ -451,7 +496,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       });
       if (version !== writer.version || validateDiscountText(latestQuote.current, discountTextRef.current)) {
         toast.error('Gli importi sono cambiati. Controlla il preventivo e rigenera il PDF.', { id: loadingToast });
-        return;
+        return null;
       }
       if (doc) {
         const qr = resolveQrTarget(companySettings.website);
@@ -462,7 +507,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
         setPdfVersion(version);
         setPdfDelivery({ quote: quoteSnapshot, client: clientSnapshot });
         setPdfName(`Preventivo_${localQuote.quoteNumber || localQuote.id.slice(0, 6)}.pdf`);
-        setIsPdfModalOpen(true);
+        if (run.preview !== false) setIsPdfModalOpen(true);
         const skipped = getSkippedPdfImages(doc);
         const untranslated = getUntranslatedBlocks(doc);
         if (untranslated.length) {
@@ -477,11 +522,13 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
           const names = skipped.map(item => item.caption || `foto ${item.index + 1}`).join(', ');
           toast(`PDF pronto, ma ${skipped.length === 1 ? '1 foto non è stata inserita' : `${skipped.length} foto non sono state inserite`}: ${names}.`, { id: loadingToast, icon: '⚠️', duration: 9000 });
         } else toast.success("PDF pronto!", { id: loadingToast });
+        return doc;
       } else toast.error('PDF non creato. Riprova.', { id: loadingToast });
+      return null;
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         toast('Generazione PDF annullata. Il preventivo non è stato modificato.', { id: loadingToast });
-        return;
+        return null;
       }
       logger.error('pdf.generation_failed', { error });
       const message = error instanceof Error && error.name === 'PdfFontError' ? error.message : !navigator.onLine && !pdfPrepared()
@@ -490,6 +537,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
         ? 'Non è stato possibile preparare il PDF. Verifica la connessione e riprova; se hai appena aggiornato Myllo, ricarica dopo avere salvato.'
         : 'PDF non creato. Riprova.';
       toast.error(message, { id: loadingToast, duration: 7000 });
+      return null;
     } finally {
       generatingPdf.current = false;
       pdfAbort.current = null;
@@ -564,7 +612,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const checks = deliveryChecks({ quote: localQuote, client: { email: clientEmail }, company: companySettings, discountTextError: discountValidationError });
   const progress = stepProgress(localQuote);
   const copy = stepCopy(step, localQuote.type);
-  const stepInput = { subject: localQuote.subject, discountError: discountValidationError };
+  const stepInput = { subject: localQuote.subject, discountError: localQuote.pricing ? null : discountValidationError };
   const pdfCurrent = Boolean(pdfDoc) && pdfVersion === writer.version;
 
   const runWhenSaved = (action: () => void) => {
@@ -594,6 +642,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       return;
     }
     if (issue.target === 'company-profile') { onCompleteProfile?.(); return; }
+    if (issue.target === 'discount' && latestQuote.current.pricing) { leaveModuleEditor(() => show(4, 'quote-pricing')); return; }
     setReturnToSummary(true);
     leaveModuleEditor(() => {
       show(2, issue.target === 'discount' ? 'quote-discount' : 'quote-step-title');
@@ -606,7 +655,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const openPdf = () => {
     if (validateDiscountText(latestQuote.current, discountTextRef.current)) {
       setStepError(null);
-      leaveModuleEditor(() => show(2, 'quote-discount'));
+      leaveModuleEditor(() => latestQuote.current.pricing ? show(4, 'quote-pricing') : show(2, 'quote-discount'));
       return;
     }
     if (!checks.canDownload && checks.errors.some(issue => issue.id === 'empty')) {
@@ -635,6 +684,15 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     setAsk({ title: `Eliminare “${room.name}”?`, message: 'La stanza verrà rimossa dal preventivo.', confirmLabel: 'Elimina stanza', danger: true,
       run: () => updateQuoteData({ rooms: latestQuote.current.rooms.filter(item => item.id !== id) }) });
   });
+  const duplicateRoomInQuote = (id: string) => runWhenSaved(() => {
+    const rooms = latestQuote.current.rooms;
+    const room = rooms.find(item => item.id === id);
+    if (!room) return;
+    // Same rule as «Duplica stanza» inside the room: notes and photos stay on the original.
+    const name = copyName(room.name, rooms.map(item => item.name));
+    updateQuoteData({ rooms: [...rooms, duplicateRoom(room, name, () => crypto.randomUUID())] });
+    toast.success(`«${name}» aggiunta: stesse misure e lavorazioni di «${room.name}».`);
+  });
   const changeSubject = (subject: string) => {
     if (stepError?.field === 'quote-subject' && subject.trim()) setStepError(null);
     updateQuoteData({ subject });
@@ -645,7 +703,12 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   });
   const leaveEditor = () => leaveEditorTo(onBack);
 
-  const totalText = discountValidationError ? 'Da verificare' : money(totalCost);
+  // #59: «Prezzi e IVA». A 0.0.3 document has no `pricing` and keeps its totals; the panel shows
+  // what it would be (initialPricing moves the euro discount in) and writes only on a change.
+  const pricingValue: Pricing = localQuote.pricing ?? initialPricing(localQuote.discount);
+  const pricingView = pricingTotals(quotePricing(localQuote.pricing ? localQuote : { ...localQuote, pricing: pricingValue }), pricingValue);
+  const pricingDefaults: Pricing = companySettings.pricingDefaults ?? { vat: { mode: 'esclusa' } };
+  const totalText = discountValidationError ? 'Da verificare' : localQuote.pricing ? money(pricingView.grossCents / 100) : money(totalCost);
   const workCount = localQuote.type === QuoteType.INTERNI ? localQuote.rooms.length : (localQuote.workItems ?? []).length;
   const moduleCount = (localQuote.customModules ?? []).length;
   const composition = [progress[2].summary, moduleCount ? `${moduleCount} ${moduleCount === 1 ? 'modulo' : 'moduli'}` : ''].filter(Boolean).join(' · ');
@@ -672,8 +735,64 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     <span className="sr-only">{save.text}</span>
   </span>;
 
-  // Delivery from the summary: the preview is where the PDF is downloaded, shared or emailed.
+  // Delivery from the summary: the preview is where the PDF is downloaded, printed or emailed.
   const openPreviewOrPdf = () => { if (pdfCurrent) setIsPdfModalOpen(true); else openPdf(); };
+  const pdfFileName = () => `Preventivo_${localQuote.quoteNumber || localQuote.id.slice(0, 6)}.pdf`;
+  const shareText = (url?: string) => url
+    ? shareMessage({ companyName: companySettings.name, subject: localQuote.subject, quoteRef: quoteLabel(localQuote), url })
+    : `Buongiorno, le invio il preventivo ${localQuote.subject?.trim() ? `«${localQuote.subject.trim()}»` : quoteLabel(localQuote)}${companySettings.name?.trim() ? ` di ${companySettings.name.trim()}` : ''}. Lo trova in allegato.`;
+  // WhatsApp · Copia link · Email (slot quote-share). The state turns «Inviato» only after «Sì, l'ho mandato».
+  const shareQuote = async (channel: ShareChannel): Promise<ShareOutcome> => {
+    if (!canFinalize) return { kind: 'error', message: 'Attendi il salvataggio e completa il preventivo prima di inviarlo.' };
+    const confirm = commerce.available;
+    if (channel === 'email') { openPreviewOrPdf(); return { kind: 'cancelled' }; }
+    if (commerce.linkAvailable) {
+      const link = pendingLink.current ?? (pendingLink.current = commerce.newLink());
+      if (channel === 'copy') return await copyText(link.url) ? { kind: 'shared', needsConfirmation: confirm } : { kind: 'error', message: 'Non riesco a copiare il link: riprova.', retry: true };
+      window.open(whatsappUrl(selectedClientInfo.phone, shareText(link.url)), '_blank', 'noopener,noreferrer');
+      return { kind: 'shared', needsConfirmation: confirm };
+    }
+    // Without the customer area WhatsApp carries the PDF itself.
+    const doc = pdfCurrent ? pdfDoc : await handleGeneratePdf(resolvePdfLanguage(localQuote.pdfLanguage, selectedClientInfo.pdfLanguage),
+      { hideFooter: false, showDetails: true, showImages: localQuote.showImages !== false, excludeQr: false }, { preview: false });
+    if (!doc) return { kind: 'cancelled' };
+    const file = new File([doc.output('blob')], pdfFileName(), { type: 'application/pdf' });
+    const nav = navigator as Navigator & { canShare?: (data: { files: File[] }) => boolean };
+    if (typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
+      try { await nav.share({ files: [file], text: shareText() } as ShareData); }
+      catch (error) { if (error instanceof Error && error.name === 'AbortError') return { kind: 'cancelled' }; throw error; }
+    } else {
+      doc.save(file.name);
+      window.open(whatsappUrl(selectedClientInfo.phone, shareText()), '_blank', 'noopener,noreferrer');
+    }
+    return { kind: 'shared', needsConfirmation: confirm };
+  };
+  const confirmSent = (channel: ShareChannel) => {
+    if (!commerce.available || channel === 'email') return;
+    const link = commerce.linkAvailable ? pendingLink.current : null;
+    pendingLink.current = null;
+    void commerce.finalize(channel === 'copy' ? 'link' : 'whatsapp', link ? { shareId: link.shareId, token: link.token } : undefined)
+      .catch(error => { logger.error('quote.finalize_failed', { error }); toast.error('Non riesco a registrare l’invio. Riprova dal riepilogo.'); });
+  };
+  const firstError = checks.errors[0];
+  const shareBlocked = firstError ? { message: firstError.message, onFix: () => goToField(firstError) }
+    : !isReady ? { message: editingModule ? 'Conferma o annulla le modifiche al modulo prima di inviare.' : 'Attendi il salvataggio delle modifiche.' } : undefined;
+  const openRevisionPdf = async (revisionId: string) => {
+    if (!navigator.onLine) { toast('Il PDF di questa revisione si apre quando torni online.'); return; }
+    try {
+      const { getRevision } = await import('../services/remote/revisions');
+      const detail = await getRevision(revisionId);
+      if (!detail) { toast.error('Revisione non trovata.'); return; }
+      await preparePdfExport();
+      const { generatePDF } = await loadPdfService();
+      const doc = await generatePDF(detail.quoteSnapshot as unknown as Quote, detail.clientSnapshot as unknown as ClientInfo, detail.companySnapshot as unknown as CompanySettings,
+        { hideFooter: false, showDetails: true, showImages: false, excludeQr: false });
+      setRevisionPdf({ doc, name: `Preventivo_${detail.printedRef}_rev${detail.revisionNo}.pdf` });
+    } catch (error) {
+      logger.error('quote.revision_pdf_failed', { error });
+      toast.error('Non riesco ad aprire il PDF della revisione. Riprova.');
+    }
+  };
   const delivery = <div className="quote-stack">
     {isValidEmail(clientEmail)
       ? <p className="quote-delivery__line"><Mail size={18} aria-hidden /> <span>Destinatario <strong>{normalizeEmail(clientEmail)}</strong></span></p>
@@ -683,22 +802,42 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
           onChange={event => { setEmailDraft(event.target.value); setEmailDraftError(''); }} />
         <Button type="submit" variant="outline" loading={emailBusy}>{emailBusy ? 'Salvataggio…' : 'Salva email'}</Button>
       </form>}
-    <p className="quote-muted">{pdfCurrent
-      ? 'Il PDF è aggiornato: dall’anteprima puoi scaricarlo, condividerlo o inviarlo per email.'
-      : 'Con «Crea PDF» si apre l’anteprima: da lì scarichi, condividi o invii il documento.'}</p>
-    <div className="quote-delivery__actions">
-      <Button variant="outline" size="lg" iconStart={<Mail size={18} aria-hidden />} disabled={!canFinalize || pdfGenerating} onClick={openPreviewOrPdf}>
-        Invia per email
-      </Button>
-      {pdfCurrent && <Button variant="outline" size="lg" iconStart={<Eye size={18} aria-hidden />} disabled={!canFinalize} onClick={() => setIsPdfModalOpen(true)}>Apri anteprima</Button>}
-    </div>
+    {/* SLOT-004: quote-share — WhatsApp · Copia link · Email, same weight. */}
+    <QuoteShareBar linkAvailable={commerce.linkAvailable} online={commerce.online} blocked={shareBlocked}
+      busy={isSendingEmail ? 'email' : pdfGenerating ? 'whatsapp' : null}
+      hasClientPhone={Boolean(selectedClientInfo.phone?.trim())} hasClientEmail={isValidEmail(clientEmail)}
+      onShare={shareQuote} onConfirmSent={confirmSent} onRemindLater={commerce.followUpAvailable ? commerce.remindLater : undefined} />
+    {commerce.linkAvailable && <React.Suspense fallback={null}>
+      <ClientLinkPanel quoteId={localQuote.id} userId={userId} lastSentRevisionId={commerce.record?.lastSentRevisionId ?? null} />
+    </React.Suspense>}
+    {pdfCurrent && <div className="quote-delivery__actions">
+      <Button variant="outline" size="lg" iconStart={<Eye size={18} aria-hidden />} disabled={!canFinalize} onClick={() => setIsPdfModalOpen(true)}>Apri anteprima</Button>
+    </div>}
+    {/* SLOT-004: quote-delivery */}
+    <DeliveryTimeline events={commerce.deliveries} onFixEmail={onOpenClient && (() => leaveEditorTo(onOpenClient))} onResend={openPreviewOrPdf} />
+    {/* SLOT-004: quote-revisions — loaded only when opened. */}
+    <QuoteRevisions revisions={Array.isArray(commerce.revisions) && commerce.revisions.length === 0 ? null : commerce.revisions}
+      count={commerce.revisionCount} onOpen={commerce.loadRevisions} onRetry={commerce.loadRevisions}
+      showAuthor={false} onOpenPdf={id => void openRevisionPdf(id)} />
+    {quoteTemplates.available && <div className="quote-delivery__actions">
+      <Button variant="ghost" iconStart={<BookmarkPlus size={18} aria-hidden />} disabled={!isReady} onClick={() => setSavingTemplate(true)}>Salva come modello</Button>
+    </div>}
+    {savingTemplate && <React.Suspense fallback={null}>
+      <SaveAsTemplate quote={localQuote} client={selectedClientInfo} onSave={quoteTemplates.save} onClose={() => setSavingTemplate(false)} />
+    </React.Suspense>}
+  </div>;
+  // SLOT-004: quote-pricing — replaces the euro discount of 0.0.3 once the panel is used.
+  const pricing = <div id="quote-pricing" tabIndex={-1} className="quote-pricing-slot">
+    <PricingPanel value={pricingValue} totals={pricingView} defaults={pricingDefaults}
+      errors={localQuote.pricing ? pricingErrors(pricingInput(localQuote)) : {}}
+      onChange={next => updateQuoteData({ pricing: next })} />
   </div>;
 
   return (
     // Fields keep their own text while typing: a recovered document (#4) mounts them again.
     <div key={recovered?.serial ?? 0} className="quote-editor" data-step={step}>
       {roomFormActive ? (
-        localQuote.type === QuoteType.INTERNI && <RoomForm initialData={editingRoomId ? localQuote.rooms.find(room => room.id === editingRoomId) : undefined} onSave={saveRoom} onCancel={onCancelRoom} quoteId={localQuote.id} />
+        localQuote.type === QuoteType.INTERNI && <RoomForm initialData={editingRoomId ? localQuote.rooms.find(room => room.id === editingRoomId) : undefined} onSave={saveRoom} onCancel={onCancelRoom} quoteId={localQuote.id} catalog={catalog} />
       ) : (
         <>
           <header className="quote-editor-header">
@@ -708,8 +847,16 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                 {pdfGenerating ? 'Generazione…' : 'PDF'}
               </Button>}
             </div>
-            <h1 className="quote-editor-title">Preventivo {quoteLabel(localQuote)}</h1>
+            <div className="quote-editor-title-row">
+              <h1 className="quote-editor-title">Preventivo {quoteLabel(localQuote)}</h1>
+              {/* SLOT-004: quote-status */}
+              <QuoteStatusChip view={commerce.view} disabled={!userId}
+                onMark={(to, reason) => void commerce.transition(to === 'accepted' ? 'accept' : 'reject', reason).catch(() => toast.error('Questo cambio di stato non è possibile.'))}
+                onRenew={() => leaveModuleEditor(() => show(4, 'quote-step-title'))}
+                onArchive={archived => void commerce.transition(archived ? 'archive' : 'unarchive').catch(() => toast.error('Non riesco a cambiare la lista. Riprova.'))} />
+            </div>
             <p className="quote-editor-subject"><strong>{selectedClientInfo.name}</strong>{' · '}{localQuote.subject?.trim() || 'Oggetto da scrivere'}</p>
+            <RevisionEditNotice view={commerce.view} acceptedWhileEditing={commerce.view?.status === 'accepted' && commerce.view.unsentChanges} />
             <p className="quote-editor-meta">{[QUOTE_TYPE_COPY[localQuote.type]?.label, localQuote.date].filter(Boolean).join(' · ')}</p>
           </header>
           <QuoteStepper current={step} type={localQuote.type} progress={progress} onSelect={target => { if (target !== step) goTo(target); }} />
@@ -728,9 +875,13 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
               Le modifiche restano in questa pagina: riprova prima di uscire.
             </InlineStatus>}
             {editingModule && <InlineStatus tone="warning">Conferma o annulla le modifiche al modulo per proseguire.</InlineStatus>}
-            {step !== 2 && discountValidationError && <InlineStatus tone="danger" live="off"
+            {step !== 2 && discountValidationError && !localQuote.pricing && <InlineStatus tone="danger" live="off"
               action={<Button variant="outline" onClick={() => leaveModuleEditor(() => show(2, 'quote-discount'))}>Correggi sconto</Button>}>
               Lo sconto non è valido: correggilo nella fase Lavori per completare il preventivo.
+            </InlineStatus>}
+            {step !== 4 && discountValidationError && localQuote.pricing && <InlineStatus tone="danger" live="off"
+              action={<Button variant="outline" onClick={() => leaveModuleEditor(() => show(4, 'quote-pricing'))}>Correggi prezzi</Button>}>
+              {discountValidationError}
             </InlineStatus>}
             {step === 2 && returnToSummary && <InlineStatus tone="info"
               action={<Button variant="outline" onClick={() => { setReturnToSummary(false); show(4, 'quote-step-title'); }}>Torna al riepilogo</Button>}>
@@ -752,13 +903,14 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
               {step === 1 ? (
                 <QuoteDetailsStep quote={localQuote} client={{ ...selectedClientInfo, email: clientEmail }} onSubjectChange={changeSubject}
                   onOpenClient={onOpenClient && (() => leaveEditorTo(onOpenClient))} openClientDisabled={writeStatus !== 'ready'}
-                  subjectError={stepError?.field === 'quote-subject' ? stepError.message : null} />
+                  subjectError={stepError?.field === 'quote-subject' ? stepError.message : null}
+                  onWorkSiteChange={workSite => updateQuoteData({ workSite })} />
               ) : step === 2 ? (
                 localQuote.type === QuoteType.INTERNI ? (
                   <QuotePreview embedded quote={localQuote} onChange={updateQuoteData} onNext={() => goTo(3)} roomActionsDisabled={!isReady}
                     discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText}
                     onAddRoom={() => runWhenSaved(onAddRoom)} onEditRoom={room => runWhenSaved(() => onEditRoom(room))}
-                    onRemoveRoom={removeRoom} onPhotoCommand={applyPhotos} />
+                    onRemoveRoom={removeRoom} onDuplicateRoom={duplicateRoomInQuote} onPhotoCommand={applyPhotos} />
                 ) : (
                   <div className="quote-stack">
                     {localQuote.type === QuoteType.ESTERNI ? (
@@ -768,9 +920,9 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                           // #43: only per-m² rows still equal to the previous area follow it.
                           workItems: relinkAreaItems(localQuote.workItems ?? [], localQuote.externalArea, externalArea),
                         })}
-                        setWorkItems={workItems => updateQuoteData({ workItems })} />
+                        setWorkItems={workItems => updateQuoteData({ workItems })} catalog={catalog} />
                     ) : (
-                      <GenericEditor workItems={localQuote.workItems} setWorkItems={workItems => updateQuoteData({ workItems })} />
+                      <GenericEditor workItems={localQuote.workItems} setWorkItems={workItems => updateQuoteData({ workItems })} catalog={catalog} />
                     )}
                     <RenderingPhotosSection photos={localQuote.renderingPhotos || []} documentId={localQuote.id} onCommand={applyPhotos} />
                   </div>
@@ -787,13 +939,14 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
               ) : (
                 <QuoteReviewStep quote={localQuote} clientName={selectedClientInfo.name} clientEmail={clientEmail}
                   lines={reviewLines(localQuote)} checks={checks} onEdit={target => leaveModuleEditor(() => show(target, 'quote-step-title'))}
-                  onIssue={goToField} delivery={delivery}
+                  onIssue={goToField} delivery={delivery} pricing={pricing}
                   canFixIssue={issue => issue.target === 'company-profile' ? Boolean(onCompleteProfile) : issue.target === 'client-email' ? Boolean(onUpdateClient) && !isValidEmail(clientEmail) : true} />
               )}
             </section>
             <QuoteSummaryPanel subtotal={money(totals(localQuote).subtotal)} total={totalText} composition={workCount || moduleCount ? composition : ''}
               amountsOnPhone={step === 2 || step === 4}
-              discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText}>
+              discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText}
+              pricing={localQuote.pricing ? <PricingBreakdownList totals={pricingView} /> : undefined}>
               <div className="quote-side__status">{saveStatus}</div>
               <QuoteStepBar total={totalText} primary={primary} status={barStatus}
                 back={previous ? { label: `Torna a ${stepCopy(previous, localQuote.type).label}`, onClick: () => goTo(previous) } : null} />
@@ -809,6 +962,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       <PdfViewerModal qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? clientEmail} onSaveEmail={onUpdateClient ? saveClientEmail : undefined}
         onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}
         isSending={isSendingEmail} suspended={Boolean(lightCopyOffer)} isOpen={isPdfModalOpen && canFinalize} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
+      <PdfViewerModal isOpen={revisionPdf !== null} pdfDoc={revisionPdf?.doc ?? null} fileName={revisionPdf?.name ?? ''} onClose={() => setRevisionPdf(null)} />
       {lightCopyOffer && <LightCopyDialog {...lightCopyOffer} recipient={(pdfDelivery?.client || selectedClientInfo).email} busy={isSendingEmail}
         onConfirm={() => void confirmLightCopy()} onCancel={dismissLightCopy} />}
     </div>

@@ -15,7 +15,7 @@ const body = {
 // Synthetic synchronized quote: one fixed row of 100,00 € (10000 cents), no discount.
 const storedQuote = { id: 'fixture-quote', type: 'GENERICA', date: '20/12/2026', discount: 0, totalCost: 100, schemaVersion: 1,
   workItems: [{ id: 'w1', name: 'Tinteggiatura', price: 100, qty: 1, billing: 'fixed' }] };
-async function simulate(overrides = {}, { email = 'fixture@example.com', number = 42, accept = true, recordStatus = 201, providerStatus, unreachable = false, providerBody = '{"id":"msg_synthetic-1"}', quoteData = storedQuote } = {}) {
+async function simulate(overrides = {}, { email = 'fixture@example.com', number = 42, accept = true, recordStatus = 201, providerStatus, unreachable = false, providerBody = '{"id":"msg_synthetic-1"}', quoteData = storedQuote, workspaceId, authorization = 'Bearer fixture-only' } = {}) {
   const calls = [];
   const previous = globalThis.fetch;
   const oldDataUrl = process.env.VITE_NEON_DATA_API_URL;
@@ -26,7 +26,9 @@ async function simulate(overrides = {}, { email = 'fixture@example.com', number 
     const value = String(url);
     calls.push({ url: value, opts });
     if (value.startsWith('https://neon.example.invalid/clients')) return new Response(JSON.stringify([{ id: 'fixture-client', name: 'Cliente test', email }]));
-    if (value.startsWith('https://neon.example.invalid/quotes')) return new Response(JSON.stringify([{ id: 'fixture-quote', user_id: 'user-1', quote_number: number, quote_data: quoteData }]));
+    if (value.startsWith('https://neon.example.invalid/quotes')) return new Response(JSON.stringify([{ id: 'fixture-quote', user_id: 'user-1', quote_number: number, quote_data: quoteData, workspace_id: workspaceId }]));
+    if (value.startsWith('https://neon.example.invalid/company_settings')) return new Response('[]');
+    if (value.startsWith('https://neon.example.invalid/rpc/')) return new Response('{"code":"PGRST202"}', { status: 404 });
     if (value === 'https://neon.example.invalid/quote_deliveries') return new Response(null, { status: recordStatus });
     if (value === 'https://api.resend.com/emails') {
       if (unreachable) throw new TypeError('synthetic network failure');
@@ -38,7 +40,7 @@ async function simulate(overrides = {}, { email = 'fixture@example.com', number 
   const res = { status(code) { status = code; return this; }, json(value) { response = value; } };
   const previousError = console.error;
   console.error = () => {};
-  try { await handler({ method: 'POST', headers: { authorization: 'Bearer fixture-only' }, body: { ...body, ...overrides } }, res); }
+  try { await handler({ method: 'POST', headers: { authorization }, body: { ...body, ...overrides } }, res); }
   finally {
     globalThis.fetch = previous;
     console.error = previousError;
@@ -268,5 +270,17 @@ test('a client without expectedTotalCents still has its stored quote validated (
 test('the stored quote is requested with its data', async () => {
   const result = await simulate();
   const quoteCall = result.calls.find(c => c.url.startsWith('https://neon.example.invalid/quotes'));
-  assert.equal(new URL(quoteCall.url).searchParams.get('select'), 'id,user_id,quote_number,quote_data');
+  assert.equal(new URL(quoteCall.url).searchParams.get('select'), '*');
+});
+
+// #55: the record belongs to the sender and to the quote's workspace.
+test('the delivery is recorded with the sender and the workspace of the quote', async () => {
+  const authorization = `Bearer x.${Buffer.from(JSON.stringify({ sub: 'collaborator' })).toString('base64url')}.x`;
+  const shared = JSON.parse((await simulate({}, { authorization, workspaceId: 'ws_user-1' })).records[0].opts.body);
+  assert.equal(shared.user_id, 'collaborator');
+  assert.equal(shared.workspace_id, 'ws_user-1');
+  resetIdempotencyStore();
+  const before0004 = JSON.parse((await simulate()).records[0].opts.body);
+  assert.equal(before0004.user_id, 'user-1');
+  assert.ok(!('workspace_id' in before0004));
 });

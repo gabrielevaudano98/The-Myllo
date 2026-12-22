@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
+import { useStorageActive } from '../hooks/useStorageActive';
+import { importWithRetry } from '../services/chunkRecovery';
 import { RenderingPhoto } from '../../types';
 import { Camera, Loader2, Trash2 } from 'lucide-react';
 import { Button, buttonClass, Card, TextAreaField } from '../../components/ui';
@@ -16,7 +18,23 @@ interface RenderingPhotosSectionProps {
   documentId?: string;
 }
 
-export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ photos, onCommand, documentId }) => {
+const PhotoAttachments = React.lazy(() => importWithRetry(() => import('./PhotoAttachments'))) as unknown as typeof import('./PhotoAttachments').default;
+
+/** With the private storage active the photos gain upload state, caption and visibility (#61). */
+export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = props => {
+  const { active, userId } = useStorageActive(props.photos.some(photo => photo.attachmentId));
+  if (!active || !userId || !props.documentId) return <LocalPhotosSection {...props} />;
+  return (
+    <Card title="Foto e allegati" headingLevel={3} className="quote-photos" description="Foto del cantiere o rendering da allegare al PDF (facoltative)">
+      <Suspense fallback={<p className="quote-muted" role="status">Carico le foto…</p>}>
+        <PhotoAttachments key={props.documentId} kind="rendering" captionKey="description" photos={props.photos} quoteId={props.documentId} userId={userId}
+          onUpdate={apply => props.onCommand({ type: 'update', apply }, new Set())} />
+      </Suspense>
+    </Card>
+  );
+};
+
+const LocalPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ photos, onCommand, documentId }) => {
   const command = useRef(onCommand);
   command.current = onCommand;
   // Generation of the document: bumped on change and unmount, so late completions are ignored.

@@ -309,3 +309,18 @@
 .quote-photos__picker[data-busy] { cursor: progress; }
 @media (max-width: 599px) { .quote-photos__picker { inline-size: 100%; } }
 
+
+/* 0.0.4 slots (P3-A): status chip on the title row, pricing panel in the summary. */
+.quote-editor-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.quote-pricing-slot { border-radius: var(--radius-lg, 12px); }
+.quote-pricing-slot:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+/* #59 optional work row: checkbox with a 44px target and a small tag in the row summary. */
+.quote-work-optional { display: flex; align-items: flex-start; gap: var(--space-3); min-height: 44px; padding-block: var(--space-2); cursor: pointer; }
+.quote-work-optional input { inline-size: 20px; block-size: 20px; margin-block-start: 2px; accent-color: var(--color-accent); flex: none; }
+.quote-work-optional input:focus-visible { outline: 2px solid var(--color-focus, var(--color-accent)); outline-offset: 2px; }
+.quote-work-optional > span { display: grid; gap: 2px; }
+.quote-work-optional__label { font-weight: var(--weight-medium); }
+.quote-work-optional__hint { font-size: var(--text-small); color: var(--color-ink-muted); }
+.quote-work-optional-tag { font-size: var(--text-small); color: var(--color-ink-muted); white-space: nowrap; }
+.quote-work-sub > .quote-work-optional-tag::before { content: "·"; margin-inline: var(--space-2); }

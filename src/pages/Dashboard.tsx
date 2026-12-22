@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FilePlus2, Mail, Phone, Plus, SearchX, Trash2, Users } from 'lucide-react';
 import { Button, EmptyState, type MenuItem } from '../../components/ui';
-import type { Client, QuoteType } from '../../types';
+import type { Client, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { ArchiveList, ArchiveRow, ArchiveSearch, CompactSelect } from '../components/ArchiveRow';
 import { NewQuoteDialog, type NewQuoteTarget } from '../components/NewQuoteDialog';
 import { SORT_OPTIONS, type SortOption as Sort } from '../domain/clientSort';
@@ -26,8 +26,9 @@ interface DashboardProps {
   onOpenClient: (clientId: string) => void;
   onDeleteClient: (clientId: string) => void;
   onDeleteQuote?: (clientId: string, quoteId: string) => void;
+  onDuplicateQuote?: (clientId: string, quote: Quote) => void;
   /** Direct quote creation (#39); without it the quote CTA is hidden. */
-  onCreateQuote?: (target: NewQuoteTarget, type: QuoteType, subject?: string) => Promise<void> | void;
+  onCreateQuote?: (target: NewQuoteTarget, type: QuoteType, subject?: string, template?: QuoteTemplate) => Promise<void> | void;
   /** Account scope for archive preferences and the session view. */
   preferenceScope?: string | null;
 }
@@ -68,7 +69,7 @@ export const Dashboard: React.FC<DashboardProps> = props => {
   if (props.documents) {
     return <QuotesArchive clients={props.clients ?? props.filteredClients} searchTerm={props.searchTerm} setSearchTerm={props.setSearchTerm}
       scope={props.preferenceScope} onOpenQuote={props.onOpenQuote} onOpenClient={props.onOpenClient}
-      onDeleteQuote={props.onDeleteQuote} onCreateQuote={props.onCreateQuote ?? (() => {})} />;
+      onDeleteQuote={props.onDeleteQuote} onDuplicateQuote={props.onDuplicateQuote} onCreateQuote={props.onCreateQuote ?? (() => {})} />;
   }
   return <ClientArchive {...props} />;
 };
@@ -145,7 +146,7 @@ const ClientArchive: React.FC<DashboardProps> = ({
       </>}
 
       {onCreateQuote && <NewQuoteDialog open={!!quoteFor} onClose={() => setQuoteFor(null)} fixedClient={quoteFor ?? undefined}
-        onCreate={async (target, type, subject) => { await onCreateQuote(target, type, subject); setQuoteFor(null); }} />}
+        onCreate={async (target, type, subject, template) => { await onCreateQuote(target, type, subject, template); setQuoteFor(null); }} />}
     </section>
   );
 };

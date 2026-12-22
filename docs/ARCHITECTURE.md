@@ -315,6 +315,16 @@ Nessuna migrazione o modifica distruttiva in produzione senza backup verificato;
 
 I nomi indicano test disponibili, non il loro esito in una nuova esecuzione. Verifiche e chiusure sono registrate nelle rispettive issue e PR.
 
+## Milestone 0.0.4: decisioni e contratti
+
+Piano e decisioni della 0.0.4 (perimetro ridotto approvato il 21 dicembre 2026). Nessuna delle migrazioni descritte è applicata finché il proprietario non dà l'OK.
+
+- [ADR 0011 — Impresa, ruoli e inviti](adr/0011-impresa-e-ruoli.md): impresa creata in automatico e condivisibile, migrazione unica 0004 che sostituisce le policy, Titolare/Collaboratore, inviti con token cifrato con hash, scope IndexedDB per impresa.
+- [ADR 0012 — Revisioni inviate, stato e numerazione](adr/0012-revisioni-e-stato.md): revisione = verbale di ciò che è stato inviato, stato in tabella separata, Scaduto calcolato in ora italiana, numerazione per impresa su `quote_number`, `schemaVersion: 2` in sola lettura per le build vecchie.
+- [ADR 0013 — Allegati, area cliente e WhatsApp](adr/0013-allegati-e-area-cliente.md): Neon Object Storage dopo lo spike, URL firmati da funzione Vercel, link cliente tramite funzione con ruolo dedicato, nessuna promessa di firma qualificata.
+- [UI-SLOTS-004](UI-SLOTS-004.md): contratto di slot per il redesign di scheda cliente, editor e barra superiore.
+- [PLAN-004](PLAN-004.md): issue, ambito, onde, dipendenze e richieste al proprietario.
+
 ## Qualità automatica e confini (#35, #27)
 
 - Gate CI «checks» (`.github/workflows/quality.yml`): `npm run lint` (ESLint flat config), typecheck, scansione segreti (`scripts/secret-scan.mjs`, testata in `tests/secret-scan.test.mjs`), `npm audit --audit-level=high --omit=dev` (informativo finché restano advisory runtime, vedi ADR 0005), test, build con manifest, `check-bundle`, Playwright. Il job `visual` è separato.

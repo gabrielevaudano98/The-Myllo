@@ -69,3 +69,20 @@ test('missing company profile and client data never print empty labels', { skip 
   for (const empty of ['P.IVA ·', 'C.F./P.IVA  ', 'Oggetto', 'Pagamento', 'Condizioni', 'Sconto']) assert.ok(!text.includes(empty), empty);
   assert.match(text, /Pagina 1 di 1/);
 });
+
+// #59: 0.0.3 documents (no `pricing`, no optional rows, no new units) produce the same PDF bytes
+// as the 0.0.3 renderer (creation date and file id aside). Fingerprints were captured before the
+// pricing model with tests/helpers/capturePdfGolden.mjs and must never be re-captured to pass.
+import { readFileSync } from 'node:fs';
+import { GOLDEN_003 } from './fixtures/pdf-golden-003.mjs';
+import { pdfFingerprint } from './helpers/pdfFingerprint.mjs';
+import { requiredQuoteSchemaVersion } from '../src/services/contracts/records.ts';
+
+const golden003 = JSON.parse(readFileSync(new URL('./fixtures/pdf-golden-003.json', import.meta.url), 'utf8'));
+for (const [name, fixture] of Object.entries(GOLDEN_003)) {
+  test(`0.0.3 document renders byte-identical: ${name}`, { timeout: 120_000 }, async () => {
+    assert.equal(fixture.quote.pricing, undefined);
+    assert.equal(requiredQuoteSchemaVersion(fixture.quote), 1, 'a 0.0.3 document stays schema 1');
+    assert.equal(await pdfFingerprint(fixture), golden003[name]);
+  });
+}

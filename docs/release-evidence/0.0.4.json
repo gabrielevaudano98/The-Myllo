@@ -1,0 +1,721 @@
+{
+  "schemaVersion": 1,
+  "version": "0.0.4",
+  "testedBuild": "ffe87f3",
+  "checks": [
+    {
+      "id": "automated-suite",
+      "kind": "automated",
+      "status": "planned",
+      "evidence": null,
+      "date": "2026-12-22",
+      "note": "In locale su ffe87f3: typecheck, lint (0 errori), npm test 864/864, build, bundle 240,1/250 KiB, test:migrations, test:compat 21/21, spec browser 0.0.4 su desktop. In CI su 8af62fb: visual verde, browser 1071 passati e 1 fallito (PWA, corretto in ffe87f3, 6/6 in locale). Manca la CI completa sul commit pubblicato"
+    },
+    {
+      "id": "e2e-icp-scenarios",
+      "kind": "automated",
+      "status": "passed",
+      "evidence": "tests/browser/e2e-004-mount.spec.ts @ ffe87f3 (provider simulati; parti su dispositivi in devices-staging)",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "migrations-local",
+      "kind": "automated",
+      "status": "passed",
+      "evidence": "npm run test:migrations ALL OK @ ffe87f3",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "build-rollback-matrix",
+      "kind": "automated",
+      "status": "passed",
+      "evidence": "tests/compat-004 21/21 @ ffe87f3",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "security-review",
+      "kind": "automated",
+      "status": "passed",
+      "evidence": "docs/SECURITY-REVIEW-004.md, tests/security-004, database/tests/security_004_*.sql @ ffe87f3; aperto A-01 (rate limit WAF), A-08 (verifica su Neon)",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "release-notes",
+      "kind": "automated",
+      "status": "passed",
+      "evidence": "docs/RELEASE-NOTES-0.0.4.md",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "rollback-plan",
+      "kind": "automated",
+      "status": "passed",
+      "evidence": "docs/ROLLBACK.md, tests/compat-004",
+      "date": "2026-12-22"
+    },
+    {
+      "id": "neon-migrations",
+      "kind": "owner",
+      "status": "pending-owner",
+      "owner": "migrazioni su Neon (branch di prova, poi OK)",
+      "evidence": "docs/NEON-BRANCH-TEST-004.md",
+      "date": "2026-12-22",
+      "note": "Difetto 0006 corretto (a796339) e riprovato su branch temporaneo test-004b (docs/NEON-BRANCH-TEST-004.md §8): 0004-0012, allegati 12/12 e ritorno indietro ok. Resta l’OK del proprietario per la produzione"
+    },
+    {
+      "id": "provider-settings",
+      "kind": "owner",
+      "status": "pending-owner",
+      "owner": "Neon, Vercel, Resend"
+    },
+    {
+      "id": "legal-fiscal-texts",
+      "kind": "owner",
+      "status": "pending-owner",
+      "owner": "consulente e commercialista"
+    },
+    {
+      "id": "devices-staging",
+      "kind": "staging",
+      "status": "pending-owner",
+      "owner": "Android, iPhone, due account"
+    },
+    {
+      "id": "restore-drill",
+      "kind": "staging",
+      "status": "pending-owner",
+      "owner": "OK del proprietario (docs/BACKUP-RESTORE.md §5)"
+    },
+    {
+      "id": "version-bump",
+      "kind": "owner",
+      "status": "pending-owner",
+      "owner": "0.0.3.1 e package.json 0.0.4"
+    },
+    {
+      "id": "owner-approval",
+      "kind": "owner",
+      "status": "pending-owner",
+      "owner": "Gabriele"
+    }
+  ],
+  "issues": [
+    {
+      "number": 52,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Transizioni autorizzate e registrate; invio distinto da accettazione",
+          "status": "passed",
+          "evidence": "tests/lifecycle.test.mjs, database/tests/0005_revisions_status.sql @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Scadenze esatte in ora italiana, revisioni compatibili",
+          "status": "passed",
+          "evidence": "tests/lifecycle.test.mjs, tests/revisions.test.mjs @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C3",
+          "text": "Lista e Home coerenti con lo stato",
+          "status": "passed",
+          "evidence": "tests/commercial-stats.test.mjs, tests/browser/home-todo.spec.ts @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C4",
+          "text": "Stato «Pronto» e riapertura con motivo per ruoli",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        },
+        {
+          "id": "C5",
+          "text": "Stati attivi in produzione (migrazione 0005)",
+          "status": "pending-owner",
+          "owner": "migrazioni su Neon (branch di prova, poi OK)"
+        }
+      ]
+    },
+    {
+      "number": 53,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Inserimento rapido e ricerca; il cambio prezzo non tocca i documenti",
+          "status": "passed",
+          "evidence": "tests/catalog.test.mjs, tests/browser/catalog.spec.ts @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Import/export CSV del listino e disattivazione delle voci usate",
+          "status": "passed",
+          "evidence": "tests/catalog.test.mjs, tests/browser/catalog.spec.ts @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C3",
+          "text": "Materiali e listini multipli",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        },
+        {
+          "id": "C4",
+          "text": "Listino attivo in produzione (migrazione 0007)",
+          "status": "pending-owner",
+          "owner": "migrazioni su Neon (branch di prova, poi OK)"
+        }
+      ]
+    },
+    {
+      "number": 54,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Nuovo da modello e duplicazione; nessun dato del cliente copiato; moduli compatibili",
+          "status": "passed",
+          "evidence": "tests/templates.test.mjs, tests/browser/e2e-004-mount.spec.ts @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Modelli preimpostati per mestiere",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        },
+        {
+          "id": "C3",
+          "text": "Modelli attivi in produzione (migrazione 0007)",
+          "status": "pending-owner",
+          "owner": "migrazioni su Neon (branch di prova, poi OK)"
+        }
+      ]
+    },
+    {
+      "number": 55,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Matrice ruoli e isolamento A/B (dati, storage, cache, export, API) in locale",
+          "status": "passed",
+          "evidence": "database/tests/security_004_isolation.sql, tests/roles-matrix.test.mjs, tests/workspace-scope.test.mjs, tests/attachments-api.test.mjs @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Inviti con scadenza, revoca, cambio impresa; nessun ruolo elevato dal client",
+          "status": "passed",
+          "evidence": "tests/members.test.mjs, tests/browser/invite.spec.ts, database/tests/0004_workspaces.sql @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C3",
+          "text": "Ruolo di sola lettura",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        },
+        {
+          "id": "C4",
+          "text": "Migrazione dello storico verificata sui dati di produzione (0004)",
+          "status": "passed",
+          "evidence": "docs/NEON-BRANCH-TEST-004.md §2 (copia dei dati di produzione su branch; non applicata in produzione)",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C5",
+          "text": "Prova con due account su dispositivi reali",
+          "status": "pending-owner",
+          "owner": "dispositivi e account di prova"
+        }
+      ]
+    },
+    {
+      "number": 56,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Modifica dopo invio crea una nuova revisione; importi storici conservati",
+          "status": "passed",
+          "evidence": "tests/revisions.test.mjs, database/tests/0005_revisions_status.sql @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Numero univoco in concorrenza",
+          "status": "passed",
+          "evidence": "database/tests/0005_concurrency.sh @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C3",
+          "text": "PDF precedente identico conservato sul server",
+          "status": "pending-owner",
+          "owner": "bucket Object Storage e migrazioni 0005/0006"
+        },
+        {
+          "id": "C4",
+          "text": "Differenze tra revisioni e formato anno/numero",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "number": 57,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Link non enumerabile, scadenza, revoca e revisione superata lato server; dati limitati",
+          "status": "passed",
+          "evidence": "tests/public-quote.test.mjs, database/tests/0008_client_area.sql, database/tests/security_004_public.sql @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Accetta, rifiuta, domanda con consenso e orario; nessuna promessa di firma",
+          "status": "passed",
+          "evidence": "tests/browser/client-area.spec.ts @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C3",
+          "text": "Revoca del link, «Aperto il» ed elenco delle risposte nell’app",
+          "status": "passed",
+          "evidence": "tests/client-link.test.mjs, tests/browser/client-link.spec.ts @ 87f701e",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C4",
+          "text": "PDF scaricabile dalla pagina cliente",
+          "status": "planned",
+          "note": "la pagina mostra il contenuto, non offre il PDF: l’app non salva ancora il PDF della revisione (pdf_object_key sempre vuoto); servono caricamento del PDF all’invio e URL firmato da api/public-quote"
+        },
+        {
+          "id": "C5",
+          "text": "Testi di accettazione e informativa, ruolo myllo_public, variabili, limite WAF",
+          "status": "pending-owner",
+          "owner": "legale, Neon, Vercel"
+        },
+        {
+          "id": "C6",
+          "text": "Firma col dito",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "number": 58,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "1.000 clienti / 10.000 preventivi senza caricare tutti i JSON; ricerca e offline",
+          "status": "passed",
+          "evidence": "tests/quote-index.test.mjs, database/tests/0010_quote_index.sql @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Budget LCP/INP misurati",
+          "status": "planned",
+          "note": "docs/PERF-004-indice.md misura richieste e dati in Node, non LCP/INP"
+        },
+        {
+          "id": "C3",
+          "text": "QuoteSummary nelle liste (58b) e cache con sfratto",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        },
+        {
+          "id": "C4",
+          "text": "Indice attivo in produzione (migrazione 0010)",
+          "status": "pending-owner",
+          "owner": "migrazioni su Neon (branch di prova, poi OK)"
+        }
+      ]
+    },
+    {
+      "number": 59,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Arrotondamenti al centesimo e combinazioni; PDF, editor e server identici; nessuna aliquota forzata",
+          "status": "passed",
+          "evidence": "tests/price-generative.test.mjs, tests/pricing-consistency.test.mjs @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Voci facoltative distinguibili",
+          "status": "passed",
+          "evidence": "tests/browser/e2e-004-mount.spec.ts @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C3",
+          "text": "IVA per riga e opzioni alternative complete",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        },
+        {
+          "id": "C4",
+          "text": "Revisione commerciale e fiscale delle diciture",
+          "status": "pending-owner",
+          "owner": "commercialista"
+        }
+      ]
+    },
+    {
+      "number": 60,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Webhook duplicato o fuori ordine, rimbalzo, timeout; nessun dato personale nei log; Reply-To aziendale",
+          "status": "passed",
+          "evidence": "tests/resend-webhook.test.mjs, tests/send-quote-email.test.mjs, tests/delivery-timeline.test.mjs, database/tests/0009_delivery_events.sql @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Mittente verificato, tracciamento disattivato, eventi webhook",
+          "status": "pending-owner",
+          "owner": "pannello Resend e migrazione 0009"
+        },
+        {
+          "id": "C3",
+          "text": "Preferenze di notifica e verifica del Reply-To con codice",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "number": 61,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Accesso tra imprese negato; formato e dimensione; rete interrotta; nessuna foto locale persa; PDF",
+          "status": "passed",
+          "evidence": "tests/attachments-api.test.mjs, tests/attachments-queue.test.mjs, tests/attachments-migration.test.mjs, tests/browser/attachments.spec.ts @ ffe87f3; docs/NEON-BRANCH-TEST-004.md §8 @ a796339 (Data API reale, accesso tra imprese)",
+          "date": "2026-12-22",
+          "note": "formato, dimensione, rete interrotta e coda locale coperti dai test locali; su Neon inserimento e isolamento riprovati dopo la correzione della 0006"
+        },
+        {
+          "id": "C2",
+          "text": "Bucket privato, CORS, credenziali e prova di sincronizzazione tra due dispositivi",
+          "status": "pending-owner",
+          "owner": "Neon Object Storage, Vercel, dispositivi"
+        },
+        {
+          "id": "C3",
+          "text": "Cancellazione dei file eliminati dal server",
+          "status": "passed",
+          "evidence": "tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql (storage simulato; in produzione servono migrazione 0012 e variabili) @ 87f701e",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C4",
+          "text": "Planimetrie PDF e galleria prima/dopo",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "number": 62,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Indirizzo del lavoro nel preventivo, nel PDF e in Mappe, disponibile offline",
+          "status": "passed",
+          "evidence": "tests/work-site.test.mjs, database/tests/0005_work_site.sql @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Scheda cantiere, più cantieri per cliente, permessi e archiviazione",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "number": 63,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Inventario dei flussi, export e chiusura account",
+          "status": "passed",
+          "evidence": "tests/import-export.test.mjs, database/tests/0012_export_delete.sql @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Restore provato su ambiente isolato con RPO/RTO reali",
+          "status": "pending-owner",
+          "owner": "OK del proprietario e branch Neon"
+        },
+        {
+          "id": "C3",
+          "text": "Informativa, DPA, retention",
+          "status": "pending-owner",
+          "owner": "consulente"
+        },
+        {
+          "id": "C4",
+          "text": "Cancellazione di allegati e dati derivati",
+          "status": "passed",
+          "evidence": "tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql (storage simulato; in produzione servono migrazione 0012 e variabili) @ 87f701e",
+          "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "number": 64,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Promemoria senza duplicati, date corrette con ora legale, scaduti visibili, .ics",
+          "status": "passed",
+          "evidence": "tests/follow-up.test.mjs, tests/browser/home-todo.spec.ts, database/tests/0011_follow_up.sql @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Attività, assegnatari, notifiche push e digest",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        },
+        {
+          "id": "C3",
+          "text": "Promemoria attivi in produzione (migrazione 0011)",
+          "status": "pending-owner",
+          "owner": "migrazioni su Neon (branch di prova, poi OK)"
+        }
+      ]
+    },
+    {
+      "number": 65,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Anteprima, errori per riga, doppioni, file non valido senza effetti, CSV injection, round trip",
+          "status": "passed",
+          "evidence": "tests/csv.test.mjs, tests/import-export.test.mjs, tests/browser/import-export.spec.ts @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Export autorizzato e registrato",
+          "status": "passed",
+          "evidence": "tests/import-export.test.mjs @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C3",
+          "text": "Zip dei PDF",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        },
+        {
+          "id": "C4",
+          "text": "«Scegli dalla rubrica» dove il telefono lo consente",
+          "status": "pending-owner",
+          "owner": "prova su un telefono Android reale",
+          "evidence": "src/pages/ImportExportScreen.tsx, tests/browser/import-export.spec.ts (nascosto dove non supportato) @ ffe87f3"
+        },
+        {
+          "id": "C5",
+          "text": "Export registrato in produzione (migrazione 0012)",
+          "status": "pending-owner",
+          "owner": "migrazioni su Neon (branch di prova, poi OK)"
+        }
+      ]
+    },
+    {
+      "number": 66,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Tre numeri calcolati su fixture, apribili, stato senza dati leggibile",
+          "status": "passed",
+          "evidence": "tests/commercial-stats.test.mjs, tests/browser/home-todo.spec.ts @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Pagina Andamento, conversione, filtri per periodo",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "number": 67,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Etichette inglesi di PDF e pagina cliente; numeri e tag invariati",
+          "status": "passed",
+          "evidence": "tests/i18n-en-004.test.mjs, tests/browser/client-area.spec.ts @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Estrazione delle stringhe dell’interfaccia",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "number": 68,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Note di rilascio e procedura di rollback provata in locale",
+          "status": "passed",
+          "evidence": "docs/RELEASE-NOTES-0.0.4.md, tests/compat-004 @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Test 0.0.3 e suite verdi in CI",
+          "status": "planned",
+          "note": "visual verde in CI; unico test browser rosso su 8af62fb corretto in ffe87f3, CI da rieseguire"
+        },
+        {
+          "id": "C3",
+          "text": "Demo su staging con dati fittizi e scenari su dispositivi",
+          "status": "pending-owner",
+          "owner": "dispositivi e staging"
+        },
+        {
+          "id": "C4",
+          "text": "Versione 0.0.4 in UI e approvazione",
+          "status": "pending-owner",
+          "owner": "proprietario"
+        }
+      ]
+    },
+    {
+      "number": 69,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Stima di costo per impresa e soglie proposte",
+          "status": "passed",
+          "evidence": "docs/CAPACITY-004.md @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Dati di fatturazione e piani Neon/Vercel/Resend",
+          "status": "pending-owner",
+          "owner": "proprietario"
+        },
+        {
+          "id": "C3",
+          "text": "Load test su 1.000 imprese e misure p50/p95",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "number": 70,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Apertura offline, aggiornamento con bozza o coda in attesa, nessuna cache di dati, kill switch",
+          "status": "passed",
+          "evidence": "tests/pwa.test.mjs, tests/browser/pwa.spec.ts, tests/offline-platform.test.mjs @ ffe87f3",
+          "date": "2026-12-22"
+        },
+        {
+          "id": "C2",
+          "text": "Installazione e rientro online su iPhone e Android",
+          "status": "pending-owner",
+          "owner": "dispositivi reali"
+        },
+        {
+          "id": "C3",
+          "text": "Rilascio 0.0.3.1",
+          "status": "pending-owner",
+          "owner": "decisione del proprietario",
+          "evidence": "tests/compat-004/d-offline-rollback.test.mjs @ ffe87f3"
+        }
+      ]
+    },
+    {
+      "number": 184,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Valutazione passkey su iOS e Android",
+          "status": "deferred",
+          "deferredTo": "0.0.5",
+          "decision": "#184 spostata alla 0.0.5 (21/12/2026)",
+          "date": "2026-12-21"
+        }
+      ]
+    },
+    {
+      "number": 185,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Revoca di una sessione e degli altri dispositivi in produzione; avvisi email; nuova verifica",
+          "status": "pending-owner",
+          "owner": "dispositivi e account di prova",
+          "evidence": "tests/browser/account-security.spec.ts @ ffe87f3"
+        }
+      ]
+    },
+    {
+      "number": 186,
+      "criteria": [
+        {
+          "id": "C1",
+          "text": "Verifiche su staging, dispositivi, accessibilità manuale e pannelli rimandate dalla 0.0.3",
+          "status": "pending-owner",
+          "owner": "proprietario"
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { FileText, Plus, SearchX } from 'lucide-react';
 import { Button, EmptyState, SegmentedControl } from '../../components/ui';
-import type { Client, QuoteType } from '../../types';
+import type { Client, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { ArchiveSearch, CompactSelect, QuoteCollection, type QuoteEntry } from '../components/ArchiveRow';
 import { NewQuoteDialog, type NewQuoteTarget } from '../components/NewQuoteDialog';
 import {
@@ -9,6 +9,8 @@ import {
   readQuoteSort, readView, SORT_LABELS, TYPE_LABELS, writeView, type QuoteFilters, type QuotePeriod, type QuoteSort, type QuoteTypeFilter,
 } from '../domain/quoteArchive';
 import '../styles/registry.css';
+import { useOnline, useQuoteStatuses } from '../hooks/useQuoteStatuses';
+import { DEVICE_ONLY_RESULTS } from '../domain/quoteIndex';
 
 export interface QuotesArchiveProps {
   /** Every client of the account (unfiltered): rows, totals and the client picker. */
@@ -20,7 +22,8 @@ export interface QuotesArchiveProps {
   onOpenQuote: (quoteId: string, clientId: string) => void;
   onOpenClient?: (clientId: string) => void;
   onDeleteQuote?: (clientId: string, quoteId: string) => void;
-  onCreateQuote: (target: NewQuoteTarget, type: QuoteType, subject?: string) => Promise<void> | void;
+  onDuplicateQuote?: (clientId: string, quote: Quote) => void;
+  onCreateQuote: (target: NewQuoteTarget, type: QuoteType, subject?: string, template?: QuoteTemplate) => Promise<void> | void;
 }
 
 const TYPE_OPTIONS: { value: QuoteTypeFilter; label: string }[] = [
@@ -29,7 +32,7 @@ const TYPE_OPTIONS: { value: QuoteTypeFilter; label: string }[] = [
 ];
 
 /** Dedicated quote archive (#39): search, type and period filters, real-date sort, direct creation. */
-export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTerm, setSearchTerm, scope, onOpenQuote, onOpenClient, onDeleteQuote, onCreateQuote }) => {
+export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTerm, setSearchTerm, scope, onOpenQuote, onOpenClient, onDeleteQuote, onDuplicateQuote, onCreateQuote }) => {
   const viewKey = `${scope || 'anon'}:quotes`;
   const [filters, setFiltersState] = useState<QuoteFilters>(() => readView(viewKey).filters ?? NO_FILTERS);
   const [sort, setSortState] = useState<QuoteSort>(() => readQuoteSort(scope));
@@ -37,8 +40,12 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
   const setFilters = (next: QuoteFilters) => { setFiltersState(next); writeView(viewKey, { filters: next }); };
   const setSort = (next: QuoteSort) => { setSortState(next); persistQuoteSort(scope, next); };
 
+  const statuses = useQuoteStatuses();
+  const online = useOnline();
   const total = useMemo(() => clients.reduce((n, c) => n + c.quotes.length, 0), [clients]);
-  const rows = useMemo(() => archiveRows(clients, searchTerm, filters, sort), [clients, searchTerm, filters, sort]);
+  // «Togli dalla lista» (#52): out of the list, still found by searching.
+  const rows = useMemo(() => archiveRows(clients, searchTerm, filters, sort)
+    .filter(({ quote }) => searchTerm.trim() || !statuses?.get(quote.id)?.archived), [clients, searchTerm, filters, sort, statuses]);
   const entries: QuoteEntry[] = rows.map(({ client, quote }) => ({ quote, clientId: client.info.id, clientName: client.info.name }));
 
   // Returning from a quote restores the scroll position of this list (filters come from the session view).
@@ -83,14 +90,15 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
           </div>
         </div>
         <div className="archive__status">
-          <p role="status" className="archive__count">{status}</p>
+          <p role="status" className="archive__count">{status}{term && !online && <> · <span data-testid="device-only">{DEVICE_ONLY_RESULTS}</span></>}</p>
           {(filtered || term) && rows.length > 0 && <Button variant="ghost" onClick={reset}>Azzera filtri</Button>}
         </div>
         {rows.length ? (
-          <QuoteCollection entries={entries} showClient label="Elenco preventivi" sortColumn={sortColumn}
+          <QuoteCollection entries={entries} showClient statuses={statuses} label="Elenco preventivi" sortColumn={sortColumn}
             sortDirection={sort === 'oldest' || sort === 'client' ? 'ascending' : 'descending'}
             onOpen={entry => onOpenQuote(entry.quote.id, entry.clientId)}
             onOpenClient={onOpenClient ? entry => onOpenClient(entry.clientId) : undefined}
+            onDuplicate={onDuplicateQuote ? entry => onDuplicateQuote(entry.clientId, entry.quote) : undefined}
             onDelete={onDeleteQuote ? entry => onDeleteQuote(entry.clientId, entry.quote.id) : undefined} />
         ) : (
           <EmptyState icon={<SearchX size={28} />}
@@ -103,7 +111,7 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
       </>}
 
       <NewQuoteDialog open={creating} onClose={() => setCreating(false)} clients={clients}
-        onCreate={async (target, type, subject) => { await onCreateQuote(target, type, subject); setCreating(false); }} />
+        onCreate={async (target, type, subject, template) => { await onCreateQuote(target, type, subject, template); setCreating(false); }} />
     </section>
   );
 };

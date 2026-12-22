@@ -7,6 +7,16 @@ import { missingCompanyProfile } from '../domain/companyContact';
 import { homeHeadline, onboardingSteps, pickResume, recentClients, recentQuotes, showOnboarding, type OnboardingStepId, type QuoteEntry } from '../domain/home';
 import { dateKey, money, quoteLabel } from '../domain/quote';
 import { formatRoute } from '../navigation/routes';
+import { HomeStats } from '../components/HomeStats';
+import { TodoList } from '../components/TodoList';
+import { useSession } from '../contexts/SessionContext';
+import { useCommercialData, type CommercialData } from '../hooks/useCommercialData';
+import { commercialQuotes, commercialStats, todoItems } from '../domain/commercialStats';
+import { followUpIcs, followUpIn, snoozeDate, type SnoozeUntil } from '../domain/followUp';
+import { stageFollowUp } from '../services/outbox/followUpOps';
+import { errorMessage } from '../services/errors';
+import toast from 'react-hot-toast';
+import '../styles/home.css';
 
 export interface HomeProps {
   clients: Client[];
@@ -23,6 +33,9 @@ export interface HomeProps {
   onShowClients: () => void;
   /** For fixtures: the moment the greeting refers to. */
   now?: Date;
+  /** For fixtures: states and reminders instead of the device and server ones. */
+  commercial?: CommercialData | null;
+  onFollowUp?: (quoteId: string, on: string | null, snoozed: boolean) => void;
 }
 
 const shortDate = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -92,10 +105,51 @@ function ProfileNudge({ onOpen, onHide }: { onOpen: () => void; onHide: () => vo
   </Card>;
 }
 
+/** «Da fare» (#64) and the three numbers (#66), above «Riprendi». Nothing when there is nothing to say. */
+function CommercialHome({ clients, commercial, onFollowUp, onOpenQuote, now }: Pick<HomeProps, 'clients' | 'commercial' | 'onFollowUp' | 'onOpenQuote'> & { now: Date }) {
+  const { userId, workspaceId } = useSession();
+  const own = useCommercialData(userId, workspaceId ?? null, commercial === undefined);
+  const data = commercial === undefined ? own.data : commercial;
+  if (!data || !clients.some(client => client.quotes.length > 0)) return null;
+  const quotes = commercialQuotes(clients, data.records);
+  const items = todoItems(quotes, data.deliveries, now);
+
+  const save = (quoteId: string, on: string | null, snoozed = false) => {
+    if (onFollowUp) return onFollowUp(quoteId, on, snoozed);
+    if (!userId) return;
+    void stageFollowUp(quoteId, on, userId, { snoozed }).then(own.reload)
+      .then(() => { toast.success(on ? 'Promemoria salvato' : 'Richiamo segnato come fatto'); })
+      .catch(error => toast.error(errorMessage(error)));
+  };
+  const snooze = (quoteId: string, until: SnoozeUntil) => {
+    const on = snoozeDate(until, now);
+    if (on) save(quoteId, on, true);
+  };
+  const addToCalendar = (quoteId: string) => {
+    const quote = quotes.find(q => q.quoteId === quoteId);
+    if (!quote?.record.followUpOn) return;
+    // A late reminder goes in the calendar today, not in the past.
+    const today = followUpIn(0, now);
+    const on = quote.record.followUpOn < today ? today : quote.record.followUpOn;
+    const url = URL.createObjectURL(new Blob([followUpIcs({ quoteId, on, clientName: quote.clientName, subject: quote.subject }, now)], { type: 'text/calendar;charset=utf-8' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: 'richiamo.ics' });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+  const remind = data.followUpAvailable;
+
+  return <>
+    <HomeStats stats={commercialStats(quotes, now)} onOpen={onOpenQuote} now={now}
+      onRemind={remind ? (quoteId, days) => save(quoteId, followUpIn(days, now)) : undefined} />
+    <TodoList items={items} onOpen={onOpenQuote} now={now}
+      onSnooze={remind ? snooze : undefined} onDone={remind ? quoteId => save(quoteId, null) : undefined} onAddToCalendar={remind ? addToCalendar : undefined} />
+  </>;
+}
+
 /** Operational home (#42): what do I do now? Resume, recent work, quick actions, light onboarding. */
 export const Home: React.FC<HomeProps> = ({
   clients, settings, lastQuoteId, onboardingHidden, onHideOnboarding, onNewQuote, onNewClient,
-  onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, now = new Date(),
+  onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, now = new Date(), commercial, onFollowUp,
 }) => {
   const resume = pickResume(clients, lastQuoteId);
   const quotes = recentQuotes(clients, 6).filter(entry => entry.quote.id !== resume?.quote.id).slice(0, 5);
@@ -125,6 +179,8 @@ export const Home: React.FC<HomeProps> = ({
 
     <div className="home-grid">
       <div className="home-main">
+        <CommercialHome clients={clients} commercial={commercial} onFollowUp={onFollowUp} onOpenQuote={onOpenQuote} now={now} />
+
         {resume && <section aria-labelledby="home-resume-title" className="home-section">
           <h2 id="home-resume-title" className="home-h2">Riprendi da dove eri rimasto</h2>
           <Card className="home-resume">

@@ -12,4 +12,14 @@ export default defineConfig(({ command }) => ({
     __APP_VERSION__: JSON.stringify(pkg.version),
     __APP_COMMIT__: JSON.stringify(commit),
   },
+  build: {
+    rollupOptions: {
+      // Two pages: the app, and the customer page (#57, /c/#token) with its own small bundle.
+      // scripts/build-sw.mjs precaches only index.html's graph, never client.html.
+      input: {
+        main: 'index.html',
+        client: 'client.html',
+      },
+    },
+  },
 }));

@@ -1,0 +1,13 @@
+/* Slot work-site (#62). Tokens only; 44 px targets; works in the dark theme through tokens. */
+.work-site { display: grid; gap: var(--space-3); min-width: 0; }
+.work-site__add { justify-self: start; }
+.work-site__title { margin: 0; font-size: var(--text-lead); font-weight: var(--weight-semibold); color: var(--color-ink); }
+.work-site__check { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; color: var(--color-ink); cursor: pointer; }
+.work-site__check input { flex: none; width: 20px; height: 20px; accent-color: var(--color-primary); }
+.work-site__check input:focus-visible, .work-site__maps:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.work-site__body { display: grid; gap: var(--space-3); min-width: 0; }
+.work-site__row { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, .7fr); }
+@media (max-width: 480px) { .work-site__row { grid-template-columns: minmax(0, 1fr); } }
+.work-site__text { margin: 0; overflow-wrap: anywhere; white-space: pre-line; color: var(--color-ink); }
+.work-site__text--muted { font-size: var(--text-small); color: var(--color-ink-muted); }
+.work-site__maps { justify-self: start; display: inline-flex; align-items: center; gap: var(--space-2); text-decoration: none; }

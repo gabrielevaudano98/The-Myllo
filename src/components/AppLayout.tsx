@@ -1,5 +1,7 @@
 import React from 'react';
 import { Header, type WorkspaceSection } from './Header';
+import { InstallGuide } from './InstallGuide';
+import { UpdateBanner } from './UpdateBanner';
 import '../styles/workspace.css';
 
 interface AppLayoutProps {
@@ -22,6 +24,8 @@ const AppLayout: React.FC<AppLayoutProps> = ({ section, onNavigate, children }) 
   <div className={`safe-app studio workspace${onNavigate ? ' workspace--nav' : ''}`}>
     <a className="skip-link" href="#workspace-main" onClick={skipToMain}>Vai al contenuto</a>
     <Header section={section} onNavigate={onNavigate} />
+    <UpdateBanner />
+    <InstallGuide />
     {children}
   </div>
 );

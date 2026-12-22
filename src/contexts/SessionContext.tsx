@@ -1,5 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { authClient as neonAuth, onAuthStateChange } from '../services/auth';
+import { activeWorkspaceId, readWorkspaces, refreshWorkspaces, subscribeWorkspaces, userScope } from '../services/workspace';
+import { logger } from '../services/logger';
 import { takeReturn } from '../navigation/returnTo';
 import { outcomeOf, startAuthPhase } from '../services/authTelemetry';
 
@@ -8,11 +10,36 @@ interface SessionContextType {
   session: Session | null;
   isLoading: boolean;
   userId: string | null;
+  /** Active workspace (#55); the screens are remounted when it changes. */
+  workspaceId: string | null;
+  /** A workspace this account was removed from, whose local data awaits the warning. */
+  lostWorkspaceId: string | null;
   refreshSession: (signal?: AbortSignal) => Promise<boolean>;
   signOut: () => Promise<void>;
   sessionError: boolean;
 }
 
+// Offline cold start (#70): the last identity the server verified on this device may open its own
+// local archive when the session cannot be verified (no network). Only the user id is kept, never
+// tokens or document data; it is replaced by every verified read and removed on sign-out or when
+// the server says there is no session. Remote work still checks the session (verifyReplaySession).
+const VERIFIED_IDENTITY_KEY = 'myllo.verifiedIdentity';
+const rememberIdentity = (id: string | null) => {
+  try { if (id) localStorage.setItem(VERIFIED_IDENTITY_KEY, id); else localStorage.removeItem(VERIFIED_IDENTITY_KEY); } catch { /* storage unavailable */ }
+};
+const knownIdentity = (): string | null => {
+  try { return localStorage.getItem(VERIFIED_IDENTITY_KEY) || null; } catch { return null; }
+};
+/** The known identity, only if this device holds its local archive. */
+async function offlineIdentity(): Promise<string | null> {
+  const id = knownIdentity();
+  if (!id) return null;
+  try {
+    if (typeof indexedDB.databases !== 'function') return id;
+    const names = new Set((await indexedDB.databases()).map(db => db.name));
+    return names.has(`the_myllo_offline_${userScope(id)}`) ? id : null;
+  } catch { return null; }
+}
 /**
  * Dispatched on window just before a signed-in account leaves the screen without having asked
  * to in this tab (expiry, revoked session, sign-out elsewhere, another account): open screens
@@ -38,6 +65,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   }, []);
   const [isLoading, setIsLoading] = useState(true);
   const [sessionError, setSessionError] = useState(false);
+  const [offlineUserId, setOfflineUserId] = useState<string | null>(null);
   const generation = useRef(0);
   const signingOut = useRef(false);
   const interactiveRead = useRef<AbortSignal | null>(null);
@@ -85,7 +113,9 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (next && new URLSearchParams(location.search).get('auth') === 'callback') {
         history.replaceState(null, '', location.pathname + location.hash);
       }
+      rememberIdentity(next?.user.id ?? null);
       setSession(next);
+      setOfflineUserId(null);
       setSessionError(false);
       return Boolean(next);
     } catch (error) {
@@ -119,6 +149,8 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       ]);
       if (result.error) throw result.error;
       generation.current++;
+      rememberIdentity(null);
+      setOfflineUserId(null);
       setSession(null);
       setSessionError(false);
       setIsLoading(false);
@@ -149,14 +181,20 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
           return attempt(retries - 1);
         });
       };
-      void attempt(policy === 'fresh' ? 2 : 0).catch(() => {
-        if (active && generation.current === latest) setSessionError(true);
+      void attempt(policy === 'fresh' ? 2 : 0).catch(async () => {
+        if (!active || generation.current !== latest) return;
+        setSessionError(true);
+        // Session not verifiable: open the local archive of the last verified identity, if any.
+        const id = await offlineIdentity();
+        if (active && generation.current === latest && id) setOfflineUserId(id);
       });
     };
     const { data: { subscription } } = onAuthStateChange(event => {
       if (!active) return;
       if (event === 'SIGNED_OUT') {
         generation.current++;
+        rememberIdentity(null);
+        setOfflineUserId(null);
         activeRead.current?.controller.abort();
         setSession(null);
         // The SDK sends this only for an explicit sign-out (also from another tab), never for an
@@ -196,8 +234,32 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     return () => clearInterval(interval);
   }, [session, readSession]);
 
+  const userId: string | null = session?.user.id ?? (sessionError ? offlineUserId : null);
+  const workspaceId = useSyncExternalStore(subscribeWorkspaces, () => userId ? activeWorkspaceId(userId) : null);
+  const lostWorkspaceId = useSyncExternalStore(subscribeWorkspaces, () => userId ? readWorkspaces(userId).lost[0] ?? null : null);
+
+  // Membership can change on the server at any time: read it on start, on wake,
+  // periodically and after a refused request. Never blocks the screens.
+  useEffect(() => {
+    if (!userId) return;
+    const check = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      void refreshWorkspaces(userId).catch(error => logger.warn('session.workspaces_failed', { error }));
+    };
+    check();
+    const interval = setInterval(check, 5 * 60_000);
+    const events = ['online', 'pageshow', 'myllo:access-denied'];
+    events.forEach(name => window.addEventListener(name, check));
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(interval);
+      events.forEach(name => window.removeEventListener(name, check));
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [userId]);
+
   return (
-    <SessionContext.Provider value={{ session, isLoading, userId: session?.user.id ?? null, refreshSession, signOut, sessionError }}>
+    <SessionContext.Provider value={{ session, isLoading, userId, workspaceId, lostWorkspaceId, refreshSession, signOut, sessionError }}>
       {children}
     </SessionContext.Provider>
   );

@@ -1,9 +1,14 @@
 import { useSession } from '../contexts/SessionContext';
 import { AccountSecurity } from './AccountSecurity';
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Building2, FileText, HardDrive, ImagePlus, Info, Layers, LogOut, Moon, Palette, ShieldCheck, Sun, Monitor, QrCode, Trash2, UserRound } from 'lucide-react';
+import { ArrowRight, Building2, Database, FileText, HardDrive, ImagePlus, Info, Layers, LogOut, Mail, Moon, Palette, Receipt, ShieldCheck, Sun, Monitor, QrCode, Tags, Trash2, UserRound, Users } from 'lucide-react';
 import { Button, Card, Dialog, InlineStatus, SegmentedControl, TextAreaField, TextField } from '../../components/ui';
-import { CompanyLogo, CompanySettings } from '../../types';
+import { CompanyLogo, CompanySettings, Pricing } from '../../types';
+import { TermsFields } from './SettingsPageTerms';
+import { CollaboratorsSection } from './CollaboratorsSection';
+import { useCollaborators, useWorkspaceList } from '../hooks/useMembers';
+import { WorkspaceMenu } from './WorkspaceMenu';
+import { sectionMode } from '../domain/members';
 import { LogoError, LOGO_ERROR_MESSAGES, processLogoFile } from '../domain/companyLogo';
 import type { SaveOutcome, SettingsCommand } from '../domain/settingsSave';
 import { pruneEdits, createDraftStore, type SettingsEdits } from '../domain/settingsDraft';
@@ -32,6 +37,9 @@ interface SettingsPageProps {
   onOpenModules: () => void;
   /** Opens "Eliminati" (#50). */
   onOpenTrash?: () => void;
+  /** 0.0.4: «I miei prezzi» (#53) and «I tuoi dati» (#63, #65) screens. */
+  onOpenCatalog?: () => void;
+  onOpenYourData?: () => void;
 }
 
 type Phase = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; sync: 'scheduled' | 'offline'; at: Date } | { kind: 'failed'; message: string };
@@ -46,11 +54,16 @@ const companyFields = [
   { key: 'phone', label: 'Telefono', type: 'tel', autoComplete: 'tel' },
 ] as const;
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onBack, backLabel = 'Home', settings, onSaveSettings, onOpenModules, onOpenTrash }) => {
+export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onBack, backLabel = 'Home', settings, onSaveSettings, onOpenModules, onOpenTrash, onOpenCatalog, onOpenYourData }) => {
   const { session, signOut } = useSession();
   const accountId = session?.user.id ?? 'anonymous';
   const [edits, setEdits] = useState<SettingsEdits>(() => pruneEdits(settings, draftStore.get(accountId)));
-  const [phase, setPhase] = useState<Record<SettingsSection, Phase>>({ company: { kind: 'idle' }, pdf: { kind: 'idle' } });
+  const [phase, setPhase] = useState<Record<SettingsSection, Phase>>({ company: { kind: 'idle' }, pdf: { kind: 'idle' }, terms: { kind: 'idle' }, email: { kind: 'idle' } });
+  // Collaboratori (#55): hidden for whoever works alone with invitations off.
+  const collaborators = useCollaborators(settings.name);
+  const showCollaborators = sectionMode(collaborators) !== 'hidden';
+  // «Cambia impresa» (R-45): an entry of the account area, only with at least two imprese.
+  const workspaceList = useWorkspaceList();
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState('');
@@ -58,7 +71,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
   const dirty = pruneEdits(settings, edits);
   const values: CompanySettings = { ...settings, ...dirty };
   const hasChanges = Object.keys(dirty).length > 0;
-  const saving = phase.company.kind === 'saving' || phase.pdf.kind === 'saving';
+  const saving = Object.values(phase).some(p => p.kind === 'saving');
   const busy = saving || signingOut;
 
   // The in-memory draft follows the edits (it survives the «Gestisci moduli» round trip) until
@@ -108,10 +121,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
     setEdits(previous => ({ ...previous, logo }));
     setPhase(previous => ({ ...previous, company: previous.company.kind === 'saved' || previous.company.kind === 'failed' ? { kind: 'idle' } : previous.company }));
   }
+  const settle = (previous: Record<SettingsSection, Phase>) => Object.fromEntries(Object.entries(previous).map(([key, p]) =>
+    [key, p.kind === 'saved' || p.kind === 'failed' ? { kind: 'idle' } : p])) as Record<SettingsSection, Phase>;
   function change(field: keyof CompanySettings, value: string) {
     setEdits(previous => ({ ...previous, [field]: value }));
-    setPhase(previous => ({ company: previous.company.kind === 'saved' || previous.company.kind === 'failed' ? { kind: 'idle' } : previous.company,
-      pdf: previous.pdf.kind === 'saved' || previous.pdf.kind === 'failed' ? { kind: 'idle' } : previous.pdf }));
+    setPhase(settle);
+  }
+  function changePricing(next: Pricing | undefined) {
+    setEdits(previous => ({ ...previous, pricingDefaults: next }));
+    setPhase(settle);
   }
   const errorsFor = (section: SettingsSection) => sectionErrors(section, values);
   const visibleError = (section: SettingsSection, key: keyof SettingsEdits) => (shown[key] || shown[`#${section}`]) ? errorsFor(section)[key] : undefined;
@@ -162,11 +180,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
     { label: 'Azienda', items: [
       { id: 'dati-aziendali', label: 'Dati aziendali', icon: Building2, unsaved: sectionDirty('company') },
       { id: 'pdf', label: 'Preventivo PDF', icon: FileText, unsaved: sectionDirty('pdf') },
+      { id: 'condizioni', label: 'Documento e condizioni', icon: Receipt, unsaved: sectionDirty('terms') },
+      { id: 'invio-email', label: 'Invio email', icon: Mail, unsaved: sectionDirty('email') },
       { id: 'moduli', label: 'Moduli riutilizzabili', icon: Layers },
+      ...(onOpenCatalog ? [{ id: 'prezzi', label: 'I miei prezzi', icon: Tags }] : []),
+      ...(showCollaborators ? [{ id: 'collaboratori', label: 'Collaboratori', icon: Users }] : []),
     ] },
     { label: 'Accesso', items: [
       { id: 'account', label: 'Account', icon: UserRound },
       { id: 'sicurezza', label: 'Sicurezza', icon: ShieldCheck },
+      ...(onOpenYourData ? [{ id: 'tuoi-dati', label: 'I tuoi dati', icon: Database }] : []),
     ] },
     { label: 'App', items: [
       { id: 'aspetto', label: 'Aspetto', icon: Palette },
@@ -271,19 +294,47 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
               </fieldset>
             </Card>
 
+            <Card id="condizioni" title="Documento e condizioni" description="Come partono i nuovi preventivi. I preventivi già fatti non cambiano.">
+              <fieldset disabled={busy} style={{ display: 'contents' }}>
+                {form('terms', 'Documento e condizioni', 'Salva condizioni', <>
+                  <TermsFields value={values.pricingDefaults} onChange={changePricing} error={visibleError('terms', 'pricingDefaults')} />
+                </>)}
+              </fieldset>
+            </Card>
+
+            <Card id="invio-email" title="Invio email" description="Le email partono da Myllo a nome della tua impresa.">
+              <fieldset disabled={busy} style={{ display: 'contents' }}>
+                {form('email', 'Invio email', 'Salva invio email', <>
+                  <TextField id="settings-replyTo" label="Le risposte dei clienti arrivano a" type="email" autoComplete="email" spellCheck={false} optional
+                    placeholder={values.email || 'nome@impresa.it'} value={values.replyTo || ''} error={visibleError('email', 'replyTo')}
+                    hint={values.email ? `Se vuoto, all’email dei dati aziendali (${values.email}).` : 'Se vuoto, all’email dei dati aziendali.'}
+                    onBlur={() => setShown(previous => ({ ...previous, replyTo: true }))} onChange={event => change('replyTo', event.target.value)}/>
+                </>)}
+              </fieldset>
+            </Card>
+
             <Card id="moduli" title="Moduli riutilizzabili" description={`${settings.savedModules?.length ?? 0} ${settings.savedModules?.length === 1 ? 'modello pronto' : 'modelli pronti'} da inserire nei preventivi`}
               actions={<Button variant="outline" disabled={busy} onClick={() => { draftStore.set(accountId, dirty); onOpenModules(); }} iconEnd={<ArrowRight size={17} aria-hidden/>}>Gestisci moduli</Button>}>
               {hasChanges && <InlineStatus tone="info" quiet>Le modifiche non salvate restano in bozza finché torni qui.</InlineStatus>}
             </Card>
+
+            {onOpenCatalog && <Card id="prezzi" title="I miei prezzi" description="Le voci che usi spesso, con unità e prezzo, da cercare mentre scrivi un preventivo."
+              actions={<Button variant="outline" disabled={busy} onClick={() => { draftStore.set(accountId, dirty); onOpenCatalog(); }} iconEnd={<ArrowRight size={17} aria-hidden/>}>Apri i miei prezzi</Button>}/>}
+
+            {showCollaborators && <div id="collaboratori"><CollaboratorsSection {...collaborators} /></div>}
           </div>
 
           <div className="settings-group">
             <Card id="account" title="Account" description={session?.user.email}
               actions={<Button variant="outline" onClick={() => guard(() => void handleSignOut(), false)} disabled={busy} iconStart={<LogOut size={18} aria-hidden/>}>{signingOut ? 'Uscita in corso…' : 'Esci dall’account'}</Button>}>
+              <WorkspaceMenu {...workspaceList} />
               {logoutError && <InlineStatus tone="danger">{logoutError}</InlineStatus>}
             </Card>
 
             <div id="sicurezza"><AccountSecurity /></div>
+
+            {onOpenYourData && <Card id="tuoi-dati" title="I tuoi dati" description="Importa clienti, esporta tutto in CSV o JSON, chiudi l’account."
+              actions={<Button variant="outline" disabled={busy} onClick={() => { draftStore.set(accountId, dirty); onOpenYourData(); }} iconEnd={<ArrowRight size={17} aria-hidden/>}>Apri I tuoi dati</Button>}/>}
           </div>
 
           <div className="settings-group">

@@ -509,7 +509,7 @@ async function buildNewerOffline() {
           const edits = [
             ['export const QUEUE_FORMAT_VERSION = 1;', 'export const QUEUE_FORMAT_VERSION = 2;'],
             ["  else if (type === 'deleteClient' ||", "  else if (type === 'renameClient') keys = [client(payload.client?.id)];\n  else if (type === 'deleteClient' ||"],
-            ['const operationHandlers: Record<string, OperationHandler> = {', "const operationHandlers: Record<string, OperationHandler> = {\n  renameClient: async (payload, userId) => { await remoteDb.updateClient({ ...payload.client, renamed: true }, userId); },"],
+            ['const coreHandlers: Record<string, CoreHandler> = {', "const coreHandlers: Record<string, CoreHandler> = {\n  renameClient: async (payload, userId) => { await remoteDb.updateClient({ ...payload.client, renamed: true }, userId); },"],
           ];
           for (const [from, to] of edits) {
             assert.ok(source.includes(from), `newer build marker: ${from}`);

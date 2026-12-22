@@ -1,9 +1,12 @@
+import { isQuoteShell } from '../domain/quoteIndex';
 import React, { useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { Menu, type MenuItem } from '../../components/ui';
 import { money, quoteLabel } from '../domain/quote';
 import { displayDate, TYPE_LABELS } from '../domain/quoteArchive';
 import type { Quote } from '../../types';
+import { QuoteStatusChip } from './QuoteStatusChip';
+import type { QuoteStatusView } from '../domain/quoteLifecycle';
 import '../styles/registry.css';
 
 /**
@@ -109,10 +112,19 @@ export const QuoteCollection: React.FC<{
   onOpen: (entry: QuoteEntry) => void;
   onOpenClient?: (entry: QuoteEntry) => void;
   onDelete?: (entry: QuoteEntry) => void;
-}> = ({ entries, showClient, label, sortColumn, sortDirection = 'descending', onOpen, onOpenClient, onDelete }) => {
+  /** «Duplica preventivo» (#54): a new draft for the same client, prices and rooms included. */
+  onDuplicate?: (entry: QuoteEntry) => void;
+  /** Slot quote-status (read only). Drafts show no chip: the list stays as in 0.0.3 until something is sent. */
+  statuses?: Map<string, QuoteStatusView> | null;
+}> = ({ entries, showClient, label, sortColumn, sortDirection = 'descending', onOpen, onOpenClient, onDelete, onDuplicate, statuses }) => {
+  const chip = (q: Quote) => {
+    const view = statuses?.get(q.id);
+    return view && (view.status !== 'draft' || view.archived) ? <> <QuoteStatusChip view={view} size="sm" /></> : null;
+  };
   const wide = useMediaQuery('(min-width: 980px)');
   const items = (entry: QuoteEntry): MenuItem[] => [
     ...(showClient && onOpenClient ? [{ id: 'client', label: 'Apri cliente', onSelect: () => onOpenClient(entry) }] : []),
+    ...(onDuplicate && !isQuoteShell(entry.quote) ? [{ id: 'duplicate', label: 'Duplica preventivo', onSelect: () => onDuplicate(entry) }] : []),
     ...(onDelete ? [{ id: 'delete', label: 'Elimina preventivo', tone: 'danger' as const, separated: true, onSelect: () => onDelete(entry) }] : []),
   ];
   const sortOf = (column: 'date' | 'client' | 'amount') => sortColumn === column ? sortDirection : undefined;
@@ -131,7 +143,7 @@ export const QuoteCollection: React.FC<{
       <tbody>{entries.map(entry => {
         const q = entry.quote;
         return <tr key={q.id} data-quote-id={q.id}>
-          <td className="arch-table__title"><button type="button" onClick={() => onOpen(entry)}>{quoteTitle(q)}</button></td>
+          <td className="arch-table__title"><button type="button" onClick={() => onOpen(entry)}>{quoteTitle(q)}</button>{chip(q)}</td>
           {showClient && <td className="arch-table__wrap"><span className="arch-clamp" title={entry.clientName}>{entry.clientName}</span></td>}
           <td className="arch-table__nowrap">{quoteLabel(q)}</td>
           <td className="arch-table__nowrap">{displayDate(q)}</td>
@@ -148,9 +160,10 @@ export const QuoteCollection: React.FC<{
         const q = entry.quote;
         const when = [q.subject?.trim() ? quoteLabel(q) : '', displayDate(q)].filter(Boolean).join(' · ');
         // The client gets its own single line (ellipsis for very long names) so number and date stay readable.
+        const status = chip(q);
         return <ArchiveRow key={q.id} data={{ 'data-quote-id': q.id }} title={quoteTitle(q)}
-          meta={showClient ? <span className="arch-row__client" title={entry.clientName}>{entry.clientName}</span> : when}
-          detail={showClient ? when : undefined}
+          meta={showClient ? <span className="arch-row__client" title={entry.clientName}>{entry.clientName}</span> : status ? <>{when}{status}</> : when}
+          detail={showClient ? (status ? <>{when}{status}</> : when) : undefined}
           aside={money(q.totalCost)} asideMeta={TYPE_LABELS[q.type]} onOpen={() => onOpen(entry)}
           menuLabel={'Altre azioni per ' + quoteTitle(q)} menuItems={items(entry)} />;
       })}

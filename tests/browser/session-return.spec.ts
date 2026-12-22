@@ -80,9 +80,12 @@ async function install(context: BrowserContext) {
     const bearer = (request.headers().authorization || '').split('.')[1];
     const account = bearer ? JSON.parse(Buffer.from(bearer, 'base64').toString()).sub as Account : null;
     if (!account) return respond({ code: '42501', message: 'no identity' }, 401);
-    if (/\b(revision|deleted_at|deleted_with_client)\b/.test(decodeURIComponent(url.search))) return respond({ code: '42703', message: 'column does not exist' }, 400);
+    // Server without 0003 and 0010: their columns are unknown.
+    if (/\b(revision|deleted_at|deleted_with_client|gross_cents|net_cents)\b/.test(decodeURIComponent(url.search))) return respond({ code: '42703', message: 'column does not exist' }, 400);
     const table = url.pathname.split('/').at(-1) as 'clients' | 'quotes' | 'company_settings';
     if (table === 'company_settings') return respond({ settings: null });
+    // Migration 0004 (workspaces) is not applied on this synthetic server.
+    if (url.pathname.endsWith('/workspace_members')) return respond({ code: '42P01', message: 'relation does not exist' }, 404);
     const list = state.data[account][table];
     if (!list) return route.abort();
     const id = url.searchParams.get('id')?.replace(/^eq\./, '');
@@ -108,6 +111,8 @@ async function signIn(page: Page, account: Account) {
 
 /** The server drops the session; the app finds out when the tab is shown again. */
 async function expireAndReturn(page: Page, state: { account: Account | null }, how: 'tab' | 'online') {
+  // Outlive the one-second synthetic token, or a fast run is answered from the SDK cache.
+  await page.waitForTimeout(1100);
   state.account = null;
   await page.waitForTimeout(1200); // SDK token cache floor
   await page.evaluate(async how => {

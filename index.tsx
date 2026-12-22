@@ -4,8 +4,22 @@ import './src/index.css';
 import { App } from './src/App';
 import { SessionProvider } from './src/contexts/SessionContext';
 import { readTheme, applyTheme } from './src/utils/theme';
+// 0.0.4 outbox operations (P1-C): finalizeQuote / transitionQuote, registered before any replay.
+import './src/services/outbox/revisionOps';
+// Price list and template operations (#53, #54), also needed before any replay.
+import './src/services/outbox/catalogOps';
+// «Ricordami di richiamare» (#64).
+import './src/services/outbox/followUpOps';
+// Customer links queued from «Copia link» / WhatsApp (#57).
+import './src/services/outbox/shareOps';
+import { registerPwa } from './src/services/pwa';
+import { installInviteCapture } from './src/services/inviteToken';
 
+// Before anything reads the address: an invitation token leaves it at once (#55).
+installInviteCapture();
 applyTheme(readTheme());
+// Offline shell and install prompt (#70): production builds only, never in the native app.
+if (import.meta.env.PROD) registerPwa();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

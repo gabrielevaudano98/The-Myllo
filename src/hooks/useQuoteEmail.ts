@@ -24,8 +24,12 @@ export interface LightCopyOffer {
   previewUrl: string;
 }
 
+/** Revision recorded with the email (#56) and the customer link it carries (#57). */
+export interface EmailRevision { revisionId: string; shareUrl?: string }
+
 export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, clientInfo: ClientInfo, quote?: Quote | null,
-  light?: { originalImageCount: number; build: LightCopyBuilder }) {
+  light?: { originalImageCount: number; build: LightCopyBuilder },
+  revision?: { prepare: () => Promise<EmailRevision>; onAccepted?: (revisionId: string) => void }) {
   const [offer, setOffer] = useState<LightCopyOffer | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
@@ -37,6 +41,8 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
   // The outcome of the last attempt for this exact PDF and recipient. After an
   // accepted or unknown outcome, sending again needs a second explicit press.
   const previous = useRef<{ doc: jsPDF; recipient: string; kind: SendOutcome['kind']; armedAt?: number } | null>(null);
+  // One revision (and link) per idempotency key: a retry of the same send carries the same ids.
+  const prepared = useRef<{ key: string; value: EmailRevision } | null>(null);
   const offerUrl = useRef<string | null>(null);
   offerUrl.current = offer?.previewUrl ?? null;
   // Leaving the editor with the offer open must not leak the preview blob.
@@ -120,6 +126,8 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
       else if (pendingBump.current) attempt.current = { scope, n: attempt.current.n + 1 };
       pendingBump.current = false;
       const idempotencyKey = await sendIdempotencyKey(quote.id, pdfBase64, recipient, attempt.current.n);
+      if (revision && prepared.current?.key !== idempotencyKey) prepared.current = { key: idempotencyKey, value: await revision.prepare() };
+      const sent = revision ? prepared.current?.value : undefined;
       let response: Response | null = null;
       try {
         response = await fetch('/api/send-quote', {
@@ -138,6 +146,8 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
             // Total printed on the PDF, same domain function: the server recomputes and compares it.
             expectedTotalCents: cents(totals(quote).totalCost),
             idempotencyKey,
+            // The server records this same revision (idempotent): never a second one from the device.
+            ...(sent ? { revisionId: sent.revisionId, ...(sent.shareUrl ? { shareUrl: sent.shareUrl } : {}) } : {}),
           }),
         });
       } catch { /* The request may have reached the server: outcome unknown. */ }
@@ -151,7 +161,11 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
     try {
       previous.current = { doc: pdfDocument, recipient, kind: outcome.kind };
       setLastSendOutcome(outcome);
-      if (outcome.kind === 'accepted') toast.success(outcome.message, { id: 'quote-email' });
+      if (outcome.kind === 'accepted') {
+        toast.success(outcome.message, { id: 'quote-email' });
+        const id = prepared.current?.value.revisionId;
+        if (id) revision?.onAccepted?.(id);
+      }
       else if (outcome.kind === 'unknown') toast(outcome.message, { id: 'quote-email' });
       else {
         toast.error(outcome.message, { id: 'quote-email' });

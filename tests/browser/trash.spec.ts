@@ -27,6 +27,8 @@ async function postgrest(fake: Fake, method: string, url: URL, headers: Record<s
   const prefer = headers.prefer || '';
   let b: any = fake.from(table);
   const select = params.get('select') || '*';
+  // Migration 0010 (quote index) is not part of this scenario.
+  if (/\b(gross_cents|net_cents)\b/.test(select)) return { status: 400, json: { code: '42703', message: 'column does not exist' }, extra: {} };
   if (method === 'GET') b = b.select(select);
   else if (method === 'POST') b = /resolution=merge-duplicates/.test(prefer) ? b.upsert(body, { onConflict: params.get('on_conflict') || undefined }) : b.insert(body);
   else if (method === 'PATCH') b = b.update(body);
@@ -37,6 +39,7 @@ async function postgrest(fake: Fake, method: string, url: URL, headers: Record<s
     if (value === 'is.null') b = b.is(key, null);
     else if (value === 'not.is.null') b = b.not(key, 'is', null);
     else if (value.startsWith('lt.')) b = b.lt(key, value.slice(3));
+    else if (value.startsWith('gte.')) b = b.gte(key, value.slice(4));
     else if (value.startsWith('eq.')) b = b.eq(key, /^\d+$/.test(value.slice(3)) && key === 'revision' ? Number(value.slice(3)) : value.slice(3));
     else throw new Error(`synthetic PostgREST: unsupported filter ${key}=${value}`);
   }

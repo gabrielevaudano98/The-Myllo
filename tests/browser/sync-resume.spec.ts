@@ -82,6 +82,8 @@ async function installSyntheticEndpoints(context: BrowserContext) {
     // the new columns do not exist, as PostgREST reports it.
     if (/\b(revision|deleted_at|deleted_with_client)\b/.test(decodeURIComponent(url.search))) return respond({ code: '42703', message: 'column does not exist' }, 400);
     const table = url.pathname.split('/').at(-1);
+    // Migration 0004 (workspaces, #55) is not applied either.
+    if (table === 'workspace_members') return respond({ code: 'PGRST205', message: 'table not found' }, 404);
     if (method === 'POST' && table === 'clients') {
       state.customerPosts++;
       const row = request.postDataJSON() as SyntheticRow;

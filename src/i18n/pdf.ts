@@ -10,6 +10,8 @@
  */
 
 // Sentence case everywhere (#36/#46): the document hierarchy comes from size and weight, not capitals.
+import { PRICING_LABELS } from './pricingLabels.ts';
+
 const LABELS: Record<string, Record<string, string>> = {
   it: {
     WALLS: 'Pareti',
@@ -32,8 +34,6 @@ const LABELS: Record<string, Record<string, string>> = {
     SUMMARY: 'Riepilogo',
     SUBTOTAL: 'Totale imponibile',
     DISCOUNT: 'Sconto',
-    NET_TOTAL: 'Totale netto',
-    VAT_EXCLUDED: 'Importi IVA esclusa',
     NOTES: 'Note',
     PAYMENT: 'Pagamento',
     TERMS: 'Condizioni',
@@ -45,7 +45,10 @@ const LABELS: Record<string, Record<string, string>> = {
     VAT: 'P.IVA',
     FISCAL_CODE: 'C.F.',
     PAGE_OF: 'Pagina {page} di {total}',
-    PROVIDER_NAME_DEFAULT: ''
+    WORK_SITE: 'Luogo dei lavori',
+    WORK_SITE_NOTES: 'Note sul luogo',
+    PROVIDER_NAME_DEFAULT: '',
+    ...PRICING_LABELS.it
   },
   en: {
     WALLS: 'Walls',
@@ -68,8 +71,6 @@ const LABELS: Record<string, Record<string, string>> = {
     SUMMARY: 'Summary',
     SUBTOTAL: 'Subtotal',
     DISCOUNT: 'Discount',
-    NET_TOTAL: 'Net total',
-    VAT_EXCLUDED: 'Amounts exclude VAT',
     NOTES: 'Notes',
     PAYMENT: 'Payment',
     TERMS: 'Terms and conditions',
@@ -81,7 +82,10 @@ const LABELS: Record<string, Record<string, string>> = {
     VAT: 'VAT',
     FISCAL_CODE: 'Tax code',
     PAGE_OF: 'Page {page} of {total}',
-    PROVIDER_NAME_DEFAULT: ''
+    WORK_SITE: 'Work site',
+    WORK_SITE_NOTES: 'Site notes',
+    PROVIDER_NAME_DEFAULT: '',
+    ...PRICING_LABELS.en
   },
   fr: {
     WALLS: 'Murs',
@@ -104,8 +108,6 @@ const LABELS: Record<string, Record<string, string>> = {
     SUMMARY: 'Récapitulatif',
     SUBTOTAL: 'Sous-total',
     DISCOUNT: 'Remise',
-    NET_TOTAL: 'Total net',
-    VAT_EXCLUDED: 'Montants hors TVA',
     NOTES: 'Notes',
     PAYMENT: 'Paiement',
     TERMS: 'Conditions',
@@ -117,7 +119,10 @@ const LABELS: Record<string, Record<string, string>> = {
     VAT: 'TVA',
     FISCAL_CODE: 'Code fiscal',
     PAGE_OF: 'Page {page} sur {total}',
-    PROVIDER_NAME_DEFAULT: ''
+    WORK_SITE: 'Adresse du chantier',
+    WORK_SITE_NOTES: 'Notes sur le chantier',
+    PROVIDER_NAME_DEFAULT: '',
+    ...PRICING_LABELS.fr
   },
   es: {
     WALLS: 'Paredes',
@@ -140,8 +145,6 @@ const LABELS: Record<string, Record<string, string>> = {
     SUMMARY: 'Resumen',
     SUBTOTAL: 'Subtotal',
     DISCOUNT: 'Descuento',
-    NET_TOTAL: 'Total neto',
-    VAT_EXCLUDED: 'Importes sin IVA',
     NOTES: 'Notas',
     PAYMENT: 'Pago',
     TERMS: 'Condiciones',
@@ -153,7 +156,10 @@ const LABELS: Record<string, Record<string, string>> = {
     VAT: 'IVA',
     FISCAL_CODE: 'NIF',
     PAGE_OF: 'Página {page} de {total}',
-    PROVIDER_NAME_DEFAULT: ''
+    WORK_SITE: 'Lugar de la obra',
+    WORK_SITE_NOTES: 'Notas sobre la obra',
+    PROVIDER_NAME_DEFAULT: '',
+    ...PRICING_LABELS.es
   },
   de: {
     WALLS: 'Wände',
@@ -176,8 +182,6 @@ const LABELS: Record<string, Record<string, string>> = {
     SUMMARY: 'Übersicht',
     SUBTOTAL: 'Zwischensumme',
     DISCOUNT: 'Rabatt',
-    NET_TOTAL: 'Nettobetrag',
-    VAT_EXCLUDED: 'Beträge zzgl. MwSt.',
     NOTES: 'Anmerkungen',
     PAYMENT: 'Zahlung',
     TERMS: 'Bedingungen',
@@ -189,7 +193,10 @@ const LABELS: Record<string, Record<string, string>> = {
     VAT: 'USt-IdNr.',
     FISCAL_CODE: 'Steuer-Nr.',
     PAGE_OF: 'Seite {page} von {total}',
-    PROVIDER_NAME_DEFAULT: ''
+    WORK_SITE: 'Ort der Arbeiten',
+    WORK_SITE_NOTES: 'Hinweise zum Arbeitsort',
+    PROVIDER_NAME_DEFAULT: '',
+    ...PRICING_LABELS.de
   },
   pl: {
     WALLS: 'Ściany',
@@ -212,8 +219,6 @@ const LABELS: Record<string, Record<string, string>> = {
     SUMMARY: 'Podsumowanie',
     SUBTOTAL: 'Suma częściowa',
     DISCOUNT: 'Rabat',
-    NET_TOTAL: 'Suma netto',
-    VAT_EXCLUDED: 'Kwoty bez VAT',
     NOTES: 'Uwagi',
     PAYMENT: 'Płatność',
     TERMS: 'Warunki',
@@ -225,7 +230,10 @@ const LABELS: Record<string, Record<string, string>> = {
     VAT: 'NIP',
     FISCAL_CODE: 'PESEL/NIP',
     PAGE_OF: 'Strona {page} z {total}',
-    PROVIDER_NAME_DEFAULT: ''
+    WORK_SITE: 'Miejsce prac',
+    WORK_SITE_NOTES: 'Uwagi o miejscu prac',
+    PROVIDER_NAME_DEFAULT: '',
+    ...PRICING_LABELS.pl
   }
 };
 

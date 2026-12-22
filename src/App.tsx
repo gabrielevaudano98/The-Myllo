@@ -1,5 +1,6 @@
 import { customerMatches } from './domain/customer';
 import { useSession } from './contexts/SessionContext';
+import { WorkspaceLostNotice } from './components/WorkspaceLostNotice';
 import { deleteClientConfirmation, deleteQuoteConfirmation } from './domain/deleteConfirmation';
 import { matchKey, quoteKey, quoteLabel } from './domain/quote';
 import { persistSort, readSort, sortClients, type SortOption } from './domain/clientSort';
@@ -7,12 +8,14 @@ import { inlineClientInfo } from './domain/quoteArchive';
 import type { NewQuoteTarget } from './components/NewQuoteDialog';
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../types';
+import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, type QuoteTemplate } from '../types';
 import AppLayout from './components/AppLayout';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { InlineStatus, Skeleton, Button } from '../components/ui';
 import { useAuth } from './hooks/useAuth';
 import { useClientData } from './hooks/useClientData';
+import { useQuoteDetail } from './hooks/useQuoteDetail';
+import { isQuoteShell } from './domain/quoteIndex';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { ClientDetails } from './pages/ClientDetails';
@@ -38,9 +41,12 @@ const QuoteEditor = React.lazy(() => importWithRetry(() => import('./pages/Quote
 const SettingsScreen = React.lazy(() => importWithRetry(() => import('./pages/SettingsScreen')).then(m => ({ default: m.SettingsScreen })));
 const ModulesSettings = React.lazy(() => importWithRetry(() => import('./pages/ModulesSettings')).then(m => ({ default: m.ModulesSettings })));
 const TrashScreen = React.lazy(() => importWithRetry(() => import('./pages/TrashScreen')).then(m => ({ default: m.TrashScreen })));
+const CatalogScreen = React.lazy(() => importWithRetry(() => import('./pages/CatalogScreen')).then(m => ({ default: m.CatalogScreen })));
+const InviteScreen = React.lazy(() => importWithRetry(() => import('./pages/InviteScreen')).then(m => ({ default: m.InviteScreen })));
+const ImportExportScreen = React.lazy(() => importWithRetry(() => import('./pages/ImportExportScreen')).then(m => ({ default: m.ImportExportScreen })));
 
 export const App: React.FC = () => {
-  const { userId, isLoading, sessionError, refreshSession } = useSession();
+  const { userId, workspaceId, lostWorkspaceId, isLoading, sessionError, refreshSession } = useSession();
   // Nothing of the previous account stays outside its workspace: tab title and notifications (#4).
   useEffect(() => userId ? () => { toast.remove(); document.title = 'Myllo · Preventivi'; } : undefined, [userId]);
   const reset = new URLSearchParams(location.search).get('auth') === 'reset';
@@ -54,7 +60,9 @@ export const App: React.FC = () => {
         Non riesco a verificare la sessione. Controlla la connessione.
       </InlineStatus>
     </div>}
-    {userId && <Workspace key={userId} />}
+    {userId && (lostWorkspaceId
+      ? <WorkspaceLostNotice key={lostWorkspaceId} userId={userId} workspaceId={lostWorkspaceId} />
+      : <Workspace key={`${userId}:${workspaceId}`} />)}
   </>;
 };
 
@@ -77,6 +85,7 @@ function ArchiveLoading() {
 const FEATURE_LABELS: Partial<Record<Route['name'], string>> = {
   home: 'Home', clients: 'Clienti', quotes: 'Preventivi', quote: 'Preventivo', room: 'Preventivo',
   client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Moduli', trash: 'Eliminati',
+  catalog: 'I miei prezzi', 'import-export': 'Importa ed esporta', invite: 'Invito',
 };
 const featureLabel = (name: Route['name']) => FEATURE_LABELS[name] ?? 'Questa schermata';
 
@@ -104,7 +113,8 @@ const Workspace: React.FC = () => {
     handleDeleteClient: deleteClient,
     handleCreateQuote: createQuote,
     handleUpdateQuote: updateQuote,
-    handleDeleteQuote: deleteQuote
+    handleDeleteQuote: deleteQuote,
+    loadQuoteDetail,
   } = useClientData(handleSettingsLoaded, ARCHIVE_ROUTES.has(route.name));
 
   // Archive filters live here, so they survive opening a document and coming back (#41).
@@ -152,8 +162,10 @@ const Workspace: React.FC = () => {
     : routeQuoteId ? clients.find(c => c.quotes.some(q => q.id === routeQuoteId)) ?? null : null,
   [clients, routeClientId, routeQuoteId]);
   const selectedQuote = routeQuoteId ? selectedClient?.quotes.find(q => q.id === routeQuoteId) ?? null : null;
+  // #58a: a quote known only from the list index is read before the editor opens.
+  const quoteDetail = useQuoteDetail(selectedClient?.info.id, selectedQuote, loadQuoteDetail);
   // A room URL the quote cannot show goes to the quote itself (replace: Back skips it).
-  const roomFallback = selectedQuote && !isAuthLoading && !isDataLoading
+  const roomFallback = selectedQuote && !isQuoteShell(selectedQuote) && !isAuthLoading && !isDataLoading
     ? roomRouteFallback(route, { acceptsRooms: selectedQuote.type === QuoteType.INTERNI, rooms: selectedQuote.rooms ?? [] })
     : null;
   const roomFallbackHash = roomFallback ? formatRoute(roomFallback) : null;
@@ -162,6 +174,24 @@ const Workspace: React.FC = () => {
   }, [roomFallbackHash]); // eslint-disable-line react-hooks/exhaustive-deps
   const roomFormOpen = route.name === 'room' && !roomFallback;
   const editingRoomId = route.name === 'room' && !roomFallback ? route.roomId : null;
+
+  // #61: photos go to the storage in the background (nothing happens while it is not configured).
+  // The open quote is never written under its editor: the editor applies the link itself.
+  const openQuoteId = useRef<string | null>(null);
+  openQuoteId.current = routeQuoteId;
+  useEffect(() => {
+    if (!userId) return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void importWithRetry(() => import('./services/attachments/migrator')).then(({ startPhotoSync }) => {
+      if (cancelled) return;
+      stop = startPhotoSync(userId, {
+        isBusy: id => id === openQuoteId.current,
+        onBusyLink: link => window.dispatchEvent(new CustomEvent('myllo:photo-link', { detail: link })),
+      });
+    }).catch(() => { /* chunk unavailable offline: the next start tries again */ });
+    return () => { cancelled = true; stop?.(); };
+  }, [userId]);
 
   // Full archive (not the search-filtered list) so duplicate hints see every client.
   const clientInfos = useMemo(() => clients.map(c => c.info), [clients]);
@@ -243,18 +273,34 @@ const Workspace: React.FC = () => {
     });
   };
 
-  const handleCreateQuote = async (type: QuoteType, subject?: string) => {
+  // «Da modello» (#54) brings the template body; otherwise the company's «Documento e condizioni».
+  // domain/templates is loaded only when a template or a copy is used (initial bundle budget).
+  const startingContent = async (template?: QuoteTemplate): Promise<Partial<Quote>> => {
+    if (!template) return companySettings.pricingDefaults ? { pricing: companySettings.pricingDefaults } : {};
+    const { quoteFromTemplate } = await importWithRetry(() => import('./domain/templates'));
+    const { id: _id, createdAt: _created, date: _date, subject: _subject, ...body } = quoteFromTemplate(template);
+    return { pricing: companySettings.pricingDefaults, ...body };
+  };
+  const handleCreateQuote = async (type: QuoteType, subject?: string, template?: QuoteTemplate) => {
     if (!selectedClient) return;
-    const created = await createQuote(selectedClient.info.id, type, subject);
+    const created = await createQuote(selectedClient.info.id, type, subject, undefined, await startingContent(template));
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
 
   // One new-quote flow (#39, #42) from Home, the archives and the client row menu: an existing
   // client, or a new one with just the name. The router decides where the editor returns (#41).
-  const handleCreateQuoteFor = async (target: NewQuoteTarget, type: QuoteType, subject?: string) => {
+  const handleCreateQuoteFor = async (target: NewQuoteTarget, type: QuoteType, subject?: string, template?: QuoteTemplate) => {
     const clientId = target.kind === 'existing' ? target.clientId : (await createClient(inlineClientInfo(target.id, target.name))).id;
-    const created = await createQuote(clientId, type, subject);
+    const created = await createQuote(clientId, type, subject, undefined, await startingContent(template));
     setNewQuote({ open: false, clientId: null });
+    navigate({ name: 'quote', quoteId: created.id }, { force: true });
+  };
+
+  // «Duplica preventivo» (#54): same client, new number and date; status starts from draft.
+  const handleDuplicateQuote = async (clientId: string, source: Quote) => {
+    const { duplicateQuote } = await importWithRetry(() => import('./domain/templates'));
+    const { id: _id, createdAt: _created, date: _date, ...body } = duplicateQuote(source, { sameClient: true });
+    const created = await createQuote(clientId, source.type, body.subject, undefined, body);
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
 
@@ -351,6 +397,7 @@ const Workspace: React.FC = () => {
           preferenceScope={userId}
           onCreateQuote={handleCreateQuoteFor}
           onDeleteQuote={requestDeleteQuoteOf}
+          onDuplicateQuote={handleDuplicateQuote}
           searchTerm={searchTerm}
           setSearchTerm={setSearchTerm}
           sortOption={sortOption}
@@ -379,13 +426,22 @@ const Workspace: React.FC = () => {
           backLabel={backLabel ?? 'Clienti'}
           onBack={() => back({ force: true })}
           onEditClient={() => navigate({ name: 'client-edit', clientId: selectedClient.info.id })}
-          onCreateQuote={(type, subject) => handleCreateQuote(type, subject)}
+          onCreateQuote={(type, subject, template) => handleCreateQuote(type, subject, template)}
           onOpenQuote={openQuote}
           onDeleteQuote={requestDeleteQuote}
+          onDuplicateQuote={selectedClient ? quote => handleDuplicateQuote(selectedClient.info.id, quote) : undefined}
         />;
       case 'quote':
       case 'room':
         if (!selectedQuote || !selectedClient) return missing('quote');
+        if (quoteDetail.state === 'missing') return missing('quote');
+        if (quoteDetail.state !== 'ready') return <div className="workspace-loading">
+          <InlineStatus tone={quoteDetail.state === 'offline' ? 'offline' : quoteDetail.state === 'error' ? 'danger' : 'info'} quiet={quoteDetail.state === 'loading'}
+            action={quoteDetail.state === 'offline' || quoteDetail.state === 'error' ? <Button onClick={quoteDetail.retry}>Riprova</Button> : undefined}>
+            {quoteDetail.message}
+          </InlineStatus>
+          {quoteDetail.state === 'loading' && <Skeleton lines={3} />}
+        </div>;
         return <QuoteEditor key={selectedQuote.id}
           selectedQuote={selectedQuote}
           selectedClientInfo={selectedClient.info}
@@ -413,6 +469,8 @@ const Workspace: React.FC = () => {
           onSaveSettings={handleSaveSettings}
           onOpenModules={() => navigate({ name: 'modules' }, { force: true })}
           onOpenTrash={() => navigate({ name: 'trash' }, { force: true })}
+          onOpenCatalog={() => navigate({ name: 'catalog' }, { force: true })}
+          onOpenYourData={() => navigate({ name: 'import-export' }, { force: true })}
         />;
       case 'modules':
         return <ModulesSettings
@@ -426,6 +484,12 @@ const Workspace: React.FC = () => {
           liveClients={clientInfos}
           onBack={() => back({ force: true })}
         />;
+      case 'catalog':
+        return <CatalogScreen onBack={() => back({ force: true })} />;
+      case 'import-export':
+        return <ImportExportScreen onBack={() => back({ force: true })} />;
+      case 'invite':
+        return <InviteScreen onBack={() => back({ force: true })} />;
       case 'not-found':
         return missing('page');
     }

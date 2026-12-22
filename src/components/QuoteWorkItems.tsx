@@ -1,6 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, Link2, Plus, Trash2 } from 'lucide-react';
 import type { WorkItem } from '../../types';
+import { CatalogPicker, SaveToCatalogButton } from './CatalogPicker';
+import type { RowCatalog } from '../hooks/useQuoteCatalog';
 import { Button, Dialog, Field, SegmentedControl } from '../../components/ui';
 import { NumberField } from '../../components/ui/NumberInput';
 import { money, workLine } from '../domain/quote';
@@ -16,6 +18,10 @@ interface QuoteWorkItemsProps {
   onAdd: () => void;
   onChange: (id: string, patch: Partial<WorkItem>) => void;
   onRemove: (id: string) => void;
+  /** Slot row-catalog (#53): absent = no price list, the add button stays as in 0.0.3. */
+  catalog?: RowCatalog | null;
+  /** Adds a ready row (from the price list or typed as a free entry). */
+  onAddRow?: (row: Omit<WorkItem, 'id'>) => void;
 }
 
 const quantity = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3 });
@@ -77,8 +83,10 @@ export function UnitChangeDialog({ open, name, from, to, qty, price, lockedQty, 
   );
 }
 
-export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, onRemove }: QuoteWorkItemsProps) {
+export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, onRemove, catalog, onAddRow }: QuoteWorkItemsProps) {
   const panelId = useId();
+  const [query, setQuery] = useState('');
+  const results = catalog && onAddRow ? catalog.search(query) : null;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [pendingUnit, setPendingUnit] = useState<PendingUnit | null>(null);
@@ -182,6 +190,7 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
                   <span className={`quote-work-meta ${error ? 'is-error' : missingPrice ? 'is-warning' : ''}`}>
                     {error ? 'Quantità negativa' : missingPrice ? 'Prezzo da inserire' : rowFormula(item.qty, item.billing, item.price)}
                   </span>
+                  {item.optional && <span className="quote-work-optional-tag">Facoltativa · fuori totale</span>}
                 </span>
               </span>
               <span className="quote-work-comparison quote-work-quantity">{formatQty(item.qty ?? 1)} {unit}</span>
@@ -210,6 +219,15 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
                   value={item.qty ?? 1} showZero onChange={qty => onChange(item.id, { qty })} error={error} />
                 <NumberField label={<>Prezzo unitario (€) <span className="sr-only">{rowName}</span></>} unit={`€/${unit}`}
                   value={item.price || 0} onChange={price => onChange(item.id, { price })} placeholder="0,00" />
+                {/* #59: offered to the customer, printed apart and left out of the total. */}
+                <label className="quote-work-wide quote-work-optional">
+                  <input type="checkbox" checked={item.optional === true}
+                    onChange={event => onChange(item.id, { optional: event.target.checked || undefined })} />
+                  <span>
+                    <span className="quote-work-optional__label">Voce facoltativa <span className="sr-only">{rowName}</span></span>
+                    <span className="quote-work-optional__hint">Il cliente la vede a parte; non entra nel totale.</span>
+                  </span>
+                </label>
                 {item.billing === 'per_sqm' && hasArea && <div className="quote-work-wide quote-work-area">
                   {linked
                     ? <p className="quote-work-link"><Link2 size={16} aria-hidden /> Segue la superficie esterna: {formatMeasure(area!, 'm²')}</p>
@@ -229,18 +247,35 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
               <div className="quote-work-actions">
                 <Button variant="danger" iconStart={<Trash2 size={17} />} aria-label={`Elimina ${name}, ${rowName}`}
                   onClick={() => setPendingDelete(item.id)}>Elimina</Button>
+                {catalog && <SaveToCatalogButton state={catalog.saveState(item)} onSave={() => catalog.save(item)} />}
                 <Button variant="outline" onClick={() => collapse(item.id)}>Chiudi dettagli</Button>
               </div>
             </fieldset>
           </div>;
         })}
       </div>
-      <div className="work-panel__add">
+      {/* SLOT-004: row-catalog — search in «I miei prezzi» when the list has entries. */}
+      {results !== null && catalog && onAddRow ? <div className="work-panel__add">
+        <CatalogPicker listId={`${panelId}-catalog`} query={query} onQueryChange={setQuery} results={results}
+          onPick={view => {
+            const row = catalog.pick(view, 'new', area && view.billing === 'per_sqm' ? area : 1);
+            if (!row) return;
+            const { id: _id, ...rest } = row;
+            addSnapshot.current = new Set(workItems.map(item => item.id));
+            onAddRow(rest);
+            setQuery('');
+          }}
+          onAddFree={name => {
+            addSnapshot.current = new Set(workItems.map(item => item.id));
+            onAddRow({ name, price: 0, billing: area ? 'per_sqm' : 'fixed', qty: area && area > 0 ? area : 1 });
+            setQuery('');
+          }} />
+      </div> : <div className="work-panel__add">
         <Button ref={addButton} variant={workItems.length ? 'outline' : 'primary'} iconStart={<Plus size={18} />} onClick={() => {
           addSnapshot.current = new Set(workItems.map(item => item.id));
           onAdd();
         }}>Aggiungi voce</Button>
-      </div>
+      </div>}
       <Dialog open={Boolean(deleting)} onClose={() => setPendingDelete(null)} title="Eliminare la lavorazione?"
         description={`La voce «${deleting?.name?.trim() || 'Nuova lavorazione'}» sarà rimossa dal preventivo.`}
         footer={<>

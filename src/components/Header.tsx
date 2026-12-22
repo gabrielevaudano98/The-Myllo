@@ -1,3 +1,4 @@
+import { listUploads } from '../services/localStore';
 import { discardConflictingEdit, getReplayStatus, queueStatus, processQueue, retryQueueEntry } from '../services/offline';
 import { useAuth } from '../hooks/useAuth';
 import React from 'react';
@@ -45,16 +46,22 @@ type SyncView = {
   replay: ReplayStatus;
   lastReadAt: number | null;
   retrying: boolean;
+  /** Photos waiting in the upload queue (#61): part of the same text, never a badge of their own. */
+  photos: number;
 };
 
 function initialView(userId: string | null): SyncView {
   return {
     userId, online: navigator.onLine, read: { kind: 'checking' },
-    replay: { state: 'idle', lastConfirmedAt: null }, lastReadAt: null, retrying: false,
+    replay: { state: 'idle', lastConfirmedAt: null }, lastReadAt: null, retrying: false, photos: 0,
   };
 }
 
-const waitingLabel = (count: number) => count === 1 ? '1 modifica da sincronizzare.' : `${count} modifiche da sincronizzare.`;
+const waitingLabel = (count: number, photos = 0) => {
+  const edits = count === 1 ? '1 modifica' : `${count} modifiche`;
+  const pics = photos === 1 ? '1 foto' : `${photos} foto`;
+  return `${count && photos ? `${edits} e ${pics}` : photos ? pics : edits} da sincronizzare.`;
+};
 const operationLabels: Record<string, string> = {
   createClient: 'Nuovo cliente', updateClient: 'Modifica cliente', deleteClient: 'Eliminazione cliente',
   createQuote: 'Nuovo preventivo', updateQuote: 'Modifica preventivo', deleteQuote: 'Eliminazione preventivo',
@@ -97,7 +104,7 @@ const syncErrorLabel = (reason?: string) => {
 };
 
 function syncPresentation(view: SyncView) {
-  const { read, online, replay } = view;
+  const { read, online, replay, photos } = view;
   if (read.kind === 'checking') return { state: 'unknown', text: 'Verifica in corso…', Icon: RefreshCw };
   if (read.kind === 'unknown') return { state: 'read-error', text: 'Impossibile leggere la coda locale.', Icon: AlertCircle, action: 'Riprova verifica' };
   // Quarantined outbox entries (#101) are never deleted: ask for an update.
@@ -108,7 +115,7 @@ function syncPresentation(view: SyncView) {
       : `${read.quarantined} modifiche richiedono una versione più recente di Myllo e sono conservate sul dispositivo. Aggiorna l’app per sincronizzarle.`,
   };
   if (!online) return {
-    state: 'offline', text: read.count ? `Sei offline. ${waitingLabel(read.count)} Le modifiche restano sul dispositivo.` : 'Sei offline. Le modifiche restano sul dispositivo fino alla riconnessione.', Icon: CloudOff,
+    state: 'offline', text: read.count || photos ? `Sei offline. ${waitingLabel(read.count, photos)} Le modifiche restano sul dispositivo.` : 'Sei offline. Le modifiche restano sul dispositivo fino alla riconnessione.', Icon: CloudOff,
   };
   // Rejected operations (#29) are never retried automatically: offer a selective retry.
   if (read.blocked) return {
@@ -126,7 +133,7 @@ function syncPresentation(view: SyncView) {
   };
   if (replay.state === 'error') return { state: 'sync-error', text: syncErrorLabel(replay.reason), Icon: AlertCircle, action: 'Riprova sincronizzazione' };
   if (replay.state === 'syncing') return { state: 'syncing', text: 'Sincronizzazione in corso…', Icon: RefreshCw };
-  if (read.count) return { state: 'pending', text: waitingLabel(read.count), Icon: RefreshCw, action: 'Sincronizza ora' };
+  if (read.count || photos) return { state: 'pending', text: waitingLabel(read.count, photos), Icon: RefreshCw, action: 'Sincronizza ora' };
   // Nothing waits on this device. This is a claim about the local outbox only,
   // never about freshness of the remote archive ("dati aggiornati").
   return { state: 'confirmed', text: 'Sincronizzato', Icon: CheckCircle2 };
@@ -161,8 +168,9 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
       try {
         if (!userId) return false;
         const status = await queueStatus(userId);
+        const photos = (await listUploads(userId).catch(() => [])).filter(upload => upload.status !== 'done').length;
         if (!disposed && current === revision) {
-          update({ online: navigator.onLine, read: { kind: 'known', ...status }, replay: getReplayStatus(userId), lastReadAt: Date.now() });
+          update({ online: navigator.onLine, read: { kind: 'known', ...status }, replay: getReplayStatus(userId), lastReadAt: Date.now(), photos });
           clearTimeout(deadlineTimer);
           // Another tab may have recorded the deadline and then closed. The
           // remaining tab should resume automatically, subject to the same

@@ -40,20 +40,32 @@ export interface ExtraItem {
    */
   kind?: WorkKind;
   price: number;
-  /** Billing type, independent of the work code. */
-  type: 'per_sqm' | 'fixed' | 'per_hour';
+  /** Billing type, independent of the work code. `per_m` (linear metres) and `per_piece` (cad.) since #59. */
+  type: 'per_sqm' | 'fixed' | 'per_hour' | 'per_m' | 'per_piece';
   appliedSurface?: 'all' | 'walls' | 'ceiling' | 'custom';
   manualArea?: number;
   quantity?: number;
+  /** Optional row (#59): offered to the customer, listed apart and left out of the total. */
+  optional?: boolean;
 }
 
-export interface ReferencePhoto {
+/** Sync fields of a photo (#61, ADR 0013). Absent on 0.0.3 documents. */
+export interface PhotoAttachmentRef {
+  /** Set only after the private storage confirmed the file. */
+  attachmentId?: string;
+  /** Absent = 'client' (printed in the PDF, as before 0.0.4). */
+  visibility?: 'client' | 'internal';
+}
+
+export interface ReferencePhoto extends PhotoAttachmentRef {
   id: string;
+  /** Empty when the bytes are only on the private storage (see `attachmentId`). */
   dataUrl: string;
   name: string;
+  caption?: string;
 }
 
-export interface RenderingPhoto {
+export interface RenderingPhoto extends PhotoAttachmentRef {
   id: string;
   dataUrl: string;
   description?: string;
@@ -105,9 +117,12 @@ export interface WorkItem {
   name: string;
   title?: string;
   price: number;
-  billing: 'fixed' | 'per_sqm' | 'per_hour';
+  /** `per_m` (linear metres) and `per_piece` (cad.) since #59. */
+  billing: 'fixed' | 'per_sqm' | 'per_hour' | 'per_m' | 'per_piece';
   qty?: number;
   subtotal?: number;
+  /** Optional row (#59): offered to the customer, listed apart and left out of the total. */
+  optional?: boolean;
 }
 
 export interface ClientInfo {
@@ -142,6 +157,13 @@ export interface Quote {
   renderingPhotos?: RenderingPhoto[];
   showImages?: boolean;
   notes?: string;
+  /**
+   * VAT and commercial conditions (#59). Absent: today's behaviour (`discount`, VAT excluded).
+   * Present: it is the only source of the discount (the legacy `discount` is ignored). See src/domain/pricing.ts.
+   */
+  pricing?: Pricing;
+  /** Where the work takes place, when it differs from the customer's address (#62). */
+  workSite?: WorkSite;
 }
 
 /** Stored quote that this app version cannot read safely: shown read-only, never re-saved. */
@@ -185,4 +207,191 @@ export interface CompanySettings {
   pdfLanguage?: string;
   /** Company logo shown in the PDF header (#45). Stored inside the settings JSONB: no migration needed. */
   logo?: CompanyLogo | null;
+  /** 0.0.4 «Documento e condizioni»: starting «Prezzi e IVA» of new quotes (#59). Absent = 0.0.3 behaviour. */
+  pricingDefaults?: Pricing;
+  /** 0.0.4 «Invio email»: where customer replies go (#60). Absent = the company email. */
+  replyTo?: string;
+}
+
+// ---------------------------------------------------------------------------
+// 0.0.4 contracts. Types only: no behaviour reads or writes them yet.
+// Money in these types is integer cents; instants are ISO strings.
+// ---------------------------------------------------------------------------
+
+/** Roles offered in the UI: owner (Titolare) and member (Collaboratore). `viewer` is reserved and unused (#55). */
+export type WorkspaceRole = 'owner' | 'member' | 'viewer';
+
+export interface Workspace {
+  id: string;
+  name: string;
+  /** Created automatically for a single user; invitations join this same workspace. */
+  autoCreated: boolean;
+  createdAt: string;
+}
+
+/** Stored commercial state (#52). Expiry is computed, archiving is a separate attribute. */
+export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'rejected';
+
+/** What the user sees: `expired` is a sent quote past its validity date, never stored. */
+export type QuoteDisplayStatus = QuoteStatus | 'expired';
+
+/** Frozen record of what was sent to the customer (#56). Never edited. */
+export interface QuoteRevision {
+  id: string;
+  quoteId: string;
+  versionNo: number;
+  /** Document as sent; image bytes are never copied into a snapshot. */
+  quote: Quote;
+  client: ClientInfo;
+  company: CompanySettings;
+  totals: QuoteTotalsCents;
+  /** App/PDF version that produced the document. */
+  renderer: string;
+  /** Identifier printed on the PDF (a provisional code when shared before the first sync). */
+  printedRef: string;
+  /** True when the working copy on the server differed from this snapshot at registration. */
+  diverged: boolean;
+  pdfAttachmentId?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface QuoteTotalsCents {
+  subtotal: number;
+  discount: number;
+  net: number;
+  vat: number;
+  gross: number;
+}
+
+/** Usual Italian VAT rates; any other percentage is a custom rate. */
+export type VatPresetRate = 22 | 10 | 4;
+
+export type VatSetting =
+  | { mode: 'rate'; ratePct: VatPresetRate | number; note?: string }
+  /** VAT applies but is not included: «IVA esclusa». */
+  | { mode: 'esclusa'; note?: string }
+  /** Operation without VAT under the flat-rate scheme (regime forfettario). */
+  | { mode: 'forfettario'; note?: string };
+
+export type PricingDiscount =
+  | { kind: 'amount'; cents: number }
+  | { kind: 'percent'; pct: number };
+
+/** Deposit (acconto); the balance (saldo) is always total minus deposit, never stored. */
+export interface PaymentPlan {
+  depositPct?: number;
+  /** Fixed deposit in cents; when set it wins over `depositPct`. */
+  depositCents?: number;
+  depositLabel?: string;
+  instalments?: string;
+  balanceLabel?: string;
+}
+
+export interface Pricing {
+  vat: VatSetting;
+  discount?: PricingDiscount;
+  /** «Arrotonda a»: target taxable amount (imponibile) in cents. */
+  roundTo?: number;
+  validityDays?: number;
+  payment?: PaymentPlan;
+}
+
+export type CatalogUnit = 'm2' | 'm' | 'h' | 'pz' | 'corpo';
+
+/** Price list entry (#53). Adding it to a quote copies it: later changes never alter documents. */
+export interface CatalogItem {
+  id: string;
+  name: string;
+  category: string;
+  unit: CatalogUnit;
+  priceCents: number;
+  /** Internal cost, never shown to the customer. */
+  costCents?: number;
+  notes?: string;
+  /** False: hidden from insertion but kept for history. */
+  active: boolean;
+  /** How many times it was added to a quote; used entries are deactivated, not deleted. */
+  usedCount?: number;
+  lastUsedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Reusable quote body (#54): no customer, number, date, photos or internal notes. */
+export interface QuoteTemplate {
+  id: string;
+  name: string;
+  quoteType: QuoteType;
+  content: Pick<Quote, 'subject' | 'rooms' | 'workItems' | 'externalArea' | 'customModules' | 'notes' | 'pricing'>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AttachmentKind = 'reference' | 'rendering' | 'site' | 'revision_pdf' | 'logo';
+
+/** Private file kept outside the quote JSON (#61). URLs are signed on demand, never stored. */
+export interface Attachment {
+  id: string;
+  kind: AttachmentKind;
+  mime: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
+  bytes: number;
+  sha256: string;
+  width?: number;
+  height?: number;
+  description: string;
+  visibleToClient: boolean;
+  status: 'pending' | 'ready';
+  /** Referenced by a sent revision: never purged. */
+  pinned: boolean;
+  clientId?: string;
+  quoteId?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+/** Customer link to one revision (#57). The token is returned once on creation and is not part of this record. */
+export interface QuoteShare {
+  id: string;
+  quoteId: string;
+  revisionId: string;
+  expiresAt: string;
+  revokedAt?: string;
+  createdBy: string;
+  createdAt: string;
+  firstViewedAt?: string;
+  lastViewedAt?: string;
+  viewCount: number;
+}
+
+/** Light list row (#58): everything archives need without loading the quote body. */
+export interface QuoteSummary {
+  id: string;
+  clientId: string;
+  quoteNumber?: string;
+  date: string;
+  createdAt?: string;
+  updatedAt?: string;
+  type: QuoteType;
+  subject?: string;
+  netCents: number;
+  grossCents: number;
+  status: QuoteStatus;
+  /** Last valid day (YYYY-MM-DD, Europe/Rome). */
+  validUntil?: string;
+  archivedAt?: string;
+  currentVersion?: number;
+}
+
+export interface WorkSite {
+  address: string;
+  city?: string;
+  zip?: string;
+  province?: string;
+  /** Practical notes for the job (access, floor, parking). Internal unless `notesInPdf`. */
+  notes?: string;
+  /** «Il lavoro è all'indirizzo del cliente»: the typed fields are kept but not used. */
+  sameAsClient?: boolean;
+  /** The notes are printed in the PDF only when true. */
+  notesInPdf?: boolean;
 }

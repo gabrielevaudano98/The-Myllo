@@ -74,6 +74,12 @@ const phoneKey = (phone?: string) => {
   return digits.length >= 9 ? digits.slice(-9) : digits;
 };
 
+/** Normalised values compared by the duplicate hints (empty = not comparable). */
+export function duplicateKeys(client: { name: string; email?: string; phone?: string }): Record<DuplicateReason, string> {
+  const phone = phoneKey(client.phone);
+  return { name: dupNameKey(client.name), email: (client.email || '').trim().toLowerCase(), phone: phone.length >= 7 ? phone : '' };
+}
+
 export type DuplicateReason = 'name' | 'email' | 'phone';
 export interface CustomerDuplicate<T> { client: T; reasons: DuplicateReason[] }
 

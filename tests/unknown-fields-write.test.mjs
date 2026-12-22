@@ -25,6 +25,7 @@ async function load(entry) {
 }
 const db = await load('src/services/db.ts');
 const archive = await load('src/services/archiveSnapshot.ts');
+const records = await load('src/services/contracts/records.ts');
 
 const OWNER = 'synthetic-owner';
 const storedQuote = {
@@ -94,4 +95,26 @@ test('a create replayed with unknown fields inserts them unchanged', async () =>
   const insert = writes.find(([kind]) => kind === 'insert');
   assert.deepEqual(insert[2].quote_data.futureExtension, storedQuote.futureExtension);
   assert.equal(insert[2].quote_data.rooms[0].futureRoomFlag, true);
+});
+
+test('#59: the stored schemaVersion is computed per document (2 only with the new pricing features)', async () => {
+  const writes = fakeApi();
+  const [client] = await db.getClientsWithQuotes(OWNER);
+  const [quote] = client.quotes;
+  await db.updateQuote({ ...quote, pricing: { vat: { mode: 'rate', ratePct: 10 }, payment: { depositPct: 30 } } }, OWNER);
+  await db.updateQuote({ ...quote, type: 'GENERICA', workItems: [{ id: 'w', name: 'Opzione', price: 1, billing: 'fixed', optional: true }] }, OWNER);
+  await db.updateQuote({ ...quote, subject: 'Solo testo' }, OWNER);
+  assert.deepEqual(writes.map(([, , payload]) => payload.quote_data.schemaVersion), [2, 2, 1]);
+  assert.deepEqual(writes[0][2].quote_data.pricing, { vat: { mode: 'rate', ratePct: 10 }, payment: { depositPct: 30 } });
+});
+
+test('ADR 0012 §6: a v2 document switched back to v1 features is still stored as v2 (no MY426)', async () => {
+  const writes = fakeApi();
+  const [client] = await db.getClientsWithQuotes(OWNER);
+  const [quote] = client.quotes;
+  // As read back from the server after a v2 write: the stored version is carried in memory.
+  const mapped = records.mapClientRows([{ id: 'c1' }], [{ id: quote.id, client_id: 'c1', quote_number: 3, quote_data: { ...quote, schemaVersion: 2 } }]).clients[0].quotes[0];
+  assert.equal(mapped.schemaVersion, 2);
+  await db.updateQuote({ ...mapped, pricing: undefined, subject: 'Senza prezzi nuovi' }, OWNER);
+  assert.equal(writes.at(-1)[2].quote_data.schemaVersion, 2, 'never lowered by a normal edit');
 });

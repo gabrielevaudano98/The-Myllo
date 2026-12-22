@@ -1,5 +1,6 @@
 // Home + navigation fixture (#41/#42) with synthetic data only, no auth.
 // /tests/visual/home.html?state=returning|empty|partial&theme=dark&dirty
+// &todo=full|invite: «Da fare» and the three numbers (#64, #66) with synthetic states.
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../src/index.css';
@@ -7,6 +8,8 @@ import '../../src/styles/workspace.css';
 import AppLayout from '../../src/components/AppLayout';
 import { SessionContext } from '../../src/contexts/SessionContext';
 import { Home } from '../../src/pages/Home';
+import type { CommercialData } from '../../src/hooks/useCommercialData';
+import type { CommercialRecord } from '../../src/domain/commercialStats';
 import { Dashboard } from '../../src/pages/Dashboard';
 import { ClientDetails } from '../../src/pages/ClientDetails';
 import { NotFound } from '../../src/pages/NotFound';
@@ -41,8 +44,26 @@ function archive(): Client[] {
   }));
 }
 
+/** null = nothing to show (server without commercial states). */
+function commercialFixture(): CommercialData | null {
+  const mode = params.get('todo');
+  if (!mode) return null;
+  const records: CommercialRecord[] = mode === 'full' ? [
+    { quoteId: 'q1', status: 'sent', lastSentAt: '2026-12-07T10:00:00Z', followUpOn: '2026-12-12' },
+    { quoteId: 'q2', status: 'sent', lastSentAt: '2026-12-10T10:00:00Z', followUpOn: '2026-12-14', totals: { net: 1265000, gross: 1391500 } },
+    { quoteId: 'q3', status: 'sent', lastSentAt: '2026-11-20T10:00:00Z', validUntil: '2026-12-16' },
+    { quoteId: 'q4', status: 'sent', lastSentAt: '2026-12-09T10:00:00Z' },
+    { quoteId: 'q5', status: 'accepted', lastSentAt: '2026-12-01T10:00:00Z', statusChangedAt: '2026-12-05T10:00:00Z' },
+  ] : [];
+  return {
+    records: new Map(records.map(r => [r.quoteId, r])),
+    deliveries: mode === 'full' ? [{ id: 'd1', quote_id: 'q4', status: 'bounced', created_at: '2026-12-09T10:00:00Z' }] : [],
+    followUpAvailable: true,
+  };
+}
+
 const settings: CompanySettings = { ...DEFAULT_SETTINGS, name: state === 'returning' ? 'Bottega Esempio' : '' };
-const session = { session: null, isLoading: false, userId: 'fixture-home', refreshSession: async () => true, signOut: async () => {}, sessionError: false };
+const session = { session: null, isLoading: false, userId: 'fixture-home', refreshSession: async () => true, signOut: async () => {}, sessionError: false, workspaceId: null, lostWorkspaceId: null };
 
 function Placeholder({ title, back }: { title: string; back?: { label: string; go: () => void } }) {
   return <div className="registry">{back && <BackLink label={back.label} onClick={back.go} />}<h1 className="font-serif text-3xl">{title}</h1></div>;
@@ -55,6 +76,10 @@ function Fixture() {
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<'newest' | 'oldest' | 'alphabetical' | 'alphabetical_reverse'>('newest');
   const [hidden, setHidden] = useState(false);
+  const [commercial, setCommercial] = useState(commercialFixture);
+  const followUp = (quoteId: string, on: string | null, snoozed: boolean) => setCommercial(data => data && ({
+    ...data, records: new Map(data.records).set(quoteId, { ...data.records.get(quoteId)!, followUpOn: on, followUpSnoozed: snoozed }),
+  }));
   const [dialog, setDialog] = useState(params.has('dialog'));
   const lookup = useMemo(() => ({
     ready: true,
@@ -79,6 +104,7 @@ function Fixture() {
   return <AppLayout section={router.section} onNavigate={go}>
     <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main">
       {route.name === 'home' && <Home clients={clients} settings={settings} lastQuoteId={state === 'returning' ? 'q3' : null} now={NOW}
+        commercial={commercial} onFollowUp={followUp}
         onboardingHidden={hidden} onHideOnboarding={() => setHidden(true)}
         onNewQuote={() => setDialog(true)} onNewClient={() => navigate({ name: 'client-new' })}
         onOpenQuote={id => navigate({ name: 'quote', quoteId: id })} onOpenClient={id => navigate({ name: 'client', clientId: id })}

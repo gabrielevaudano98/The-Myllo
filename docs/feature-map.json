@@ -4,27 +4,27 @@
   "features": {
     "auth": {
       "owner": "Sol (architettura/backend)",
-      "files": ["^src/services/(auth|authNotice|authTelemetry|sessionDrafts)\\.ts$", "^src/contexts/SessionContext", "^src/hooks/(useAuth|useSessionDraft)\\.ts$", "^src/pages/Login", "^src/components/AccountSecurity", "^src/integrations/neon/"]
+      "files": ["^src/services/(auth|authNotice|authTelemetry|sessionDrafts)\\.ts$", "^src/contexts/SessionContext", "^src/hooks/(useAuth|useSessionDraft)\\.ts$", "^src/pages/Login", "^src/components/AccountSecurity", "^src/integrations/neon/", "^src/pages/InviteScreen\\.tsx$", "^src/services/(workspace|workspaceScope|workspaceCleanup)\\.ts$", "^src/hooks/useRole\\.ts$", "^src/components/WorkspaceLostNotice\\.tsx$", "^src/components/(CollaboratorsSection|WorkspaceMenu)\\.tsx$", "^src/hooks/useMembers\\.ts$", "^src/domain/members\\.ts$", "^src/services/remote/members\\.ts$", "^src/services/inviteToken\\.ts$"]
     },
     "clients": {
       "owner": "Terra (UX) + Sol",
-      "files": ["^src/components/ClientForm", "^src/components/ArchiveRow", "^src/pages/(ClientDetails|Dashboard|TrashScreen)\\.tsx$", "^src/hooks/useClientData", "^src/domain/(clientSort|customer|deferredDeletion|deleteConfirmation|trash)\\.ts$", "^src/services/(archiveSnapshot|archiveContract)\\.ts$", "^src/services/contracts/"]
+      "files": ["^src/components/ClientForm", "^src/components/ArchiveRow", "^src/pages/(ClientDetails|Dashboard|TrashScreen)\\.tsx$", "^src/hooks/useClientData", "^src/domain/(clientSort|customer|deferredDeletion|deleteConfirmation|trash)\\.ts$", "^src/services/(archiveSnapshot|archiveContract)\\.ts$", "^src/services/contracts/", "^src/pages/ImportExportScreen\\.tsx$", "^src/domain/clientImport\\.ts$"]
     },
     "quotes": {
       "owner": "Terra (UX) + Luna (test)",
-      "files": ["^src/components/(Quote|NewQuote|Room|room-form|Rendering|Unreadable|LightCopy|PdfViewer|ExternalEditor|GenericEditor|RichText|ModuleLeave|LanguageSelect)", "^src/pages/(QuoteEditor|QuotesArchive|Home)\\.tsx$", "^src/hooks/(useQuote|useRoomFormLogic)", "^src/domain/(quote|room|ceilingPaint|economics|edit|emailAttachment|pdf|photo|qrTarget|saveOutcome|sendIdempotency|workItem|numberInput|deliveryChecks|home)", "^src/services/(pdfService|pdfLoader|roomDrafts|translation)\\.ts$"]
+      "files": ["^src/components/(Quote|NewQuote|Room|room-form|Rendering|Unreadable|LightCopy|PdfViewer|ExternalEditor|GenericEditor|RichText|ModuleLeave|LanguageSelect|PricingPanel|DeliveryTimeline|Attachment(Uploader|Thumb)|PhotoAttachments)", "^src/hooks/(usePhotoStates|useStorageActive)\\.ts$", "^src/pages/(QuoteEditor|QuotesArchive|Home)\\.tsx$", "^src/components/(HomeStats|TodoList)\\.tsx$", "^src/hooks/useCommercialData\\.ts$", "^src/domain/(followUp|commercialStats)\\.ts$", "^src/services/remote/followUps\\.ts$", "^src/hooks/(useQuote|useRoomFormLogic)", "^src/domain/(quote|room|ceilingPaint|economics|edit|emailAttachment|pdf|photo|qrTarget|saveOutcome|sendIdempotency|workItem|numberInput|delivery|home|pricing)", "^src/services/(pdfService|pdfLoader|roomDrafts|translation)\\.ts$", "^src/domain/revisionSnapshot\\.ts$", "^src/services/remote/(revisions|shares)\\.ts$", "^src/services/shareLinks\\.ts$", "^src/services/attachments/", "^src/components/WorkSiteFields\\.tsx$", "^src/domain/workSite\\.ts$", "^src/components/ClientLinkPanel\\.tsx$", "^src/hooks/useClientLink\\.ts$", "^src/domain/clientLink\\.ts$"]
     },
     "catalog": {
       "owner": "Terra (UX)",
-      "files": ["^src/components/ModulesSettingsSection", "^src/pages/ModulesSettings\\.tsx$", "^src/domain/(modules|moduleEditor)\\.ts$"]
+      "files": ["^src/components/ModulesSettingsSection", "^src/pages/ModulesSettings\\.tsx$", "^src/domain/(modules|moduleEditor)\\.ts$", "^src/pages/CatalogScreen\\.tsx$", "^src/components/(CatalogPicker|CatalogImport|TemplatePicker|TemplatePreview|SaveAsTemplate)\\.tsx$", "^src/domain/(catalog|templates|csv)\\.ts$", "^src/services/remote/(catalog|templates)\\.ts$"]
     },
     "settings": {
       "owner": "Terra (UX) + Sol",
-      "files": ["^src/components/(SettingsNav|SettingsPage|StoragePanel)", "^src/pages/SettingsScreen\\.tsx$", "^src/domain/(settings|company|storageUsage)", "^src/services/preferences\\.ts$"]
+      "files": ["^src/components/(SettingsNav|SettingsPage|StoragePanel)", "^src/pages/SettingsScreen\\.tsx$", "^src/domain/(settings|company|storageUsage)", "^src/services/preferences\\.ts$", "^src/components/YourDataSection\\.tsx$", "^src/services/exportWorkspace\\.ts$"]
     },
     "shared": {
       "owner": "Astra (integrazione)",
-      "files": ["^src/components/(AppLayout|AppNav|BackLink|ChunkErrorBoundary|ConfirmationModal|ErrorBoundary|Header|UndoToast)", "^src/pages/NotFound", "^src/navigation/", "^src/domain/(format|focusReturn|syncRetry)\\.ts$", "^src/hooks/useMobileEnhancements", "^src/services/(offline|db|errors|helpers|logger|chunkRecovery)\\.ts$"]
+      "files": ["^src/components/(InstallGuide|UpdateBanner|AppLayout|AppNav|BackLink|ChunkErrorBoundary|ConfirmationModal|ErrorBoundary|Header|UndoToast)", "^src/pages/NotFound", "^src/navigation/", "^src/domain/(format|focusReturn|syncRetry)\\.ts$", "^src/services/pwa\\.ts$", "^src/hooks/useMobileEnhancements", "^src/services/(offline|db|errors|helpers|logger|chunkRecovery)\\.ts$", "^src/services/(localStore\\.ts$|outbox/)"]
     }
   }
 }

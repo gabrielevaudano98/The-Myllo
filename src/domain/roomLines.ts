@@ -6,7 +6,7 @@ import { isPaintingExtra, PAINTING_NAME, paintingIndex, roomLines, roomTotals } 
  * Room rows shared by the room editor, the quote preview and the PDF.
  * Amounts come from `roomLines`, so the rows always add up to the room subtotal.
  */
-export type RoomRowUnit = 'mq' | 'h' | 'un';
+export type RoomRowUnit = 'mq' | 'h' | 'un' | 'm' | 'cad';
 
 export interface RoomRow {
   /** Id of the extra that generated the row, when the stored extra has one. */
@@ -21,17 +21,19 @@ export interface RoomRow {
   amountCents: number;
   /** Set when the row amount cannot be trusted: the room must be completed first. */
   issue?: string;
+  /** Optional row (#59): listed apart, not in the room total. */
+  optional?: true;
 }
 
 type RoomInput = Parameters<typeof roomLines>[0] & Partial<Pick<CalculatedRoom, 'name'>>;
 
-const SUPPORTED_BILLING: readonly string[] = ['per_sqm', 'fixed', 'per_hour'];
+const SUPPORTED_BILLING: readonly string[] = ['per_sqm', 'fixed', 'per_hour', 'per_m', 'per_piece'];
 
 export const isSupportedBilling = (billing: unknown): billing is ExtraItem['type'] =>
   typeof billing === 'string' && SUPPORTED_BILLING.includes(billing);
 
 export const unitFor = (billing: ExtraItem['type']): RoomRowUnit =>
-  billing === 'per_sqm' ? 'mq' : billing === 'per_hour' ? 'h' : 'un';
+  billing === 'per_sqm' ? 'mq' : billing === 'per_hour' ? 'h' : billing === 'per_m' ? 'm' : billing === 'per_piece' ? 'cad' : 'un';
 
 /**
  * Human-readable problem with one extra, or null when it can be priced unambiguously.
@@ -103,6 +105,7 @@ export function roomRows(room: RoomInput) {
         qty: line.qty,
         amountCents: line.amountCents,
         ...(issue ? { issue } : {}),
+        ...(line.optional ? { optional: true as const } : {}),
       };
     }),
   ];

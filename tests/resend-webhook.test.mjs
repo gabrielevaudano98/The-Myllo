@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { POST, verifySvix, updateSql } from '../api/resend-webhook.ts';
+import { POST, verifySvix, updateSql, deliveryReason } from '../api/resend-webhook.ts';
 
 const secretBytes = Buffer.from('synthetic-webhook-secret-0123456789');
 const SECRET = `whsec_${secretBytes.toString('base64')}`;
@@ -9,13 +9,17 @@ const DB = 'postgresql://user:pw@ep-synthetic.neon.example.invalid/db?sslmode=re
 const sign = (id, ts, raw) => `v1,${createHmac('sha256', secretBytes).update(`${id}.${ts}.${raw}`).digest('base64')}`;
 const nowTs = () => String(Math.floor(Date.now() / 1000));
 
-async function call({ method = 'POST', raw, headers, env = { RESEND_WEBHOOK_SECRET: SECRET, WEBHOOK_DATABASE_URL: DB }, sqlStatus = 200 } = {}) {
+async function call({ method = 'POST', raw, headers, env = { RESEND_WEBHOOK_SECRET: SECRET, WEBHOOK_DATABASE_URL: DB }, sqlStatus = 200, reply } = {}) {
   const saved = { s: process.env.RESEND_WEBHOOK_SECRET, d: process.env.WEBHOOK_DATABASE_URL };
   delete process.env.RESEND_WEBHOOK_SECRET; delete process.env.WEBHOOK_DATABASE_URL;
   Object.assign(process.env, env);
   const calls = []; const logs = [];
   const prevFetch = globalThis.fetch; const prev = [console.log, console.warn, console.error];
-  globalThis.fetch = async (url, opts) => { calls.push({ url: String(url), opts }); return new Response('{"rowCount":1}', { status: sqlStatus }); };
+  globalThis.fetch = async (url, opts) => {
+    calls.push({ url: String(url), opts });
+    const [body, status] = reply?.(JSON.parse(opts.body), calls.length) ?? [{ rows: [{ outcome: 'applied' }] }, sqlStatus];
+    return new Response(JSON.stringify(body), { status });
+  };
   console.log = console.warn = console.error = (line) => logs.push(String(line));
   let status, response;
   const h = new Headers(); for (const [k, v] of Object.entries(headers ?? {})) if (v !== undefined) h.set(k, v);
@@ -44,8 +48,8 @@ test('valid signature updates the delivery with a parameterized statement', asyn
   assert.equal(r.calls[0].url, 'https://ep-synthetic.neon.example.invalid/sql');
   assert.equal(r.calls[0].opts.headers['Neon-Connection-String'], DB);
   const sent = JSON.parse(r.calls[0].opts.body);
-  assert.deepEqual(sent.params, ['delivered', 'em_synthetic-1']);
-  assert.match(sent.query, /\$1/); assert.match(sent.query, /\$2/);
+  assert.deepEqual(sent.params, ['msg_1', 'em_synthetic-1', 'delivered', null, null]);
+  assert.match(sent.query, /myllo_apply_delivery_event\(\$1, \$2, \$3, \$4, \$5/);
   assert.ok(!sent.query.includes('em_synthetic-1'));
 });
 test('invalid, missing and expired signatures are rejected without touching the database', async () => {
@@ -78,7 +82,7 @@ test('event mapping', async () => {
     const raw = event(type);
     const r = await call({ raw, headers: signed(raw) });
     assert.equal(r.status, 200);
-    assert.equal(JSON.parse(r.calls[0].opts.body).params[0], status);
+    assert.equal(JSON.parse(r.calls[0].opts.body).params[2], status);
   }
 });
 test('other events are acknowledged and ignored', async () => {
@@ -121,4 +125,31 @@ test('logs carry no addresses, secrets or raw message ids', async () => {
   assert.ok(!all.includes('em_synthetic-1'));
   assert.ok(!all.includes('whsec_') && !all.includes('postgresql://'));
   assert.match(all, /email\.bounced/);
+});
+
+test('a redelivered event is acknowledged: the database deduplicates by svix-id', async () => {
+  const raw = event('email.bounced');
+  const r = await call({ raw, headers: signed(raw, nowTs(), 'msg_dup'), reply: () => [{ rows: [{ outcome: 'duplicate' }] }, 200] });
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.calls[0].opts.body).params[0], 'msg_dup');
+});
+test('event time and bounce category are passed, never the provider text', async () => {
+  const raw = JSON.stringify({ type: 'email.bounced', created_at: '2026-12-22T10:00:00.000Z',
+    data: { email_id: 'em_1', to: ['leak@example.com'], bounce: { type: 'Permanent', subType: 'General', message: 'leak@example.com does not exist' } } });
+  const r = await call({ raw, headers: signed(raw) });
+  assert.deepEqual(JSON.parse(r.calls[0].opts.body).params.slice(3), ['invalid_address', '2026-12-22T10:00:00.000Z']);
+  assert.ok(!r.calls[0].opts.body.includes('leak@example.com'));
+  assert.equal(deliveryReason('email.bounced', { bounce: { type: 'Transient', subType: 'MailboxFull' } }), 'mailbox_full');
+  assert.equal(deliveryReason('email.suppressed', {}), 'suppressed');
+});
+test('before migration 0009 the webhook falls back to the guarded update', async () => {
+  const raw = event('email.bounced');
+  const r = await call({ raw, headers: signed(raw), reply: (_body, n) => n === 1 ? [{ code: '42883' }, 400] : [{ rowCount: 1 }, 200] });
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.calls[1].opts.body).query, updateSql('bounced'));
+});
+test('fallback ranking: bounce follows a delivery, order of failed/delivered does not matter', () => {
+  assert.ok(updateSql('bounced').includes("'delivered'"));
+  assert.ok(updateSql('delivered').includes("'failed'"));
+  assert.ok(!updateSql('delivered').includes("'complained'"));
 });

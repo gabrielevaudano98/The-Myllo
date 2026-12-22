@@ -10,6 +10,8 @@ import { ceilingRate } from '../../domain/ceilingPaint';
 import { formatMeasure } from '../../domain/roomMeasurements';
 import { UNIT_SHORT, UNIT_WORDS, type Billing } from '../../domain/workItemUnit';
 import { BILLING_OPTIONS, formatQty, UnitChangeDialog } from '../QuoteWorkItems';
+import { CatalogPicker, SaveToCatalogButton } from '../CatalogPicker';
+import type { RowCatalog } from '../../hooks/useQuoteCatalog';
 
 type Applied = NonNullable<ExtraItem['appliedSurface']>;
 
@@ -36,6 +38,8 @@ interface ExtrasSectionProps {
   /** Row whose details are open; controlled so the form can open a row that needs fixing. */
   openId: string | null;
   setOpenId: (id: string | null) => void;
+  /** «I miei prezzi» (#53); null or empty list leaves the section as before. */
+  catalog?: RowCatalog | null;
 }
 
 const PAINT_BILLING: { value: Billing; label: string }[] = [
@@ -51,7 +55,7 @@ const newId = () => Math.random().toString(36).slice(2, 11);
 /** One-line formula of a room row, from the same rows used for totals and PDF. */
 const rowLine = (row: RoomRow) => {
   const surface = row.surface === 'walls' ? 'Pareti · ' : row.surface === 'ceiling' ? 'Soffitto · ' : '';
-  const unit = row.unit === 'mq' ? 'm²' : row.unit === 'h' ? 'h' : 'pz';
+  const unit = row.unit === 'mq' ? 'm²' : row.unit === 'h' ? 'h' : row.unit === 'm' ? 'm' : row.unit === 'cad' ? 'cad.' : 'pz';
   return `${surface}${formatQty(row.qty)} ${unit} × ${money(row.price)}`;
 };
 
@@ -68,8 +72,9 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
     areaWalls, areaCeiling, selectedExtras, setSelectedExtras, surfaceType, priceMode, setPriceMode,
     paintType, basePrice, customPaintColor, setPaintType, setBasePrice, setCustomPaintColor,
     ceilingPaintType, ceilingBasePrice, ceilingCustomPaintColor, setCeilingPaintType, setCeilingBasePrice, setCeilingCustomPaintColor,
-    openId, setOpenId,
+    openId, setOpenId, catalog,
   } = props;
+  const [query, setQuery] = useState('');
   const [picker, setPicker] = useState(false);
   const [pendingUnit, setPendingUnit] = useState<{ id: string; to: Billing; qty: number; locked?: string } | null>(null);
   const summaries = useRef(new Map<string, HTMLButtonElement>());
@@ -183,6 +188,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
           const name = extra.name?.trim() || 'Nuova lavorazione';
           const unit = UNIT_SHORT[extra.type] ?? '';
           const detailsId = `room-work-${extra.id}`;
+          const catalogRow = { id: extra.id, name: extra.name, billing: extra.type, price: painting && extra.type === 'per_sqm' ? basePrice : extra.price };
           return <li key={extra.id} className={`room-work ${open ? 'is-open' : ''} ${issue ? 'has-issue' : ''}`}>
             <div className="room-work__row">
               <button type="button" className="room-work__summary" aria-expanded={open} aria-controls={detailsId}
@@ -265,12 +271,29 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
                 <strong>{issue ? 'Da completare' : money(amountCents / 100)}</strong>
               </p>
               <div className="room-work__done room-wide">
+                {catalog && <SaveToCatalogButton state={catalog.saveState(catalogRow)} onSave={() => catalog.save(catalogRow)} />}
                 <Button variant="outline" onClick={() => { setOpenId(null); summaries.current.get(extra.id)?.focus(); }}>Chiudi dettagli</Button>
               </div>
             </div>
           </li>;
         })}
       </ul>}
+
+      {catalog && catalog.search('') !== null && <CatalogPicker listId="room-catalog" label="Aggiungi dai miei prezzi" query={query} onQueryChange={setQuery}
+        results={catalog.search(query)}
+        onPick={view => {
+          const item = catalog.pickExtra(view, newId());
+          if (!item) return;
+          setSelectedExtras([...selectedExtras, item]);
+          setQuery('');
+          setOpenId(item.id);
+        }}
+        onAddFree={name => {
+          const item: ExtraItem = { id: newId(), name, kind: 'custom', price: 0, type: 'fixed', appliedSurface: 'all', quantity: 1, manualArea: 0 };
+          setSelectedExtras([...selectedExtras, item]);
+          setQuery('');
+          setOpenId(item.id);
+        }} />}
 
       <Button id="room-add-work" variant="outline" iconStart={<Plus size={18} />} onClick={() => setPicker(true)}>Aggiungi lavorazione</Button>
 

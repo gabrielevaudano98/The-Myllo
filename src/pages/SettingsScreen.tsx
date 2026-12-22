@@ -14,12 +14,14 @@ interface SettingsScreenProps {
   onSaveSettings: (c: SettingsCommand) => Promise<SaveOutcome>;
   onOpenModules: () => void;
   onOpenTrash?: () => void;
+  onOpenCatalog?: () => void;
+  onOpenYourData?: () => void;
 }
 
-export const SettingsScreen: React.FC<SettingsScreenProps> = ({ theme, setTheme, onBack, backLabel, settings, onSaveSettings, onOpenModules, onOpenTrash }) => {
+export const SettingsScreen: React.FC<SettingsScreenProps> = ({ theme, setTheme, onBack, backLabel, settings, onSaveSettings, onOpenModules, onOpenTrash, onOpenCatalog, onOpenYourData }) => {
   return (
     <div className="mx-auto">
-      <SettingsPage theme={theme} setTheme={setTheme} onBack={onBack} backLabel={backLabel} settings={settings} onSaveSettings={onSaveSettings} onOpenModules={onOpenModules} onOpenTrash={onOpenTrash} />
+      <SettingsPage theme={theme} setTheme={setTheme} onBack={onBack} backLabel={backLabel} settings={settings} onSaveSettings={onSaveSettings} onOpenModules={onOpenModules} onOpenTrash={onOpenTrash} onOpenCatalog={onOpenCatalog} onOpenYourData={onOpenYourData} />
     </div>
   );
 };
