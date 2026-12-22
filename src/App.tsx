@@ -9,7 +9,6 @@ import type { NewQuoteTarget } from './components/NewQuoteDialog';
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, type QuoteTemplate } from '../types';
-import { duplicateQuote, quoteFromTemplate } from './domain/templates';
 import AppLayout from './components/AppLayout';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { InlineStatus, Skeleton, Button } from '../components/ui';
@@ -275,14 +274,16 @@ const Workspace: React.FC = () => {
   };
 
   // «Da modello» (#54) brings the template body; otherwise the company's «Documento e condizioni».
-  const startingContent = (template?: QuoteTemplate): Partial<Quote> => {
+  // domain/templates is loaded only when a template or a copy is used (initial bundle budget).
+  const startingContent = async (template?: QuoteTemplate): Promise<Partial<Quote>> => {
     if (!template) return companySettings.pricingDefaults ? { pricing: companySettings.pricingDefaults } : {};
+    const { quoteFromTemplate } = await importWithRetry(() => import('./domain/templates'));
     const { id: _id, createdAt: _created, date: _date, subject: _subject, ...body } = quoteFromTemplate(template);
     return { pricing: companySettings.pricingDefaults, ...body };
   };
   const handleCreateQuote = async (type: QuoteType, subject?: string, template?: QuoteTemplate) => {
     if (!selectedClient) return;
-    const created = await createQuote(selectedClient.info.id, type, subject, undefined, startingContent(template));
+    const created = await createQuote(selectedClient.info.id, type, subject, undefined, await startingContent(template));
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
 
@@ -290,13 +291,14 @@ const Workspace: React.FC = () => {
   // client, or a new one with just the name. The router decides where the editor returns (#41).
   const handleCreateQuoteFor = async (target: NewQuoteTarget, type: QuoteType, subject?: string, template?: QuoteTemplate) => {
     const clientId = target.kind === 'existing' ? target.clientId : (await createClient(inlineClientInfo(target.id, target.name))).id;
-    const created = await createQuote(clientId, type, subject, undefined, startingContent(template));
+    const created = await createQuote(clientId, type, subject, undefined, await startingContent(template));
     setNewQuote({ open: false, clientId: null });
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
 
   // «Duplica preventivo» (#54): same client, new number and date; status starts from draft.
   const handleDuplicateQuote = async (clientId: string, source: Quote) => {
+    const { duplicateQuote } = await importWithRetry(() => import('./domain/templates'));
     const { id: _id, createdAt: _created, date: _date, ...body } = duplicateQuote(source, { sameClient: true });
     const created = await createQuote(clientId, source.type, body.subject, undefined, body);
     navigate({ name: 'quote', quoteId: created.id }, { force: true });

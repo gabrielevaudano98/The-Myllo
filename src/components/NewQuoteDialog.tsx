@@ -1,9 +1,12 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertCircle, LayoutTemplate, Plus, Search } from 'lucide-react';
 import { Button, Dialog, InlineStatus, SegmentedControl, TextField } from '../../components/ui';
 import { QuoteType, type Client, type QuoteTemplate } from '../../types';
-import { TemplatePicker } from './TemplatePicker';
 import { useQuoteTemplates } from '../hooks/useQuoteTemplates';
+import { importWithRetry } from '../services/chunkRecovery';
+
+// Loaded on «Da modello» only: keeps templates/catalog code out of the initial bundle.
+const TemplatePicker = React.lazy(() => importWithRetry(() => import('./TemplatePicker')).then(m => ({ default: m.TemplatePicker })));
 import { customerDescriptor, customerMatches, validCustomerName } from '../domain/customer';
 import { quoteDay, TYPE_LABELS } from '../domain/quoteArchive';
 import { QUOTE_TYPE_COPY } from '../domain/quoteSteps';
@@ -177,10 +180,12 @@ export const NewQuoteDialog: React.FC<NewQuoteDialogProps> = ({ open, onClose, c
             Da modello: «{template.name}». I dati del cliente non vengono copiati.
           </InlineStatus>
         ) : pickingTemplate ? (
-          <TemplatePicker templates={templates} onUse={chosen => {
-            setTemplate(chosen); setType(chosen.quoteType); setPickingTemplate(false);
-            if (!subject.trim() && chosen.content.subject) setSubject(chosen.content.subject.slice(0, SUBJECT_MAX));
-          }} />
+          <Suspense fallback={<InlineStatus tone="info">Carico i modelli…</InlineStatus>}>
+            <TemplatePicker templates={templates} onUse={chosen => {
+              setTemplate(chosen); setType(chosen.quoteType); setPickingTemplate(false);
+              if (!subject.trim() && chosen.content.subject) setSubject(chosen.content.subject.slice(0, SUBJECT_MAX));
+            }} />
+          </Suspense>
         ) : (
           <Button variant="ghost" className="new-quote__back" iconStart={<LayoutTemplate aria-hidden="true" size={18} />} onClick={() => setPickingTemplate(true)}>Da modello</Button>
         ))}
