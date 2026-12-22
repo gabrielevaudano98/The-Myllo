@@ -49,13 +49,23 @@ export interface ExtraItem {
   optional?: boolean;
 }
 
-export interface ReferencePhoto {
-  id: string;
-  dataUrl: string;
-  name: string;
+/** Sync fields of a photo (#61, ADR 0013). Absent on 0.0.3 documents. */
+export interface PhotoAttachmentRef {
+  /** Set only after the private storage confirmed the file. */
+  attachmentId?: string;
+  /** Absent = 'client' (printed in the PDF, as before 0.0.4). */
+  visibility?: 'client' | 'internal';
 }
 
-export interface RenderingPhoto {
+export interface ReferencePhoto extends PhotoAttachmentRef {
+  id: string;
+  /** Empty when the bytes are only on the private storage (see `attachmentId`). */
+  dataUrl: string;
+  name: string;
+  caption?: string;
+}
+
+export interface RenderingPhoto extends PhotoAttachmentRef {
   id: string;
   dataUrl: string;
   description?: string;

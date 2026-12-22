@@ -1,5 +1,5 @@
-/** Pure selection/order logic for the images printed in the PDF (#118, #81). */
-import { QuoteType, type Quote } from '../../types';
+/** Pure selection/order logic for the images printed in the PDF (#118, #81, #61). */
+import { QuoteType, type Quote } from '../../types.ts';
 
 export const RENDERING_GROUP_ID = 'rendering';
 
@@ -13,6 +13,8 @@ export interface PdfImageItem {
   label: string;
   caption: string;
   dataUrl: string;
+  /** Present once the photo is on the private storage: its bytes can be fetched with a signed URL. */
+  attachmentId?: string;
   /** False when the stored record has metadata only (photo bytes live on another device). */
   available: boolean;
 }
@@ -35,22 +37,24 @@ export type PhotoStatus = 'included' | 'excluded' | 'missing' | 'unreadable';
 export interface GroupCounts { groupId: string; label: string; available: number; excluded: number; missing: number; unreadable: number; included: number; }
 
 const hasData = (url: unknown): url is string => typeof url === 'string' && /^data:[^,]*,.+/s.test(url);
+/** «Solo per te» photos never reach the PDF; photos without the field are printed as before. */
+export const visibleToClient = (photo: { visibility?: unknown }) => photo.visibility !== 'internal';
 
 export function buildPdfImageItems(quote: Pick<Quote, 'type' | 'rooms' | 'renderingPhotos'>): PdfImageItem[] {
   const items: PdfImageItem[] = [];
   if (quote.type === QuoteType.INTERNI) {
     for (const room of quote.rooms ?? []) {
-      (room.referencePhotos ?? []).forEach((photo, i) => items.push({
+      (room.referencePhotos ?? []).filter(visibleToClient).forEach((photo, i) => items.push({
         key: `room:${room.id}:${photo.id}`, groupId: `room:${room.id}`, groupTitle: `ALLEGATI: ${room.name}`,
-        groupLabel: room.name, label: photo.name || `Foto ${i + 1}`, caption: '',
-        dataUrl: photo.dataUrl ?? '', available: hasData(photo.dataUrl),
+        groupLabel: room.name, label: photo.caption || photo.name || `Foto ${i + 1}`, caption: photo.caption ?? '',
+        dataUrl: photo.dataUrl ?? '', attachmentId: photo.attachmentId, available: hasData(photo.dataUrl),
       }));
     }
   }
-  (quote.renderingPhotos ?? []).forEach((photo, i) => items.push({
+  (quote.renderingPhotos ?? []).filter(visibleToClient).forEach((photo, i) => items.push({
     key: `render:${photo.id}`, groupId: RENDERING_GROUP_ID, groupTitle: 'ALLEGATI',
     groupLabel: 'Rendering e allegati', label: photo.description || `Immagine ${i + 1}`, caption: photo.description ?? '',
-    dataUrl: photo.dataUrl ?? '', available: hasData(photo.dataUrl),
+    dataUrl: photo.dataUrl ?? '', attachmentId: photo.attachmentId, available: hasData(photo.dataUrl),
   }));
   return items;
 }
@@ -108,3 +112,80 @@ export function countByGroup(items: PdfImageItem[], choice: PdfImageChoice): Gro
 /** Photos that cannot be printed and need an explicit choice before generating. */
 export const problemCount = (items: PdfImageItem[], choice: PdfImageChoice) =>
   items.filter(item => { const s = statusOf(item, choice); return s === 'missing' || s === 'unreadable'; }).length;
+
+// ---- photos whose bytes are only on the private storage (#61) ------------------
+
+export interface PdfImageSources {
+  /** Bytes still on this device (`blobs` store), as a data URL. */
+  readLocal?: (blobRef: string) => Promise<string | null>;
+  /** Short-lived download URL of a ready attachment. */
+  getUrl?: (attachmentId: string) => Promise<string>;
+  fetch?: typeof fetch;
+  /** Per photo; a slow or missing photo stays unavailable and the dialog reports it. */
+  timeoutMs?: number;
+  concurrency?: number;
+}
+
+type AnyPhoto = { dataUrl?: string; blobRef?: string; attachmentId?: string; visibility?: string };
+
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${blob.type || 'image/jpeg'};base64,${btoa(binary)}`;
+}
+
+async function loadBytes(photo: AnyPhoto, sources: PdfImageSources, signal: AbortSignal): Promise<string | null> {
+  if (photo.blobRef && sources.readLocal) {
+    const local = await sources.readLocal(photo.blobRef);
+    if (hasData(local)) return local;
+  }
+  if (!photo.attachmentId || !sources.getUrl) return null;
+  const url = await sources.getUrl(photo.attachmentId);
+  const response = await (sources.fetch ?? fetch)(url, { signal });
+  if (!response.ok) return null;
+  const blob = await response.blob();
+  return blob.type.startsWith('image/') ? blobToDataUrl(blob) : null;
+}
+
+async function withTimeout(photo: AnyPhoto, sources: PdfImageSources): Promise<string | null> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<null>(resolve => {
+    timer = setTimeout(() => { controller.abort(); resolve(null); }, sources.timeoutMs ?? 8_000);
+  });
+  try { return await Promise.race([loadBytes(photo, sources, controller.signal), expired]); }
+  catch { return null; }
+  finally { clearTimeout(timer); }
+}
+
+/**
+ * Copy of the quote with the client-visible photos filled in, to hand to the PDF dialog and
+ * generator. For printing only: do not save it back. `unresolved` counts what is still missing.
+ */
+export async function resolvePdfImages<T extends Pick<Quote, 'type' | 'rooms' | 'renderingPhotos'>>(
+  quote: T, sources: PdfImageSources,
+): Promise<{ quote: T; unresolved: number }> {
+  const copy = {
+    ...quote,
+    rooms: (quote.rooms ?? []).map(room => room.referencePhotos
+      ? { ...room, referencePhotos: room.referencePhotos.map(photo => ({ ...photo })) } : room),
+    ...(quote.renderingPhotos ? { renderingPhotos: quote.renderingPhotos.map(photo => ({ ...photo })) } : {}),
+  } as T;
+  const pending: AnyPhoto[] = [
+    ...(copy.type === QuoteType.INTERNI ? copy.rooms.flatMap(room => room.referencePhotos ?? []) : []),
+    ...(copy.renderingPhotos ?? []),
+  ].filter(photo => visibleToClient(photo) && !hasData(photo.dataUrl));
+  let unresolved = 0;
+  let next = 0;
+  const worker = async () => {
+    while (next < pending.length) {
+      const photo = pending[next++];
+      const data = await withTimeout(photo, sources);
+      if (data) photo.dataUrl = data;
+      else unresolved++;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(sources.concurrency ?? 3, pending.length) }, worker));
+  return { quote: copy, unresolved };
+}
