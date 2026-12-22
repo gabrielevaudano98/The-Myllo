@@ -27,6 +27,8 @@ interface PanelProps extends DiscountFieldProps {
   composition: string;
   /** Whether the amounts block is shown in the page flow on phones (it is always shown in the desktop column). */
   amountsOnPhone: boolean;
+  /** #59: breakdown of a document with «Prezzi e IVA»; replaces the euro discount and the total. */
+  pricing?: React.ReactNode;
   children?: React.ReactNode;
 }
 
@@ -35,7 +37,7 @@ interface PanelProps extends DiscountFieldProps {
  * Lavori and Riepilogo steps and the step bar (children) is fixed at the bottom of the screen.
  * Amounts are passed in already computed by domain/quote: this component never recomputes them.
  */
-export function QuoteSummaryPanel({ subtotal, total, composition, amountsOnPhone, children, ...discount }: PanelProps) {
+export function QuoteSummaryPanel({ subtotal, total, composition, amountsOnPhone, pricing, children, ...discount }: PanelProps) {
   return (
     <aside className="quote-summary quote-side" aria-labelledby="quote-amounts-title" data-phone-amounts={amountsOnPhone ? 'shown' : 'hidden'}>
       <section className="quote-side__amounts">
@@ -43,11 +45,13 @@ export function QuoteSummaryPanel({ subtotal, total, composition, amountsOnPhone
           <h2 id="quote-amounts-title">Importi</h2>
           {composition && <p className="quote-side__meta">{composition}</p>}
         </div>
-        <dl className="quote-side__rows">
-          <div><dt>Subtotale</dt><dd>{subtotal}</dd></div>
-        </dl>
-        <QuoteDiscountInput {...discount} />
-        <div className="quote-total"><span>Totale preventivo</span><strong>{total}</strong></div>
+        {pricing ?? <>
+          <dl className="quote-side__rows">
+            <div><dt>Subtotale</dt><dd>{subtotal}</dd></div>
+          </dl>
+          <QuoteDiscountInput {...discount} />
+          <div className="quote-total"><span>Totale preventivo</span><strong>{total}</strong></div>
+        </>}
       </section>
       {children}
     </aside>

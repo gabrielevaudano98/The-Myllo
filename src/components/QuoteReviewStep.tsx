@@ -18,6 +18,8 @@ interface Props {
   canFixIssue: (issue: DeliveryIssue) => boolean;
   /** Recipient, email form and preview actions. */
   delivery: React.ReactNode;
+  /** «Prezzi e IVA» (slot quote-pricing), shown before the delivery. */
+  pricing?: React.ReactNode;
 }
 
 const MAX_LINES = 6;
@@ -38,7 +40,7 @@ function Row({ term, step, editLabel, onEdit, children }: { term: string; step: 
 }
 
 /** Step 4 (#44): check-answers summary with a way back to each part, delivery checks and delivery. */
-export function QuoteReviewStep({ quote, clientName, clientEmail, lines, checks, onEdit, onIssue, canFixIssue, delivery }: Props) {
+export function QuoteReviewStep({ quote, clientName, clientEmail, lines, checks, onEdit, onIssue, canFixIssue, delivery, pricing }: Props) {
   const modules = quote.customModules ?? [];
   const notes = (quote.notes ?? '').trim();
   const shown = lines.slice(0, MAX_LINES);
@@ -95,6 +97,8 @@ export function QuoteReviewStep({ quote, clientName, clientEmail, lines, checks,
           </Row>
         </dl>
       </Card>
+
+      {pricing}
 
       <Card title={<span id="delivery-summary-title" tabIndex={-1}>Consegna</span>} headingLevel={3} className="quote-delivery">
         {delivery}

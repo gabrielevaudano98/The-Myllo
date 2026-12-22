@@ -207,6 +207,10 @@ export interface CompanySettings {
   pdfLanguage?: string;
   /** Company logo shown in the PDF header (#45). Stored inside the settings JSONB: no migration needed. */
   logo?: CompanyLogo | null;
+  /** 0.0.4 «Documento e condizioni»: starting «Prezzi e IVA» of new quotes (#59). Absent = 0.0.3 behaviour. */
+  pricingDefaults?: Pricing;
+  /** 0.0.4 «Invio email»: where customer replies go (#60). Absent = the company email. */
+  replyTo?: string;
 }
 
 // ---------------------------------------------------------------------------

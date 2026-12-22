@@ -10,6 +10,8 @@ import './src/services/outbox/revisionOps';
 import './src/services/outbox/catalogOps';
 // «Ricordami di richiamare» (#64).
 import './src/services/outbox/followUpOps';
+// Customer links queued from «Copia link» / WhatsApp (#57).
+import './src/services/outbox/shareOps';
 import { registerPwa } from './src/services/pwa';
 import { installInviteCapture } from './src/services/inviteToken';
 
