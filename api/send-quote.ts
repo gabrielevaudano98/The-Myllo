@@ -386,7 +386,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const logo = inlineLogo(company?.logo);
     const email = renderQuoteEmail({ brand, clientName: client.name, quoteNumber: String(quote.quote_number ?? ''), shareUrl, logoContentId: logo?.content_id });
     const sender = senderHeader(brand.name, process.env.RESEND_FROM_EMAIL);
-    const replyTo = replyToAddress(brand.email);
+    // Impostazioni › Invio email (0.0.4): a dedicated address wins over the company email.
+    const replyTo = replyToAddress((company as { replyTo?: unknown } | null)?.replyTo) ?? replyToAddress(brand.email);
     const subject = email.subject;
     const delivery = {
       ...owner, quote_id: quote.id, client_id: clientId, idempotency_key: idempotencyKey,

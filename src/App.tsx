@@ -257,7 +257,7 @@ const Workspace: React.FC = () => {
 
   const handleCreateQuote = async (type: QuoteType, subject?: string) => {
     if (!selectedClient) return;
-    const created = await createQuote(selectedClient.info.id, type, subject);
+    const created = await createQuote(selectedClient.info.id, type, subject, undefined, companySettings.pricingDefaults);
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
 
@@ -265,7 +265,7 @@ const Workspace: React.FC = () => {
   // client, or a new one with just the name. The router decides where the editor returns (#41).
   const handleCreateQuoteFor = async (target: NewQuoteTarget, type: QuoteType, subject?: string) => {
     const clientId = target.kind === 'existing' ? target.clientId : (await createClient(inlineClientInfo(target.id, target.name))).id;
-    const created = await createQuote(clientId, type, subject);
+    const created = await createQuote(clientId, type, subject, undefined, companySettings.pricingDefaults);
     setNewQuote({ open: false, clientId: null });
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
@@ -433,6 +433,8 @@ const Workspace: React.FC = () => {
           onSaveSettings={handleSaveSettings}
           onOpenModules={() => navigate({ name: 'modules' }, { force: true })}
           onOpenTrash={() => navigate({ name: 'trash' }, { force: true })}
+          onOpenCatalog={() => navigate({ name: 'catalog' }, { force: true })}
+          onOpenYourData={() => navigate({ name: 'import-export' }, { force: true })}
         />;
       case 'modules':
         return <ModulesSettings

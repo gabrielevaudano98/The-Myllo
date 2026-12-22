@@ -5,8 +5,11 @@ import { logoError } from './companyLogo.ts';
 export type SettingsErrors = Partial<Record<keyof SettingsEdits, string>>;
 export const COMPANY_KEYS = ['name', 'address', 'city', 'vat', 'cf', 'email', 'phone', 'logo'] as const;
 export const PDF_KEYS = ['website', 'disclaimer', 'footnote'] as const;
-export type SettingsSection = 'company' | 'pdf';
-export const SECTION_KEYS: Record<SettingsSection, readonly (keyof SettingsEdits)[]> = { company: COMPANY_KEYS, pdf: PDF_KEYS };
+/** 0.0.4: «Documento e condizioni» and «Invio email». */
+export const TERMS_KEYS = ['pricingDefaults'] as const;
+export const EMAIL_KEYS = ['replyTo'] as const;
+export type SettingsSection = 'company' | 'pdf' | 'terms' | 'email';
+export const SECTION_KEYS: Record<SettingsSection, readonly (keyof SettingsEdits)[]> = { company: COMPANY_KEYS, pdf: PDF_KEYS, terms: TERMS_KEYS, email: EMAIL_KEYS };
 
 const text = (value?: string) => (value ?? '').trim();
 
@@ -23,6 +26,17 @@ export function validateSettings(values: SettingsEdits): SettingsErrors {
   const phone = text(values.phone);
   if (phone && (!/^[+\d][\d\s./()-]*$/.test(phone) || phone.replace(/\D/g, '').length < 6)) errors.phone = 'Telefono non valido: usa solo cifre, spazi e +, ad esempio +39 333 1234567.';
   if ('logo' in values) { const message = logoError(values.logo); if (message) errors.logo = message; }
+  const replyTo = text(values.replyTo);
+  if (replyTo && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(replyTo)) errors.replyTo = 'Email non valida: controlla la chiocciola e il dominio.';
+  const terms = values.pricingDefaults;
+  if (terms) {
+    const days = terms.validityDays;
+    const deposit = terms.payment?.depositPct;
+    const rate = terms.vat.mode === 'rate' ? terms.vat.ratePct : undefined;
+    if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > 3650)) errors.pricingDefaults = 'La validità va da 1 a 3650 giorni.';
+    else if (deposit !== undefined && (!(deposit >= 0) || deposit > 100)) errors.pricingDefaults = 'L’acconto va da 0 a 100%.';
+    else if (rate !== undefined && (!(rate > 0) || rate >= 100)) errors.pricingDefaults = 'Scegli un’aliquota IVA valida.';
+  }
   const website = text(values.website);
   if (website) {
     const target = resolveQrTarget(website);
