@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import handler, { MAX_ATTACHMENT_BYTES, resetRateLimit } from '../api/attachments.ts';
 
 const env = {
-  VITE_NEON_DATA_API_URL: 'https://data.example.invalid', MAINTENANCE_DATABASE_URL: 'postgresql://m:synthetic@db.example.invalid/myllo',
+  VITE_NEON_DATA_API_URL: 'https://data.example.invalid', MAINTENANCE_DATABASE_URL: 'postgresql://m:synthetic@db.example.invalid/myllo', // secret-scan:ignore (dati sintetici)
   AWS_ACCESS_KEY_ID: 'AKIDSYNTHETIC', AWS_SECRET_ACCESS_KEY: 'synthetic-secret', AWS_ENDPOINT_URL_S3: 'https://store.example.invalid',
   AWS_REGION: 'eu-central-1', ATTACHMENTS_BUCKET: 'attachments',
 };

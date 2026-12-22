@@ -20,7 +20,7 @@ import { collectPrecache } from '../scripts/build-sw.mjs';
 
 const TOKEN = 'Abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE';
 const IP = '203.0.113.7';
-const ENV = { PUBLIC_DATABASE_URL: 'postgresql://myllo_public:synthetic@db.example.invalid/myllo', PUBLIC_IP_HMAC_SECRET: 'synthetic-secret-0123456789' };
+const ENV = { PUBLIC_DATABASE_URL: 'postgresql://myllo_public:synthetic@db.example.invalid/myllo', PUBLIC_IP_HMAC_SECRET: 'synthetic-secret-0123456789' }; // secret-scan:ignore (dati sintetici)
 
 /** Calls the handler with a mocked SQL endpoint. `answer(query, params)` returns the function's JSON. */
 async function call({ method = 'GET', token = TOKEN, body, env = ENV, answer = () => ({ status: 'ok' }), sqlStatus = 200, asString = false } = {}) {
