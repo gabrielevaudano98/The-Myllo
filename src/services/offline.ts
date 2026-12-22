@@ -10,6 +10,7 @@ import { backoffDelay, classifyRemoteError, CREATE_CONTENT_CONFLICT, REVISION_CO
 import { checkRevision, checkRevisionWith, clientRevision, quoteRevision, settingsRevision as settingsContentRevision } from '../domain/quoteRevision';
 export { classifyRemoteError, backoffDelay } from '../domain/syncRetry';
 import { userScope } from './workspaceScope';
+import { QUOTE_SHELL } from '../domain/quoteIndex';
 import { getOperation, operationKeys, registerOperation, supportsPayloadVersion, type OutboxOperation, type OutboxRunContext } from './outbox/registry';
 
 const DB_NAME_PREFIX = 'the_myllo_offline_';
@@ -939,9 +940,13 @@ export const ARCHIVE_CHECKPOINT_ID = '__myllo_archive_checkpoint';
 const replaceRecords = async (archive: CompleteArchive, userId: string, isCurrent: () => boolean, expectedToken: number) => {
   if (!isCompleteArchive(archive)) throw new Error('OFFLINE_SNAPSHOT_INCOMPLETE');
   const remoteClients: Client[] = archive.clients;
+  // #58a: an archive read through the index keeps the current local documents
+  // untouched (`kept`), never stores a shell, and replaces the local index.
+  const indexed = archive as CompleteArchive & { index?: Record<string, unknown>[]; kept?: ReadonlySet<string> };
+  const kept = Array.isArray(indexed.index) && indexed.kept instanceof Set ? indexed.kept : null;
   const idb = await openDb(userId);
   return new Promise<boolean>((resolve, reject) => {
-    const tx = idb.transaction(['clients', 'quotes', 'queue', 'settings'], 'readwrite');
+    const tx = idb.transaction(['clients', 'quotes', 'queue', 'settings', 'quote_index'], 'readwrite');
     const clients = tx.objectStore('clients');
     const quotes = tx.objectStore('quotes');
     let replaced = false;
@@ -954,11 +959,17 @@ const replaceRecords = async (archive: CompleteArchive, userId: string, isCurren
         try {
           const cache = new Map<string, Quote>(read.result.map(row => [row.id, row.quote_data]));
           clients.clear();
-          quotes.clear();
+          if (kept) { for (const row of read.result) if (!kept.has(row.id)) quotes.delete(row.id); }
+          else quotes.clear();
+          // A full read stores every document: the previous index (and its shells) is obsolete.
+          const index = tx.objectStore('quote_index');
+          index.clear();
+          if (kept) for (const entry of indexed.index!) index.put(entry);
           for (const {info, quotes: documents} of remoteClients) {
             const clientSynced = clientRevision(info);
             clients.put(clientSynced ? { ...info, synced: clientSynced } : info);
             for (const q of documents) {
+              if ((q as unknown as Record<string, unknown>)?.[QUOTE_SHELL] === true || kept?.has(q.id)) continue;
               const previous = cache.get(q.id);
               for (const room of q.rooms ?? []) {
                 if (!room.referencePhotos?.length) continue;
@@ -1757,6 +1768,8 @@ export async function getQuoteNumbers(userId: string, quoteIds: string[]): Promi
 // stored copy changed since (another tab, or an archive refresh it ran), the
 // write is refused with QuoteConflictError instead of silently overwriting.
 export async function stageQuote(clientId: string, quote: Quote, userId?: string | null, expected?: string | null) {
+  // #58a: a list-only shell must never replace a document (local copy or server).
+  if ((quote as unknown as Record<string, unknown>)?.[QUOTE_SHELL] === true) throw new Error('QUOTE_SHELL_WRITE');
   const { stored, blobs } = await externalizeQuote(quote);
   const db = await openDb(userId);
   return new Promise<void>((resolve, reject) => {

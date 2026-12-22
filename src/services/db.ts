@@ -5,6 +5,7 @@ import { mapClientRows, quoteSchemaVersionForWrite } from './contracts/records';
 import { TRASH_RETENTION_DAYS } from '../domain/trash';
 import { withoutUploadedBytes } from '../domain/photoCommands';
 import { activeRole, insertWorkspace, rowScope, type RowScope } from './workspace';
+import { isQuoteShell, QUOTE_SHELL_WRITE } from '../domain/quoteIndex';
 
 export { rowScope };
 
@@ -249,7 +250,13 @@ export async function verifyReplaySession(userId: string): Promise<boolean> {
   }
 }
 
+// #58a: a list-only shell (index row without content) is never written to the server.
+function refuseShell(quote: Quote) {
+  if (isQuoteShell(quote)) throw { status: 400, code: QUOTE_SHELL_WRITE, message: 'Documento non caricato: non si salva una riga dell’elenco.' };
+}
+
 const sanitizeQuoteForDb = (quote: Quote): Quote & { schemaVersion: number } => {
+  refuseShell(quote);
   const sanitizedRooms = (quote.rooms || []).map((room: any) => {
     // Photo bytes stay on the device; every other field, including ones a
     // newer build added, is written back unchanged (#27).
@@ -424,6 +431,7 @@ async function hardDeleteClient(clientId: string, scope: RowScope) {
 }
 
 export const createQuote = async (clientId: string, quote: Quote, userId: string, options: CreateOptions = {}) => {
+  refuseShell(quote);
   const scope = await rowScope(userId);
   let clientQuery = dataApi
     .from('clients')

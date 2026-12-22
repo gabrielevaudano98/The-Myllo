@@ -14,6 +14,8 @@ import { ConfirmationModal } from './components/ConfirmationModal';
 import { InlineStatus, Skeleton, Button } from '../components/ui';
 import { useAuth } from './hooks/useAuth';
 import { useClientData } from './hooks/useClientData';
+import { useQuoteDetail } from './hooks/useQuoteDetail';
+import { isQuoteShell } from './domain/quoteIndex';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { ClientDetails } from './pages/ClientDetails';
@@ -111,7 +113,8 @@ const Workspace: React.FC = () => {
     handleDeleteClient: deleteClient,
     handleCreateQuote: createQuote,
     handleUpdateQuote: updateQuote,
-    handleDeleteQuote: deleteQuote
+    handleDeleteQuote: deleteQuote,
+    loadQuoteDetail,
   } = useClientData(handleSettingsLoaded, ARCHIVE_ROUTES.has(route.name));
 
   // Archive filters live here, so they survive opening a document and coming back (#41).
@@ -159,8 +162,10 @@ const Workspace: React.FC = () => {
     : routeQuoteId ? clients.find(c => c.quotes.some(q => q.id === routeQuoteId)) ?? null : null,
   [clients, routeClientId, routeQuoteId]);
   const selectedQuote = routeQuoteId ? selectedClient?.quotes.find(q => q.id === routeQuoteId) ?? null : null;
+  // #58a: a quote known only from the list index is read before the editor opens.
+  const quoteDetail = useQuoteDetail(selectedClient?.info.id, selectedQuote, loadQuoteDetail);
   // A room URL the quote cannot show goes to the quote itself (replace: Back skips it).
-  const roomFallback = selectedQuote && !isAuthLoading && !isDataLoading
+  const roomFallback = selectedQuote && !isQuoteShell(selectedQuote) && !isAuthLoading && !isDataLoading
     ? roomRouteFallback(route, { acceptsRooms: selectedQuote.type === QuoteType.INTERNI, rooms: selectedQuote.rooms ?? [] })
     : null;
   const roomFallbackHash = roomFallback ? formatRoute(roomFallback) : null;
@@ -393,6 +398,14 @@ const Workspace: React.FC = () => {
       case 'quote':
       case 'room':
         if (!selectedQuote || !selectedClient) return missing('quote');
+        if (quoteDetail.state === 'missing') return missing('quote');
+        if (quoteDetail.state !== 'ready') return <div className="workspace-loading">
+          <InlineStatus tone={quoteDetail.state === 'offline' ? 'offline' : quoteDetail.state === 'error' ? 'danger' : 'info'} quiet={quoteDetail.state === 'loading'}
+            action={quoteDetail.state === 'offline' || quoteDetail.state === 'error' ? <Button onClick={quoteDetail.retry}>Riprova</Button> : undefined}>
+            {quoteDetail.message}
+          </InlineStatus>
+          {quoteDetail.state === 'loading' && <Skeleton lines={3} />}
+        </div>;
         return <QuoteEditor key={selectedQuote.id}
           selectedQuote={selectedQuote}
           selectedClientInfo={selectedClient.info}
