@@ -61,6 +61,7 @@ export function createFakeDataApi(seed = {}, options = {}) {
       is(column, value) { state.filters.push([column, new Op('is', value)]); return builder; },
       not(column, operator, value) { state.filters.push([column, new Op(`not.${operator}`, value)]); return builder; },
       lt(column, value) { state.filters.push([column, new Op('lt', value)]); return builder; },
+      gte(column, value) { state.filters.push([column, new Op('gte', value)]); return builder; },
       match(filter) { for (const [column, value] of Object.entries(filter)) state.filters.push([column, value]); return builder; },
       order(column, options = {}) { state.order = [column, options.ascending !== false]; return builder; },
       range(from, to) { state.range = [from, to]; return builder; },
@@ -75,6 +76,7 @@ export function createFakeDataApi(seed = {}, options = {}) {
       if (value.op === 'is') return actual === value.value;
       if (value.op === 'not.is') return actual !== value.value;
       if (value.op === 'lt') return actual !== null && actual < value.value;
+      if (value.op === 'gte') return actual !== null && actual >= value.value;
       throw new Error(`fake: unsupported filter ${value.op}`);
     };
     const matches = row => state.filters.every(([column, value]) => test(row, column, value));
