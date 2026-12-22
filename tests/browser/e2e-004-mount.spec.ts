@@ -1,0 +1,112 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// 0.0.4 mount (P3-A): four ICP flows on the real editor with device data only (tests/visual/mount.tsx).
+// Network: the fixture is served, everything else is aborted. The device is offline for the app.
+
+const stepper = (page: Page) => page.getByRole('navigation', { name: 'Fasi del preventivo' });
+const phase = (page: Page, name: RegExp) => stepper(page).getByRole('button', { name });
+const channels = (page: Page) => page.getByRole('group', { name: 'Canali di invio' });
+const stored = async (page: Page) => JSON.parse(await page.getByTestId('stored').textContent() ?? '{}');
+
+test.beforeEach(async ({ page, baseURL }) => {
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.protocol === 'blob:' || url.protocol === 'data:') return route.continue();
+    if (url.origin === baseURL && !url.pathname.startsWith('/api/')) return route.continue();
+    return route.abort();
+  });
+  // Offline phone: no connection for the app, Web Share with files available, wa.me recorded.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __shared: unknown[]; __opened: string[] };
+    w.__shared = []; w.__opened = [];
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async (data: { files?: File[]; text?: string }) => {
+      w.__shared.push({ files: (data.files ?? []).map(f => ({ name: f.name, type: f.type, size: f.size })), text: data.text });
+    } });
+    window.open = ((url?: string | URL) => { w.__opened.push(String(url)); return null; }) as typeof window.open;
+  });
+});
+
+const shared = (page: Page) => page.evaluate(() => (window as unknown as { __shared: { files: { type: string; size: number }[]; text?: string }[] }).__shared);
+
+test('1 · imbianchino da solo, offline: il PDF parte su WhatsApp senza passaggi in più', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html');
+  await phase(page, /^4 Riepilogo/).click();
+  // No customer area and no 0005 on this device: two channels, no «Copia link», no status chip.
+  await expect(channels(page).getByRole('button')).toHaveText(['WhatsApp', 'Email']);
+  await expect(page.getByText('Sei offline: l’email partirà alla connessione.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Bozza/ })).toHaveCount(0);
+  await channels(page).getByRole('button', { name: 'WhatsApp' }).click();
+  await expect.poll(async () => (await shared(page)).length, { timeout: 30_000 }).toBe(1);
+  const [share] = await shared(page);
+  expect(share.files[0].type).toBe('application/pdf');
+  expect(share.files[0].size).toBeGreaterThan(1000);
+  // Solo user: nothing to confirm afterwards.
+  await expect(page.getByRole('dialog', { name: 'L’hai mandato al cliente?' })).toHaveCount(0);
+});
+
+test('2 · collaboratore: aggiunge una voce da «I miei prezzi» con il prezzo dell’impresa', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?catalog=1');
+  await phase(page, /^2 Lavori/).click();
+  const search = page.getByRole('combobox', { name: 'Aggiungi voce' });
+  await search.fill('idro');
+  await expect(page.getByRole('listbox', { name: 'I miei prezzi' }).getByRole('option').first()).toContainText('Idropittura lavabile');
+  await page.getByRole('listbox', { name: 'I miei prezzi' }).getByRole('option').first().click();
+  await expect.poll(async () => (await stored(page)).names).toContain('Idropittura lavabile');
+  // The copied row carries the list price (7,00 €/m²) and can go back to the list.
+  await expect(page.locator('.quote-work-item').filter({ hasText: 'Idropittura lavabile' })).toContainText('7,00');
+});
+
+test('3 · 60 righe, IVA 10% e acconto: invio registrato, promemoria e revisione successiva', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('/tests/visual/mount.html?commerce=1&rows=60');
+  await phase(page, /^4 Riepilogo/).click();
+  const pricing = page.getByRole('region', { name: 'Prezzi e IVA' });
+  await pricing.getByRole('button', { name: /Prezzi e IVA/ }).click();
+  await pricing.getByLabel('Come tratti l’IVA').selectOption('rate');
+  await pricing.getByRole('radio', { name: '10%' }).click();
+  await pricing.getByRole('textbox', { name: /Acconto alla conferma/ }).fill('30');
+  await pricing.getByRole('textbox', { name: /Acconto alla conferma/ }).blur();
+  await expect.poll(async () => (await stored(page)).pricing?.vat?.ratePct ?? (await stored(page)).pricing?.vat?.rate).toBe(10);
+  const totals = pricing.locator('.pricing__list');
+  await expect(totals).toContainText('6.000,00');
+  await expect(totals).toContainText('600,00');
+  await expect(totals).toContainText('6.600,00');
+  await expect(totals).toContainText('1.980,00');
+
+  await channels(page).getByRole('button', { name: 'WhatsApp' }).click();
+  const confirm = page.getByRole('dialog', { name: 'L’hai mandato al cliente?' });
+  await expect(confirm).toBeVisible({ timeout: 30_000 });
+  await confirm.getByRole('button', { name: 'Sì, l’ho mandato' }).click();
+  const remind = page.getByRole('dialog', { name: 'Vuoi un promemoria?' });
+  await remind.getByRole('button', { name: 'Tra 3 giorni' }).click();
+  await expect(remind).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Inviato/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Revisioni inviate' })).toContainText('Revisioni (1)');
+
+  // A change after the send announces revision 2; the customer still has revision 1.
+  await phase(page, /^2 Lavori/).click();
+  await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
+  await page.getByRole('textbox', { name: /Descrizione voce 1/ }).fill('Tinteggiatura soggiorno');
+  await expect(page.getByText(/Le modifiche creano la revisione 2/)).toBeVisible();
+});
+
+test('4 · forfettario con una voce facoltativa: fuori dal totale, mostrata a parte', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?forfettario=1&rows=2');
+  await phase(page, /^2 Lavori/).click();
+  await expect(page.locator('.quote-work-item').filter({ hasText: 'Smalto ringhiera' })).toContainText('Facoltativa · fuori totale');
+  await page.getByRole('button', { name: /Modifica voce 2:/ }).click();
+  await page.getByRole('checkbox', { name: /Voce facoltativa voce 2/ }).check();
+  await expect.poll(async () => (await stored(page)).optional).toBe(2);
+  await page.getByRole('checkbox', { name: /Voce facoltativa voce 2/ }).uncheck();
+  await expect.poll(async () => (await stored(page)).optional).toBe(1);
+
+  await phase(page, /^4 Riepilogo/).click();
+  const pricing = page.getByRole('region', { name: 'Prezzi e IVA' });
+  const totals = pricing.locator('.pricing__totals');
+  await expect(totals).toContainText('200,00');
+  await expect(totals).not.toContainText('350,00');
+  await expect(totals).toContainText('Voci facoltative: 150,00 € — opzionale: non compreso nel totale');
+  await expect(pricing).toContainText(/forfettario/i);
+});

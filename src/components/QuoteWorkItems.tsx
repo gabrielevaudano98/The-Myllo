@@ -190,6 +190,7 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
                   <span className={`quote-work-meta ${error ? 'is-error' : missingPrice ? 'is-warning' : ''}`}>
                     {error ? 'Quantità negativa' : missingPrice ? 'Prezzo da inserire' : rowFormula(item.qty, item.billing, item.price)}
                   </span>
+                  {item.optional && <span className="quote-work-optional-tag">Facoltativa · fuori totale</span>}
                 </span>
               </span>
               <span className="quote-work-comparison quote-work-quantity">{formatQty(item.qty ?? 1)} {unit}</span>
@@ -218,6 +219,15 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
                   value={item.qty ?? 1} showZero onChange={qty => onChange(item.id, { qty })} error={error} />
                 <NumberField label={<>Prezzo unitario (€) <span className="sr-only">{rowName}</span></>} unit={`€/${unit}`}
                   value={item.price || 0} onChange={price => onChange(item.id, { price })} placeholder="0,00" />
+                {/* #59: offered to the customer, printed apart and left out of the total. */}
+                <label className="quote-work-wide quote-work-optional">
+                  <input type="checkbox" checked={item.optional === true}
+                    onChange={event => onChange(item.id, { optional: event.target.checked || undefined })} />
+                  <span>
+                    <span className="quote-work-optional__label">Voce facoltativa <span className="sr-only">{rowName}</span></span>
+                    <span className="quote-work-optional__hint">Il cliente la vede a parte; non entra nel totale.</span>
+                  </span>
+                </label>
                 {item.billing === 'per_sqm' && hasArea && <div className="quote-work-wide quote-work-area">
                   {linked
                     ? <p className="quote-work-link"><Link2 size={16} aria-hidden /> Segue la superficie esterna: {formatMeasure(area!, 'm²')}</p>
