@@ -143,6 +143,7 @@
 .room-work__done { display: flex; justify-content: flex-end; }
 #room-add-work { justify-self: start; }
 
+.room-picker__search { margin-block-end: var(--space-3); }
 .room-picker { list-style: none; margin: 0 calc(-1 * var(--space-2)); padding: 0; display: grid; }
 .room-picker__item {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); inline-size: 100%; min-height: 56px;

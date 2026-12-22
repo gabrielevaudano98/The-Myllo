@@ -71,6 +71,30 @@ test('price list screen: add, edit and import an Italian Excel file, light and d
   await expect(page.getByRole('button', { name: /Stucco veneziano/ })).toContainText('45,00/m²');
 });
 
+test('guided start: tick the works, correct the prices, save them all at once', async ({ page }) => {
+  await page.goto(`${fixture}?view=screen&empty=1`);
+  await page.getByRole('button', { name: 'Scegli le tue lavorazioni' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Scegli le tue lavorazioni' });
+  await expect(dialog.getByRole('checkbox', { name: 'Tinteggiatura' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Sigma Contour' })).not.toBeChecked();
+  await clean(page);
+  const price = dialog.getByRole('textbox', { name: 'Prezzo Tinteggiatura, euro al metro quadrato' });
+  await price.fill('nove');
+  await expect(dialog.getByRole('button', { name: /^Salva/ })).toBeDisabled();
+  await price.fill('9,50');
+  await dialog.getByRole('checkbox', { name: 'Raschiatura' }).uncheck();
+  await expect(dialog.getByRole('textbox', { name: /Prezzo Raschiatura/ })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Salva 13 voci' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Tinteggiatura/ })).toContainText('9,50/m²');
+  await expect(page.getByRole('button', { name: /^Raschiatura/ })).toHaveCount(0);
+  await clean(page);
+  // What was left out can still be added later, without what is already there.
+  await page.getByRole('button', { name: 'Aggiungi dalle comuni' }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'Raschiatura' })).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: 'Tinteggiatura' })).toHaveCount(0);
+});
+
 test('templates: what will be copied is shown before anything is created', async ({ page }) => {
   await page.goto(`${fixture}?view=template`);
   await clean(page);

@@ -31,3 +31,14 @@
 .catalog__table th, .catalog__table td { padding: var(--space-2) var(--space-3); text-align: left; border-bottom: 1px solid var(--color-line); }
 .catalog__table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .catalog__file { display: block; width: 100%; min-height: 44px; font: inherit; color: var(--color-ink); }
+/* Guided start: one row per common work, price beside the name (under it when space is short). */
+.catalog-starter { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.catalog-starter legend { padding: 0 0 var(--space-2); font-size: var(--text-lead); font-weight: var(--weight-semibold); color: var(--color-ink); }
+.catalog-starter__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); padding: var(--space-1) var(--space-3); }
+.catalog-starter__row .catalog-check { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.catalog-starter__row[data-off] .catalog-check, .catalog-starter__row[data-off] .catalog-starter__unit { color: var(--color-ink-muted); }
+.catalog-starter__price { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); inline-size: 10.5rem; }
+.catalog-starter__price .ui-input { inline-size: 5.5rem; }
+.catalog-starter__unit { font-size: var(--text-small); white-space: nowrap; }
+/* Sticks over the padding of the dialog body, so no row shows under it. */
+.catalog-starter__bar { position: sticky; bottom: calc(-1 * var(--space-4)); margin-block-end: calc(-1 * var(--space-4)); padding-block: var(--space-3) var(--space-4); background: var(--color-surface); border-top: 1px solid var(--color-line); }

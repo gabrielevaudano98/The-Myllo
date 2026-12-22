@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalculatedRoom, SurfaceType, Dimensions, ExtraItem, ReferencePhoto } from '../../types';
-import { DEFAULT_HEIGHT, ROOM_PRESETS, PAINT_TYPES } from '../constants';
+import { DEFAULT_HEIGHT, ROOM_PRESETS } from '../constants';
 
 import { getRoomMeasures } from '../utils/roomMeasures';
 import { PAINTING_NAME, roomTotals, withWorkKinds } from '../domain/quote';
+import { paintDefault } from '../domain/catalogStarter';
 import { ceilingPaintFields, initialCeilingPaint, paintLabel, parsePaintState } from '../domain/ceilingPaint';
 
 export type CalculationMode = 'manual' | 'auto';
@@ -11,8 +12,12 @@ export type CalculationMode = 'manual' | 'auto';
 const withoutEmptyOpenings = ({ openings, ...rest }: Dimensions): Dimensions =>
   openings?.length ? { ...rest, openings } : rest;
 
+const COMMON_PAINT = paintDefault();
+
 export const useRoomFormLogic = (
-  initialData: CalculatedRoom | undefined
+  initialData: CalculatedRoom | undefined,
+  /** Paint and rate of a new room, from «I miei prezzi»; the common ones without a price list. */
+  startPaint: { type: string; price: number } = COMMON_PAINT,
 ) => {
   const isEditing = !!initialData;
   const initialIsPreset = initialData ? ROOM_PRESETS.includes(initialData.name) : true;
@@ -47,7 +52,7 @@ export const useRoomFormLogic = (
   // Paint State Setup
   const initialWallPaint = initialData
     ? { ...parsePaintState(initialData.paintType), price: initialData.paintCostPerSqm }
-    : { type: PAINT_TYPES[0].name, price: PAINT_TYPES[0].price, customColor: '' };
+    : { ...startPaint, customColor: '' };
 
   // #90: keep the saved ceiling product and rate (explicit zero included). Without a saved
   // rate the ceiling inherits the wall rate; no catalogue product is applied automatically.
@@ -65,7 +70,7 @@ export const useRoomFormLogic = (
 
   // A new room starts with the painting row at the default paint rate: the most common work.
   const [selectedExtras, setSelectedExtras] = useState<ExtraItem[]>(() => withWorkKinds(initialData?.extras ?? [
-    { id: Math.random().toString(36).slice(2, 11), name: PAINTING_NAME, kind: 'painting', price: PAINT_TYPES[0].price, type: 'per_sqm', appliedSurface: 'all', quantity: 1, manualArea: 0 },
+    { id: Math.random().toString(36).slice(2, 11), name: PAINTING_NAME, kind: 'painting', price: startPaint.price, type: 'per_sqm', appliedSurface: 'all', quantity: 1, manualArea: 0 },
   ]));
   const [internalNotes, setInternalNotes] = useState(initialData?.internalNotes || '');
   const [clientNotes, setClientNotes] = useState(initialData?.clientNotes || '');
@@ -75,6 +80,22 @@ export const useRoomFormLogic = (
   const [referencePhotos, setReferencePhotos] = useState<ReferencePhoto[]>(initialData?.referencePhotos || []);
 
   // --- Effects ---
+
+  // The price list can arrive after the form opened: a new room whose paint is still the starting
+  // one takes the user's own. `paintRevision` tells the form that this was not an edit.
+  const [paintRevision, setPaintRevision] = useState(0);
+  const started = useRef(startPaint);
+  useEffect(() => {
+    const from = started.current;
+    if (initialData || (from.type === startPaint.type && from.price === startPaint.price)) return;
+    started.current = startPaint;
+    if (paintType !== from.type || basePrice !== from.price) return;
+    setPaintType(startPaint.type);
+    setBasePrice(startPaint.price);
+    setSelectedExtras(extras => extras.map(extra => extra.kind === 'painting' && extra.price === from.price ? { ...extra, price: startPaint.price } : extra));
+    setPaintRevision(revision => revision + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startPaint]);
 
   // Force unified mode if not selecting ALL surfaces
   useEffect(() => {
@@ -144,6 +165,7 @@ export const useRoomFormLogic = (
   }, [roomId, name, customName, priceMode, paintType, customPaintColor, basePrice, ceilingPaintType, ceilingCustomPaintColor, ceilingBasePrice, calcMode, dims, surfaceType, calculations, selectedExtras, internalNotes, clientNotes, clientNotesReviewed, referencePhotos]);
 
   return {
+    paintRevision,
     state: {
       roomId, name, customName, calcMode, dims, manualWalls, manualCeiling,
       surfaceType, priceMode, paintType, basePrice, customPaintColor,

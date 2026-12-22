@@ -128,5 +128,11 @@ async function load<T extends { id: string; updatedAt: string }>(kind: string, u
   }
 }
 
+/** The device copy alone, to start at once while `loadCatalog` asks the server. */
+export async function loadLocalCatalog(userId: string): Promise<Loaded<CatalogItem>> {
+  if (getPreference(availabilityKey(userId)) !== 'ready') return { items: [], state: 'unknown', fresh: false };
+  return { items: (await listEntities<CatalogItem>(CATALOG_KIND, userId)).map(row => row.value), state: 'ready', fresh: false };
+}
+
 export const loadCatalog = (userId: string) => load<CatalogItem>(CATALOG_KIND, userId, async () => catalogApi.list(await rowScope(userId)));
 export const loadTemplates = (userId: string) => load<QuoteTemplate>(TEMPLATE_KIND, userId, async () => templatesApi.list(await rowScope(userId)));

@@ -216,7 +216,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
     <div className="settings-page">
       <div className="settings-head">
         {backLabel !== null && <BackLink label={backLabel} onClick={() => guard(onBack)} disabled={busy} />}
-        <h1>Impostazioni</h1>
+        <div className="settings-head__row">
+          <h1>Impostazioni</h1>
+          <Button variant="outline" aria-label="Esci dall’account" onClick={() => guard(() => void handleSignOut(), false)} disabled={busy}
+            loading={signingOut} iconStart={<LogOut size={18} aria-hidden/>}>Esci</Button>
+        </div>
+        {logoutError && <InlineStatus tone="danger" live="assertive">{logoutError}</InlineStatus>}
       </div>
       <div className="settings-layout">
         <SettingsNav groups={groups} />
@@ -318,17 +323,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ theme, setTheme, onB
               {hasChanges && <InlineStatus tone="info" quiet>Le modifiche non salvate restano in bozza finché torni qui.</InlineStatus>}
             </Card>
 
-            {onOpenCatalog && <Card id="prezzi" title="I miei prezzi" description="Le voci che usi spesso, con unità e prezzo, da cercare mentre scrivi un preventivo."
+            {onOpenCatalog && <Card id="prezzi" title="I miei prezzi" description="Scegli le lavorazioni che fai e i tuoi prezzi: li ritrovi pronti in ogni preventivo."
               actions={<Button variant="outline" disabled={busy} onClick={() => { draftStore.set(accountId, dirty); onOpenCatalog(); }} iconEnd={<ArrowRight size={17} aria-hidden/>}>Apri i miei prezzi</Button>}/>}
 
             {showCollaborators && <div id="collaboratori"><CollaboratorsSection {...collaborators} /></div>}
           </div>
 
           <div className="settings-group">
-            <Card id="account" title="Account" description={session?.user.email}
-              actions={<Button variant="outline" onClick={() => guard(() => void handleSignOut(), false)} disabled={busy} iconStart={<LogOut size={18} aria-hidden/>}>{signingOut ? 'Uscita in corso…' : 'Esci dall’account'}</Button>}>
+            <Card id="account" title="Account" description={session?.user.email}>
               <WorkspaceMenu {...workspaceList} />
-              {logoutError && <InlineStatus tone="danger">{logoutError}</InlineStatus>}
             </Card>
 
             <div id="sicurezza"><AccountSecurity /></div>

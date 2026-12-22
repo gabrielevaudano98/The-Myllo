@@ -1,6 +1,8 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { COMMON_EXTRAS, PAINT_TYPES } from '../../constants/rooms';
+import { priceLabel, unitOfBilling, type CatalogItemView } from '../../domain/catalog';
+import { paintProducts } from '../../domain/catalogStarter';
 import { Button, Dialog, IconButton, SegmentedControl, Select, TextField } from '../../../components/ui';
 import { NumberField } from '../../../components/ui/NumberInput';
 import { ExtraItem, SurfaceType } from '../../../types';
@@ -10,7 +12,7 @@ import { ceilingRate } from '../../domain/ceilingPaint';
 import { formatMeasure } from '../../domain/roomMeasurements';
 import { UNIT_SHORT, UNIT_WORDS, type Billing } from '../../domain/workItemUnit';
 import { BILLING_OPTIONS, formatQty, UnitChangeDialog } from '../QuoteWorkItems';
-import { CatalogPicker, SaveToCatalogButton } from '../CatalogPicker';
+import { SaveToCatalogButton } from '../CatalogPicker';
 import type { RowCatalog } from '../../hooks/useQuoteCatalog';
 
 type Applied = NonNullable<ExtraItem['appliedSurface']>;
@@ -38,7 +40,7 @@ interface ExtrasSectionProps {
   /** Row whose details are open; controlled so the form can open a row that needs fixing. */
   openId: string | null;
   setOpenId: (id: string | null) => void;
-  /** «I miei prezzi» (#53); null or empty list leaves the section as before. */
+  /** «I miei prezzi» (#53): replaces the common works and paints; null or empty list keeps them. */
   catalog?: RowCatalog | null;
 }
 
@@ -49,6 +51,8 @@ const PAINT_BILLING: { value: Billing; label: string }[] = [
 ];
 
 const SURFACE_WORDS: Record<Applied, string> = { all: 'Pareti e soffitto', walls: 'Pareti', ceiling: 'Soffitto', custom: 'Superficie a mano' };
+
+const COMMON_PAINTS = paintProducts();
 
 const newId = () => Math.random().toString(36).slice(2, 11);
 
@@ -112,9 +116,39 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
       type: (preset.type as ExtraItem['type']) || 'per_sqm', appliedSurface: 'all', quantity: 1, manualArea: 0,
     } : { id: newId(), name: '', kind: 'custom', price: 0, type: 'fixed', appliedSurface: 'all', quantity: 1, manualArea: 0 };
     setSelectedExtras([...selectedExtras, item]);
-    setPicker(false);
+    closePicker();
     if (!preset) focusName.current = item.id;
     setOpenId(item.id);
+  };
+
+  const own = catalog?.entries ?? [];
+  const paints = catalog?.paints ?? COMMON_PAINTS;
+  // Common paints are chosen inside Tinteggiatura («Prodotto»), not added as separate works.
+  const works = own.filter(view => !PAINT_TYPES.some(paint => paint.name === view.name));
+  const matches = query.trim() ? new Set(catalog?.search(query, works.length + PAINT_TYPES.length)?.map(view => view.id)) : null;
+  const shownOwn = matches ? works.filter(view => matches.has(view.id)) : works;
+  // With a price list only Tinteggiatura stays from the common works, until the user prices it.
+  const presets = COMMON_EXTRAS.filter(preset => preset.name !== 'Lavorazione' // the custom row
+    && (!own.length || (isPaintingExtra(preset) && !query.trim() && !own.some(view => isPaintingExtra(view)))));
+  const closePicker = () => { setPicker(false); setQuery(''); };
+
+  const addOwn = (view: CatalogItemView) => {
+    const picked = catalog?.pickExtra(view, newId());
+    if (!picked) return;
+    const item: ExtraItem = { ...picked, kind: extraKind({ name: picked.name }) };
+    // The painting row takes its €/m² rate from the room.
+    if (item.kind === 'painting' && item.type === 'per_sqm') setBasePrice(item.price);
+    setSelectedExtras([...selectedExtras, item]);
+    closePicker();
+    setOpenId(item.id);
+  };
+
+  const pickerRow = (name: string, price: string, onAdd: () => void, key = name) => {
+    const added = presetMatch({ name }) !== undefined;
+    return <li key={key}><button type="button" className="room-picker__item" disabled={added} onClick={onAdd}>
+      <span className="room-picker__name">{added && <Check size={18} aria-hidden />}{name}</span>
+      <span className="room-picker__meta">{added ? 'Già aggiunta' : price}</span>
+    </button></li>;
   };
 
   const remove = (id: string, index: number) => {
@@ -156,14 +190,14 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
     .map(surface => ({ value: surface, label: appliedLabel(surface) }));
 
   const paintSelect = (label: string, value: string | undefined, onPick: (name: string, price: number) => void, inherit?: string) => {
-    const known = PAINT_TYPES.some(p => p.name === value);
+    const known = paints.some(p => p.name === value);
     return <Select label={label} value={value || ''} onChange={event => {
-      const product = PAINT_TYPES.find(p => p.name === event.target.value);
+      const product = paints.find(p => p.name === event.target.value);
       onPick(event.target.value, product?.price ?? NaN);
     }}>
       {inherit !== undefined && <option value="">{inherit}</option>}
       {!known && value && <option value={value}>{value}</option>}
-      {PAINT_TYPES.map(p => <option key={p.name} value={p.name}>{p.name} · {money(p.price)}/m²</option>)}
+      {paints.map(p => <option key={p.name} value={p.name}>{p.name} · {money(p.price)}/m²</option>)}
     </Select>;
   };
 
@@ -279,41 +313,21 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
         })}
       </ul>}
 
-      {catalog && catalog.search('') !== null && <CatalogPicker listId="room-catalog" label="Aggiungi dai miei prezzi" query={query} onQueryChange={setQuery}
-        results={catalog.search(query)}
-        onPick={view => {
-          const item = catalog.pickExtra(view, newId());
-          if (!item) return;
-          setSelectedExtras([...selectedExtras, item]);
-          setQuery('');
-          setOpenId(item.id);
-        }}
-        onAddFree={name => {
-          const item: ExtraItem = { id: newId(), name, kind: 'custom', price: 0, type: 'fixed', appliedSurface: 'all', quantity: 1, manualArea: 0 };
-          setSelectedExtras([...selectedExtras, item]);
-          setQuery('');
-          setOpenId(item.id);
-        }} />}
-
       <Button id="room-add-work" variant="outline" iconStart={<Plus size={18} />} onClick={() => setPicker(true)}>Aggiungi lavorazione</Button>
 
-      <Dialog open={picker} onClose={() => setPicker(false)} variant="sheet" title="Aggiungi lavorazione"
-        description="Scegli una voce frequente: prezzo e unità restano modificabili.">
+      <Dialog open={picker} onClose={closePicker} variant="sheet" title="Aggiungi lavorazione"
+        description={own.length ? 'Le tue lavorazioni con i tuoi prezzi. Qui puoi sempre modificarli.' : 'Scegli una voce frequente: prezzo e unità restano modificabili.'}>
+        {own.length > 8 && <TextField label="Cerca" type="search" value={query} onChange={event => setQuery(event.target.value)} fieldClassName="room-picker__search" />}
         <ul className="room-picker">
           <li><button type="button" className="room-picker__item room-picker__item--custom" onClick={() => addExtra()}>
             <span className="room-picker__name"><Plus size={18} aria-hidden /> Lavorazione personalizzata</span>
             <span className="room-picker__meta">Scrivi tu descrizione e prezzo</span>
           </button></li>
-          {/* The generic «Lavorazione» preset is the custom row above. */}
-          {COMMON_EXTRAS.filter(preset => preset.name !== 'Lavorazione').map(preset => {
-            const added = presetMatch(preset) !== undefined;
-            const billing = (preset.type as Billing) || 'per_sqm';
-            return <li key={preset.name}><button type="button" className="room-picker__item" disabled={added} onClick={() => addExtra(preset)}>
-              <span className="room-picker__name">{added && <Check size={18} aria-hidden />}{preset.name}</span>
-              <span className="room-picker__meta">{added ? 'Già aggiunta' : `${money(preset.defaultPrice)}/${UNIT_SHORT[billing]}`}</span>
-            </button></li>;
-          })}
+          {presets.map(preset => pickerRow(preset.name, `${money(preset.defaultPrice)}/${UNIT_SHORT[(preset.type as Billing) || 'per_sqm']}`, () => addExtra(preset)))}
+          {shownOwn.map(view => pickerRow(view.name, priceLabel(view.priceCents, unitOfBilling(view.billing)), () => addOwn(view), view.id))}
         </ul>
+        {own.length > 0 && query.trim() && !shownOwn.length && <p className="room-hint" role="status">Nessuna lavorazione trovata.</p>}
+        {catalog && !own.length && <p className="room-hint">Vuoi trovare qui i tuoi prezzi? Impostali una volta sola in Impostazioni, «I miei prezzi».</p>}
       </Dialog>
 
       {pending && pendingUnit && <UnitChangeDialog open name={pending.name?.trim() || 'Lavorazione'} from={pending.type} to={pendingUnit.to}

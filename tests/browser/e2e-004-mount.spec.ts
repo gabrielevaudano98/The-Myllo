@@ -147,11 +147,27 @@ test('6 · con l’archivio foto: «Solo per te», stato di caricamento e miniat
 test('7 · extra di stanza da «I miei prezzi»', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?interni=1&catalog=1');
   await openRoom(page);
-  await page.getByRole('combobox', { name: 'Aggiungi dai miei prezzi' }).fill('rasa');
-  await page.getByRole('listbox', { name: 'I miei prezzi' }).getByRole('option').first().click();
+  await page.getByRole('button', { name: 'Aggiungi lavorazione' }).click();
+  const picker = page.getByRole('dialog', { name: 'Aggiungi lavorazione' });
+  // Only the user's own works, plus the painting they have not priced yet: no Myllo prices.
+  await expect(picker.getByRole('listitem')).toHaveCount(5);
+  await expect(picker.getByRole('button', { name: /Raschiatura/ })).toHaveCount(0);
+  await picker.getByRole('button', { name: /Rasatura armata/ }).click();
   await expect(page.getByRole('button', { name: 'Già nei miei prezzi' })).toBeDisabled();
   await page.getByRole('button', { name: 'Salva stanza' }).click();
   await expect.poll(async () => (await storedRooms(page))[0].extras).toContain('Rasatura armata:14');
+});
+
+test('7b · una stanza nuova parte dal prezzo della propria tinteggiatura, senza risultare modificata', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?interni=1&catalog=1&painting=1');
+  await phase(page, /^2 Lavori/).click();
+  await page.getByRole('button', { name: 'Aggiungi ambiente' }).click();
+  await page.getByRole('button', { name: /^Tinteggiatura/ }).click();
+  const details = page.getByRole('group', { name: 'Dettagli Tinteggiatura' });
+  await expect(details.getByRole('textbox', { name: /^Prezzo/ })).toHaveValue('9,5');
+  // The products are the user's own paints.
+  await expect(details.getByLabel('Prodotto').locator('option')).toHaveText([/Idropittura lavabile · 7,00/]);
+  expect(await page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; })).toBe(false);
 });
 
 test('8 · «Duplica stanza» dall’elenco e «Salva come modello» dal riepilogo', async ({ page }) => {

@@ -100,6 +100,20 @@ test('«Esci senza salvare» from the navigation discards the draft; «Gestisci 
 });
 
 
+test('sign-out is one tap from the top of Settings and asks only with unsaved changes', async ({ page }) => {
+  await page.goto('/tests/visual/regression.html?view=settings&signout=fail');
+  const exit = page.getByRole('button', { name: 'Esci dall’account' });
+  await expect(exit).toHaveCount(1);
+  await expect(exit).toBeInViewport({ ratio: 1 });
+  await exit.click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(page.getByText('Non è stato possibile uscire. Controlla la connessione e riprova.')).toBeInViewport();
+  await expect(exit).toBeEnabled();
+  await page.getByRole('textbox', { name: /Ragione sociale/ }).fill('Bottega in modifica');
+  await exit.click();
+  await expect(page.getByRole('alertdialog', { name: 'Uscire senza salvare?' })).toBeVisible();
+});
+
 test('slow local write and full storage never report a false save; retry retains the form', async ({ page }) => {
   await page.goto('/tests/visual/regression.html?view=settings&save=quota');
   const company = page.getByRole('form', { name: 'Dati aziendali' });
