@@ -10,6 +10,7 @@ import { DimensionsSection, measureFieldId } from './room-form/DimensionsSection
 import { ExtrasSection } from './room-form/ExtrasSection';
 import { InternalSection } from './room-form/InternalSection';
 import { roomRows } from '../domain/roomLines';
+import type { RowCatalog } from '../hooks/useQuoteCatalog';
 import { copyName, duplicateRoom, formatMeasure, measureBreakdown } from '../domain/roomMeasurements';
 import { money } from '../domain/quote';
 import type { MeasureField } from '../utils/roomMeasures';
@@ -29,6 +30,8 @@ interface RoomFormProps {
   onCancel: () => void;
   /** Quote the room belongs to; enables local drafts together with the signed-in account. */
   quoteId?: string;
+  /** «I miei prezzi» for the works of the room. */
+  catalog?: RowCatalog | null;
 }
 
 interface DraftScope { userId: string; quoteId: string; roomId?: string }
@@ -36,7 +39,8 @@ interface DraftScope { userId: string; quoteId: string; roomId?: string }
 const formatDraftTime = (ts: number) =>
   new Date(ts).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCancel, quoteId }) => {
+export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCancel, quoteId, catalog }) => {
+  const savedPhotoIds = useMemo(() => new Set((initialData?.referencePhotos ?? []).map(photo => photo.id)), [initialData]);
   const { userId } = useAuth();
   const scope: DraftScope | null = userId && quoteId ? { userId, quoteId, roomId: initialData?.id } : null;
   const scopeKey = scope ? `${scope.userId}|${scope.quoteId}|${scope.roomId ?? 'new'}` : '';
@@ -80,7 +84,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
       )}
       <div {...(draft ? { inert: true } as object : {})} aria-disabled={draft ? true : undefined} style={draft ? { opacity: 0.6, pointerEvents: 'none' } : undefined}>
       <RoomFormBody key={`${scopeKey}#${bodyKey}`} initialData={resumed ?? initialData} onSave={onSave} onCancel={onCancel}
-        draftScope={scope && !pending ? scope : null} />
+        draftScope={scope && !pending ? scope : null} catalog={catalog} quoteId={quoteId} savedPhotoIds={savedPhotoIds} />
       </div>
     </>
   );
@@ -88,7 +92,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
 
 const newId = () => Math.random().toString(36).slice(2, 11);
 
-const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: DraftScope | null }> = ({ initialData, onSave, onCancel, draftScope }) => {
+const RoomFormBody: React.FC<RoomFormProps & { draftScope: DraftScope | null; savedPhotoIds: ReadonlySet<string> }> = ({ initialData, onSave, onCancel, draftScope, catalog, quoteId, savedPhotoIds }) => {
   const { state, setters, calculations, measureErrors, constructRoomData } = useRoomFormLogic(initialData);
 
   // Errors appear for a field once it has been left, and for every field after a save attempt.
@@ -276,7 +280,7 @@ const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: Draf
             ceilingPaintType={state.ceilingPaintType} setCeilingPaintType={setters.setCeilingPaintType}
             ceilingBasePrice={state.ceilingBasePrice} setCeilingBasePrice={setters.setCeilingBasePrice}
             ceilingCustomPaintColor={state.ceilingCustomPaintColor} setCeilingCustomPaintColor={setters.setCeilingCustomPaintColor}
-            openId={openWork} setOpenId={setOpenWork}
+            openId={openWork} setOpenId={setOpenWork} catalog={catalog}
           />
 
           <InternalSection
@@ -285,6 +289,7 @@ const RoomFormBody: React.FC<Omit<RoomFormProps, 'quoteId'> & { draftScope: Draf
             clientNotesReviewed={state.clientNotesReviewed} legacyClientNote={state.legacyClientNote}
             setClientNotesReviewed={setters.setClientNotesReviewed}
             referencePhotos={state.referencePhotos} setReferencePhotos={setters.setReferencePhotos}
+            quoteId={quoteId} savedPhotoIds={savedPhotoIds}
           />
         </div>
       </div>

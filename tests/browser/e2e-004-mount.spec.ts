@@ -110,3 +110,61 @@ test('4 · forfettario con una voce facoltativa: fuori dal totale, mostrata a pa
   await expect(totals).toContainText('Voci facoltative: 150,00 € — opzionale: non compreso nel totale');
   await expect(pricing).toContainText(/forfettario/i);
 });
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const file = { name: 'parete.png', mimeType: 'image/png', buffer: PNG };
+const openRoom = async (page: Page) => {
+  await phase(page, /^2 Lavori/).click();
+  await page.getByRole('button', { name: /^Cucina/ }).click();
+};
+const storedRooms = async (page: Page) => (await stored(page)).rooms as { name: string; extras: string[]; photos: string[] }[];
+
+test('5 · senza archivio foto: la stanza si comporta come prima, foto solo sul telefono', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?interni=1');
+  await openRoom(page);
+  await page.getByRole('button', { name: /Note e foto/ }).click();
+  await page.locator('#photo-upload').setInputFiles(file);
+  await expect(page.getByRole('img', { name: 'parete.png' })).toHaveAttribute('src', /^data:/);
+  await expect(page.getByRole('radiogroup', { name: /Chi vede/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Salva stanza' }).click();
+  await expect.poll(async () => (await storedRooms(page))[0].photos).toEqual(['none']);
+});
+
+test('6 · con l’archivio foto: «Solo per te», stato di caricamento e miniatura blob', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?interni=1&storage=1');
+  await openRoom(page);
+  await page.getByRole('button', { name: /Note e foto/ }).click();
+  await page.getByTestId('attachment-input').setInputFiles(file);
+  await expect(page.getByRole('radio', { name: 'Solo per te' })).toBeChecked();
+  await expect(page.locator('.attachment-thumb__state')).toHaveText('Solo su questo dispositivo');
+  await expect(page.locator('.attachment-thumb img')).toHaveAttribute('src', /^blob:/);
+  await page.getByRole('button', { name: 'Salva stanza' }).click();
+  await expect.poll(async () => (await storedRooms(page))[0].photos).toEqual(['internal']);
+  await page.getByRole('button', { name: /^Cucina/ }).click();
+  await expect(page.locator('.attachment-thumb__state')).toHaveText('In attesa di rete');
+});
+
+test('7 · extra di stanza da «I miei prezzi»', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?interni=1&catalog=1');
+  await openRoom(page);
+  await page.getByRole('combobox', { name: 'Aggiungi dai miei prezzi' }).fill('rasa');
+  await page.getByRole('listbox', { name: 'I miei prezzi' }).getByRole('option').first().click();
+  await expect(page.getByRole('button', { name: 'Già nei miei prezzi' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Salva stanza' }).click();
+  await expect.poll(async () => (await storedRooms(page))[0].extras).toContain('Rasatura armata:14');
+});
+
+test('8 · «Duplica stanza» dall’elenco e «Salva come modello» dal riepilogo', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?interni=1&catalog=1');
+  await phase(page, /^2 Lavori/).click();
+  await page.getByRole('button', { name: 'Duplica stanza Cucina' }).click();
+  await expect.poll(async () => (await storedRooms(page)).map(room => room.name)).toEqual(['Cucina', 'Cucina 2']);
+
+  await phase(page, /^4 Riepilogo/).click();
+  await page.getByRole('button', { name: 'Salva come modello' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Salva come modello' });
+  await expect(dialog).toContainText('Cliente, numero, data e foto non vengono copiati.');
+  await dialog.getByRole('textbox', { name: 'Nome del modello' }).fill('Cucina tipo');
+  await dialog.getByRole('button', { name: 'Salva modello' }).click();
+  await expect(page.getByText(/Modello «Cucina tipo» salvato/)).toBeVisible();
+});

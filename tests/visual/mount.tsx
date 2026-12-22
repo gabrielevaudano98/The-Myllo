@@ -5,6 +5,7 @@
 //   ?catalog=1   «I miei prezzi» with three entries (0007 known to be applied)
 //   ?rows=N      N work rows · ?forfettario=1 one optional row and the forfettario wording
 //   ?nophone=1   client without telephone
+//   ?interni=1   interior quote with one room and the room form · ?storage=1 photo storage known active
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'react-hot-toast';
@@ -21,7 +22,7 @@ import { CATALOG_KIND } from '../../src/services/outbox/catalogOps';
 import { setPreference } from '../../src/services/preferences';
 import { buildItem } from '../../src/domain/catalog';
 import { priced } from '../../src/domain/quote';
-import { QuoteType, type ClientInfo, type Quote, type WorkItem } from '../../types';
+import { QuoteType, type CalculatedRoom, type ClientInfo, type Quote, type WorkItem } from '../../types';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 
@@ -39,14 +40,22 @@ function rows(): WorkItem[] {
   if (params.has('forfettario')) list.push({ id: 'opt', name: 'Smalto ringhiera', qty: 1, price: 150, billing: 'fixed', optional: true });
   return list;
 }
+const room: CalculatedRoom = {
+  id: 'r1', name: 'Cucina', surfaceType: 'all' as CalculatedRoom['surfaceType'], priceMode: 'unified', paintType: '', paintCostPerSqm: 0,
+  dimensions: { length: 4, width: 3, height: 2.7 }, areaWalls: 37.8, areaCeiling: 12, totalArea: 49.8, roomTotalCost: 100,
+  extras: [{ id: 'e1', name: 'Protezione', kind: 'custom', price: 100, type: 'fixed', quantity: 1 }],
+};
+
 const initial: Quote = priced({
   id: 'mount-quote', quoteNumber: '7', type: QuoteType.GENERICA, date: '18/12/2026', subject: 'Tinteggiatura appartamento',
   rooms: [], totalCost: 0, discount: 0, customModules: [], workItems: rows(), pdfLanguage: 'it',
   ...(params.has('forfettario') ? { pricing: { vat: { mode: 'forfettario' as const } } } : {}),
+  ...(params.has('interni') ? { type: QuoteType.INTERNI, rooms: [room], workItems: undefined } : {}),
 });
 
 async function seed() {
   await setUserScope(USER);
+  if (params.has('storage')) setPreference(`myllo:storage:${USER}`, 'ready');
   if (params.has('catalog')) {
     setPreference(`myllo:catalog:${USER}`, 'ready');
     const items = [
@@ -65,15 +74,20 @@ const session = { session: null, isLoading: false, userId: USER, refreshSession:
 
 function Fixture() {
   const [quote, setQuote] = useState(initial);
+  const [editing, setEditing] = useState<string | null>(null);
   return <div className="workspace studio">
     <main className="workspace-main">
       <output className="sr-only" data-testid="stored">{JSON.stringify({
         rows: quote.workItems?.length ?? 0, names: quote.workItems?.map(item => item.name), pricing: quote.pricing ?? null,
         optional: quote.workItems?.filter(item => item.optional).length ?? 0,
+        rooms: quote.rooms.map(item => ({
+          name: item.name, extras: item.extras.map(extra => `${extra.name}:${extra.price}`),
+          photos: (item.referencePhotos ?? []).map(photo => photo.visibility ?? 'none'),
+        })),
       })}</output>
       <QuoteEditor selectedQuote={quote} selectedClientInfo={client} companySettings={settings} onBack={() => {}}
-        editingRoomId={null} isRoomFormActive={false} onAddRoom={() => {}} onEditRoom={() => {}} onCancelRoom={() => {}}
-        onSaveRoom={() => true} rememberStep={false}
+        editingRoomId={editing} isRoomFormActive={!!editing} onAddRoom={() => {}} onEditRoom={item => setEditing(item.id)} onCancelRoom={() => setEditing(null)}
+        onSaveRoom={updated => { setQuote(updated); setEditing(null); return true; }} rememberStep={false}
         onUpdateQuote={async updated => { setQuote(updated); return true; }} />
     </main>
     <Toaster />
