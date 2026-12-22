@@ -12,6 +12,7 @@ import { stageShare } from '../services/outbox/shareOps';
 import { stageFollowUp } from '../services/outbox/followUpOps';
 import { getRevision, listRevisions, type RevisionSummary } from '../services/remote/revisions';
 import { isSharesUnavailable, sharesApi } from '../services/remote/shares';
+import { publicPageReady } from '../services/remote/publicPage';
 import { generateShareToken, markShareCreatorDevice, shareTokenHash, shareUrl } from '../services/shareLinks';
 import { statusView, type QuoteStatusRecord, type QuoteStatusView, type RejectReason, type TransitionAction } from '../domain/quoteLifecycle';
 import { quoteContentKey, quoteSnapshot, type SendChannel } from '../domain/revisionSnapshot';
@@ -118,7 +119,11 @@ export function useQuoteCommerce({ quote, client, company, userId, workspaceId, 
   useEffect(() => {
     if (!enabled || !userId || !online || !data) return;
     let active = true;
-    sharesApi.listActivity(quote.id).then(() => { if (active) { setLinkAvailable(true); writeLinksFlag(true); } }, error => {
+    // Links need both the database (0008) and the public page switched on (server variables).
+    sharesApi.listActivity(quote.id).then(() => publicPageReady()).then(ready => {
+      if (!active || ready === null) return;
+      setLinkAvailable(ready); writeLinksFlag(ready);
+    }, error => {
       if (!active) return;
       if (isSharesUnavailable(error)) { setLinkAvailable(false); writeLinksFlag(false); }
     });
