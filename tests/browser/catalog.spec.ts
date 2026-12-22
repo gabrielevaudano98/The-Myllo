@@ -1,0 +1,86 @@
+import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+// #53/#54 on the component page: a price list entry in ≤ 3 taps, import preview, template preview, axe.
+const fixture = '/tests/visual/catalog.html';
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return ['blob:', 'data:'].includes(url.protocol) || url.hostname === '127.0.0.1' ? route.continue() : route.abort();
+  });
+});
+
+const clean = async (page: Page) => {
+  const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+};
+
+test('an entry is added in two taps, copied with its unit and price', async ({ page }) => {
+  await page.goto(fixture);
+  let taps = 0;
+  await page.getByRole('combobox', { name: 'Aggiungi voce' }).click(); taps++;
+  const option = page.getByRole('option', { name: /Rasatura armata/ });
+  await expect(option).toContainText('14,00/m²');
+  await clean(page);
+  await option.click(); taps++;
+  expect(taps).toBeLessThanOrEqual(3);
+  await expect(page.getByTestId('rows')).toHaveText('Rasatura armata · 14 · per_sqm');
+  await expect(page.getByRole('listbox')).toBeHidden();
+});
+
+test('keyboard: type, Enter takes the first result; a new name is added as free text', async ({ page }) => {
+  await page.goto(fixture);
+  const input = page.getByRole('combobox', { name: 'Aggiungi voce' });
+  await input.fill('LAVAB');
+  await input.press('Enter');
+  await expect(page.getByTestId('rows')).toContainText('Idropittura lavabile · 7 · per_sqm');
+  await input.fill('Voce nuova');
+  await expect(page.getByRole('option')).toHaveText(/Aggiungi «Voce nuova» come voce libera/);
+  await input.press('Enter');
+  await expect(page.getByTestId('rows')).toContainText('Voce nuova · 0 · fixed');
+});
+
+test('price list screen: add, edit and import an Italian Excel file, light and dark', async ({ page }) => {
+  for (const theme of ['light', 'dark']) {
+    await page.goto(`${fixture}?view=screen&theme=${theme}`);
+    await expect(page.getByRole('button', { name: /Rasatura armata/ })).toBeVisible();
+    await clean(page);
+  }
+  await page.getByRole('button', { name: /Rasatura armata/ }).click();
+  const edit = page.getByRole('dialog', { name: 'Modifica voce' });
+  await expect(edit).toContainText('I preventivi già fatti non cambiano.');
+  await edit.getByLabel('Prezzo (€)').fill('15,50');
+  await clean(page);
+  await edit.getByRole('button', { name: 'Salva' }).click();
+  await expect(page.getByRole('button', { name: /Rasatura armata/ })).toContainText('15,50/m²');
+
+  await page.getByRole('button', { name: 'Importa da Excel o CSV' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Importa da Excel o CSV' });
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: 'listino.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Nome;Unità;Prezzo\r\nStucco veneziano;mq;45,00\r\nSbagliata;kg;1\r\n', 'latin1'),
+  });
+  await expect(dialog.getByRole('status')).toHaveText('1 da importare, 1 saltate');
+  await expect(dialog).toContainText('Riga 3 (Sbagliata)');
+  await clean(page);
+  await dialog.getByRole('button', { name: 'Importa 1 voci' }).click();
+  await dialog.getByRole('button', { name: 'Chiudi' }).last().click();
+  await expect(page.getByRole('button', { name: /Stucco veneziano/ })).toContainText('45,00/m²');
+});
+
+test('templates: what will be copied is shown before anything is created', async ({ page }) => {
+  await page.goto(`${fixture}?view=template`);
+  await clean(page);
+  const picker = page.getByRole('region', { name: 'Modelli', exact: true });
+  await picker.getByRole('button', { name: /^Bagno completo/ }).click();
+  const chosen = page.getByRole('region', { name: 'Modello Bagno completo' });
+  await expect(chosen).toContainText('Cartongesso');
+  await expect(chosen).toContainText('Cliente, numero, data e foto non vengono copiati.');
+  await chosen.getByRole('button', { name: 'Usa questo modello' }).click();
+  await expect(page.getByTestId('used')).toHaveText('Bagno completo');
+  await page.getByRole('button', { name: 'Salva il modello' }).click();
+  await expect(page.getByText('Dai un nome al modello.')).toBeVisible();
+});
