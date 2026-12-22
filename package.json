@@ -15,7 +15,8 @@
     "test:browser": "playwright test",
     "test:visual": "playwright test -c playwright.visual.config.ts",
     "release:gate": "node scripts/release-gate.mjs",
-    "test:perf": "playwright test -c playwright.perf.config.ts"
+    "test:perf": "playwright test -c playwright.perf.config.ts",
+    "perf:vitals": "node scripts/measure-web-vitals.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",

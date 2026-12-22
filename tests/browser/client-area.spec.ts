@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, type Page, type Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -189,4 +190,34 @@ test('error page is axe clean too', async ({ page }) => {
   await open(page);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await axe(page);
+});
+
+for (const [lang, button, file] of [['it', 'Scarica PDF', 'Preventivo_45.pdf'], ['en', 'Download PDF', 'Quote_45.pdf']] as const) {
+  test(`downloads the quote as PDF, engine loaded only on request (${lang})`, async ({ page }) => {
+    const requests: string[] = [];
+    page.on('request', request => requests.push(request.url()));
+    await mockApi(page, s => ({ status: 200, body: s.method === 'GET' ? { ...payload, lang } : { status: 'ok' } }));
+    await open(page);
+    const action = page.getByRole('button', { name: button });
+    await expect(action).toBeVisible();
+    expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(requests.filter(url => /jspdf|pdfService|WorkSans-\w+\.ttf/i.test(url))).toEqual([]);
+    const download = page.waitForEvent('download');
+    await action.click();
+    const saved = await download;
+    expect(saved.suggestedFilename()).toBe(file);
+    const bytes = readFileSync(await saved.path());
+    expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(bytes.length).toBeGreaterThan(5000);
+    expect(requests.some(url => url.includes('/api/translate'))).toBe(false);
+  });
+}
+
+test('a PDF that cannot be prepared is explained and can be retried', async ({ page }) => {
+  await mockApi(page, s => ({ status: 200, body: s.method === 'GET' ? payload : { status: 'ok' } }));
+  await page.route('**/assets/fonts/**', route => route.abort());
+  await open(page);
+  await page.getByRole('button', { name: 'Scarica PDF' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'PDF non riuscito' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Scarica PDF' })).toBeEnabled();
 });

@@ -139,6 +139,7 @@ function renderQuote(payload: PublicQuotePayload) {
       el('span', {}, view.headline.label),
       el('strong', {}, view.headline.amount),
       view.vatNote ? el('span', { class: 'c-meta' }, view.vatNote) : null),
+    pdfAction(payload),
     view.modules.length ? el('section', {}, el('h2', {}, t('works')),
       ...view.modules.flatMap(module => [module.title ? el('h3', {}, module.title) : null, ...richText(module.html)].filter(Boolean) as Node[])) : null,
     el('section', {}, el('h2', {}, t('detail')),
@@ -161,6 +162,25 @@ function renderQuote(payload: PublicQuotePayload) {
   show(header, doc, answer, el('footer', { class: 'c-footer' }, t('madeWith')));
   title.focus({ preventScroll: true });
   markOpened();
+}
+
+/** «Scarica PDF»: the PDF engine and fonts are downloaded only when the customer asks for them. */
+function pdfAction(payload: PublicQuotePayload) {
+  const button = el('button', { class: 'c-btn c-btn-secondary', type: 'button' }, t('downloadPdf'));
+  const status = el('p', { class: 'c-meta', role: 'status' });
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    status.textContent = t('preparingPdf');
+    try {
+      const { downloadQuotePdf } = await import('./pdf.ts');
+      await downloadQuotePdf(payload);
+      status.textContent = '';
+    } catch {
+      status.textContent = t('pdfError');
+    }
+    button.disabled = false;
+  });
+  return el('div', { class: 'c-download' }, button, status);
 }
 
 function renderAnswer(container: HTMLElement, view: QuoteView, notice?: string) {

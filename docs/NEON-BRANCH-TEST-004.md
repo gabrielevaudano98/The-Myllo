@@ -1,5 +1,7 @@
 # Prova delle migrazioni 0004–0012 su un branch Neon temporaneo (22/12/2026)
 
+**Aggiornamento: le migrazioni sono poi state applicate in produzione, vedi [Produzione](#produzione).** Il resto descrive le prove precedenti.
+
 **Esito: non ancora pronte per la produzione.** La 0006 ha un difetto bloccante: su Neon nessun allegato si può
 inserire. Il resto è passato. La produzione non è stata modificata (dopo la prova non ha né `workspaces` né
 `myllo_migrations`).
@@ -152,3 +154,11 @@ dalla 0006. Resta da verificare che il client riprovi.
 Modifiche solo sul branch: password di `the_myllo_app` rigenerata, verifica e invio email disattivati, webhook di
 Auth spento, dominio fidato `https://test-004b.example.com`, flag inviti. Branch **cancellato**; restano `main` e
 `pre-0003-20261221`. Configurazione Auth di produzione riletta prima e dopo: invariata.
+
+## Produzione
+
+- Migrazioni 0004–0012 applicate in produzione il 2026-12-22, 20:06–20:12 UTC.
+- Branch di protezione: `pre-0004-20261222`.
+- Conteggi e hash invariati.
+- RLS su tutte le tabelle.
+- Nessuna funzione `SECURITY DEFINER` eseguibile da `PUBLIC`.

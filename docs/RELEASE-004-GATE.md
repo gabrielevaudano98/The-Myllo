@@ -1,6 +1,6 @@
 # Gate di rilascio 0.0.4 (#68)
 
-**Esito al 22 dicembre 2026: NON SUPERATO.** Build provato: `ffe87f3` (PR #196). Fonte dello stato: [`release-evidence/0.0.4.json`](release-evidence/0.0.4.json); le tabelle qui sotto ne sono un'istantanea.
+**Esito al 22 dicembre 2026: NON SUPERATO.** Build provato: `ffe87f3` (PR #196); PDF cliente e misure LCP/INP sui commit successivi. Fonte dello stato: [`release-evidence/0.0.4.json`](release-evidence/0.0.4.json); le tabelle qui sotto ne sono un'istantanea.
 
 ```
 npm run release:gate -- 0.0.4                                   # legge le issue della milestone 0.0.4 da GitHub
@@ -25,14 +25,14 @@ Il gate 0.0.4 si apre solo se:
 
 | Controllo | Stato | Evidenza o motivo |
 |---|---|---|
-| Suite automatica completa (`automated-suite`) | **da fare** | In locale su ffe87f3: typecheck, lint (0 errori), npm test 864/864, build, bundle 240,1/250 KiB, test:migrations, test:compat 21/21, spec browser 0.0.4 su desktop. In CI su 8af62fb: visual verde, browser 1071 passati e 1 fallito (PWA, corretto in ffe87f3, 6/6 in locale). Manca la CI completa sul commit pubblicato |
+| Suite automatica completa (`automated-suite`) | superato | CI verde su 5db83b2; i commit successivi richiedono una nuova CI |
 | Scenari ICP nel browser (`e2e-icp-scenarios`) | superato | tests/browser/e2e-004-mount.spec.ts @ ffe87f3 (provider simulati; parti su dispositivi in devices-staging) |
 | Migrazioni 0004–0012 in locale (`migrations-local`) | superato | npm run test:migrations ALL OK @ ffe87f3 |
 | Matrice build e rollback (`build-rollback-matrix`) | superato | tests/compat-004 21/21 @ ffe87f3 |
 | Revisione di sicurezza (`security-review`) | superato | docs/SECURITY-REVIEW-004.md, tests/security-004, database/tests/security_004_*.sql @ ffe87f3; aperto A-01 (rate limit WAF), A-08 (verifica su Neon) |
 | Note di rilascio (`release-notes`) | superato | docs/RELEASE-NOTES-0.0.4.md |
 | Piano di rollback (`rollback-plan`) | superato | docs/ROLLBACK.md, tests/compat-004 |
-| Migrazioni su Neon (`neon-migrations`) | attende il proprietario | migrazioni su Neon (branch di prova, poi OK) |
+| Migrazioni su Neon (`neon-migrations`) | superato | prova su branch e produzione, [NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) |
 | Pannelli Neon, Vercel, Resend (`provider-settings`) | attende il proprietario | Neon, Vercel, Resend |
 | Testi legali e fiscali (`legal-fiscal-texts`) | attende il proprietario | consulente e commercialista |
 | Dispositivi reali e staging (`devices-staging`) | attende il proprietario | Android, iPhone, due account |
@@ -42,11 +42,10 @@ Il gate 0.0.4 si apre solo se:
 
 ## Cosa manca, oltre al proprietario
 
-- #57 C4 — PDF scaricabile dalla pagina cliente: la pagina mostra il contenuto, non offre il PDF.
-- #58 C2 — Budget LCP/INP misurati: docs/PERF-004-indice.md misura richieste e dati in Node, non LCP/INP.
-- #68 C2 — Test 0.0.3 e suite verdi in CI: visual verde in CI; unico test browser rosso su 8af62fb corretto in ffe87f3, CI da rieseguire.
+Nessun criterio resta «da fare». Da sapere prima dell’approvazione:
 
-Per ciascuno si può implementare prima del rilascio oppure il proprietario decide il rinvio (e il criterio diventa `deferred`).
+- #58 C2 — i budget sono misurati ma l’LCP non è rispettato su accesso (4,1 s) e Home al primo caricamento (8,5 s) in Fast 3G ([PERF-004-web-vitals.md](PERF-004-web-vitals.md)). Correggerlo o accettarlo è una decisione del proprietario.
+- I commit dopo 5db83b2 vanno verificati in CI.
 
 ## Criteri per issue
 
@@ -58,7 +57,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 | C2 Scadenze esatte in ora italiana, revisioni compatibili | superato | tests/lifecycle.test.mjs, tests/revisions.test.mjs @ ffe87f3 |
 | C3 Lista e Home coerenti con lo stato | superato | tests/commercial-stats.test.mjs, tests/browser/home-todo.spec.ts @ ffe87f3 |
 | C4 Stato «Pronto» e riapertura con motivo per ruoli | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
-| C5 Stati attivi in produzione (migrazione 0005) | attende il proprietario | migrazioni su Neon (branch di prova, poi OK) |
+| C5 Stati attivi in produzione (migrazione 0005) | superato | produzione, 22/12 20:06–20:12 UTC ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) «Produzione») |
 
 ### #53 I miei prezzi
 
@@ -67,7 +66,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 | C1 Inserimento rapido e ricerca; il cambio prezzo non tocca i documenti | superato | tests/catalog.test.mjs, tests/browser/catalog.spec.ts @ ffe87f3 |
 | C2 Import/export CSV del listino e disattivazione delle voci usate | superato | tests/catalog.test.mjs, tests/browser/catalog.spec.ts @ ffe87f3 |
 | C3 Materiali e listini multipli | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
-| C4 Listino attivo in produzione (migrazione 0007) | attende il proprietario | migrazioni su Neon (branch di prova, poi OK) |
+| C4 Listino attivo in produzione (migrazione 0007) | superato | produzione, 22/12 20:06–20:12 UTC ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) «Produzione») |
 
 ### #54 Modelli
 
@@ -75,7 +74,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 |---|---|---|
 | C1 Nuovo da modello e duplicazione; nessun dato del cliente copiato; moduli compatibili | superato | tests/templates.test.mjs, tests/browser/e2e-004-mount.spec.ts @ ffe87f3 |
 | C2 Modelli preimpostati per mestiere | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
-| C3 Modelli attivi in produzione (migrazione 0007) | attende il proprietario | migrazioni su Neon (branch di prova, poi OK) |
+| C3 Modelli attivi in produzione (migrazione 0007) | superato | produzione, 22/12 20:06–20:12 UTC ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) «Produzione») |
 
 ### #55 Impresa e ruoli
 
@@ -84,7 +83,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 | C1 Matrice ruoli e isolamento A/B (dati, storage, cache, export, API) in locale | superato | database/tests/security_004_isolation.sql, tests/roles-matrix.test.mjs, tests/workspace-scope.test.mjs, tests/attachments-api.test.mjs @ ffe87f3 |
 | C2 Inviti con scadenza, revoca, cambio impresa; nessun ruolo elevato dal client | superato | tests/members.test.mjs, tests/browser/invite.spec.ts, database/tests/0004_workspaces.sql @ ffe87f3 |
 | C3 Ruolo di sola lettura | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
-| C4 Migrazione dello storico verificata sui dati di produzione (0004) | attende il proprietario | migrazioni su Neon (branch di prova, poi OK) (in locale: database/tests/0004_workspaces.sql @ ffe87f3) |
+| C4 Migrazione dello storico verificata sui dati di produzione (0004) | superato | produzione, 22/12 20:06–20:12 UTC ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) «Produzione») |
 | C5 Prova con due account su dispositivi reali | attende il proprietario | dispositivi e account di prova |
 
 ### #56 Revisioni
@@ -93,7 +92,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 |---|---|---|
 | C1 Modifica dopo invio crea una nuova revisione; importi storici conservati | superato | tests/revisions.test.mjs, database/tests/0005_revisions_status.sql @ ffe87f3 |
 | C2 Numero univoco in concorrenza | superato | database/tests/0005_concurrency.sh @ ffe87f3 |
-| C3 PDF precedente identico conservato sul server | attende il proprietario | bucket Object Storage e migrazioni 0005/0006 |
+| C3 PDF precedente identico conservato sul server | attende il proprietario | bucket Object Storage (migrazioni 0005/0006 in produzione) |
 | C4 Differenze tra revisioni e formato anno/numero | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
 ### #57 Area cliente
@@ -103,7 +102,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 | C1 Link non enumerabile, scadenza, revoca e revisione superata lato server; dati limitati | superato | tests/public-quote.test.mjs, database/tests/0008_client_area.sql, database/tests/security_004_public.sql @ ffe87f3 |
 | C2 Accetta, rifiuta, domanda con consenso e orario; nessuna promessa di firma | superato | tests/browser/client-area.spec.ts @ ffe87f3 |
 | C3 Revoca del link, «Aperto il» ed elenco delle risposte nell’app | superato | tests/client-link.test.mjs, tests/browser/client-link.spec.ts @ 87f701e |
-| C4 PDF scaricabile dalla pagina cliente | **da fare** | la pagina mostra il contenuto, non offre il PDF: l’app non salva ancora il PDF della revisione (`pdf_object_key` sempre vuoto); servono caricamento del PDF all’invio e URL firmato da `api/public-quote` |
+| C4 PDF scaricabile dalla pagina cliente | superato | tests/public-pdf.test.mjs, tests/browser/client-area.spec.ts @ 4c60995; il PDF nasce nel browser dai soli dati della pagina: senza indirizzo del cliente, luogo dei lavori e foto, testi dell’impresa non tradotti |
 | C5 Testi di accettazione e informativa, ruolo myllo_public, variabili, limite WAF | attende il proprietario | legale, Neon, Vercel |
 | C6 Firma col dito | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
@@ -112,9 +111,9 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 1.000 clienti / 10.000 preventivi senza caricare tutti i JSON; ricerca e offline | superato | tests/quote-index.test.mjs, database/tests/0010_quote_index.sql @ ffe87f3 |
-| C2 Budget LCP/INP misurati | **da fare** | docs/PERF-004-indice.md misura richieste e dati in Node, non LCP/INP |
+| C2 Budget LCP/INP misurati | superato | [PERF-004-web-vitals.md](PERF-004-web-vitals.md) @ b223b9e: misurati; **LCP oltre il budget su accesso e Home**, INP nei limiti |
 | C3 QuoteSummary nelle liste (58b) e cache con sfratto | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
-| C4 Indice attivo in produzione (migrazione 0010) | attende il proprietario | migrazioni su Neon (branch di prova, poi OK) |
+| C4 Indice attivo in produzione (migrazione 0010) | superato | produzione, 22/12 20:06–20:12 UTC ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) «Produzione») |
 
 ### #59 Prezzi e IVA
 
@@ -130,7 +129,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 Webhook duplicato o fuori ordine, rimbalzo, timeout; nessun dato personale nei log; Reply-To aziendale | superato | tests/resend-webhook.test.mjs, tests/send-quote-email.test.mjs, tests/delivery-timeline.test.mjs, database/tests/0009_delivery_events.sql @ ffe87f3 |
-| C2 Mittente verificato, tracciamento disattivato, eventi webhook | attende il proprietario | pannello Resend e migrazione 0009 |
+| C2 Mittente verificato, tracciamento disattivato, eventi webhook | attende il proprietario | pannello Resend (migrazione 0009 in produzione) |
 | C3 Preferenze di notifica e verifica del Reply-To con codice | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
 ### #61 Foto e allegati
@@ -139,7 +138,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 |---|---|---|
 | C1 Accesso tra imprese negato; formato e dimensione; rete interrotta; nessuna foto locale persa; PDF | superato | tests/attachments-api.test.mjs, tests/attachments-queue.test.mjs, tests/attachments-migration.test.mjs, tests/browser/attachments.spec.ts @ ffe87f3 |
 | C2 Bucket privato, CORS, credenziali e prova di sincronizzazione tra due dispositivi | attende il proprietario | Neon Object Storage, Vercel, dispositivi |
-| C3 Cancellazione dei file eliminati dal server | superato | tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql @ 87f701e (storage simulato; in produzione servono migrazione 0012 e variabili) |
+| C3 Cancellazione dei file eliminati dal server | superato | tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql @ 87f701e (storage simulato; in produzione servono le variabili; migrazione 0012 applicata) |
 | C4 Planimetrie PDF e galleria prima/dopo | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
 ### #62 Luogo dei lavori
@@ -156,7 +155,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 | C1 Inventario dei flussi, export e chiusura account | superato | tests/import-export.test.mjs, database/tests/0012_export_delete.sql @ ffe87f3 |
 | C2 Restore provato su ambiente isolato con RPO/RTO reali | attende il proprietario | OK del proprietario e branch Neon |
 | C3 Informativa, DPA, retention | attende il proprietario | consulente |
-| C4 Cancellazione di allegati e dati derivati | superato | tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql @ 87f701e (storage simulato; in produzione servono migrazione 0012 e variabili) |
+| C4 Cancellazione di allegati e dati derivati | superato | tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql @ 87f701e (storage simulato; in produzione servono le variabili; migrazione 0012 applicata) |
 
 ### #64 Promemoria
 
@@ -164,7 +163,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 |---|---|---|
 | C1 Promemoria senza duplicati, date corrette con ora legale, scaduti visibili, .ics | superato | tests/follow-up.test.mjs, tests/browser/home-todo.spec.ts, database/tests/0011_follow_up.sql @ ffe87f3 |
 | C2 Attività, assegnatari, notifiche push e digest | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
-| C3 Promemoria attivi in produzione (migrazione 0011) | attende il proprietario | migrazioni su Neon (branch di prova, poi OK) |
+| C3 Promemoria attivi in produzione (migrazione 0011) | superato | produzione, 22/12 20:06–20:12 UTC ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) «Produzione») |
 
 ### #65 Import/export
 
@@ -174,7 +173,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 | C2 Export autorizzato e registrato | superato | tests/import-export.test.mjs @ ffe87f3 |
 | C3 Zip dei PDF | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 | C4 «Scegli dalla rubrica» dove il telefono lo consente | attende il proprietario | prova su un telefono Android reale (in locale: src/pages/ImportExportScreen.tsx, tests/browser/import-export.spec.ts (nascosto dove non supportato) @ ffe87f3) |
-| C5 Export registrato in produzione (migrazione 0012) | attende il proprietario | migrazioni su Neon (branch di prova, poi OK) |
+| C5 Export registrato in produzione (migrazione 0012) | superato | produzione, 22/12 20:06–20:12 UTC ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) «Produzione») |
 
 ### #66 Numeri in Home
 
@@ -195,7 +194,7 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 Note di rilascio e procedura di rollback provata in locale | superato | docs/RELEASE-NOTES-0.0.4.md, tests/compat-004 @ ffe87f3 |
-| C2 Test 0.0.3 e suite verdi in CI | **da fare** | visual verde in CI; unico test browser rosso su 8af62fb corretto in ffe87f3, CI da rieseguire |
+| C2 Test 0.0.3 e suite verdi in CI | superato | CI verde su 5db83b2 |
 | C3 Demo su staging con dati fittizi e scenari su dispositivi | attende il proprietario | dispositivi e staging |
 | C4 Versione 0.0.4 in UI e approvazione | attende il proprietario | proprietario |
 
@@ -235,15 +234,15 @@ Per ciascuno si può implementare prima del rilascio oppure il proprietario deci
 
 ## Limiti delle evidenze
 
-- I test browser usano provider simulati; i test DB un PostgreSQL 16 locale senza Data API né JWT. Nessuna migrazione è stata applicata a Neon.
+- I test browser usano provider simulati; i test DB un PostgreSQL 16 locale senza Data API né JWT. Data API e JWT reali solo nella prova su branch Neon ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md)).
 - Sicurezza: restano aperti A-01 (limite di richieste davanti all'area cliente) e A-08 (verifica su un branch Neon reale), vedi [SECURITY-REVIEW-004.md](SECURITY-REVIEW-004.md).
 - La durata «preventivo semplice sotto i 5 minuti» del piano non è stata misurata con persone.
 
 ## Ordine per aprire il gate
 
 1. CI verde sul commit pubblicato.
-2. Decisioni del proprietario su 0.0.3.1 e sui criteri «da fare».
-3. Testi, variabili e pannelli; prova delle migrazioni su branch Neon, poi produzione una alla volta ([MIGRATION-RUNBOOK-004.md](MIGRATION-RUNBOOK-004.md)).
+2. Decisioni del proprietario su 0.0.3.1 e sull’LCP di accesso e Home.
+3. Testi, variabili e pannelli (le migrazioni 0004–0012 sono in produzione).
 4. Scenari su dispositivi e prova di ripristino.
 5. `package.json` a 0.0.4, chiusura delle issue verificate, approvazione finale.
 

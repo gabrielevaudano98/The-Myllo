@@ -65,7 +65,8 @@ function payload() {
 
 async function renderPage() {
   const compiled = await build({
-    entryPoints: ['src/public/main.ts'], bundle: true, write: false, format: 'esm', platform: 'neutral',
+    entryPoints: ['src/public/main.ts'], bundle: true, external: ['./pdf.ts'], // lazy PDF engine, not under test here
+    write: false, format: 'esm', platform: 'neutral',
     plugins: [{ name: 'css', setup(b) { b.onLoad({ filter: /\.css$/ }, () => ({ contents: '', loader: 'js' })); } }],
   });
   const app = new Element('main');
@@ -156,7 +157,8 @@ test('client page sources: no HTML sinks, inert parsing only, strict CSP, token 
 test('client page: a malformed percent-escape in the fragment does not break the page', async () => {
   // decodeURIComponent('%E0%A4%A') throws URIError: the page must show «link not valid», not a blank screen.
   const compiled = await build({
-    entryPoints: ['src/public/main.ts'], bundle: true, write: false, format: 'esm', platform: 'neutral',
+    entryPoints: ['src/public/main.ts'], bundle: true, external: ['./pdf.ts'], // lazy PDF engine, not under test here
+    write: false, format: 'esm', platform: 'neutral',
     plugins: [{ name: 'css', setup(b) { b.onLoad({ filter: /\.css$/ }, () => ({ contents: '', loader: 'js' })); } }],
   });
   const app = new Element('main');

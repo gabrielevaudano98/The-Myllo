@@ -149,3 +149,4 @@ textarea.c-input { min-height: 6rem; resize: vertical; }
 .c-message p { margin-top: var(--space-3); }
 .c-message .c-btn { margin-top: var(--space-4); }
 .c-footer { text-align: center; color: var(--color-ink-muted); font-size: var(--text-caption); padding: var(--space-4) 0; }
+.c-download { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }

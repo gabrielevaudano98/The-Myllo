@@ -19,6 +19,7 @@ Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono
 ### Mandarlo al cliente
 - Tre pulsanti: **WhatsApp**, **Copia link**, **Email**.
 - Il link apre una pagina leggibile sul telefono, senza registrazione: il cliente può accettare, rifiutare o fare una domanda. Non è una firma digitale qualificata.
+- Dalla pagina il cliente può scaricare il PDF: non contiene il suo indirizzo, il luogo dei lavori né le foto, e i tuoi testi non vengono tradotti.
 - Le email partono con il nome della tua impresa e le risposte arrivano a te. Vedi se l'email è stata consegnata o no, e puoi correggere l'indirizzo e reinviare.
 
 ### I miei prezzi e modelli
@@ -50,7 +51,6 @@ Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono
 ## Cosa non c'è ancora
 
 - Le domande del cliente ti arrivano su WhatsApp, telefono o email e nell'app le vedi nel riepilogo del preventivo; non c'è un avviso automatico delle risposte.
-- La pagina del cliente non offre il download del PDF.
 - La cancellazione automatica dei file eliminati dal server non è attiva ([RETENTION.md](RETENTION.md) §3).
 - Rimandato: passkey (#184), scheda cantiere, sola lettura, conversione e andamento, notifiche push, traduzione dell'interfaccia, prova di carico.
 
