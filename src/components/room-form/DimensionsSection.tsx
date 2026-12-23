@@ -1,11 +1,12 @@
-import React from 'react';
-import { DoorOpen, RectangleHorizontal, Trash2 } from 'lucide-react';
-import { Button, IconButton, SegmentedControl } from '../../../components/ui';
+import React, { useState } from 'react';
+import { ChevronDown, Minus, Plus, Trash2 } from 'lucide-react';
+import { IconButton, SegmentedControl } from '../../../components/ui';
 import { NumberField } from '../../../components/ui/NumberInput';
 import { Dimensions, Opening, SurfaceType } from '../../../types';
 import type { CalculationMode } from '../../hooks/useRoomFormLogic';
 import { openingArea, openingFieldKey, type MeasureField } from '../../utils/roomMeasures';
-import { formatMeasure, newOpening, OPENING_DEFAULTS, type measureBreakdown } from '../../domain/roomMeasurements';
+import { formatMeasure, OPENING_DEFAULTS, type measureBreakdown } from '../../domain/roomMeasurements';
+import { addOneOpening, openingCount, removeOneOpening } from '../../domain/openingCounts';
 
 interface DimensionsSectionProps {
   calcMode: CalculationMode;
@@ -30,11 +31,6 @@ const SURFACES: { value: SurfaceType; label: string }[] = [
   { value: SurfaceType.CEILING, label: 'Soffitto' },
 ];
 
-const MODES: { value: CalculationMode; label: string }[] = [
-  { value: 'auto', label: 'Misure stanza' },
-  { value: 'manual', label: 'm² già calcolati' },
-];
-
 export const measureFieldId = (field: MeasureField) => `measure-${field.replace(/:/g, '-')}`;
 
 const newId = () => Math.random().toString(36).slice(2, 11);
@@ -55,8 +51,26 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
   const labels = openingLabels(openings);
   const setOpening = (id: string, patch: Partial<Opening>) =>
     setDims({ ...dims, openings: openings.map(item => (item.id === id ? { ...item, ...patch } : item)) });
-  const addOpening = (kind: Opening['kind']) => setDims({ ...dims, openings: [...openings, newOpening(kind, newId())] });
   const removeOpening = (id: string) => setDims({ ...dims, openings: openings.filter(item => item.id !== id) });
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  // A field to fix is never hidden.
+  const openingError = Object.keys(errors).some(field => field.startsWith('opening:'));
+
+  const counter = (kind: 'door' | 'window', label: string, one: string) => {
+    const count = openingCount(openings, kind);
+    return (
+      <div className="room-counter" role="group" aria-label={label}>
+        <span className="room-counter__label" aria-hidden="true">{label}</span>
+        <span className="room-counter__controls">
+          <IconButton label={`Togli ${one}`} variant="outline" icon={<Minus size={18} />} disabled={!openings.some(item => item.kind === kind)}
+            onClick={() => setDims({ ...dims, openings: removeOneOpening(openings, kind) })} />
+          <output className="room-counter__value" aria-label={`Numero ${label.toLocaleLowerCase('it-IT')}`}>{count}</output>
+          <IconButton label={`Aggiungi ${one}`} variant="outline" icon={<Plus size={18} />}
+            onClick={() => setDims({ ...dims, openings: addOneOpening(openings, kind, newId()) })} />
+        </span>
+      </div>
+    );
+  };
 
   const measure = (field: 'length' | 'width' | 'height', label: string, hint?: string) => (
     <NumberField id={measureFieldId(field)} label={label} unit="m" unitName="in metri" hint={hint}
@@ -66,18 +80,16 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
 
   return (
     <section className="room-section" aria-labelledby="room-measures-title">
-      <h2 id="room-measures-title" className="room-section__title">Misure</h2>
-      <SegmentedControl label="Superfici da trattare" options={SURFACES} value={surfaceType} onChange={setSurfaceType} />
-      <SegmentedControl label="Come inserisci le misure" options={MODES} value={calcMode} onChange={setCalcMode} />
+      <h2 id="room-measures-title" className="sr-only">Misure</h2>
 
       {calcMode === 'auto' ? (
-        <div className="room-measures">
+        <div className={`room-measures ${hasWalls ? '' : 'room-measures--two'}`}>
           {measure('length', 'Lunghezza')}
           {measure('width', 'Larghezza')}
           {hasWalls && measure('height', 'Altezza')}
         </div>
       ) : (
-        <div className="room-measures room-measures--manual">
+        <div className="room-measures room-measures--two">
           {hasWalls && <NumberField id={measureFieldId('manualWalls')} label="Superficie pareti" unit="m²" unitName="in metri quadrati"
             hint="Al netto di porte e finestre" value={manualWalls} emptyValue={NaN} showZero error={errors.manualWalls}
             onBlur={() => onTouch('manualWalls')} onChange={setManualWalls} />}
@@ -87,13 +99,25 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
         </div>
       )}
 
+      <SegmentedControl label="Superfici da trattare" hideLabel options={SURFACES} value={surfaceType} onChange={setSurfaceType} />
+      <button type="button" className="room-link" onClick={() => setCalcMode(calcMode === 'auto' ? 'manual' : 'auto')}>
+        {calcMode === 'auto' ? 'Ho già i m²' : 'Calcola dalle misure'}
+      </button>
+
       {calcMode === 'auto' && hasWalls && (
         <div className="room-openings" role="group" aria-labelledby="room-openings-title">
-          <div className="room-openings__head">
-            <h3 id="room-openings-title" className="room-subtitle">Porte e finestre <span className="room-optional">(facoltative)</span></h3>
-            <p className="room-hint">Le aperture vengono tolte dalla superficie delle pareti</p>
+          <h3 id="room-openings-title" className="sr-only" tabIndex={-1}>Porte e finestre</h3>
+          <div className="room-counters">
+            {counter('door', 'Porte', 'porta')}
+            {counter('window', 'Finestre', 'finestra')}
           </div>
-          {openings.length > 0 && <ul className="room-openings__list">
+          {openings.length > 0 && <>
+            <button type="button" className="room-link" aria-expanded={detailsOpen || openingError} aria-controls="room-openings-sizes"
+              onClick={() => setDetailsOpen(value => !value)}>
+              Misure particolari <ChevronDown size={16} aria-hidden />
+            </button>
+            <div id="room-openings-sizes" hidden={!(detailsOpen || openingError)}>
+          <ul className="room-openings__list">
             {openings.map((item, index) => {
               const label = labels[index];
               const area = openingArea(item);
@@ -117,32 +141,32 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
                 </div>
               </li>;
             })}
-          </ul>}
+          </ul>
+            </div>
+          </>}
           {errors.openings && <p className="room-error" role="alert">{errors.openings}</p>}
-          <div className="room-openings__add">
-            <Button variant="outline" iconStart={<DoorOpen size={18} />} onClick={() => addOpening('door')}>Aggiungi porta</Button>
-            <Button variant="outline" iconStart={<RectangleHorizontal size={18} />} onClick={() => addOpening('window')}>Aggiungi finestra</Button>
-          </div>
         </div>
       )}
 
-      <div className="room-calc" aria-labelledby="room-calc-title">
-        <h3 id="room-calc-title" className="sr-only">Calcolo della superficie</h3>
-        {breakdown.lines.length > 0 && <dl className="room-calc__lines">
-          {breakdown.lines.map(line => (
-            <div key={line.id} className={`room-calc__line ${line.deduction ? 'is-deduction' : ''} ${line.id === 'perimeter' ? 'is-reference' : ''}`}>
-              <dt>{line.label}</dt>
-              <dd className="room-calc__formula">{line.formula ?? ''}</dd>
-              <dd className="room-calc__value">{line.value}</dd>
-            </div>
-          ))}
-        </dl>}
+      <div className="room-calc">
         <p className="room-calc__total" role="status">
           <span>Superficie da trattare</span>
           {breakdown.complete
             ? <strong>{formatMeasure(breakdown.totalArea, 'm²')}</strong>
             : <span className="room-calc__pending">Completa le misure</span>}
         </p>
+        {breakdown.lines.length > 0 && <details className="room-calc__details">
+          <summary>Vedi il calcolo</summary>
+          <dl className="room-calc__lines">
+            {breakdown.lines.map(line => (
+              <div key={line.id} className={`room-calc__line ${line.deduction ? 'is-deduction' : ''} ${line.id === 'perimeter' ? 'is-reference' : ''}`}>
+                <dt>{line.label}</dt>
+                <dd className="room-calc__formula">{line.formula ?? ''}</dd>
+                <dd className="room-calc__value">{line.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>}
       </div>
     </section>
   );

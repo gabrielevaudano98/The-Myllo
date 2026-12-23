@@ -2,6 +2,7 @@ import React from 'react';
 import { WorkItem } from '../../types';
 import { QuoteWorkItems } from './QuoteWorkItems';
 import type { RowCatalog } from '../hooks/useQuoteCatalog';
+import { OTHER_WORKS } from '../domain/commonWorks';
 
 interface Props {
   workItems?: WorkItem[];
@@ -18,7 +19,7 @@ export const GenericEditor: React.FC<Props> = ({ workItems = [], setWorkItems, c
     setWorkItems(workItems.map(item => (item.id === id ? { ...item, ...patch } : item)));
   const removeItem = (id: string) => setWorkItems(workItems.filter(item => item.id !== id));
   return <QuoteWorkItems workItems={workItems} showContext onAdd={addItem} onChange={updateItem} onRemove={removeItem}
-    catalog={catalog} onAddRow={row => setWorkItems([...workItems, { title: '', ...row, id: newId() }])} />;
+    catalog={catalog} suggestions={OTHER_WORKS} onAddRow={row => setWorkItems([...workItems, { title: '', ...row, id: newId() }])} />;
 };
 
 export default GenericEditor;

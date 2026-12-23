@@ -57,11 +57,11 @@ test('two items added quickly with slow storage are both kept with the right tot
   await page.goto('/tests/visual/quote.html?rows=empty&type=generic&slow=1');
   await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   for (let i = 1; i <= 2; i++) {
-    await page.getByRole('button', { name: 'Aggiungi voce' }).click();
-    await page.getByRole('textbox', { name: `Descrizione voce ${i}` }).fill(`Voce ${i}`);
-    await page.getByRole('radiogroup', { name: `Unità di addebito voce ${i}` }).getByRole('radio', { name: 'Pezzi' }).click();
-    await page.getByRole('textbox', { name: `Prezzo unitario (€) voce ${i}` }).fill(String(10 * i));
-    await page.getByRole('textbox', { name: `Quantità voce ${i}` }).fill('1');
+    await page.getByRole('button', { name: 'Aggiungi lavorazione' }).click();
+    await page.getByRole('textbox', { name: `Descrizione lavorazione ${i}` }).fill(`Voce ${i}`);
+    await page.getByRole('radiogroup', { name: `Unità di addebito lavorazione ${i}` }).getByRole('radio', { name: 'Pezzi' }).click();
+    await page.getByRole('textbox', { name: `Prezzo (€) lavorazione ${i}` }).fill(String(10 * i));
+    await page.getByRole('textbox', { name: `Quantità lavorazione ${i}` }).fill('1');
   }
   await page.getByRole('textbox', { name: /Sconto/ }).fill('5');
   await expect(page.locator('.quote-total strong')).toHaveText('25,00 €');

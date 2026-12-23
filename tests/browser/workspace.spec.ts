@@ -71,7 +71,7 @@ test('quote draft, editable rows, save failure retry, real synthetic PDF', async
   // Module drafts and the leave guard are covered in quote-modules.spec (modules are in step 3 since #44).
   await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   await expect(page.getByRole('heading', { name: 'Lavorazioni' })).toBeVisible();
-  await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
+  await page.getByRole('button', { name: /Modifica lavorazione 1:/ }).click();
   await page.getByRole('textbox', { name: 'Quantità' }).fill('2,5');
   await expect(page.getByText('62,50 €').first()).toBeVisible();
   await assertNoHorizontalOverflow(page);

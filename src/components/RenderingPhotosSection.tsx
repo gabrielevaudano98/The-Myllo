@@ -9,6 +9,7 @@ import toast from 'react-hot-toast';
 import { compressImage } from '../utils/imageCompressor';
 import { checkPhotoFile, uploadSummary, type FileOutcome, type PhotoCommand } from '../domain/photoCommands';
 import { logger } from '../services/logger';
+import '../styles/attachments.css';
 
 interface RenderingPhotosSectionProps {
   photos: RenderingPhoto[];
@@ -25,7 +26,7 @@ export const RenderingPhotosSection: React.FC<RenderingPhotosSectionProps> = pro
   const { active, userId } = useStorageActive(props.photos.some(photo => photo.attachmentId));
   if (!active || !userId || !props.documentId) return <LocalPhotosSection {...props} />;
   return (
-    <Card title="Foto e allegati" headingLevel={3} className="quote-photos" description="Foto del cantiere o rendering da allegare al PDF (facoltative)">
+    <Card title="Foto e allegati" headingLevel={3} className="quote-photos" description="Facoltative: foto del cantiere o rendering">
       <Suspense fallback={<p className="quote-muted" role="status">Carico le foto…</p>}>
         <PhotoAttachments key={props.documentId} kind="rendering" captionKey="description" photos={props.photos} quoteId={props.documentId} userId={userId}
           onUpdate={apply => props.onCommand({ type: 'update', apply }, new Set())} />
@@ -94,7 +95,7 @@ const LocalPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ photos, onC
   const busy = uploads > 0;
   return (
     <Card title="Foto e allegati" headingLevel={3} className="quote-photos"
-      description={photos.length ? `${photos.length} ${photos.length === 1 ? 'immagine allegata' : 'immagini allegate'} al PDF` : 'Foto del cantiere o rendering da allegare al PDF (facoltative)'}>
+      description={photos.length ? `${photos.length} ${photos.length === 1 ? 'immagine' : 'immagini'} nel PDF` : 'Facoltative: foto del cantiere o rendering per il PDF'}>
       {photos.length > 0 && (
         <ul className="quote-photos__list">
           {photos.map((photo, index) => (
@@ -118,7 +119,7 @@ const LocalPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ photos, onC
           <span>{busy ? 'Elaborazione…' : photos.length ? 'Aggiungi altre foto' : 'Aggiungi foto'}</span>
           <input type="file" multiple accept="image/*" className="sr-only" aria-label="Aggiungi foto o rendering" onChange={handlePhotoUpload} />
         </label>
-        <p className="quote-muted">{busy ? 'Puoi aggiungerne altre nel frattempo' : 'Fino a 8 MB per immagine, ottimizzate automaticamente'}</p>
+        <p className="quote-muted">{busy ? 'Puoi aggiungerne altre nel frattempo' : 'Fino a 8 MB ciascuna'}</p>
       </div>
     </Card>
   );

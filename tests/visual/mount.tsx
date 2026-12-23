@@ -8,6 +8,7 @@
 //   ?link=1      with commerce: customer page on, profile complete, agreement accepted, private customer
 //   ?nophone=1   client without telephone
 //   ?interni=1   interior quote with one room and the room form · ?storage=1 photo storage known active
+//   ?esterni=1   exterior quote with the measured surface and ?rows=N work rows
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'react-hot-toast';
@@ -54,6 +55,7 @@ const initial: Quote = priced({
   rooms: [], totalCost: 0, discount: 0, customModules: [], workItems: rows(), pdfLanguage: 'it',
   ...(params.has('link') ? { clientKind: 'consumer' as const } : {}),
   ...(params.has('forfettario') ? { pricing: { vat: { mode: 'forfettario' as const } } } : {}),
+  ...(params.has('esterni') ? { type: QuoteType.ESTERNI, externalArea: Number(params.get('area') ?? 0) } : {}),
   ...(params.has('interni') ? { type: QuoteType.INTERNI, rooms: [room], workItems: undefined } : {}),
 });
 
@@ -96,7 +98,7 @@ function Fixture() {
       })}</output>
       <QuoteEditor selectedQuote={quote} selectedClientInfo={client} companySettings={settings} onBack={() => {}}
         editingRoomId={editing} isRoomFormActive={!!editing} onAddRoom={() => setEditing('new')} onEditRoom={item => setEditing(item.id)} onCancelRoom={() => setEditing(null)}
-        onSaveRoom={updated => { setQuote(updated); setEditing(null); return true; }} rememberStep={false}
+        onSaveRoom={(updated, options) => { setQuote(updated); if (options?.close !== false) setEditing(null); return true; }} rememberStep={false}
         onUpdateQuote={async updated => { setQuote(updated); return true; }} />
     </main>
     <Toaster />
