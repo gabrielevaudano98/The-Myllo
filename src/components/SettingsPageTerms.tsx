@@ -27,7 +27,7 @@ export function TermsFields({ value, onChange, error }: TermsFieldsProps) {
   const rate = value?.vat.mode === 'rate' && [22, 10, 4].includes(value.vat.ratePct) ? String(value.vat.ratePct) as Rate : '22';
   return <>
     <Select id="settings-pricingDefaults" label="IVA dei nuovi preventivi" value={mode} error={error}
-      hint="Puoi sempre cambiarla nel singolo preventivo. L’aliquota la scegli tu."
+      hint={value ? 'L’aliquota la scegli tu.' : 'Scegli come indicarla per impostare anche validità e acconto.'}
       onChange={event => setMode(event.target.value as Mode)}
       options={[
         { value: 'off', label: 'Non indicarla (prezzi IVA esclusa)' },
@@ -40,9 +40,9 @@ export function TermsFields({ value, onChange, error }: TermsFieldsProps) {
     {value?.vat.mode === 'forfettario' && <TextAreaField label="Dicitura sul preventivo" rows={3} hint={FORFETTARIO_REVIEW_HINT}
       value={value.vat.note ?? FORFETTARIO_DEFAULT_NOTE} onChange={event => set({ vat: { mode: 'forfettario', note: event.target.value } })} />}
     {value && <div className="settings-fields">
-      <NumberField label="Validità dell’offerta" unit="giorni" unitName="in giorni" optional emptyValue={Number.NaN}
+      <NumberField id="settings-validityDays" label="Validità dell’offerta" unit="giorni" unitName="in giorni" optional emptyValue={Number.NaN}
         value={value.validityDays ?? Number.NaN} onChange={days => set({ validityDays: Number.isFinite(days) ? Math.round(days) : undefined })} />
-      <NumberField label="Acconto alla conferma" unit="%" unitName="per cento" optional emptyValue={Number.NaN}
+      <NumberField id="settings-depositPct" label="Acconto alla conferma" unit="%" unitName="per cento" optional emptyValue={Number.NaN}
         value={value.payment?.depositPct ?? Number.NaN}
         onChange={pct => set({ payment: Number.isFinite(pct) ? { ...value.payment, depositPct: pct } : value.payment?.depositLabel || value.payment?.balanceLabel ? { ...value.payment, depositPct: undefined } : undefined })} />
     </div>}

@@ -55,3 +55,8 @@ test('search: accents, everyday words, several words; names before synonyms', ()
   assert.equal(searchSettings(index(), 'logo')[0].target, 'settings-logo');
   assert.equal(titles('iva')[0], 'IVA, validità e acconto');
 });
+
+test('every field reached by the search has its own target', () => {
+  assert.equal(searchSettings(index(), 'caparra')[0].target, 'settings-depositPct');
+  assert.equal(searchSettings(index(), 'scadenza')[0].target, 'settings-validityDays');
+});

@@ -65,6 +65,17 @@ test('search finds fields by everyday words and leads to the field', async ({ pa
   await expect(site).toBeFocused();
   await expect(site).toBeInViewport({ ratio: 1 });
 
+  // Validity and deposit show up after the VAT choice: the search leads to it, then to the field itself.
+  await back(page).click();
+  await search(page).fill('acconto alla');
+  await search(page).press('Enter');
+  const vat = page.getByRole('combobox', { name: /IVA dei nuovi preventivi/ });
+  await expect(vat).toBeFocused();
+  await expect(page.getByText('Scegli come indicarla per impostare anche validità e acconto.')).toBeVisible();
+  await vat.selectOption('esclusa');
+  await expect(page.locator('#settings-depositPct')).toBeVisible();
+  await page.getByRole('button', { name: 'Scarta' }).click();
+
   await back(page).click();
   await search(page).fill('metodi');
   await results.getByRole('link').first().click();
