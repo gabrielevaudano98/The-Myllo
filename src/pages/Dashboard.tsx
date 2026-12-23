@@ -108,7 +108,9 @@ const ClientArchive: React.FC<DashboardProps> = ({
   }, [viewKey]);
 
   const { data } = useCommercialActions({ commercial });
-  const situations = useMemo(() => clientSituations(clients ?? filteredClients, data), [clients, filteredClients, data]);
+  // From the whole archive: typing in the search must not rebuild them (rows are memoized).
+  const everyone = clients ?? filteredClients;
+  const situations = useMemo(() => clientSituations(everyone, data), [everyone, data]);
   const [chosen, setChosen] = useState<ClientFilter>(() => {
     const saved = readView(viewKey).clientFilter;
     return isClientFilter(saved) ? saved : 'all';

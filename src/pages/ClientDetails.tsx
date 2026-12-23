@@ -148,7 +148,9 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
       </div>
 
       <OutcomeDialog target={outcomeFor} onClose={() => setOutcomeFor(null)} onConfirm={mark} />
-      <FollowUpDialog target={remindFor} onClose={() => setRemindFor(null)} onPick={(quoteId, on) => remind(quoteId, on, step === 'call')} />
+      <FollowUpDialog target={remindFor} onClose={() => setRemindFor(null)}
+        // Moving an existing reminder counts as «Rimanda».
+        onPick={(quoteId, on) => remind(quoteId, on, !!data?.records.get(quoteId)?.followUpOn)} />
       <NewQuoteDialog open={creating} onClose={() => setCreating(false)} fixedClient={{ id: info.id, name: info.name }}
         onCreate={async (_target, type, subject, template) => { await onCreateQuote(type, subject, template); setCreating(false); }} />
     </div>
