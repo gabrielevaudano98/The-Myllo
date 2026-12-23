@@ -32,6 +32,7 @@ const output = await build({
       "export * as db from './src/services/db.ts';",
       "export * as localStore from './src/services/localStore.ts';",
       "export * as ops from './src/services/outbox/revisionOps.ts';",
+      "export * as shareOps from './src/services/outbox/shareOps.ts';",
       "export * as remote from './src/services/remote/revisions.ts';",
       "export * as snap from './src/domain/revisionSnapshot.ts';",
       "export * as registry from './src/services/outbox/registry.ts';",
@@ -179,6 +180,54 @@ test('offline finalize: the snapshot that left the device is recorded even thoug
   const again = await remote.recordRevision(payload);
   assert.equal(again.replayed, true);
   assert.equal(server.tables.quote_revisions.length, 1);
+  await app.setUserScope(undefined);
+});
+
+test('a refused link ends as refused: it never blocks later changes or a new link of the same quote', async () => {
+  const scope = await open();
+  const { shareOps } = app;
+  const quote = await localQuote(scope, 'q1');
+  const created = [];
+  let refuse = 'MYLLO_COMPANY_INCOMPLETE';
+  const original = globalThis.__revDataApi.rpc;
+  globalThis.__revDataApi.rpc = async (name, args) => {
+    if (name !== 'myllo_create_share') return original(name, args);
+    if (refuse) return { data: null, error: { code: refuse === 'MYLLO_INVALID_SHARE' ? '22023' : 'MY409', message: refuse }, status: 400 };
+    created.push(args.p_share_id);
+    return { data: { id: args.p_share_id, revision_id: args.p_revision_id, quote_id: 'q1', expires_at: '2027-01-15T23:00:00Z', replayed: false }, error: null, status: 200 };
+  };
+  const send = async () => {
+    const { payload } = await ops.stageFinalizeQuote({ id: uuid(), quote, client, company, channel: 'link', sentAt: '2026-12-20T08:00:00.000Z' }, scope);
+    const shareId = uuid();
+    await shareOps.stageShare({ shareId, quoteId: 'q1', revisionId: payload.id, tokenHash: 'a'.repeat(64) }, scope);
+    return shareId;
+  };
+  try {
+    navigator.onLine = false;
+    const first = await send();
+    assert.deepEqual(await shareOps.shareActivation(first, scope), { state: 'pending' });
+    navigator.onLine = true;
+    assert.equal(await app.processQueue(scope), 'confirmed');
+    assert.deepEqual(await shareOps.waitForShare(first, scope), { state: 'refused', code: 'MYLLO_COMPANY_INCOMPLETE' });
+    assert.equal((await app.queueStatus(scope)).count, 0, 'nothing left behind');
+
+    refuse = null;
+    const second = await send();
+    assert.equal(await app.processQueue(scope), 'confirmed');
+    assert.deepEqual(await shareOps.waitForShare(second, scope), { state: 'active' });
+    assert.deepEqual(created, [second]);
+
+    // Entry blocked by an earlier build: released once, then it ends as refused.
+    refuse = 'MYLLO_INVALID_SHARE';
+    const third = await send();
+    await app.processQueue(scope);
+    assert.equal((await app.queueStatus(scope)).blocked, 1);
+    refuse = 'MYLLO_CLIENT_KIND_REQUIRED';
+    assert.equal(await shareOps.releaseBlockedShares(scope), 1);
+    assert.equal(await app.processQueue(scope), 'confirmed');
+    assert.deepEqual(await shareOps.shareActivation(third, scope), { state: 'refused', code: 'MYLLO_CLIENT_KIND_REQUIRED' });
+    assert.equal((await app.queueStatus(scope)).count, 0);
+  } finally { globalThis.__revDataApi.rpc = original; navigator.onLine = true; }
   await app.setUserScope(undefined);
 });
 

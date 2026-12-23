@@ -17,6 +17,8 @@ const codeOf = (error: unknown): unknown => (error as { code?: unknown } | null)
 const messageOf = (error: unknown): string => String((error as { message?: unknown } | null)?.message ?? '');
 export const isShareSuperseded = (error: unknown) => codeOf(error) === SHARE_REFUSED_CODE && messageOf(error) === 'MYLLO_REVISION_SUPERSEDED';
 export const isOfferExpired = (error: unknown) => codeOf(error) === SHARE_REFUSED_CODE && messageOf(error) === 'MYLLO_OFFER_EXPIRED';
+/** The server refused this link for good (revision, profile, agreement, private/company): only a new link can work. */
+export const shareRefusal = (error: unknown): string | null => codeOf(error) === SHARE_REFUSED_CODE ? messageOf(error) || SHARE_REFUSED_CODE : null;
 /** The server does not have 0008 yet: the customer area stays off (UI-SLOTS `linkAvailable: false`). */
 export const isSharesUnavailable = (error: unknown) => ['PGRST202', 'PGRST205', '42P01', '42883'].includes(String(codeOf(error)));
 

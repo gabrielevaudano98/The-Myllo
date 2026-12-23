@@ -5,6 +5,7 @@
 //   ?catalog=1   «I miei prezzi» with three entries (0007 known to be applied)
 //   ?painting=1  with catalog: also the user's own price for Tinteggiatura
 //   ?rows=N      N work rows · ?forfettario=1 one optional row and the forfettario wording
+//   ?link=1      with commerce: customer page on, profile complete, agreement accepted, private customer
 //   ?nophone=1   client without telephone
 //   ?interni=1   interior quote with one room and the room form · ?storage=1 photo storage known active
 import { useState } from 'react';
@@ -22,6 +23,7 @@ import { setUserScope } from '../../src/services/offline';
 import { CATALOG_KIND } from '../../src/services/outbox/catalogOps';
 import { setPreference } from '../../src/services/preferences';
 import { buildItem } from '../../src/domain/catalog';
+import { AGREEMENT_VERSION } from '../../src/domain/clientLinkRules';
 import { priced } from '../../src/domain/quote';
 import { QuoteType, type CalculatedRoom, type ClientInfo, type Quote, type WorkItem } from '../../types';
 import '../../src/index.css';
@@ -33,7 +35,7 @@ const client: ClientInfo = {
   id: 'mount-client', name: 'Famiglia Rossi', address: 'Via Po 3', city: 'Torino', province: 'TO', zip: '10100',
   taxId: '', email: 'rossi@example.com', phone: params.has('nophone') ? '' : '+39 333 000 0000', createdAt: '2026-01-01', pdfLanguage: 'it',
 };
-const settings = { ...DEFAULT_SETTINGS, name: 'Imbianchino Bianchi', email: 'bianchi@example.com', address: 'Via Roma 1', city: 'Torino' };
+const settings = { ...DEFAULT_SETTINGS, name: 'Imbianchino Bianchi', email: 'bianchi@example.com', address: 'Via Roma 1', city: 'Torino', ...(params.has('link') ? { vat: '01234567890' } : {}) };
 
 function rows(): WorkItem[] {
   const count = Number(params.get('rows') ?? 1);
@@ -50,6 +52,7 @@ const room: CalculatedRoom = {
 const initial: Quote = priced({
   id: 'mount-quote', quoteNumber: '7', type: QuoteType.GENERICA, date: '18/12/2026', subject: 'Tinteggiatura appartamento',
   rooms: [], totalCost: 0, discount: 0, customModules: [], workItems: rows(), pdfLanguage: 'it',
+  ...(params.has('link') ? { clientKind: 'consumer' as const } : {}),
   ...(params.has('forfettario') ? { pricing: { vat: { mode: 'forfettario' as const } } } : {}),
   ...(params.has('interni') ? { type: QuoteType.INTERNI, rooms: [room], workItems: undefined } : {}),
 });
@@ -72,7 +75,11 @@ async function seed() {
   }
 }
 
-const session = { session: null, isLoading: false, userId: USER, refreshSession: async () => false, signOut: async () => {}, sessionError: false, workspaceId: null, lostWorkspaceId: null };
+if (params.has('link')) {
+  localStorage.setItem('myllo.clientLinks', '1');
+  localStorage.setItem('myllo.dataAgreement', `fixture-workspace:${AGREEMENT_VERSION}`);
+}
+const session = { session: null, isLoading: false, userId: USER, refreshSession: async () => false, signOut: async () => {}, sessionError: false, workspaceId: params.has('link') ? 'fixture-workspace' : null, lostWorkspaceId: null };
 
 function Fixture() {
   const [quote, setQuote] = useState(initial);

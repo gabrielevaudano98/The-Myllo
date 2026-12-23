@@ -8,7 +8,7 @@ import { useCommercialData } from './useCommercialData';
 import { cacheEntities, getEntity, listEntities } from '../services/localStore';
 import { scheduleSync } from '../services/offline';
 import { REVISION_KIND, stageFinalizeQuote, stageTransition, STATUS_KIND, type LocalRevision } from '../services/outbox/revisionOps';
-import { stageShare } from '../services/outbox/shareOps';
+import { releaseBlockedShares, stageShare, waitForShare, type ShareActivation } from '../services/outbox/shareOps';
 import { stageFollowUp } from '../services/outbox/followUpOps';
 import { getRevision, listRevisions, type RevisionSummary } from '../services/remote/revisions';
 import { isSharesUnavailable, sharesApi } from '../services/remote/shares';
@@ -96,6 +96,13 @@ export function useQuoteCommerce({ quote, client, company, userId, workspaceId, 
     window.addEventListener('myllo:queue', readLocal);
     return () => window.removeEventListener('myllo:queue', readLocal);
   }, [readLocal]);
+
+  // A refused link must not hold back the later changes of its quote.
+  useEffect(() => {
+    if (!userId || !enabled || !online) return;
+    void releaseBlockedShares(userId).then(released => { if (released) scheduleSync(userId); })
+      .catch(error => logger.warn('quote.release_shares_failed', { error }));
+  }, [userId, enabled, online]);
 
   // «Modifiche non inviate»: content key of the last sent revision, cached per quote.
   const [sentKey, setSentKey] = useState<SentKey | null>(null);
@@ -205,6 +212,10 @@ export function useQuoteCommerce({ quote, client, company, userId, workspaceId, 
     return payload;
   }, [userId, quote, client, company, reload, readLocal]);
 
+  /** Whether the link just queued works for the customer: the server has the last word. */
+  const linkActivation = useCallback((shareId: string): Promise<ShareActivation> =>
+    userId ? waitForShare(shareId, userId) : Promise.resolve({ state: 'pending' as const }), [userId]);
+
   /** The server recorded the email revision itself (send-quote): only the device copy of the state changes. */
   const markEmailSent = useCallback(async (revisionId: string, sentAt = new Date().toISOString()) => {
     if (!userId) return;
@@ -248,6 +259,6 @@ export function useQuoteCommerce({ quote, client, company, userId, workspaceId, 
 
   return {
     available: data !== null, followUpAvailable: !!data?.followUpAvailable, view, record, online, linkAvailable, linkSetup, agreementAccepted, revisions, revisionCount, loadRevisions, deliveries,
-    transition, finalize, markEmailSent, newLink, prepareEmail, remindLater, reload,
+    transition, finalize, linkActivation, markEmailSent, newLink, prepareEmail, remindLater, reload,
   };
 }

@@ -24,13 +24,22 @@ export interface QuoteShareBarProps {
   hasClientPhone: boolean;
   hasClientEmail: boolean;
   onShare: (channel: ShareChannel) => Promise<ShareOutcome>;
-  /** After an external channel: «Sì, l'ho mandato» → revision recorded and status Inviato. */
-  onConfirmSent: (channel: ShareChannel) => void;
+  /** After an external channel: «Sì, l'ho mandato» → revision recorded and status Inviato. Resolves with what to say about the link. */
+  onConfirmSent: (channel: ShareChannel) => void | Promise<ShareNotice | void>;
   /** «Ricordami di richiamare» offered after the confirmation (slot home-todo). */
   onRemindLater?: (days: 3 | 7) => void;
 }
 
-type Notice = { tone: 'ok' | 'error'; text: string; retry?: ShareChannel } | null;
+export type ShareNotice = { tone: 'ok' | 'info' | 'error'; text: string };
+type Notice = ShareNotice & { retry?: ShareChannel } | null;
+
+/** What the user reads once the server has answered about the link (services/outbox/shareOps). */
+export function linkNotice(result: { state: 'active' } | { state: 'pending' } | { state: 'refused'; code: string }): ShareNotice {
+  if (result.state === 'active') return { tone: 'ok', text: 'Link attivo: il cliente può aprirlo.' };
+  if (result.state === 'pending') return { tone: 'info', text: 'Il link non è ancora attivo: si attiva quando la sincronizzazione è completa.' };
+  if (result.code === 'MYLLO_OFFER_EXPIRED') return { tone: 'error', text: 'Il link non funziona: la validità dell’offerta è scaduta.' };
+  return { tone: 'error', text: 'Il link non funziona e il cliente non può aprirlo. Ricarica la pagina, controlla il riepilogo e mandane uno nuovo.' };
+}
 
 const CHANNEL_LABEL: Record<ShareChannel, string> = { whatsapp: 'WhatsApp', copy: 'Copia link', email: 'Email' };
 
@@ -54,7 +63,7 @@ export const QuoteShareBar: React.FC<QuoteShareBarProps> = ({
     if (outcome.kind === 'shared') {
       if (channel === 'copy') setNotice({ tone: 'ok', text: online ? 'Link copiato.' : 'Link copiato. Il cliente lo vedrà dopo la sincronizzazione.' });
       if (outcome.needsConfirmation) setConfirming(channel);
-      else onConfirmSent(channel);
+      else void confirmed(channel);
     } else if (outcome.kind === 'sent') {
       setNotice({ tone: 'ok', text: online ? 'Email inviata al cliente.' : 'Email in coda: verrà inviata alla connessione.' });
     } else if (outcome.kind === 'error') {
@@ -62,10 +71,20 @@ export const QuoteShareBar: React.FC<QuoteShareBarProps> = ({
     }
   };
 
+  const confirmed = async (channel: ShareChannel) => {
+    if (linkAvailable) setNotice({ tone: 'info', text: 'Attivo il link…' });
+    const result = await onConfirmSent(channel);
+    if (linkAvailable) setNotice(result ?? null);
+  };
+  // «Non ancora»: with a link in the clipboard or in WhatsApp, say that it does not open yet.
+  const notYet = () => {
+    if (linkAvailable) setNotice({ tone: 'info', text: 'Il link non è ancora attivo: il cliente non può aprirlo.' });
+    closeDialog();
+  };
   const closeDialog = () => { setConfirming(null); setRemind(false); };
   const confirmSent = () => {
     if (!confirming) return;
-    onConfirmSent(confirming);
+    void confirmed(confirming);
     if (onRemindLater) setRemind(true);
     else closeDialog();
   };
@@ -103,16 +122,16 @@ export const QuoteShareBar: React.FC<QuoteShareBarProps> = ({
       </div>
       {hints.length > 0 && <ul className="m-0 grid gap-1 p-0 text-sm text-ink-muted">{hints.map(hint => <li key={hint} className="list-none">{hint}</li>)}</ul>}
       {notice && (
-        <div role={notice.tone === 'error' ? 'alert' : 'status'} className={`flex flex-wrap items-center gap-2 text-sm ${notice.tone === 'error' ? 'text-danger' : 'text-success'}`}>
+        <div role={notice.tone === 'error' ? 'alert' : 'status'} className={`flex flex-wrap items-center gap-2 text-sm ${notice.tone === 'error' ? 'text-danger' : notice.tone === 'info' ? 'text-ink' : 'text-success'}`}>
           <span>{notice.text}</span>
           {notice.retry && <Button variant="ghost" onClick={() => void share(notice.retry!)}>Riprova</Button>}
         </div>
       )}
       <Dialog
         open={confirming !== null}
-        onClose={closeDialog}
-        title={remind ? 'Vuoi un promemoria?' : 'L’hai mandato al cliente?'}
-        description={remind ? 'Ti ricordiamo di richiamare il cliente se non risponde.' : 'Il preventivo passa a «Inviato» solo se l’hai mandato davvero.'}
+        onClose={remind ? closeDialog : notYet}
+        title={remind ? 'Vuoi un promemoria?' : linkAvailable ? 'Attivare il link per il cliente?' : 'L’hai mandato al cliente?'}
+        description={remind ? 'Ti ricordiamo di richiamare il cliente se non risponde.' : linkAvailable ? 'Il cliente può aprire il link solo dopo l’attivazione. Il preventivo passa a «Inviato».' : 'Il preventivo passa a «Inviato» solo se l’hai mandato davvero.'}
         footer={remind ? (
           <>
             <Button variant="ghost" onClick={closeDialog}>No, grazie</Button>
@@ -121,8 +140,8 @@ export const QuoteShareBar: React.FC<QuoteShareBarProps> = ({
           </>
         ) : (
           <>
-            <Button variant="secondary" onClick={closeDialog}>Non ancora</Button>
-            <Button variant="primary" onClick={confirmSent} data-autofocus>Sì, l’ho mandato</Button>
+            <Button variant="secondary" onClick={notYet}>Non ancora</Button>
+            <Button variant="primary" onClick={confirmSent} data-autofocus>{linkAvailable ? 'Attiva il link' : 'Sì, l’ho mandato'}</Button>
           </>
         )}
       />
