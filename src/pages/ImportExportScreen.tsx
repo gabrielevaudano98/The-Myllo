@@ -194,7 +194,7 @@ export const ImportExportScreen: React.FC<{ onBack: () => void; company?: Compan
 
   return <div className="your-data">
     <BackLink label="Impostazioni" onClick={onBack} />
-    <h1>Importa ed esporta</h1>
+    <h1>Importa, esporta e privacy</h1>
     {isOwner ? <>
       {unreadable && <InlineStatus tone="danger" action={<Button variant="outline" onClick={() => void load()}>Riprova</Button>}>Non riesco a leggere l’archivio su questo dispositivo.</InlineStatus>}
       <ImportView existing={existing} onImport={async changes => { await stageClientImport(changes, userId!); await load(); }} />

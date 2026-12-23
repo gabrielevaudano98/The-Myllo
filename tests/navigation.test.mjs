@@ -13,7 +13,7 @@ const routes = [
   { name: 'home' }, { name: 'clients' }, { name: 'quotes' }, { name: 'client-new' },
   { name: 'client', clientId: 'c-1' }, { name: 'client-edit', clientId: 'c-1' },
   { name: 'quote', quoteId: 'q 1/é' }, { name: 'room', quoteId: 'q1', roomId: null }, { name: 'room', quoteId: 'q1', roomId: 'r1' },
-  { name: 'settings' }, { name: 'modules' }, { name: 'trash' },
+  { name: 'settings' }, { name: 'settings', page: 'azienda' }, { name: 'settings', page: 'app' }, { name: 'modules' }, { name: 'trash' },
 ];
 
 test('every route round-trips through its hash, ids are encoded', () => {

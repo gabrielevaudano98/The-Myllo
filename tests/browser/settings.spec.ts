@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // Synthetic fixture only (#45): no authentication, network or customer data.
 test.beforeEach(async ({ page, baseURL }) => {
@@ -12,19 +12,24 @@ test.beforeEach(async ({ page, baseURL }) => {
   await expect(page.getByRole('heading', { name: 'Impostazioni', level: 1 })).toBeVisible();
 });
 
-test('sections, theme choice and version are present', async ({ page }) => {
-  for (const name of ['Account', 'Aspetto', 'Dati aziendali', 'Preventivo PDF', 'Moduli riutilizzabili', 'Informazioni']) {
-    await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible();
-  }
+const index = (page: Page) => page.getByRole('navigation', { name: 'Sezioni delle impostazioni' });
+const openTopic = async (page: Page, name: string) => {
+  await index(page).getByRole('link', { name }).click();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+};
+
+test('app page: theme choice and version', async ({ page }) => {
+  await openTopic(page, 'Aspetto e spazio');
   const theme = page.getByRole('radiogroup', { name: 'Tema dell’app' });
   await expect(theme.getByRole('radio')).toHaveText(['Chiaro', 'Scuro', 'Sistema']);
   await expect(theme.getByRole('radio', { name: 'Chiaro' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('app-version')).toHaveText(/^(v\d+\.\d+\.\d+|dev)/);
 });
 
-test('company section validates inline, previews the PDF header and saves per section', async ({ page }) => {
+test('company page validates inline, previews the PDF header and saves', async ({ page }) => {
+  await openTopic(page, 'Dati aziendali');
   const company = page.getByRole('form', { name: 'Dati aziendali' });
-  const save = company.getByRole('button', { name: 'Salva dati aziendali' });
+  const save = company.getByRole('button', { name: 'Salva', exact: true });
   await expect(save).toBeDisabled();
 
   const email = company.getByRole('textbox', { name: /Email o PEC/ });
@@ -46,8 +51,9 @@ test('company section validates inline, previews the PDF header and saves per se
   await expect(save).toBeDisabled();
 });
 
-test('PDF section validates the QR address and shows the target', async ({ page }) => {
-  const pdf = page.getByRole('form', { name: 'Preventivo PDF' });
+test('PDF page validates the QR address and shows the target', async ({ page }) => {
+  await openTopic(page, 'Condizioni e QR del PDF');
+  const pdf = page.getByRole('form', { name: 'Condizioni e QR del PDF' });
   const site = pdf.getByRole('textbox', { name: /Sito web per il QR code/ });
   await site.fill('ftp://esempio.invalid');
   await site.blur();
@@ -56,52 +62,38 @@ test('PDF section validates the QR address and shows the target', async ({ page 
   await expect(pdf.getByRole('group', { name: 'Anteprima piè di pagina del PDF' })).toContainText('esempio.invalid');
 });
 
-test('leaving with unsaved changes asks first and keeps the draft', async ({ page }) => {
-  const name = page.getByRole('textbox', { name: /Ragione sociale/ });
-  await name.fill('Bozza da proteggere');
-  await page.getByRole('button', { name: 'Home', exact: true }).click();
-  const dialog = page.getByRole('alertdialog', { name: 'Uscire senza salvare?' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Continua a modificare' })).toBeFocused();
-  await dialog.getByRole('button', { name: 'Continua a modificare' }).click();
-  await expect(dialog).toBeHidden();
-  await expect(name).toHaveValue('Bozza da proteggere');
-});
-
-test('«Esci senza salvare» from the navigation discards the draft; «Gestisci moduli» keeps it', async ({ page }) => {
+test('leaving a page with unsaved changes asks once, everywhere: back link, navigation, browser Back', async ({ page }) => {
   await page.goto('/tests/visual/regression.html?view=settings-router#/impostazioni');
+  await openTopic(page, 'Dati aziendali');
   const name = page.getByRole('textbox', { name: /Ragione sociale/ });
   await expect(name).toHaveValue('Bottega di prova');
-  await name.fill('Bozza da proteggere');
-
-  // Round trip through the modules: the draft is still there.
-  await page.getByRole('button', { name: 'Gestisci moduli' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Moduli riutilizzabili' })).toBeVisible();
-  await page.getByRole('button', { name: 'Torna alle impostazioni' }).click();
-  await expect(name).toHaveValue('Bozza da proteggere');
-
-  const nav = page.getByRole('navigation', { name: 'Navigazione principale' });
   const confirm = page.getByRole('alertdialog', { name: 'Uscire senza salvare?' });
-  await nav.getByRole('link', { name: 'Home' }).click();
-  await expect(confirm).toBeVisible();
-  await confirm.getByRole('button', { name: 'Esci senza salvare' }).click();
-  await expect(page).toHaveURL(/#\/$/);
-  await nav.getByRole('link', { name: 'Impostazioni' }).click();
-  await expect(name).toHaveValue('Bottega di prova');
-
-  // Same with browser Back.
-  await name.fill('Seconda bozza');
-  await page.goBack();
-  await expect(confirm).toBeVisible();
-  await confirm.getByRole('button', { name: 'Esci senza salvare' }).click();
-  await expect(page).toHaveURL(/#\/$/);
-  await nav.getByRole('link', { name: 'Impostazioni' }).click();
-  await expect(name).toHaveValue('Bottega di prova');
+  const nav = page.getByRole('navigation', { name: 'Navigazione principale' });
+  const exits: [() => Promise<unknown>, RegExp][] = [
+    [() => page.locator('.settings-head').getByRole('button', { name: 'Impostazioni' }).click(), /#\/impostazioni$/],
+    [() => nav.getByRole('link', { name: 'Home' }).click(), /#\/$/],
+    [() => page.goBack(), /#\/impostazioni$/],
+  ];
+  for (const [exit, destination] of exits) {
+    await name.fill('Bozza da proteggere');
+    await exit();
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole('button', { name: 'Annulla' }).click();
+    await expect(confirm).toBeHidden();
+    await expect(name).toHaveValue('Bozza da proteggere');
+    await exit();
+    await confirm.getByRole('button', { name: 'Esci senza salvare' }).click();
+    await expect(page).toHaveURL(destination);
+    // Discarded for good: nothing to save on return.
+    if (!page.url().endsWith('/impostazioni')) await nav.getByRole('link', { name: 'Impostazioni' }).click();
+    await expect(page.getByText('Da salvare')).toHaveCount(0);
+    await openTopic(page, 'Dati aziendali');
+    await expect(name).toHaveValue('Bottega di prova');
+  }
 });
-
 
 test('sign-out: icon at the end of the header and button in Account; asks only with unsaved changes', async ({ page }) => {
-  await page.goto('/tests/visual/regression.html?view=settings-router&signout=fail#/impostazioni');
+  await page.goto('/tests/visual/regression.html?view=settings-router&signout=fail#/impostazioni/account');
   const icon = page.locator('.workspace-header').getByRole('button', { name: 'Esci dall’account' });
   await expect(icon).toBeInViewport({ ratio: 1 });
   const box = (await icon.boundingBox())!;
@@ -126,6 +118,7 @@ test('sign-out: icon at the end of the header and button in Account; asks only w
     await expect(failed).toBeHidden();
     await expect(exit).toBeEnabled();
   }
+  await page.goto('/tests/visual/regression.html?view=settings-router&signout=fail#/impostazioni/azienda');
   await page.getByRole('textbox', { name: /Ragione sociale/ }).fill('Bottega in modifica');
   await icon.click();
   await unsaved.getByRole('button', { name: 'Continua a modificare' }).click();
@@ -136,13 +129,13 @@ test('sign-out: icon at the end of the header and button in Account; asks only w
 });
 
 test('slow local write and full storage never report a false save; retry retains the form', async ({ page }) => {
-  await page.goto('/tests/visual/regression.html?view=settings&save=quota');
+  await page.goto('/tests/visual/regression.html?view=settings&page=azienda&save=quota');
   const company = page.getByRole('form', { name: 'Dati aziendali' });
   const name = company.getByRole('textbox', { name: /Ragione sociale/ });
   await company.getByRole('textbox', { name: /Codice fiscale/ }).fill('');
   await name.fill('Bottega da conservare');
   await expect(company.getByRole('status')).toHaveText('Modifiche non salvate');
-  await company.getByRole('button', { name: 'Salva dati aziendali' }).click();
+  await company.getByRole('button', { name: 'Salva', exact: true }).click();
   await expect(company.getByRole('status')).toHaveText('Salvataggio…');
   await expect(company.getByRole('alert')).toContainText('Spazio del dispositivo esaurito');
   await expect(company.getByRole('alert')).toContainText('Non salvato');
@@ -152,15 +145,27 @@ test('slow local write and full storage never report a false save; retry retains
   await expect(company.getByRole('status')).toHaveText('Salvataggio…');
   await expect(company.getByRole('status')).toContainText(/Salvato sul dispositivo · \d{2}:\d{2}/);
   await expect(name).toHaveValue('Bottega da conservare');
-  await expect(company.getByRole('button', { name: 'Salva dati aziendali' })).toBeDisabled();
+  await expect(company.getByRole('button', { name: 'Salva', exact: true })).toBeDisabled();
 });
 
 test('offline settings commit reports a local copy, not a cloud confirmation', async ({ page }) => {
-  await page.goto('/tests/visual/regression.html?view=settings&save=offline');
+  await page.goto('/tests/visual/regression.html?view=settings&page=azienda&save=offline');
   const company = page.getByRole('form', { name: 'Dati aziendali' });
   await company.getByRole('textbox', { name: /Codice fiscale/ }).fill('');
   await company.getByRole('textbox', { name: /Ragione sociale/ }).fill('Bottega offline');
-  await company.getByRole('button', { name: 'Salva dati aziendali' }).click();
+  await company.getByRole('button', { name: 'Salva', exact: true }).click();
   await expect(company.getByRole('status')).toContainText(/Salvato offline · \d{2}:\d{2}/);
-  await expect(company.getByRole('button', { name: 'Salva dati aziendali' })).toBeDisabled();
+  await expect(company.getByRole('button', { name: 'Salva', exact: true })).toBeDisabled();
+});
+
+test('a Collaboratore reads the company settings without being able to change them', async ({ page }) => {
+  await page.goto('/tests/visual/regression.html?view=settings&role=member');
+  await expect(index(page).getByRole('link', { name: 'Dati aziendali' })).not.toContainText('Da completare');
+  for (const topic of ['Dati aziendali', 'Condizioni e QR del PDF']) {
+    await page.goto(`/tests/visual/regression.html?view=settings&role=member&page=${topic === 'Dati aziendali' ? 'azienda' : 'pdf'}`);
+    const form = page.getByRole('form', { name: topic });
+    await expect(page.getByText(/Li cambia solo il Titolare/)).toBeVisible();
+    for (const field of await form.getByRole('textbox').all()) await expect(field).toBeDisabled();
+    await expect(form.getByRole('button', { name: 'Salva', exact: true })).toHaveCount(0);
+  }
 });

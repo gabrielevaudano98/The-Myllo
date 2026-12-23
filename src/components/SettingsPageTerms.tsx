@@ -1,4 +1,4 @@
-// Impostazioni › «Documento e condizioni» (0.0.4, #59): starting «Prezzi e IVA» of new quotes.
+// Impostazioni › «IVA, validità e acconto» (0.0.4, #59): starting «Prezzi e IVA» of new quotes.
 // Not set = new quotes start exactly as in 0.0.3 (no `pricing`, totals IVA esclusa).
 import type { Pricing, VatSetting } from '../../types';
 import { SegmentedControl, Select, TextAreaField } from '../../components/ui';
@@ -30,7 +30,7 @@ export function TermsFields({ value, onChange, error }: TermsFieldsProps) {
       hint="Puoi sempre cambiarla nel singolo preventivo. L’aliquota la scegli tu."
       onChange={event => setMode(event.target.value as Mode)}
       options={[
-        { value: 'off', label: 'Non impostare (prezzi IVA esclusa, come oggi)' },
+        { value: 'off', label: 'Non indicarla (prezzi IVA esclusa)' },
         { value: 'esclusa', label: 'IVA esclusa, da aggiungere' },
         { value: 'rate', label: 'IVA applicata (totale IVA inclusa)' },
         { value: 'forfettario', label: 'Senza IVA — regime forfettario' },
