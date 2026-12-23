@@ -177,14 +177,14 @@ export interface QuoteShareBarProps {
   hasClientEmail: boolean;
   onShare: (channel: ShareChannel) => Promise<ShareOutcome>;
   /** Dopo un canale esterno: «Sì, l'ho mandato» → revisione registrata e stato Inviato. */
-  onConfirmSent: (channel: ShareChannel) => void;
+  onConfirmSent: (channel: ShareChannel) => void | Promise<ShareNotice | void>;
   /** Per «Rimanda»/«Ricordami» proposto dopo l'invio (slot home-todo). */
   onRemindLater?: (days: 3 | 7) => void;
 }
 ```
 
 - **Posizione.** Fondo del riepilogo, al posto dei pulsanti di invio attuali; su mobile barra in basso con tre pulsanti di uguale larghezza. Ordine fisso **WhatsApp · Copia link · Email**, stessa evidenza (nessuno dei tre è il primario pieno della pagina: la barra è l'azione primaria).
-- **Comportamento.** Dopo WhatsApp o Copia link: dialog breve «L'hai mandato al cliente?» (Sì / Non ancora) e, se sì, proposta «Ricordami di richiamare tra 3 / 7 giorni». Offline: Copia link consentito con «Il cliente lo vedrà dopo la sincronizzazione»; Email in coda con «Verrà inviato alla connessione». Senza telefono del cliente WhatsApp apre la scelta del contatto.
+- **Comportamento.** Dopo WhatsApp o Copia link: dialog breve «L'hai mandato al cliente?» (Sì / Non ancora) e, se sì, proposta «Ricordami di richiamare tra 3 / 7 giorni». Con il link attivo il dialog chiede «Attivare il link per il cliente?»: il link si apre solo dopo la conferma e la barra dice se è attivo, in attesa di sincronizzazione o rifiutato dal server. Offline: Copia link consentito con «Il cliente lo vedrà dopo la sincronizzazione»; Email in coda con «Verrà inviato alla connessione». Senza telefono del cliente WhatsApp apre la scelta del contatto.
 - **Vuoto/nascosto.** Mai nascosta nel riepilogo; prima dell'area cliente si comporta come oggi (PDF + email).
 - **Principi.** WhatsApp è un canale di serie; ogni promessa è vera («Inviato» solo dopo conferma, «Consegnato» solo dal provider).
 

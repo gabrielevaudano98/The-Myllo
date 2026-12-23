@@ -99,6 +99,28 @@ test('3 · 60 righe, IVA 10% e acconto: invio registrato, promemoria e revisione
   await expect(page.getByText(/Le modifiche creano la revisione 2/)).toBeVisible();
 });
 
+test('3b · «Copia link»: il link si dichiara attivo solo dopo l’attivazione e la risposta del server', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/tests/visual/mount.html?commerce=1&link=1');
+  await phase(page, /^4 Riepilogo/).click();
+  await expect(channels(page).getByRole('button')).toHaveText(['WhatsApp', 'Copia link', 'Email']);
+  await channels(page).getByRole('button', { name: 'Copia link' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Attivare il link per il cliente?' });
+  await expect(dialog).toContainText('Il cliente può aprire il link solo dopo l’attivazione.');
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toMatch(/\/c\/#[A-Za-z0-9_-]{43}$/);
+  await dialog.getByRole('button', { name: 'Non ancora' }).click();
+  await expect(page.getByText('Il link non è ancora attivo: il cliente non può aprirlo.')).toBeVisible();
+
+  await channels(page).getByRole('button', { name: 'Copia link' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link); // same link until it is activated
+  await dialog.getByRole('button', { name: 'Attiva il link' }).click();
+  await page.getByRole('dialog', { name: 'Vuoi un promemoria?' }).getByRole('button', { name: 'No, grazie' }).click();
+  // Offline: the server has not answered, so the link is not called active.
+  await expect(page.getByText('Il link non è ancora attivo: si attiva quando la sincronizzazione è completa.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Inviato/ })).toBeVisible();
+});
+
 test('4 · forfettario con una voce facoltativa: fuori dal totale, mostrata a parte', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?forfettario=1&rows=2');
   await phase(page, /^2 Lavori/).click();

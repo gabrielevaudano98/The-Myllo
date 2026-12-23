@@ -49,7 +49,7 @@ import { useRole } from '../hooks/useRole';
 import { useQuoteCatalog } from '../hooks/useQuoteCatalog';
 import { QuoteStatusChip } from '../components/QuoteStatusChip';
 import { QuoteRevisions, RevisionEditNotice } from '../components/QuoteRevisions';
-import { QuoteShareBar, type ShareChannel, type ShareOutcome } from '../components/QuoteShareBar';
+import { linkNotice, QuoteShareBar, type ShareChannel, type ShareNotice, type ShareOutcome } from '../components/QuoteShareBar';
 import { ClientKindField } from '../components/ClientKindField';
 import { ClientLinkSetup } from '../components/ClientLinkSetup';
 import { DeliveryTimeline } from '../components/DeliveryTimeline';
@@ -771,12 +771,17 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     }
     return { kind: 'shared', needsConfirmation: confirm };
   };
-  const confirmSent = (channel: ShareChannel) => {
+  const confirmSent = async (channel: ShareChannel): Promise<ShareNotice | void> => {
     if (!commerce.available || channel === 'email') return;
     const link = commerce.linkAvailable ? pendingLink.current : null;
     pendingLink.current = null;
-    void commerce.finalize(channel === 'copy' ? 'link' : 'whatsapp', link ? { shareId: link.shareId, token: link.token } : undefined)
-      .catch(error => { logger.error('quote.finalize_failed', { error }); toast.error('Non riesco a registrare l’invio. Riprova dal riepilogo.'); });
+    try {
+      await commerce.finalize(channel === 'copy' ? 'link' : 'whatsapp', link ? { shareId: link.shareId, token: link.token } : undefined);
+      if (link) return linkNotice(await commerce.linkActivation(link.shareId));
+    } catch (error) {
+      logger.error('quote.finalize_failed', { error });
+      toast.error('Non riesco a registrare l’invio. Riprova dal riepilogo.');
+    }
   };
   const firstError = checks.errors[0];
   const shareBlocked = firstError ? { message: firstError.message, onFix: () => goToField(firstError) }
