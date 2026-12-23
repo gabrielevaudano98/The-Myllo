@@ -199,18 +199,25 @@ test('changes are kept on the device, queued, and replayed in order', async () =
   await offline.setUserScope(undefined);
 });
 
-test('a delete the role does not allow stays blocked; a server without 0007 reports unavailable', async () => {
+test('a delete the role does not allow is dropped with a notice (#55); a server without 0007 reports unavailable', async () => {
   const userId = 'u-member';
   await offline.setUserScope(userId);
   const entry = buildItem({ name: 'Stucco', category: 'altro', unit: 'h', priceCents: 100 });
   await ops.stageCatalogItem(entry, userId, { isNew: true });
   await offline.processQueue(userId, { manual: true });
   server.canDelete = false;
+  const notices = [];
+  const listen = event => notices.push(event.detail.message);
+  window.addEventListener(offline.SYNC_DROPPED_EVENT, listen);
   await ops.removeCatalogItem(entry, userId);
-  await offline.processQueue(userId, { manual: true });
+  assert.equal(await offline.processQueue(userId, { manual: true }), 'confirmed');
+  window.removeEventListener(offline.SYNC_DROPPED_EVENT, listen);
   const status = await offline.queueStatus(userId);
-  assert.equal(status.blocked, 1);
-  assert.match(status.blockedOperations[0].label, /Stucco/);
+  assert.equal(status.count, 0);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0], /Stucco.*non è stata salvata: il tuo ruolo non lo permette/);
+  // The server still has it: the next load brings it back on the device.
+  assert.deepEqual((await ops.loadCatalog(userId)).items.map(item => item.name), ['Stucco']);
   server.canDelete = true;
   server.fail = { code: 'PGRST205' };
   assert.deepEqual(await ops.loadCatalog(userId), { items: [], state: 'unavailable', fresh: true });

@@ -93,6 +93,23 @@ export function classifyRemoteError(error: unknown, now: number = Date.now()): R
   return { kind: 'transient', ...withCode };
 }
 
+/**
+ * #55: the server refused the operation for permission (HTTP 403, RLS/privilege 42501), e.g. a
+ * Collaboratore saving what only the Titolare may change. No retry by this user can succeed, so the
+ * replay drops it with a notice instead of blocking the queue. A missing identity is not a refusal.
+ */
+export function isPermissionRefusal(error: unknown, failure: RemoteFailure = classifyRemoteError(error)): boolean {
+  if (failure.kind !== 'permanent' || failure.reason !== 'forbidden') return false;
+  const message = typeof (error as any)?.message === 'string' ? (error as any).message : '';
+  return !/NOT_AUTHENTICATED|not authenticated/i.test(message);
+}
+
+/** Italian notice shown when a refused operation is dropped (#55). `label` is what the user typed as a title. */
+export function permissionNotice(label?: string): string {
+  const what = label?.trim() ? `«${label.trim().slice(0, 80)}»` : 'Una modifica';
+  return `${what} non è stata salvata: il tuo ruolo non lo permette. Chiedi al titolare dell’impresa.`;
+}
+
 export const BACKOFF_BASE_MS = 5_000;
 export const BACKOFF_MAX_MS = 15 * 60_000;
 

@@ -953,3 +953,46 @@ test('#29 malformed persisted deadlines do not block entries or hide a valid ser
     assert.deepEqual(sent, ['b', 'c', 'a']);
   } finally { Date.now = realNow; globalThis.__mylloTestRemote = remote; }
 });
+
+test('#55 permission refusals are recognised; a missing identity is not one', async () => {
+  const { isPermissionRefusal, permissionNotice } = await import('../src/domain/syncRetry.ts');
+  assert.equal(isPermissionRefusal({ status: 403, code: '42501', message: 'new row violates row-level security policy' }), true);
+  assert.equal(isPermissionRefusal({ code: '42501', message: 'permission denied for table company_settings' }), true);
+  assert.equal(isPermissionRefusal({ status: 403 }), true);
+  assert.equal(isPermissionRefusal({ code: '42501', message: 'MYLLO_NOT_AUTHENTICATED' }), false);
+  assert.equal(isPermissionRefusal({ status: 401 }), false);
+  assert.equal(isPermissionRefusal({ code: '22P02' }), false);
+  assert.equal(isPermissionRefusal(new TypeError('Failed to fetch')), false);
+  assert.match(permissionNotice('Voce del listino: Rasatura'), /^«Voce del listino: Rasatura» non è stata salvata: il tuo ruolo non lo permette\./);
+  assert.match(permissionNotice(), /^Una modifica non è stata salvata/);
+});
+
+test('#55 an operation refused for permission is dropped with a notice and does not block the queue', async () => {
+  const scope = 'forbidden-replay';
+  await offline.setUserScope(scope);
+  await offline.stageClient({ id: 'denied', name: 'Cliente negato' }, 'createClient', scope);
+  await offline.stageClient({ id: 'denied', name: 'Modifica successiva' }, 'updateClient', scope);
+  await offline.stageClient({ id: 'ok', name: 'Indipendente' }, 'createClient', scope);
+  // An entry an older build blocked as forbidden: dropped too, not left in the queue forever.
+  await offline.enqueueOperation({ type: 'deleteClient', payload: { clientId: 'old' }, v: 1, keys: ['client:old'], blocked: { reason: 'forbidden', at: 1, code: '403' } }, scope);
+  const remote = globalThis.__mylloTestRemote;
+  const sent = [];
+  const notices = [];
+  const listen = event => notices.push(event.detail);
+  window.addEventListener(offline.SYNC_DROPPED_EVENT, listen);
+  globalThis.__mylloTestRemote = async (type, payload) => {
+    sent.push([type, payload.id ?? payload]);
+    if (payload.id === 'denied') throw { status: 403, code: '42501', message: 'new row violates row-level security policy for table "clients"' };
+  };
+  try {
+    assert.equal(await offline.processQueue(scope), 'confirmed');
+    assert.deepEqual(sent, [['createClient', 'denied'], ['createClient', 'ok']]);
+    assert.equal(await offline.pendingCount(scope), 0);
+    assert.equal(offline.getReplayStatus(scope).state, 'idle');
+    assert.deepEqual(notices.map(n => n.type).sort(), ['createClient', 'deleteClient']);
+    assert.ok(notices.some(n => n.message === '«Cliente negato» non è stata salvata: il tuo ruolo non lo permette. Chiedi al titolare dell’impresa.'));
+  } finally {
+    globalThis.__mylloTestRemote = remote;
+    window.removeEventListener(offline.SYNC_DROPPED_EVENT, listen);
+  }
+});

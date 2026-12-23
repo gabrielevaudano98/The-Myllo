@@ -157,6 +157,16 @@ const Workspace: React.FC = () => {
   const roomFormOpen = route.name === 'room' && !roomFallback;
   const editingRoomId = route.name === 'room' && !roomFallback ? route.roomId : null;
 
+  // #55: an operation refused for permission is dropped by the replay; say so once, in Italian.
+  useEffect(() => {
+    const show = (event: Event) => {
+      const detail = (event as CustomEvent<offline.SyncDroppedNotice>).detail;
+      if (detail?.message) toast.error(detail.message, { id: `sync-dropped-${detail.type}`, duration: 8000 });
+    };
+    window.addEventListener(offline.SYNC_DROPPED_EVENT, show);
+    return () => window.removeEventListener(offline.SYNC_DROPPED_EVENT, show);
+  }, []);
+
   // #61: photos go to the storage in the background (nothing happens while it is not configured).
   // The open quote is never written under its editor: the editor applies the link itself.
   const openQuoteId = useRef<string | null>(null);
