@@ -141,12 +141,13 @@ test('new quote dialog offers the three types with the editor wording', async ({
   await page.goto('/tests/visual/quote.html?newquote=1');
   const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
   await expect(dialog).toBeVisible();
-  const types = dialog.getByRole('radiogroup', { name: 'Tipo di lavoro' });
-  for (const name of ['Interni', 'Esterni', 'Generico']) await expect(types.getByRole('radio', { name })).toBeVisible();
-  await expect(types.getByRole('radio', { name: 'Interni' })).toHaveAttribute('aria-checked', 'true');
-  await expect(dialog).toContainText('Calcola le superfici stanza per stanza');
-  await types.getByRole('radio', { name: 'Esterni' }).click();
-  await expect(dialog).toContainText('Indica i metri quadrati e le lavorazioni');
+  const types = dialog.getByRole('radiogroup', { name: 'Che lavoro è?' });
+  for (const name of ['Interni', 'Esterni', 'Altri lavori']) await expect(types.getByRole('radio', { name })).toBeVisible();
+  await expect(types.getByRole('radio', { name: 'Interni' })).toBeChecked();
+  await expect(types.getByRole('radio', { name: 'Interni' })).toHaveAccessibleDescription('Stanza per stanza, con le misure');
+  await expect(types.getByRole('radio', { name: 'Esterni' })).toHaveAccessibleDescription('Facciate a metro quadro');
+  await types.getByRole('radio', { name: 'Esterni' }).check();
+  await expect(dialog.getByRole('textbox', { name: 'Titolo del preventivo' })).toHaveValue('Tinteggiatura facciata');
   await expect(dialog.getByRole('button', { name: 'Annulla' })).toBeVisible();
 });
 

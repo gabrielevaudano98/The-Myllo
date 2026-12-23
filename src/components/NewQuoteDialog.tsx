@@ -1,33 +1,28 @@
 import React, { Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { AlertCircle, LayoutTemplate, Plus, Search } from 'lucide-react';
-import { Button, Dialog, InlineStatus, SegmentedControl, TextField } from '../../components/ui';
+import { DoorOpen, House, LayoutTemplate, PaintRoller, Plus } from 'lucide-react';
+import { Button, Dialog, Field, InlineStatus, TextField } from '../../components/ui';
 import { QuoteType, type Client, type QuoteTemplate } from '../../types';
 import { useQuoteTemplates } from '../hooks/useQuoteTemplates';
 import { importWithRetry } from '../services/chunkRecovery';
 
 // Loaded on «Da modello» only: keeps templates/catalog code out of the initial bundle.
 const TemplatePicker = React.lazy(() => importWithRetry(() => import('./TemplatePicker')).then(m => ({ default: m.TemplatePicker })));
-import { customerDescriptor, customerMatches, validCustomerName } from '../domain/customer';
-import { quoteDay, TYPE_LABELS } from '../domain/quoteArchive';
-import { QUOTE_TYPE_COPY } from '../domain/quoteSteps';
-import '../styles/registry.css';
+import { customerDescriptor, validCustomerName, validCustomerPhone } from '../domain/customer';
+import { DEFAULT_SUBJECT, NEW_QUOTE_TYPES, SUBJECT_MAX, suggestClients } from '../domain/newQuote';
+import '../styles/new-quote.css';
 
-/** Who the quote is for: a client of the archive, or a new one staged with just the name. */
-export type NewQuoteTarget = { kind: 'existing'; clientId: string } | { kind: 'new'; id: string; name: string };
+/** Who the quote is for: a client of the archive, or a new one staged with name and optional phone. */
+export type NewQuoteTarget = { kind: 'existing'; clientId: string } | { kind: 'new'; id: string; name: string; phone?: string };
 
-const TYPES = [QuoteType.INTERNI, QuoteType.ESTERNI, QuoteType.GENERICA];
-const SUBJECT_MAX = 55;
-/** The client list gets a search field from this many clients. */
-const SEARCH_FROM = 6;
-const NEW = '__new__';
-
-const lastActivity = (c: Client) => Math.max(Date.parse(c.info.createdAt || '') || 0, ...c.quotes.map(quoteDay));
+const TYPE_ICONS = { [QuoteType.INTERNI]: DoorOpen, [QuoteType.ESTERNI]: House, [QuoteType.GENERICA]: PaintRoller };
+/** The title counter shows up only this close to the limit. */
+const COUNTER_FROM = SUBJECT_MAX - 10;
 const newId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 
 export interface NewQuoteDialogProps {
   open: boolean;
   onClose: () => void;
-  /** Archive/Home mode: pick one of these or add a new client inline (name only). */
+  /** Archive/Home mode: pick one of these or add a new client inline. */
   clients?: Client[];
   /** Preselected client of `clients` (still changeable). */
   clientId?: string | null;
@@ -39,82 +34,111 @@ export interface NewQuoteDialogProps {
 
 /**
  * The one new-quote flow (#39, #42), used from Home, the quote archive, the client archive row
- * menu and the client sheet: client (existing or new, name only), work type and an optional
- * subject in a single sheet, then the editor. No mandatory wizard.
+ * menu and the client sheet: who the job is for, what job it is and an already filled title in a
+ * single sheet, then the editor. No mandatory wizard.
  *
- * - The new client's id is fixed per opening, so a retry after a partial failure replaces the
- *   staged customer instead of duplicating it.
+ * - Each opening is a fresh sheet; the new client's id is fixed for that opening, so a retry after
+ *   a partial failure replaces the staged customer instead of duplicating it.
  * - Errors are inline and focus the field to fix; on failure every typed value stays.
  */
-export const NewQuoteDialog: React.FC<NewQuoteDialogProps> = ({ open, onClose, clients = [], clientId = null, fixedClient, onCreate }) => {
-  const [query, setQuery] = useState('');
-  const [choice, setChoice] = useState<string | null>(null);
-  const [newName, setNewName] = useState('');
+export const NewQuoteDialog: React.FC<NewQuoteDialogProps> = props => props.open ? <NewQuoteSheet {...props} /> : null;
+
+/** Phones: an on-screen keyboard overlays the layout, so the sheet is lifted above it (CSS vars). */
+function useKeyboardInset() {
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement.style;
+    const clear = () => { root.removeProperty('--new-quote-keyboard'); root.removeProperty('--new-quote-viewport'); };
+    const sync = () => {
+      const inset = Math.round(window.innerHeight - viewport.height - viewport.offsetTop);
+      // Small differences are browser bars; a pinch zoom is not a keyboard.
+      if (inset < 80 || viewport.scale > 1.01) { clear(); return; }
+      root.setProperty('--new-quote-keyboard', `${inset}px`);
+      root.setProperty('--new-quote-viewport', `${Math.round(viewport.height)}px`);
+    };
+    sync();
+    viewport.addEventListener('resize', sync);
+    viewport.addEventListener('scroll', sync);
+    return () => { viewport.removeEventListener('resize', sync); viewport.removeEventListener('scroll', sync); clear(); };
+  }, []);
+}
+
+type Choice = { kind: 'existing'; id: string } | { kind: 'new' } | null;
+
+const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], clientId = null, fixedClient, onCreate }) => {
+  // An empty archive needs a name field only; decided once, so a staged client cannot swap the form.
+  const [emptyArchive] = useState(() => clients.length === 0);
+  const [choice, setChoice] = useState<Choice>(() => clientId && clients.some(c => c.info.id === clientId) ? { kind: 'existing', id: clientId }
+    : clients.length ? null : { kind: 'new' });
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [type, setType] = useState<QuoteType>(QuoteType.INTERNI);
-  const [subject, setSubject] = useState('');
+  /** What the user wrote as title; null until the field is touched. */
+  const [ownTitle, setOwnTitle] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
-  const [choiceError, setChoiceError] = useState('');
-  const [nameError, setNameError] = useState('');
+  const [clientError, setClientError] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   // «Da modello» (#54): only once the impresa has saved a template.
-  const { templates } = useQuoteTemplates(open);
+  const { templates } = useQuoteTemplates(true);
   const [template, setTemplate] = useState<QuoteTemplate | null>(null);
   const [pickingTemplate, setPickingTemplate] = useState(false);
   const submitting = useRef(false);
   const attemptId = useRef(newId());
   const nameInput = useRef<HTMLInputElement>(null);
-  const optionsRef = useRef<HTMLDivElement>(null);
+  const phoneInput = useRef<HTMLInputElement>(null);
+  const typeGroup = useRef<HTMLDivElement>(null);
   const formId = useId();
-  const errorId = useId();
+  useKeyboardInset();
 
-  const hasClients = clients.length > 0;
+  const chosen = choice?.kind === 'existing' ? clients.find(c => c.info.id === choice.id) : undefined;
+  const isNew = choice?.kind === 'new';
+  const suggestedTitle = template?.content.subject?.slice(0, SUBJECT_MAX) || DEFAULT_SUBJECT[type];
+  const title = ownTitle ?? suggestedTitle;
 
-  useEffect(() => {
-    if (!open) return;
-    setQuery(''); setNewName(''); setType(QuoteType.INTERNI); setSubject('');
-    setFailure(''); setChoiceError(''); setNameError(''); setBusy(false); setTemplate(null); setPickingTemplate(false);
-    const preset = clientId && clients.some(c => c.info.id === clientId) ? clientId : null;
-    setChoice(fixedClient ? fixedClient.id : preset ?? (clients.length ? null : NEW));
-    attemptId.current = newId();
-    // Reset only when the sheet opens; the client list may change while it is open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  const focusType = () => typeGroup.current?.querySelector<HTMLInputElement>('input:checked')?.focus();
+  const later = (focus: () => void) => setTimeout(focus, 0);
 
-  const ordered = useMemo(() => [...clients].sort((a, b) => lastActivity(b) - lastActivity(a) || a.info.name.localeCompare(b.info.name, 'it')), [clients]);
-  const visible = useMemo(() => query.trim() ? ordered.filter(c => customerMatches(c.info, query)) : ordered, [ordered, query]);
-  const isNew = choice === NEW;
-
-  const startNew = (name = '') => {
-    setChoice(NEW);
-    setChoiceError('');
-    setNameError('');
-    if (name) setNewName(name);
-    setTimeout(() => nameInput.current?.focus(), 0);
+  const pick = (id: string) => { setChoice({ kind: 'existing', id }); setClientError(''); later(focusType); };
+  const addNew = () => { setName(name.trim()); setChoice({ kind: 'new' }); setClientError(''); later(() => phoneInput.current?.focus()); };
+  const change = () => {
+    if (!isNew) setName('');
+    setChoice(null); setClientError(''); setPhoneError('');
+    later(() => nameInput.current?.focus());
   };
+  const typed = (value: string) => { setName(value); if (clientError) setClientError(''); };
 
-  const pick = (id: string) => { setChoice(id); setChoiceError(''); };
+  const refuse = (message: string) => { setClientError(message); nameInput.current?.focus(); };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (submitting.current) return;
-    if (!fixedClient && !choice) {
-      setChoiceError('Scegli un cliente oppure aggiungine uno nuovo');
-      optionsRef.current?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
-      return;
+    let target: NewQuoteTarget;
+    if (fixedClient) target = { kind: 'existing', clientId: fixedClient.id };
+    else if (chosen) target = { kind: 'existing', clientId: chosen.info.id };
+    else {
+      if (!validCustomerName(name)) {
+        refuse(emptyArchive ? 'Inserisci il nome del cliente, ad esempio Maria Rossi' : 'Scegli un cliente o scrivi il nome di quello nuovo');
+        return;
+      }
+      // A written name that matches nobody is a new client; with matches the user has to say which.
+      if (!isNew && suggestClients(clients, name).matches.length) {
+        refuse(`Tocca un cliente nell’elenco, oppure «Crea “${name.trim()}”»`);
+        return;
+      }
+      if (!validCustomerPhone(phone)) {
+        setPhoneError('Il numero sembra troppo corto: inserisci almeno 5 cifre.');
+        phoneInput.current?.focus();
+        return;
+      }
+      target = { kind: 'new', id: attemptId.current, name: name.trim(), ...(phone.trim() ? { phone: phone.trim() } : {}) };
     }
-    if (!fixedClient && isNew && !validCustomerName(newName)) {
-      setNameError(hasClients ? 'Inserisci il nome del nuovo cliente, ad esempio Maria Rossi' : 'Inserisci il nome del cliente, ad esempio Maria Rossi');
-      nameInput.current?.focus();
-      return;
-    }
-    const target: NewQuoteTarget = fixedClient
-      ? { kind: 'existing', clientId: fixedClient.id }
-      : isNew ? { kind: 'new', id: attemptId.current, name: newName.trim() } : { kind: 'existing', clientId: choice! };
     submitting.current = true;
     setBusy(true);
     setFailure('');
     try {
-      await onCreate(target, type, subject.trim().slice(0, SUBJECT_MAX) || undefined, template ?? undefined);
+      await onCreate(target, type, title.trim().slice(0, SUBJECT_MAX) || suggestedTitle, template ?? undefined);
     } catch {
       setFailure('Non riesco a creare il preventivo. I dati inseriti restano qui: controlla lo spazio disponibile e riprova.');
     } finally {
@@ -123,93 +147,153 @@ export const NewQuoteDialog: React.FC<NewQuoteDialogProps> = ({ open, onClose, c
     }
   };
 
-  const description = fixedClient
-    ? <>Per <strong className="new-quote__for">{fixedClient.name}</strong>: scegli il tipo di lavoro, le misure le inserisci subito dopo.</>
-    : hasClients ? 'Scegli il cliente e il tipo di lavoro: le misure le inserisci subito dopo.'
-      : 'Ti servono solo il nome del cliente e il tipo di lavoro. Il resto lo aggiungi dopo.';
+  const phoneField = <TextField ref={phoneInput} label="Telefono" optional value={phone} type="tel" inputMode="tel" autoComplete="off"
+    enterKeyHint="done" error={phoneError || undefined} onChange={event => { setPhone(event.target.value); setPhoneError(''); }} />;
 
   return (
-    <Dialog open={open} onClose={onClose} dismissible={!busy} variant="sheet" className="new-quote"
-      title="Nuovo preventivo" description={description}
+    <Dialog open onClose={onClose} dismissible={!busy} variant="sheet" className="new-quote" title="Nuovo preventivo"
+      description={fixedClient ? <>Per <strong className="new-quote__for">{fixedClient.name}</strong></> : undefined}
       footer={<>
         <Button variant="ghost" onClick={onClose} disabled={busy}>Annulla</Button>
         <Button type="submit" form={formId} loading={busy}>{busy ? 'Creazione…' : 'Crea preventivo'}</Button>
       </>}>
       <form id={formId} className="new-quote__form" onSubmit={submit} noValidate>
-        {!fixedClient && (hasClients ? (
-          <fieldset className="new-quote__client" aria-describedby={choiceError ? errorId : undefined}>
-            <legend className="ui-field__label">Cliente</legend>
-            {clients.length >= SEARCH_FROM && !isNew && (
-              <div className="arch-search arch-search--compact">
-                <Search aria-hidden="true" size={18} />
-                <input type="search" className="ui-input" aria-label="Cerca tra i clienti" placeholder="Nome, città o telefono"
-                  value={query} autoComplete="off" spellCheck={false} onChange={event => setQuery(event.target.value)}
-                  onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (visible.length === 1) pick(visible[0].info.id); } }} />
-              </div>
-            )}
-            <div ref={optionsRef} className="new-quote__options">
-              <label className={`new-quote__option new-quote__option--new ${isNew ? 'is-checked' : ''}`}>
-                <input type="radio" name="new-quote-client" checked={isNew} onChange={() => startNew(query.trim() && !visible.length ? query.trim() : '')} />
-                <Plus aria-hidden="true" size={18} />
-                <span className="new-quote__option-text"><span className="new-quote__option-name">Nuovo cliente</span>
-                  <span className="new-quote__option-meta">Solo il nome: il resto lo aggiungi dopo</span></span>
-              </label>
-              {!isNew && visible.map(c => (
-                <label key={c.info.id} className={`new-quote__option ${choice === c.info.id ? 'is-checked' : ''}`}>
-                  <input type="radio" name="new-quote-client" checked={choice === c.info.id} onChange={() => pick(c.info.id)} />
-                  <span className="new-quote__option-text"><span className="new-quote__option-name arch-clamp">{c.info.name}</span>
-                    <span className="new-quote__option-meta">{customerDescriptor(c.info)}</span></span>
-                </label>
-              ))}
-              {!isNew && query.trim() && !visible.length && (
-                <p className="new-quote__none">Nessun cliente corrisponde a “{query.trim()}”.{' '}
-                  <button type="button" className="new-quote__link" onClick={() => startNew(query.trim())}>Crea “{query.trim()}” come nuovo cliente</button></p>
-              )}
+        {!fixedClient && (chosen || (isNew && !emptyArchive) ? (
+          <div className="new-quote__client" role="group" aria-label="Per chi è il lavoro?">
+            <span className="ui-field__label" aria-hidden="true">Per chi è il lavoro?</span>
+            <div className="new-quote__chosen">
+              <span className="new-quote__chosen-text">
+                <span className="new-quote__name">{chosen ? chosen.info.name : name}</span>
+                <span className="new-quote__meta">{chosen ? customerDescriptor(chosen.info) : 'Nuovo cliente'}</span>
+              </span>
+              <Button variant="ghost" onClick={change} disabled={busy}>Cambia</Button>
             </div>
-            {isNew && <NameField inputRef={nameInput} label="Nome del nuovo cliente" value={newName} error={nameError}
-              onChange={value => { setNewName(value); if (nameError) setNameError(''); }} />}
-            {isNew && <Button variant="ghost" className="new-quote__back" onClick={() => { setChoice(null); setNameError(''); }}>Scegli un cliente esistente</Button>}
-            {choiceError && !isNew && <p id={errorId} role="alert" className="ui-field__error"><AlertCircle aria-hidden="true" size={16} /><span>{choiceError}</span></p>}
-          </fieldset>
+            {isNew && phoneField}
+          </div>
+        ) : emptyArchive ? (
+          <div className="new-quote__client">
+            <TextField ref={nameInput} label="Per chi è il lavoro?" value={name} maxLength={120} autoComplete="off" autoCapitalize="words"
+              enterKeyHint="next" placeholder="Es. Maria Rossi o Condominio Aurora" error={clientError || undefined} data-autofocus
+              onChange={event => typed(event.target.value)} />
+            {phoneField}
+          </div>
         ) : (
-          <NameField inputRef={nameInput} label="Nome del cliente" value={newName} error={nameError} autoFocus
-            onChange={value => { setNewName(value); if (nameError) setNameError(''); }} />
+          <ClientPicker inputRef={nameInput} clients={clients} query={name} error={clientError}
+            onQuery={typed} onPick={pick} onCreateNew={addNew} />
         ))}
+
+        <div className="new-quote__field">
+          <span className="ui-field__label" id={`${formId}-type`}>Che lavoro è?</span>
+          <div ref={typeGroup} className="new-quote__types" role="radiogroup" aria-labelledby={`${formId}-type`}>
+            {NEW_QUOTE_TYPES.map(option => {
+              const Icon = TYPE_ICONS[option.type];
+              const id = `${formId}-${option.type}`;
+              return (
+                <label key={option.type} className="new-quote__type">
+                  <input type="radio" name={`${formId}-type`} value={option.type} checked={type === option.type}
+                    aria-labelledby={`${id}-name`} aria-describedby={`${id}-line`} onChange={() => setType(option.type)}
+                    {...((fixedClient || chosen) && type === option.type ? { 'data-autofocus': true } : {})} />
+                  <Icon aria-hidden="true" size={24} />
+                  <span className="new-quote__type-text">
+                    <span className="new-quote__name" id={`${id}-name`}>{option.label}</span>
+                    <span className="new-quote__meta" id={`${id}-line`}>{option.line}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        <TextField label="Titolo del preventivo" value={title} maxLength={SUBJECT_MAX} autoComplete="off" enterKeyHint="done"
+          placeholder={suggestedTitle} hint={title.length >= COUNTER_FROM ? `${title.length}/${SUBJECT_MAX} caratteri` : undefined}
+          onChange={event => setOwnTitle(event.target.value)} />
+
         {templates && (template ? (
           <InlineStatus tone="info" action={<Button variant="ghost" onClick={() => setTemplate(null)}>Togli modello</Button>}>
             Da modello: «{template.name}». I dati del cliente non vengono copiati.
           </InlineStatus>
         ) : pickingTemplate ? (
           <Suspense fallback={<InlineStatus tone="info">Carico i modelli…</InlineStatus>}>
-            <TemplatePicker templates={templates} onUse={chosen => {
-              setTemplate(chosen); setType(chosen.quoteType); setPickingTemplate(false);
-              if (!subject.trim() && chosen.content.subject) setSubject(chosen.content.subject.slice(0, SUBJECT_MAX));
-            }} />
+            <TemplatePicker templates={templates} onUse={used => { setTemplate(used); setType(used.quoteType); setPickingTemplate(false); }} />
           </Suspense>
         ) : (
-          <Button variant="ghost" className="new-quote__back" iconStart={<LayoutTemplate aria-hidden="true" size={18} />} onClick={() => setPickingTemplate(true)}>Da modello</Button>
+          <Button variant="ghost" className="new-quote__template" iconStart={<LayoutTemplate aria-hidden="true" size={18} />}
+            onClick={() => setPickingTemplate(true)}>Da modello</Button>
         ))}
-        <div className="new-quote__type">
-          <SegmentedControl label="Tipo di lavoro" value={type} onChange={setType}
-            options={TYPES.map(value => ({ value, label: TYPE_LABELS[value] }))} />
-          <p className="ui-field__hint" aria-live="polite">{QUOTE_TYPE_COPY[type].description}</p>
-        </div>
-        <TextField label="Oggetto" optional value={subject} maxLength={SUBJECT_MAX} autoComplete="off"
-          hint={`Il titolo nell’elenco dei preventivi · ${subject.length}/${SUBJECT_MAX}`}
-          placeholder="Es. Tinteggiatura appartamento" onChange={event => setSubject(event.target.value)} />
         {failure && <InlineStatus tone="danger">{failure}</InlineStatus>}
       </form>
     </Dialog>
   );
 };
 
-function NameField({ inputRef, label, value, error, autoFocus, onChange }: {
-  inputRef: React.RefObject<HTMLInputElement>; label: string; value: string; error: string; autoFocus?: boolean; onChange: (value: string) => void;
+/**
+ * Client combobox (APG list pattern). The list sits in the flow and does not close on blur, so
+ * nothing moves under the finger; Escape closes it, typing, arrows or a tap open it again.
+ */
+function ClientPicker({ inputRef, clients, query, error, onQuery, onPick, onCreateNew }: {
+  inputRef: React.RefObject<HTMLInputElement>; clients: Client[]; query: string; error: string;
+  onQuery: (value: string) => void; onPick: (id: string) => void; onCreateNew: () => void;
 }) {
-  return <TextField ref={inputRef} label={label} hint="Telefono e indirizzo puoi aggiungerli dopo" value={value} maxLength={120}
-    autoComplete="off" autoCapitalize="words" enterKeyHint="next" placeholder="Es. Maria Rossi o Condominio Aurora"
-    onChange={event => onChange(event.target.value)} error={error || undefined} fieldClassName="new-quote__name"
-    {...(autoFocus ? { 'data-autofocus': true } : {})} />;
+  const [open, setOpen] = useState(true);
+  const [active, setActive] = useState(() => query.trim() ? 0 : -1);
+  const listId = useId();
+  const { matches, more } = useMemo(() => suggestClients(clients, query), [clients, query]);
+  const text = query.trim();
+  const count = matches.length + (text ? 1 : 0);
+  const current = open && active >= 0 && active < count ? active : -1;
+  const optionId = (index: number) => `${listId}-${index}`;
+  const choose = (index: number) => index < matches.length ? onPick(matches[index].info.id) : onCreateNew();
+
+  useEffect(() => {
+    if (current >= 0) document.getElementById(`${listId}-${current}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [current, listId]);
+
+  // Capture phase: it runs before the dialog's own Escape handler, which would close the sheet.
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape' && open && count) {
+      event.preventDefault(); event.stopPropagation(); setOpen(false);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!open) { setOpen(true); return; }
+      if (!count) return;
+      setActive(event.key === 'ArrowDown' ? (current + 1) % count : (current <= 0 ? count : current) - 1);
+    } else if (event.key === 'Enter' && current >= 0) {
+      event.preventDefault(); choose(current);
+    }
+  };
+
+  // Keeps the focus (and the phone keyboard) on the field while an option is tapped or clicked.
+  const keepFocus = (event: React.MouseEvent) => event.preventDefault();
+  const option = (index: number, extra: string, children: React.ReactNode) => (
+    <li id={optionId(index)} key={index < matches.length ? matches[index].info.id : 'new'} role="option" aria-selected={current === index}
+      className={`new-quote__option ${extra} ${current === index ? 'is-active' : ''}`} onMouseDown={keepFocus} onClick={() => choose(index)}>
+      {children}
+    </li>
+  );
+
+  return (
+    <div className="new-quote__client">
+      <Field label="Per chi è il lavoro?" error={error || undefined}>
+        {control => <input ref={inputRef} {...control} className="ui-input" type="text" role="combobox" aria-autocomplete="list"
+          aria-expanded={open && count > 0} aria-controls={listId} aria-activedescendant={current >= 0 ? optionId(current) : undefined}
+          value={query} maxLength={120} autoComplete="off" autoCapitalize="words" spellCheck={false} enterKeyHint="next"
+          placeholder="Nome, città o telefono" data-autofocus onKeyDownCapture={onKeyDown} onClick={() => setOpen(true)}
+          onChange={event => { onQuery(event.target.value); setOpen(true); setActive(event.target.value.trim() ? 0 : -1); }} />}
+      </Field>
+      <ul id={listId} role="listbox" aria-label={text ? 'Clienti trovati' : 'Clienti recenti'} className="new-quote__options" hidden={!open || !count}>
+        {matches.map((client, index) => option(index, '', <span className="new-quote__chosen-text">
+          <span className="new-quote__name">{client.info.name}</span>
+          <span className="new-quote__meta">{customerDescriptor(client.info)}</span>
+        </span>))}
+        {text && option(matches.length, 'new-quote__option--new', <>
+          <Plus aria-hidden="true" size={18} />
+          <span className="new-quote__name">Crea «{text}» come nuovo cliente</span>
+        </>)}
+      </ul>
+      {open && more > 0 && <p className="new-quote__meta">Altri {more}: scrivi qualche lettera in più.</p>}
+      <p className="sr-only" role="status">{text ? `${matches.length + more} ${matches.length + more === 1 ? 'cliente trovato' : 'clienti trovati'}` : ''}</p>
+    </div>
+  );
 }
 
 export default NewQuoteDialog;

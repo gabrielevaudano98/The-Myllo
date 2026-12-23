@@ -60,38 +60,66 @@ test('filters survive leaving and returning to the archive; sort persists across
   await expect(rows(page).first()).toHaveAttribute('data-quote-id', 'q1');
 });
 
-test('new quote in one step: inline new client, type and subject', async ({ page }) => {
+test('new quote in one step: inline new client with phone, type and suggested title', async ({ page }) => {
   await page.goto(fixture + '?view=quotes');
-  const opener = page.getByRole('button', { name: 'Nuovo preventivo' });
-  await opener.click();
+  await page.getByRole('button', { name: 'Nuovo preventivo' }).click();
   const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
+  const who = dialog.getByRole('combobox', { name: 'Per chi è il lavoro?' });
+  await expect(who).toBeFocused();
   await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
-  await expect(dialog.getByText('Scegli un cliente oppure aggiungine uno nuovo')).toBeVisible();
-  await dialog.getByRole('radio', { name: /Nuovo cliente/ }).check();
-  await expect(dialog.getByRole('textbox', { name: 'Nome del nuovo cliente' })).toBeFocused();
+  await expect(dialog.getByText('Scegli un cliente o scrivi il nome di quello nuovo')).toBeVisible();
+  await expect(who).toBeFocused();
+  await who.fill('Lia Esempio');
+  await dialog.getByRole('option', { name: 'Crea «Lia Esempio» come nuovo cliente' }).click();
+  const phone = dialog.getByRole('textbox', { name: /^Telefono/ });
+  await expect(phone).toBeFocused();
+  await phone.fill('12');
   await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
-  await expect(dialog.getByText('Inserisci il nome del nuovo cliente')).toBeVisible();
-  await dialog.getByRole('textbox', { name: 'Nome del nuovo cliente' }).fill('Lia Esempio');
-  await dialog.getByRole('radio', { name: 'Esterni' }).click();
-  await dialog.getByRole('textbox', { name: /Oggetto/ }).fill('Ponteggio');
+  await expect(dialog.getByText(/troppo corto/)).toBeVisible();
+  await phone.fill('333 1234567');
+  const title = dialog.getByRole('textbox', { name: 'Titolo del preventivo' });
+  await expect(title).toHaveValue('Tinteggiatura interni');
+  await dialog.getByRole('radio', { name: 'Esterni' }).check();
+  await expect(title).toHaveValue('Tinteggiatura facciata');
+  await title.fill('Ponteggio');
+  await dialog.getByRole('radio', { name: 'Altri lavori' }).check();
+  await expect(title).toHaveValue('Ponteggio');
+  await dialog.getByRole('radio', { name: 'Esterni' }).check();
   await noOverflow(page);
   await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
-  await expect(page.getByTestId('created')).toHaveText('new:Lia Esempio:ESTERNI:Ponteggio');
+  await expect(page.getByTestId('created')).toHaveText('new:Lia Esempio tel 333 1234567:ESTERNI:Ponteggio');
   await expect(dialog).toHaveCount(0);
 });
 
-test('new quote for an existing client; Escape closes and returns focus', async ({ page }) => {
+test('new quote for an existing client with the keyboard; Escape closes the list, then the sheet', async ({ page }) => {
   await page.goto(fixture + '?view=quotes');
   const opener = page.getByRole('button', { name: 'Nuovo preventivo' });
   await opener.click();
   const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
+  const who = dialog.getByRole('combobox', { name: 'Per chi è il lavoro?' });
+  await expect(dialog.getByRole('option')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByRole('listbox')).toHaveCount(0);
+  await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
   await opener.click();
-  await dialog.getByRole('radio', { name: /Zeta/ }).check();
+  await who.fill('zet');
+  await expect(dialog.getByRole('option')).toHaveCount(2);
+  await who.press('ArrowDown');
+  await who.press('ArrowUp');
+  await expect(dialog.getByRole('option', { name: /^Zeta/ })).toHaveAttribute('aria-selected', 'true');
+  await who.press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Cambia' })).toBeVisible();
+  await expect(dialog.getByRole('radio', { name: 'Interni' })).toBeFocused();
+  await dialog.getByRole('button', { name: 'Cambia' }).click();
+  await expect(who).toBeFocused();
+  await expect(who).toHaveValue('');
+  await dialog.getByRole('option', { name: /^Zeta/ }).click();
+  await dialog.getByRole('textbox', { name: 'Titolo del preventivo' }).fill('');
   await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
-  await expect(page.getByTestId('created')).toHaveText('b:INTERNI:');
+  await expect(page.getByTestId('created')).toHaveText('b:INTERNI:Tinteggiatura interni');
 });
 
 test('row menu opens the client or deletes; empty archive offers creation', async ({ page }) => {

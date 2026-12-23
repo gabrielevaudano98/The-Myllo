@@ -1,0 +1,61 @@
+/* «Nuovo preventivo» sheet (#39, #42). Token-only; primitives supply dialog, fields and buttons. */
+.new-quote__for { font-weight: var(--weight-semibold); color: var(--color-ink); overflow-wrap: anywhere; }
+.new-quote__form { display: grid; gap: var(--space-6); }
+.new-quote__client, .new-quote__field { display: grid; gap: var(--space-2); min-width: 0; }
+.ui-dialog.new-quote input.ui-input:not(:focus):not([aria-invalid="true"]) { border-color: var(--color-line-control); }
+.ui-dialog.new-quote input.ui-input:hover:not(:focus):not([aria-invalid="true"]) { border-color: var(--color-line-strong); }
+.new-quote__name { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.new-quote__meta { font-size: var(--text-small); line-height: 1.4; color: var(--color-ink-muted); overflow-wrap: anywhere; }
+
+/* Suggestions under the client field. */
+.new-quote__options {
+  margin: 0; padding: 0; list-style: none; max-block-size: 18rem; overflow-y: auto; overscroll-behavior: contain;
+  border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface);
+}
+.new-quote__options[hidden] { display: none; }
+.new-quote__option {
+  display: flex; align-items: center; gap: var(--space-3); min-height: 56px; min-width: 0; padding: var(--space-2) var(--space-4);
+  cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out);
+}
+.new-quote__option + .new-quote__option { border-block-start: 1px solid var(--color-line); }
+.new-quote__option:hover { background: var(--color-sunken); }
+.new-quote__option.is-active { background: var(--color-selected); }
+.new-quote__option--new { color: var(--color-primary); }
+.new-quote__option--new > svg { flex: none; }
+
+/* The chosen client: one compact row. */
+.new-quote__chosen {
+  display: flex; align-items: center; gap: var(--space-3); min-height: 56px; min-width: 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius-md); background: var(--color-sunken);
+}
+.new-quote__chosen-text { flex: 1; display: grid; min-width: 0; }
+.new-quote__chosen > .myllo-button { flex: none; }
+
+/* Work type: three large radio cards. */
+.new-quote__types { display: grid; gap: var(--space-2); }
+.new-quote__type {
+  display: flex; align-items: center; gap: var(--space-4); min-height: 64px; min-width: 0; padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line-control); border-radius: var(--radius-md); background: var(--color-surface); cursor: pointer;
+  position: relative; transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+.new-quote__type:hover { border-color: var(--color-line-strong); }
+.new-quote__type > input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.new-quote__type > svg { flex: none; color: var(--color-ink-muted); }
+.new-quote__type-text { display: grid; min-width: 0; }
+.new-quote__type:has(input:checked) { border-color: var(--color-primary); background: var(--color-selected); }
+.new-quote__type:has(input:checked) > svg { color: var(--color-primary); }
+.new-quote__type:has(input:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+.new-quote__template { justify-self: start; margin: calc(var(--space-3) * -1) 0 0 calc(var(--space-3) * -1); }
+
+/* Phones: one footer row, and the sheet stays above the on-screen keyboard. */
+@media (max-width: 599px) {
+  .ui-dialog--sheet.new-quote {
+    margin-block-end: var(--new-quote-keyboard, 0px);
+    max-block-size: calc(var(--new-quote-viewport, 100dvh) - 16px);
+  }
+  .new-quote .ui-dialog__footer { flex-wrap: nowrap; border-block-start: 1px solid var(--color-line); }
+  .new-quote .ui-dialog__footer > .myllo-button { flex: 0 0 auto; min-width: 0; }
+  .new-quote .ui-dialog__footer > .myllo-button--primary { flex: 1 1 auto; }
+}

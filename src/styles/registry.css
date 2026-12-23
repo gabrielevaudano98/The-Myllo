@@ -35,10 +35,8 @@
 
 .arch-search { position: relative; min-width: 0; }
 .arch-search > svg { position: absolute; inset-inline-start: 14px; top: 50%; translate: 0 -50%; color: var(--color-ink-muted); pointer-events: none; }
-.archive .arch-search > input.ui-input:not(:focus):not([aria-invalid="true"]),
-.ui-dialog.new-quote input.ui-input:not(:focus):not([aria-invalid="true"]) { border-color: var(--color-line-control); }
-.archive .arch-search > input.ui-input:hover:not(:focus):not([aria-invalid="true"]),
-.ui-dialog.new-quote input.ui-input:hover:not(:focus):not([aria-invalid="true"]) { border-color: var(--color-line-strong); }
+.archive .arch-search > input.ui-input:not(:focus):not([aria-invalid="true"]) { border-color: var(--color-line-control); }
+.archive .arch-search > input.ui-input:hover:not(:focus):not([aria-invalid="true"]) { border-color: var(--color-line-strong); }
 .arch-search > .ui-input { padding-inline: 46px 48px; appearance: none; -webkit-appearance: none; }
 .arch-search > .ui-input::-webkit-search-cancel-button { display: none; }
 .arch-search > .ui-input::placeholder { color: var(--color-ink-muted); opacity: 1; }
@@ -189,38 +187,6 @@ td.arch-table__num { color: var(--color-ink); font-weight: var(--weight-semibold
 .client-sheet__quotes .ui-empty { padding-block: var(--space-6); }
 .client-sheet__unreadable { margin-block-start: var(--space-3); }
 .tabular { font-variant-numeric: tabular-nums; white-space: nowrap; }
-
-/* ---------- New quote sheet ---------- */
-.new-quote__for { font-weight: var(--weight-semibold); color: var(--color-ink); overflow-wrap: anywhere; }
-.new-quote__form { display: grid; gap: var(--space-6); }
-.new-quote__client { display: grid; gap: var(--space-3); min-width: 0; margin: 0; padding: 0; border: 0; }
-.new-quote__client > legend { padding: 0; margin-block-end: var(--space-3); }
-.new-quote__options {
-  display: flex; flex-direction: column; max-block-size: min(18rem, 40vh); overflow-y: auto; overscroll-behavior: contain;
-  border: 1px solid var(--color-line-control); border-radius: var(--radius-md); background: var(--color-surface);
-}
-.new-quote__option {
-  flex: none; display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-4);
-  cursor: pointer; min-width: 0; transition: background-color var(--duration-fast) var(--ease-out);
-}
-.new-quote__option + .new-quote__option { border-block-start: 1px solid var(--color-line); }
-.new-quote__option:hover { background: var(--color-sunken); }
-.new-quote__option.is-checked { background: var(--color-selected); }
-.new-quote__option > input { flex: none; inline-size: 20px; block-size: 20px; margin: 0; accent-color: var(--color-primary); }
-.new-quote__option > input:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
-.new-quote__option > svg { flex: none; color: var(--color-primary); margin-inline-start: -4px; }
-.new-quote__option-text { display: grid; min-width: 0; }
-.new-quote__option-name { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
-.new-quote__option-meta { font-size: var(--text-small); color: var(--color-ink-muted); overflow-wrap: anywhere; }
-.new-quote__option--new .new-quote__option-name { color: var(--color-primary); }
-.new-quote__none { padding: var(--space-3) var(--space-4); border-block-start: 1px solid var(--color-line); color: var(--color-ink-muted); font-size: var(--text-small); }
-.new-quote__link {
-  display: inline; min-height: var(--size-target); padding: 0; border: 0; background: transparent; color: var(--color-primary);
-  font: inherit; font-weight: var(--weight-semibold); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: start;
-}
-.new-quote__type { display: grid; gap: var(--space-2); }
-.new-quote__type .ui-segmented-field { display: grid; gap: var(--space-2); }
-.new-quote__back { justify-self: start; margin-inline-start: -12px; }
 
 /* "Mostra altri" under a long archive list (#49). */
 .archive__more { display: flex; justify-content: center; padding-block: var(--space-4); }

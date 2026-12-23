@@ -85,8 +85,9 @@ test('client sheet: actionable contacts, registry data and quote rows with a del
   await page.getByRole('button', { name: 'Nuovo preventivo' }).click();
   const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
   await expect(dialog.getByRole('radio', { name: 'Interni' })).toBeChecked();
-  await dialog.getByRole('radio', { name: 'Generico' }).click();
-  await dialog.getByRole('textbox', { name: /Oggetto/ }).fill('Cancello');
+  await dialog.getByRole('radio', { name: 'Altri lavori' }).check();
+  await expect(dialog.getByRole('textbox', { name: 'Titolo del preventivo' })).toHaveValue('Lavori di finitura');
+  await dialog.getByRole('textbox', { name: 'Titolo del preventivo' }).fill('Cancello');
   await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
   await expect(page.getByTestId('created')).toHaveText('c:GENERICA:Cancello');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);

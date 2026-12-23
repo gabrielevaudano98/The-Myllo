@@ -123,7 +123,7 @@ export const writeView = (scope: string, patch: { filters?: QuoteFilters; scroll
   views.set(scope, { ...readView(scope), ...patch });
 export const resetViews = () => views.clear();
 
-/** Customer created from the quote dialog: name only, the rest is completed later in the client form. */
-export const inlineClientInfo = (id: string, name: string) => ({
-  id, name: name.trim(), address: '', city: '', zip: '', province: '', taxId: '', email: '', phone: '', createdAt: '',
+/** Customer created from the quote dialog: name and optional phone, the rest is completed later in the client form. */
+export const inlineClientInfo = (id: string, name: string, phone = '') => ({
+  id, name: name.trim(), address: '', city: '', zip: '', province: '', taxId: '', email: '', phone: phone.trim(), createdAt: '',
 });

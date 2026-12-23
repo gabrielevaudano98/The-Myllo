@@ -40,9 +40,9 @@ const cases: { name: string; query: string; prepare?: (page: Page) => Promise<vo
   // One new-quote dialog (#39/#42): a new client with a long name, then a failed creation.
   { name: 'dialog-error-long-dark', query: 'view=dialog&theme=dark&long&error', prepare: async page => {
     const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
-    await dialog.getByRole('radio', { name: /Nuovo cliente/ }).check();
-    await dialog.getByRole('textbox', { name: 'Nome del nuovo cliente' }).fill('Maria Giulia Rossi-Bianchi Esempio Sintetico di Castelnuovo');
-    await dialog.getByRole('textbox', { name: /Oggetto/ }).fill('Restauro completo di pareti, soffitti e serramenti');
+    await dialog.getByRole('combobox', { name: 'Per chi è il lavoro?' }).fill('Maria Giulia Rossi-Bianchi Esempio Sintetico di Castelnuovo');
+    await dialog.getByRole('option', { name: /come nuovo cliente/ }).click();
+    await dialog.getByRole('textbox', { name: 'Titolo del preventivo' }).fill('Restauro completo di pareti, soffitti e serramenti');
     await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
     await expect(dialog.getByText(/Non riesco a creare il preventivo/)).toBeVisible();
   } },

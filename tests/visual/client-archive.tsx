@@ -53,8 +53,8 @@ function Fixture() {
         onCreateClient={() => setCreated('new-client')} onOpenClient={id => setSheet(id)} onDeleteClient={id => setDeleted(d => [...d, id])}
         onDeleteQuote={(client, id) => setCreated(`delete:${client}:${id}`)}
         onCreateQuote={(target, type, subject) => {
-          if (target.kind === 'new') setClients(list => [{ info: inlineClientInfo(target.id, target.name), quotes: [] } as unknown as Client, ...list]);
-          setCreated(`${target.kind === 'new' ? 'new:' + target.name : target.clientId}:${type}:${subject ?? ''}`);
+          if (target.kind === 'new') setClients(list => [{ info: inlineClientInfo(target.id, target.name, target.phone), quotes: [] } as unknown as Client, ...list]);
+          setCreated(`${target.kind === 'new' ? 'new:' + target.name + (target.phone ? ' tel ' + target.phone : '') : target.clientId}:${type}:${subject ?? ''}`);
         }} />}
     {!params.has('shot') && <p><button type="button" className="myllo-button myllo-button--ghost" onClick={() => { setSheet(null); setDocuments(!documents); }}>Clienti / Preventivi</button></p>}
     <p data-testid="deleted" className="sr-only">{deleted.join(',')}</p>

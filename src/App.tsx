@@ -253,7 +253,11 @@ const Workspace: React.FC = () => {
     setSearchTerm('');
     // The form is done: replace it, so Back from the new client returns to where the form was opened.
     navigate({ name: 'client', clientId: client.id }, { replace: true, force: true });
+    return client.id;
   };
+
+  // «Salva e fai il preventivo»: same save, then the new-quote sheet with that client already chosen.
+  const handleCreateClientAndQuote = async (info: ClientInfo) => openNewQuote(await handleCreateClient(info));
 
   const handleUpdateClient = async (info: ClientInfo) => {
     await updateClient(info);
@@ -288,9 +292,9 @@ const Workspace: React.FC = () => {
   };
 
   // One new-quote flow (#39, #42) from Home, the archives and the client row menu: an existing
-  // client, or a new one with just the name. The router decides where the editor returns (#41).
+  // client, or a new one with name and optional phone. The router decides where the editor returns (#41).
   const handleCreateQuoteFor = async (target: NewQuoteTarget, type: QuoteType, subject?: string, template?: QuoteTemplate) => {
-    const clientId = target.kind === 'existing' ? target.clientId : (await createClient(inlineClientInfo(target.id, target.name))).id;
+    const clientId = target.kind === 'existing' ? target.clientId : (await createClient(inlineClientInfo(target.id, target.name, target.phone))).id;
     const created = await createQuote(clientId, type, subject, undefined, await startingContent(template));
     setNewQuote({ open: false, clientId: null });
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
@@ -413,7 +417,8 @@ const Workspace: React.FC = () => {
           <ClientForm
             initialData={route.name === 'client-edit' && selectedClient ? selectedClient.info : undefined}
             existingClients={clientInfos}
-            onSave={route.name === 'client-edit' ? handleUpdateClient : handleCreateClient}
+            onSave={route.name === 'client-edit' ? handleUpdateClient : async info => { await handleCreateClient(info); }}
+            onSaveAndQuote={route.name === 'client-edit' ? undefined : handleCreateClientAndQuote}
             // The form confirms unsaved changes itself; the duplicate replaces the form in history.
             onOpenExisting={client => navigate({ name: 'client', clientId: client.id }, { replace: true, force: true })}
             onCancel={() => back({ force: true })}
