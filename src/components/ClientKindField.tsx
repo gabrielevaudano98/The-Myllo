@@ -5,15 +5,15 @@ import type { ClientKind } from '../../types';
 import { SegmentedControl } from '../../components/ui';
 
 const HINT: Record<ClientKind, string> = {
-  consumer: 'Il PDF avrà una pagina con il diritto di recesso di 14 giorni e il modulo. Se il contratto nasce da una visita a casa non richiesta dal cliente i giorni sono 30: in quel caso correggi il documento prima di farlo firmare.',
-  business: 'Compra per la sua attività: il PDF non contiene il diritto di recesso.',
+  consumer: 'Il PDF avrà la pagina sul diritto di recesso di 14 giorni, con il modulo. Se sei andato a casa sua senza che lo chiedesse, i giorni sono 30: correggi il testo prima della firma.',
+  business: 'Compra per la sua attività: il PDF non avrà il diritto di recesso.',
 };
 
 export const ClientKindField: React.FC<{ value: ClientKind | undefined; onChange: (kind: ClientKind) => void }> = ({ value, onChange }) => (
   <div className="grid gap-1">
-    <SegmentedControl label="Per chi è questo preventivo?" value={value ?? ('' as ClientKind)} onChange={onChange}
+    <SegmentedControl label="Il cliente è" value={value ?? ('' as ClientKind)} onChange={onChange}
       options={[{ value: 'consumer', label: 'Privato' }, { value: 'business', label: 'Azienda o professionista' }]} />
-    <p role="status" className="m-0 text-sm text-ink-muted">{value ? HINT[value] : 'Serve per il link al cliente e per il diritto di recesso nel PDF.'}</p>
+    <p role="status" className="m-0 text-sm text-ink-muted">{value ? HINT[value] : 'Decide se il PDF riporta il diritto di recesso, e serve per mandare il link.'}</p>
   </div>
 );
 

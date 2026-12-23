@@ -9,11 +9,11 @@
 /* ---------- Header ---------- */
 .quote-editor-header { display: grid; gap: var(--space-2); min-width: 0; }
 .quote-editor-header__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; }
-.quote-editor-back { max-width: 70%; }
-.quote-editor-title { font: 400 var(--text-headline)/var(--leading-tight) var(--font-display); letter-spacing: -.02em; color: var(--color-ink); overflow-wrap: anywhere; }
-.quote-editor-subject { font-size: var(--text-body); line-height: var(--leading-body); color: var(--color-ink); overflow-wrap: anywhere; }
-.quote-editor-subject strong { font-weight: var(--weight-semibold); }
-.quote-editor-meta { font-size: var(--text-small); line-height: 1.4; color: var(--color-ink-muted); }
+.quote-editor-back { min-width: 0; }
+.quote-editor-header__actions { display: flex; align-items: center; gap: var(--space-1); min-width: 0; margin-inline-end: calc(-1 * var(--space-3)); }
+.quote-editor-title { max-inline-size: 24ch; text-wrap: balance; font: 400 var(--text-headline)/var(--leading-tight) var(--font-display); letter-spacing: -.02em; color: var(--color-ink); overflow-wrap: anywhere; }
+.quote-editor-subject { font-size: var(--text-body); line-height: var(--leading-body); color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.quote-editor-subject strong { color: var(--color-ink); font-weight: var(--weight-semibold); }
 .quote-side__status .ui-status { align-items: center; gap: var(--space-2); }
 .quote-side__status .ui-status > svg { margin: 0; flex-basis: 16px; width: 16px; }
 .quote-side__status .ui-status--success > svg { color: var(--color-success); }
@@ -29,7 +29,7 @@
 .quote-save[data-tone="danger"] { color: var(--color-danger); font-weight: var(--weight-semibold); }
 
 /* ---------- Stepper ---------- */
-.quote-stepper ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.quote-stepper ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
 .quote-stepper li { position: relative; min-width: 0; }
 /* Connector between marks: filled up to the current step. */
 .quote-stepper li + li::before {
@@ -57,7 +57,7 @@
 .quote-stepper [data-state="current"] .quote-stepper__mark { border-color: var(--color-accent); background: var(--color-accent-fill); color: var(--color-on-accent); }
 .quote-stepper [data-state="current"] .quote-stepper__label { text-decoration: underline; text-decoration-color: var(--color-accent); text-decoration-thickness: 2px; text-underline-offset: 6px; }
 @media (max-width: 359px) {
-  /* 320px: four labels without truncation. */
+  /* 320px: three labels without truncation. */
   .quote-stepper { margin-inline: calc(-1 * var(--space-2)); }
   .quote-stepper button { padding-inline: 0; font-size: var(--text-caption); }
 }
@@ -99,9 +99,16 @@
   .quote-history__label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
+.quote-only-desktop.quote-only-desktop { display: none; }
+@media (min-width: 980px) {
+  .quote-only-desktop.quote-only-desktop { display: inline-flex; }
+  .quote-only-phone.quote-only-phone { display: none; }
+}
+
 .quote-side { display: grid; gap: var(--space-4); min-width: 0; }
 .quote-side__amounts { display: grid; gap: var(--space-4); padding: var(--space-5); border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); min-width: 0; }
-.quote-side[data-phone-amounts="hidden"] .quote-side__amounts { display: none; }
+/* Phones have the total in the step bar and the breakdown in «Prezzi e testi». */
+@media (max-width: 979px) { .quote-side__amounts { display: none; } }
 .quote-side__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); }
 .quote-side__head h2 { font-size: var(--text-lead); font-weight: var(--weight-semibold); line-height: var(--leading-snug); }
 .quote-side__meta { font-size: var(--text-small); color: var(--color-ink-muted); }
@@ -133,10 +140,9 @@
 .quote-stepbar__total strong { font-size: var(--text-lead); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--color-ink); }
 .quote-stepbar__actions { display: flex; justify-content: flex-end; gap: var(--space-2); min-width: 0; }
 .quote-stepbar__next { flex: none; white-space: nowrap; }
-.quote-stepbar__back { flex: none; inline-size: var(--size-control-lg); padding: 0; }
-.quote-stepbar__back-text { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.quote-stepbar__note { grid-column: 1 / -1; }
-/* Narrow phones: «Prosegui» alone next to the back button; the full label stays the accessible name. */
+/* Phones go back from the stepper: the bar keeps the total and one action. */
+@media (max-width: 979px) { .quote-stepbar__back.quote-stepbar__back { display: none; } }
+/* Narrow phones: «Prosegui» alone; the full label stays the accessible name. */
 @media (max-width: 599px) {
   .quote-stepbar__rest { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
@@ -146,29 +152,39 @@
   .quote-editor:has(.quote-stepbar) { --quote-bar-space: 0px; }
   .quote-layout { grid-template-columns: minmax(0, 1fr) minmax(300px, 30%); gap: var(--space-8); }
   .quote-side { position: sticky; top: var(--space-6); }
-  .quote-side[data-phone-amounts="hidden"] .quote-side__amounts { display: grid; }
   .quote-side__status { display: block; }
   .quote-stepbar { position: static; grid-template-columns: 1fr; padding: 0; background: transparent; border: 0; box-shadow: none; }
   .quote-stepbar__total { display: none; }
   /* Desktop column: the next step on its own full-width row, back as a quieter row under it. */
   .quote-stepbar__actions { display: grid; grid-template-columns: minmax(0, 1fr); }
   .quote-stepbar__next { grid-row: 1; inline-size: 100%; }
-  .quote-stepbar__back { grid-row: 2; inline-size: 100%; padding: 12px 16px; }
-  .quote-stepbar__back-text { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
+  .quote-stepbar__back { grid-row: 2; inline-size: 100%; }
   .quote-stepbar__status { display: none; }
 }
 
-/* ---------- Step 1: details ---------- */
-.quote-client-name { font-size: var(--text-lead); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
-.quote-client-lines { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; color: var(--color-ink-muted); }
-.quote-client-lines li { display: flex; gap: var(--space-2); align-items: flex-start; overflow-wrap: anywhere; min-width: 0; }
-.quote-client-lines svg { flex: none; margin-top: 3px; color: var(--color-ink-muted); }
+/* ---------- Step 1: title, place and client in one line, edited in place ---------- */
+.quote-job { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-3); min-width: 0; padding-block-end: var(--space-3); border-bottom: 1px solid var(--color-line); }
+.quote-job__line { min-width: 0; padding-block-start: 10px; font-size: var(--text-small); line-height: var(--leading-body); color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.quote-job__line strong { font-weight: var(--weight-medium); color: var(--color-ink); }
+.quote-job__missing { font-weight: var(--weight-semibold); color: var(--color-warning); }
+.quote-job > .myllo-button { flex: none; margin-inline-end: calc(-1 * var(--space-3)); }
+.quote-job-contacts { display: grid; gap: var(--space-3); min-width: 0; padding-block-start: var(--space-4); border-top: 1px solid var(--color-line); }
+.quote-job-contacts__line { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.quote-job-contacts__line svg { flex: none; margin-top: 3px; }
+.quote-job-contacts__form { display: grid; gap: var(--space-3); min-width: 0; }
+.quote-job-contacts__form > p { grid-column: 1 / -1; }
+.quote-job-contacts__form > p:empty { display: none; }
+.quote-job-contacts__failed { font-size: var(--text-small); color: var(--color-danger); }
+@media (min-width: 720px) {
+  .quote-job-contacts__form { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .quote-job-contacts__form > .myllo-button { justify-self: start; }
+}
+.quote-return { display: flex; }
 
-/* ---------- Step 3: modules and notes ---------- */
+/* ---------- Step 2: ready texts and notes ---------- */
 .quote-modules__notice { margin-block-end: var(--space-4); }
-.quote-modules__empty { padding: var(--space-2) 0 var(--space-1); }
-.quote-modules__empty .ui-empty__title { font-size: var(--text-lead); }
-.quote-module-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.quote-modules__new { margin-block-start: var(--space-4); }
+.quote-module-list { display: grid; margin: 0 0 var(--space-5); padding: 0; list-style: none; }
 .quote-module { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-3); padding-block: var(--space-4); border-top: 1px solid var(--color-line); min-width: 0; }
 .quote-module:first-child { border-top: 0; padding-block-start: 0; }
 .quote-module[data-editing] { grid-template-columns: minmax(0, 1fr); }
@@ -204,9 +220,33 @@
 .quote-template[aria-pressed="true"] .quote-template__check { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); }
 .quote-template__title { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .quote-template__state { font-size: var(--text-small); color: var(--color-ink-muted); white-space: nowrap; }
-.quote-notes-title { margin-block-end: var(--space-4); }
 
-/* ---------- Step 4: review ---------- */
+/* ---------- Step 3: send ---------- */
+.quote-send { display: grid; gap: var(--space-5); }
+.quote-send__head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3) var(--space-5); min-width: 0; }
+.quote-send__head > div { min-width: 0; flex: 1 1 14rem; }
+.quote-send__head h3 { overflow-wrap: anywhere; }
+.quote-send__head h3:focus { outline: none; }
+.quote-send__head h3:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 4px; border-radius: var(--radius-sm); }
+.quote-send__head .quote-muted { margin-block-start: var(--space-1); overflow-wrap: anywhere; }
+.quote-send__total { display: grid; gap: 2px; min-width: 0; }
+.quote-send__total strong { font-size: var(--text-amount); font-weight: var(--weight-bold); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.quote-send__total span { font-size: var(--text-small); color: var(--color-ink-muted); }
+@media (min-width: 720px) { .quote-send__total { justify-items: end; text-align: end; max-inline-size: 50%; } }
+.quote-channels { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.quote-channels > * { flex: 1 1 11rem; }
+.quote-channels__main { flex-basis: 100%; }
+.quote-send__pdf { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-block-start: var(--space-4); border-top: 1px solid var(--color-line); }
+.quote-send__pdf .myllo-button { white-space: nowrap; }
+@media (max-width: 599px) { .quote-send__pdf > * { flex: 1 1 auto; } .quote-send__pdf .myllo-button { padding-inline: var(--space-3); } }
+.quote-tips { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; font-size: var(--text-small); color: var(--color-ink-muted); }
+.quote-tips li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
+@media (max-width: 599px) { .quote-tips li { grid-template-columns: auto minmax(0, 1fr); } .quote-tips .myllo-button { grid-column: 2; justify-self: start; margin-inline-start: calc(-1 * var(--space-4)); } }
+.quote-sent { display: grid; gap: var(--space-4); padding: var(--space-5); border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); min-width: 0; }
+.quote-sent:empty { display: none; }
+.quote-sent > * + * { padding-block-start: var(--space-4); border-top: 1px solid var(--color-line); }
+#quote-revisions:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-md); }
+
 .quote-review-card .ui-card__header { padding: var(--space-5) var(--space-5) 0; margin: 0; }
 .quote-review-list { margin: 0; }
 .quote-review-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--color-line); min-width: 0; }
@@ -231,11 +271,6 @@
 .quote-issues { display: grid; gap: var(--space-3); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
 .quote-issues li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
 .quote-issues li > span { flex: 1 1 14rem; min-width: 0; }
-.quote-delivery__line { display: flex; align-items: flex-start; gap: var(--space-2); overflow-wrap: anywhere; min-width: 0; }
-.quote-delivery__line svg { flex: none; margin-top: 3px; color: var(--color-ink-muted); }
-.quote-delivery__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-@media (max-width: 599px) { .quote-delivery__actions > * { flex: 1 1 100%; } }
-.quote-delivery__line strong { font-weight: var(--weight-semibold); }
 .quote-email-form { display: grid; gap: var(--space-3); align-items: end; }
 @media (min-width: 600px) { .quote-email-form { grid-template-columns: minmax(0, 1fr) auto; } .quote-email-form .ui-field { min-width: 0; } }
 
@@ -310,9 +345,10 @@
 @media (max-width: 599px) { .quote-photos__picker { inline-size: 100%; } }
 
 
-/* 0.0.4 slots (P3-A): status chip on the title row, pricing panel in the summary. */
-.quote-editor-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-.quote-pricing-slot { border-radius: var(--radius-lg, 12px); }
+/* Focus targets of «Vai al campo» and «Modifica». */
+.quote-pricing-slot { border-radius: var(--radius-lg, 12px); min-width: 0; }
+/* Desktop: the breakdown is already in the side column. */
+@media (min-width: 980px) { .quote-pricing-slot .pricing__totals { display: none; } }
 .quote-pricing-slot:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 
 /* #59 optional work row: checkbox with a 44px target and a small tag in the row summary. */

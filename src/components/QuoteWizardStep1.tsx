@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Trash2, Pencil, Check, X, Plus, Copy, ArrowUp, ArrowDown } from 'lucide-react';
-import { Button, Card, EmptyState, IconButton, InlineStatus, TextField } from '../../components/ui';
+import { Button, Card, IconButton, InlineStatus, TextField } from '../../components/ui';
 import { QuoteModuleInstance, CustomModule, Quote } from '../../types';
 import { canMoveInstance, duplicateInstance, moveInstance, planTemplateToggle, removeInstance as withoutInstance, templateInstances, toggleTemplate as toggledTemplate, type MoveDirection } from '../domain/modules';
 import { canConfirmDraft, initialModuleEditor, isDraftDirty, moduleEditorReducer, type ModuleDraft, type ModuleEditorAction, type ModuleEditorState } from '../domain/moduleEditor';
@@ -93,7 +93,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
     const items = editorRef.current.items;
     const plan = planTemplateToggle(items, tmpl.id);
     if (plan.kind === 'ambiguous') {
-      setNotice(`“${tmpl.title || 'Senza titolo'}” è presente ${plan.count} volte: rimuovi dall’elenco la copia da eliminare.`);
+      setNotice(`“${tmpl.title || 'Senza titolo'}” è presente ${plan.count} volte: togli dall’elenco la copia che non ti serve.`);
       return;
     }
     if (plan.kind === 'remove' && plan.instance.edited) {
@@ -146,7 +146,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
   const busy = Boolean(editingInstanceId);
   const newButton = (
     <Button ref={newButtonRef} variant="outline" onClick={addCustomInstance} disabled={busy}
-      iconStart={<Plus size={18} aria-hidden />}>Nuovo modulo</Button>
+      iconStart={<Plus size={18} aria-hidden />}>Scrivi un testo nuovo</Button>
   );
   const moduleEditor = (heading: string, isNew: boolean) => (
     <div className="quote-module-editor">
@@ -154,33 +154,28 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
         <p className="quote-module-editor__title">{heading}</p>
         {!isNew && <IconButton label="Chiudi modifica" icon={<X size={18} />} onClick={cancelEditing} />}
       </div>
-      {isNew && <p className="quote-muted">Conferma per aggiungerlo al preventivo. Il modello salvato non cambia.</p>}
-      <TextField label={isNew ? 'Titolo' : 'Titolo modulo'} autoFocus={isNew} value={editingTitle} maxLength={120}
+      <TextField label="Titolo del testo" autoFocus={isNew} value={editingTitle} maxLength={120}
         onChange={event => setEditingTitle(event.target.value)} placeholder="Ad esempio «Garanzia»" />
       <RichTextEditor content={editingContent} onChange={setEditingContent} minHeight="160px" />
       <div className="quote-module-editor__actions">
         <Button variant="ghost" onClick={cancelEditing}>Annulla</Button>
-        <Button variant="secondary" onClick={saveEditedInstance} disabled={!editingTitle.trim()} iconStart={<Check size={18} aria-hidden />}>Conferma modulo</Button>
+        <Button variant="secondary" onClick={saveEditedInstance} disabled={!editingTitle.trim()} iconStart={<Check size={18} aria-hidden />}>Conferma testo</Button>
       </div>
     </div>
   );
 
   return (
-    <div className="quote-stack quote-modules">
-      <Card title="Moduli nel preventivo" headingLevel={3}
-        description="Compaiono nel PDF dopo i lavori, in quest’ordine."
-        actions={selected.length > 0 || draft?.isNew ? newButton : undefined}>
+    <div className="quote-modules">
+      <Card title="Testi pronti" headingLevel={3}
+        description="Garanzia, pagamenti, tempi: compaiono nel PDF dopo i lavori, in quest’ordine.">
         {notice && <InlineStatus tone="info" className="quote-modules__notice">{notice}</InlineStatus>}
         <p aria-live="polite" className="sr-only">{moveAnnouncement}</p>
-        {draft?.isNew && moduleEditor('Nuovo modulo · bozza', true)}
-        {selected.length === 0 ? (
-          !draft?.isNew && <EmptyState headingLevel={3} className="quote-modules__empty" title="Nessun modulo nel preventivo"
-            description="Scegli un modello qui sotto oppure scrivi un testo solo per questo preventivo." action={newButton} />
-        ) : (
+        {draft?.isNew && moduleEditor('Testo nuovo, solo per questo preventivo', true)}
+        {selected.length > 0 && (
           <ol className="quote-module-list">
             {selected.map((s, idx) => (
               <li key={s.id} className="quote-module" data-editing={editingInstanceId === s.id || undefined}>
-                {editingInstanceId === s.id ? moduleEditor(`Modifica modulo ${idx + 1}`, false) : (
+                {editingInstanceId === s.id ? moduleEditor('Modifica testo', false) : (
                   <>
                     <span className="quote-module__index" aria-hidden="true">{idx + 1}</span>
                     <div className="quote-module__text">
@@ -190,13 +185,13 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
                     </div>
                     <div className="quote-module__actions">
                       <IconButton ref={element => { if (element) moveButtons.current.set(`${s.id}:up`, element); else moveButtons.current.delete(`${s.id}:up`); }}
-                        onClick={() => move(s.id, 'up')} disabled={busy || !canMoveInstance(selected, s.id, 'up')} label={`Sposta sopra ${s.title || 'modulo'}`} icon={<ArrowUp size={18} />} />
+                        onClick={() => move(s.id, 'up')} disabled={busy || !canMoveInstance(selected, s.id, 'up')} label={`Sposta sopra ${s.title || 'testo'}`} icon={<ArrowUp size={18} />} />
                       <IconButton ref={element => { if (element) moveButtons.current.set(`${s.id}:down`, element); else moveButtons.current.delete(`${s.id}:down`); }}
-                        onClick={() => move(s.id, 'down')} disabled={busy || !canMoveInstance(selected, s.id, 'down')} label={`Sposta sotto ${s.title || 'modulo'}`} icon={<ArrowDown size={18} />} />
+                        onClick={() => move(s.id, 'down')} disabled={busy || !canMoveInstance(selected, s.id, 'down')} label={`Sposta sotto ${s.title || 'testo'}`} icon={<ArrowDown size={18} />} />
                       <IconButton ref={element => { if (element) editButtons.current.set(s.id, element); else editButtons.current.delete(s.id); }}
-                        onClick={() => startEditing(s)} disabled={busy} label={`Modifica ${s.title || 'modulo'}`} icon={<Pencil size={18} />} />
-                      <IconButton onClick={() => duplicate(s.id)} disabled={busy} label={`Duplica ${s.title || 'modulo'}`} icon={<Copy size={18} />} />
-                      <IconButton variant="danger" onClick={() => removeInstance(s.id)} disabled={busy} label={`Rimuovi ${s.title || 'modulo'}`} icon={<Trash2 size={18} />} />
+                        onClick={() => startEditing(s)} disabled={busy} label={`Modifica ${s.title || 'testo'}`} icon={<Pencil size={18} />} />
+                      <IconButton onClick={() => duplicate(s.id)} disabled={busy} label={`Duplica ${s.title || 'testo'}`} icon={<Copy size={18} />} />
+                      <IconButton variant="danger" onClick={() => removeInstance(s.id)} disabled={busy} label={`Rimuovi ${s.title || 'testo'}`} icon={<Trash2 size={18} />} />
                     </div>
                   </>
                 )}
@@ -204,11 +199,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
             ))}
           </ol>
         )}
-      </Card>
-
-      <Card title="Modelli salvati" headingLevel={3}
-        description={templates.length ? 'Tocca un modello per aggiungerlo o toglierlo. I modelli si gestiscono in Impostazioni.' : undefined}>
-        {templates.length === 0 ? <p className="quote-muted">Nessun modello per questo tipo di preventivo. Puoi crearne in Impostazioni › Moduli.</p> : (
+        {templates.length === 0 ? <p className="quote-muted">Non hai testi salvati per questo tipo di lavoro. Puoi crearli in Impostazioni.</p> : (
           <ul className="quote-template-list">
             {templates.map(t => {
               const copies = templateInstances(selected, t.id).length;
@@ -218,17 +209,18 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
                   <button type="button" className="quote-template" onClick={() => toggleTemplate(t)} disabled={busy} aria-pressed={isSelected}>
                     <span className="quote-template__check" aria-hidden="true">{isSelected && <Check size={16} strokeWidth={3} />}</span>
                     <span className="quote-template__title">{t.title}</span>{' '}
-                    <span className="quote-template__state">{copies > 1 ? `${copies} copie` : isSelected ? 'Selezionato' : 'Seleziona'}</span>
+                    <span className="quote-template__state">{copies > 1 ? `${copies} copie` : isSelected ? 'Nel preventivo' : 'Aggiungi'}</span>
                   </button>
                 </li>
               );
             })}
           </ul>
         )}
+        <div className="quote-modules__new">{newButton}</div>
       </Card>
       <ConfirmationModal isOpen={pendingRemove !== null} title={`Rimuovere “${pendingRemove?.title || 'Senza titolo'}”?`}
-        message="Le modifiche a questo modulo verranno rimosse dal preventivo. Il modello salvato resta invariato."
-        confirmLabel="Rimuovi modulo" isDanger onCancel={() => setPendingRemove(null)}
+        message="Hai modificato questo testo: le modifiche si perdono. Quello salvato in Impostazioni non cambia."
+        confirmLabel="Rimuovi testo" isDanger onCancel={() => setPendingRemove(null)}
         onConfirm={() => {
           // Confirm exactly the displayed instance, never toggle a template
           // after the dialog's async pause (a double click must not re-add it).

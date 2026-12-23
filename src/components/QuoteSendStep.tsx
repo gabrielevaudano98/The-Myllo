@@ -1,0 +1,121 @@
+import React from 'react';
+import { Info, Pencil } from 'lucide-react';
+import { QuoteType, type Quote } from '../../types';
+import { Button, Card, InlineStatus } from '../../components/ui';
+import { money } from '../domain/quote';
+import type { ReviewLine, SendIssue } from '../domain/quoteSteps';
+
+/** Part of the quote a «Modifica» leads back to. */
+export type ReviewPart = 'job' | 'work' | 'texts';
+
+interface Props {
+  quote: Quote;
+  clientName: string;
+  /** «+39 333 … · rossi@example.com»; empty when the client has no contacts. */
+  contacts: string;
+  /** Where the work is. */
+  place: string;
+  total: string;
+  /** VAT, discount, deposit and validity on one line. */
+  conditions: string;
+  lines: ReviewLine[];
+  issues: { errors: SendIssue[]; warnings: SendIssue[] };
+  onEdit: (part: ReviewPart) => void;
+  onIssue: (issue: SendIssue) => void;
+  /** Label of the button that fixes a warning; null when there is no way to fix it from here. */
+  warningAction: (issue: SendIssue) => string | null;
+  /** PDF actions and channels. */
+  delivery: React.ReactNode;
+  /** Emails, link and sent versions: each renders nothing until it exists. */
+  sent?: React.ReactNode;
+}
+
+const MAX_LINES = 6;
+const plain = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? '';
+
+function Row({ term, part, editLabel, onEdit, children }: { term: string; part: ReviewPart; editLabel: string; onEdit: (part: ReviewPart) => void; children: React.ReactNode }) {
+  return (
+    <div className="quote-review-row">
+      <dt>{term}</dt>
+      <dd>{children}</dd>
+      <dd className="quote-review-row__action">
+        <Button variant="ghost" iconStart={<Pencil size={16} aria-hidden />} onClick={() => onEdit(part)}>
+          Modifica<span className="sr-only"> {editLabel}</span>
+        </Button>
+      </dd>
+    </div>
+  );
+}
+
+/** Step 3 (#134): what still has to be fixed (only if anything), how to send it, then a short check of the content. */
+export function QuoteSendStep({ quote, clientName, contacts, place, total, conditions, lines, issues, onEdit, onIssue, warningAction, delivery, sent }: Props) {
+  const rooms = quote.type === QuoteType.INTERNI;
+  const texts = quote.customModules ?? [];
+  const notes = plain(quote.notes ?? '');
+  const shown = lines.slice(0, MAX_LINES);
+  const hidden = lines.length - shown.length;
+  return (
+    <div className="quote-stack quote-send-step" data-testid="delivery-summary">
+      {issues.errors.length > 0 && (
+        <InlineStatus id="quote-send-issues" tone="danger" live="off" title="Da sistemare prima dell’invio">
+          <ul className="quote-issues">{issues.errors.map(issue => <li key={issue.id}>
+            <span>{issue.message}</span>
+            <Button variant="outline" onClick={() => onIssue(issue)}>Vai al campo<span className="sr-only">: {issue.message}</span></Button>
+          </li>)}</ul>
+        </InlineStatus>
+      )}
+
+      <section className="ui-card quote-send" aria-labelledby="delivery-summary-title">
+        <div className="quote-send__head">
+          <div>
+            <h3 id="delivery-summary-title" tabIndex={-1} className="ui-card__title">Invia a {clientName}</h3>
+            {contacts && <p className="quote-muted">{contacts}</p>}
+          </div>
+          <p className="quote-send__total"><strong>{total}</strong><span>{conditions}</span></p>
+        </div>
+        {delivery}
+        {issues.warnings.length > 0 && <ul className="quote-tips" aria-label="Consigli facoltativi">
+          {issues.warnings.map(issue => {
+            const action = warningAction(issue);
+            return <li key={issue.id}>
+              <Info size={18} aria-hidden />
+              <span>{issue.message}</span>
+              {action && <Button variant="ghost" onClick={() => onIssue(issue)}>{action}</Button>}
+            </li>;
+          })}
+        </ul>}
+      </section>
+
+      <Card title="Cosa contiene" headingLevel={3} padding="none" className="quote-review-card">
+        <dl className="quote-review-list">
+          <Row term="Lavoro" part="job" editLabel="titolo e luogo" onEdit={onEdit}>
+            {quote.subject?.trim() || <span className="quote-review-muted">Titolo da scrivere</span>}
+            {place && <span className="quote-review-muted">{place}</span>}
+          </Row>
+          <Row term={rooms ? 'Stanze' : 'Lavorazioni'} part="work" editLabel={rooms ? 'stanze' : 'lavorazioni'} onEdit={onEdit}>
+            {lines.length === 0 ? <span className="quote-review-muted">Nessuna</span> : (
+              <ul className="quote-review-lines">
+                {shown.map(line => (
+                  <li key={line.id}>
+                    <span className="quote-review-lines__name">{line.name}{line.detail && <small>{line.detail}</small>}</span>
+                    <span className="quote-review-lines__amount">{line.amountCents === null ? 'Da completare' : money(line.amountCents / 100)}</span>
+                  </li>
+                ))}
+                {hidden > 0 && <li className="quote-review-muted">{hidden === 1 ? 'e un’altra' : `e altre ${hidden}`}</li>}
+              </ul>
+            )}
+          </Row>
+          <Row term="Testi e note" part="texts" editLabel="testi e note" onEdit={onEdit}>
+            {texts.length === 0 && !notes && <span className="quote-review-muted">Nessuno</span>}
+            {texts.length > 0 && <ol className="quote-review-modules">{texts.map(item => <li key={item.id}>{item.title || 'Senza titolo'}</li>)}</ol>}
+            {notes && <span className="quote-review-clamp">{notes}</span>}
+          </Row>
+        </dl>
+      </Card>
+
+      <div className="quote-sent">{sent}</div>
+    </div>
+  );
+}
+
+export default QuoteSendStep;
