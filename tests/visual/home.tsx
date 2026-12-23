@@ -63,7 +63,7 @@ function commercialFixture(): CommercialData | null {
 }
 
 const settings: CompanySettings = { ...DEFAULT_SETTINGS, name: state === 'returning' ? 'Bottega Esempio' : '' };
-const session = { session: null, isLoading: false, userId: 'fixture-home', refreshSession: async () => true, signOut: async () => {}, sessionError: false, workspaceId: null, lostWorkspaceId: null };
+const session = { session: null, isLoading: false, userId: 'fixture-home', refreshSession: async () => true, signOut: async () => {}, sessionError: false, workspaceId: null, lostWorkspaceId: null, provisional: false };
 
 function Placeholder({ title, back }: { title: string; back?: { label: string; go: () => void } }) {
   return <div className="registry">{back && <BackLink label={back.label} onClick={back.go} />}<h1 className="font-serif text-3xl">{title}</h1></div>;

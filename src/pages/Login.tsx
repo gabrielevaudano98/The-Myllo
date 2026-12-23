@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, Mail, AlertCircle, CheckCircle2, WifiOff } from 'lucide-react';
 import './Login.css';
-import { Brand } from '../components/Header';
+import { Brand } from '../components/Brand';
 import { useSession } from '../contexts/SessionContext';
 import { authClient as neonAuth } from '../services/auth';
 import { withReturn } from '../navigation/returnTo';
