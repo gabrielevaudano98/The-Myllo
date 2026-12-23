@@ -41,6 +41,7 @@ const QuoteEditor = React.lazy(() => importWithRetry(() => import('./pages/Quote
 const SettingsScreen = React.lazy(() => importWithRetry(() => import('./pages/SettingsScreen')).then(m => ({ default: m.SettingsScreen })));
 const ModulesSettings = React.lazy(() => importWithRetry(() => import('./pages/ModulesSettings')).then(m => ({ default: m.ModulesSettings })));
 const TrashScreen = React.lazy(() => importWithRetry(() => import('./pages/TrashScreen')).then(m => ({ default: m.TrashScreen })));
+const PdfStyleScreen = React.lazy(() => importWithRetry(() => import('./pages/PdfStyleScreen')).then(m => ({ default: m.PdfStyleScreen })));
 const CatalogScreen = React.lazy(() => importWithRetry(() => import('./pages/CatalogScreen')).then(m => ({ default: m.CatalogScreen })));
 const InviteScreen = React.lazy(() => importWithRetry(() => import('./pages/InviteScreen')).then(m => ({ default: m.InviteScreen })));
 const ImportExportScreen = React.lazy(() => importWithRetry(() => import('./pages/ImportExportScreen')).then(m => ({ default: m.ImportExportScreen })));
@@ -85,7 +86,7 @@ function ArchiveLoading() {
 const FEATURE_LABELS: Partial<Record<Route['name'], string>> = {
   home: 'Home', clients: 'Clienti', quotes: 'Preventivi', quote: 'Preventivo', room: 'Preventivo',
   client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Moduli', trash: 'Eliminati',
-  catalog: 'I miei prezzi', 'import-export': 'Importa ed esporta', invite: 'Invito',
+  catalog: 'I miei prezzi', 'pdf-style': 'Aspetto del PDF', 'import-export': 'Importa ed esporta', invite: 'Invito',
 };
 const featureLabel = (name: Route['name']) => FEATURE_LABELS[name] ?? 'Questa schermata';
 
@@ -486,6 +487,9 @@ const Workspace: React.FC = () => {
         />;
       case 'catalog':
         return <CatalogScreen onBack={() => back({ force: true })} />;
+      case 'pdf-style':
+        return <PdfStyleScreen settings={companySettings} onSaveSettings={handleSaveSettings} backLabel={backLabel ?? 'Impostazioni'}
+          onBack={() => back({ force: true })} onOpenCompany={() => navigate({ name: 'settings' })} />;
       case 'import-export':
         return <ImportExportScreen company={companySettings} onBack={() => back({ force: true })} />;
       case 'invite':

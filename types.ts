@@ -195,6 +195,16 @@ export interface CompanyLogo {
   mime: 'image/png' | 'image/jpeg';
 }
 
+export interface PdfStyle {
+  /** classico: white header; fascia: coloured header band; essenziale: hairlines only, little ink. */
+  template: 'classico' | 'fascia' | 'essenziale';
+  /** Accent colour, `#rrggbb`. Texts always use a shade of it that stays readable. */
+  color: string;
+  /** elegante: serif title; moderno: Work Sans everywhere; tradizionale: serif title, company name and headings. */
+  font: 'elegante' | 'moderno' | 'tradizionale';
+  logoSize: 's' | 'm' | 'l';
+}
+
 export interface CompanySettings {
   name: string;
   address: string;
@@ -211,6 +221,8 @@ export interface CompanySettings {
   pdfLanguage?: string;
   /** Company logo shown in the PDF header (#45). Stored inside the settings JSONB: no migration needed. */
   logo?: CompanyLogo | null;
+  /** «Aspetto del PDF»: layout, colour, lettering and logo size of the documents. Absent = the Myllo look. See src/domain/pdfStyle.ts. */
+  pdfStyle?: PdfStyle;
   /** 0.0.4 «Documento e condizioni»: starting «Prezzi e IVA» of new quotes (#59). Absent = 0.0.3 behaviour. */
   pricingDefaults?: Pricing;
   /** 0.0.4 «Invio email»: where customer replies go (#60). Absent = the company email. */
