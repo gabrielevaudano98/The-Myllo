@@ -20,16 +20,33 @@ test('index.html and styles load no remote fonts', () => {
 
 test('@font-face points to existing files, swaps, and has a fallback stack', () => {
   const faces = [...css.matchAll(/@font-face\s*{[^}]*}/g)].map(m => m[0]);
-  const work = faces.find(f => /font-family:\s*"Work Sans"/.test(f));
-  assert.ok(work, 'Work Sans @font-face missing');
-  assert.match(work, /font-display:\s*swap/);
-  const url = work.match(/url\("([^"]+)"\)/)[1];
-  assert.ok(existsSync(new URL(`public${url}`, root)), `${url} missing`);
+  const work = faces.filter(f => /font-family:\s*"Work Sans"/.test(f));
+  assert.ok(work.length, 'Work Sans @font-face missing');
+  for (const face of work) {
+    assert.match(face, /font-display:\s*swap/);
+    const url = face.match(/url\("([^"]+)"\)/)[1];
+    assert.ok(existsSync(new URL(`public${url}`, root)), `${url} missing`);
+  }
   assert.ok(existsSync(new URL('public/assets/fonts/WorkSans-OFL.txt', root)), 'licence missing');
-  assert.match(read('index.html'), new RegExp(`href="${url}"[^>]*crossorigin`), 'preload must match the @font-face URL once');
-  assert.equal((read('index.html').match(/rel="preload"/g) || []).length, 1);
   assert.match(css, /--ui-font:\s*"Work Sans",\s*"Work Sans Fallback",[^;]*sans-serif/);
   assert.match(css, /size-adjust/);
+});
+
+// #58 C2: the font is split by script and is not preloaded, so it never competes with the first
+// script download; the Latin part covers Italian and the app's punctuation, the rest is on demand.
+test('Work Sans is split by script, Latin first, nothing preloaded', () => {
+  const faces = [...css.matchAll(/@font-face\s*{[^}]*}/g)].map(m => m[0]).filter(f => /font-family:\s*"Work Sans"/.test(f));
+  assert.equal(faces.length, 2);
+  const ranges = faces.map(face => face.match(/unicode-range:\s*([^;]+);/)?.[1]);
+  assert.ok(ranges.every(Boolean), 'each subset declares its unicode-range');
+  const covers = (range, code) => range.split(',').some(part => {
+    const [lo, hi = lo] = part.trim().replace(/^U\+/i, '').split('-').map(v => parseInt(v, 16));
+    return code >= lo && code <= hi;
+  });
+  const latin = ranges.find(range => covers(range, 0x41));
+  for (const ch of 'àèéìòùÀÈÉÌÒÙ’‘“”«»·–—…€') assert.ok(covers(latin, ch.codePointAt(0)), `${ch} in the Latin subset`);
+  assert.ok(ranges.some(range => covers(range, 0x142)), 'ł served by the extended subset');
+  assert.doesNotMatch(read('index.html'), /rel="preload"[^>]*font/, 'no font preload: it would share the first download');
 });
 
 test('declared weight range covers every weight used by the CSS', () => {
