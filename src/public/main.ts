@@ -331,6 +331,7 @@ async function load() {
     if (status === 404) return message('notFoundTitle', 'notFoundText');
     if (status === 410) return message('supersededTitle', 'supersededText');
     if (status === 429) return message('rateLimitedTitle', 'rateLimitedText', true);
+    if (status === 503 && data.status === 'not_configured') return message('notActiveTitle', 'notActiveText');
     return message('unavailableTitle', 'unavailableText', true);
   } catch {
     return message('unavailableTitle', 'unavailableText', true);

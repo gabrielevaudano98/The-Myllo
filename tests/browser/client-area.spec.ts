@@ -154,6 +154,14 @@ test('uniform errors: missing token, unknown/expired/revoked (404), superseded (
   await expect(page.getByRole('heading', { level: 1, name: 'Preventivo n. 45' })).toBeVisible();
 });
 
+test('page not switched on yet: explained, without blaming the connection', async ({ page }) => {
+  await mockApi(page, () => ({ status: 503, body: { status: 'not_configured' } }));
+  await open(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Pagina non ancora attiva' })).toBeVisible();
+  await expect(page.getByText('Chiedile di mandarti il preventivo in PDF.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Riprova' })).toHaveCount(0);
+});
+
 test('English labels when the PDF language is English', async ({ page }) => {
   await mockApi(page, s => ({ status: 200, body: s.method === 'GET' ? { ...payload, lang: 'en' } : { status: 'ok' } }));
   await open(page);
