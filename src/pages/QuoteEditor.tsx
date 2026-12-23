@@ -1003,7 +1003,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                   <h2 id="quote-step-title" tabIndex={-1}>{copy.title}</h2>
                   {!hasWork(localQuote) && copy.start && <p>{copy.start}</p>}
                 </div>
-                {step === 1 && (historyFlags.undo || historyFlags.redo) && <div className="quote-history" role="group" aria-label="Cronologia modifiche">
+                {step !== 3 && (historyFlags.undo || historyFlags.redo) && <div className="quote-history" role="group" aria-label="Cronologia modifiche">
                   <Button variant="ghost" disabled={!historyFlags.undo || !isReady} onClick={() => applyHistory('undo')} aria-keyshortcuts="Control+Z Meta+Z" iconStart={<Undo2 size={18} aria-hidden />}><span className="quote-history__label">Annulla</span></Button>
                   <Button variant="ghost" disabled={!historyFlags.redo || !isReady} onClick={() => applyHistory('redo')} aria-keyshortcuts="Control+Shift+Z Control+Y" iconStart={<Redo2 size={18} aria-hidden />}><span className="quote-history__label">Ripeti</span></Button>
                 </div>}
