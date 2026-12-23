@@ -360,3 +360,16 @@
 .quote-work-optional__hint { font-size: var(--text-small); color: var(--color-ink-muted); }
 .quote-work-optional-tag { font-size: var(--text-small); color: var(--color-ink-muted); white-space: nowrap; }
 .quote-work-sub > .quote-work-optional-tag::before { content: "·"; margin-inline: var(--space-2); }
+
+/* ---------- Small fixes kept close to the kit ---------- */
+/* The two answers differ a lot in length: each takes the width it needs, so neither wraps at 320px. */
+.client-kind .ui-segmented { grid-auto-flow: row; grid-template-columns: auto minmax(0, 1fr); }
+.client-kind .ui-segmented__option { white-space: nowrap; padding-inline: var(--space-3); }
+.quote-job-form .ui-card__header { flex-wrap: nowrap; align-items: center; }
+.quote-job-form .ui-card__header > .ui-card__actions { flex: none; }
+/* 320px: the amount wins over the decorative icon. */
+@media (max-width: 379px) {
+  .quote-stepbar__next { padding-inline: var(--space-3); }
+  .quote-stepbar__next svg { display: none; }
+  .client-kind .ui-segmented__option { padding-inline: 6px; }
+}

@@ -10,7 +10,7 @@ const HINT: Record<ClientKind, string> = {
 };
 
 export const ClientKindField: React.FC<{ value: ClientKind | undefined; onChange: (kind: ClientKind) => void }> = ({ value, onChange }) => (
-  <div className="grid gap-1">
+  <div className="client-kind grid gap-1">
     <SegmentedControl label="Il cliente è" value={value ?? ('' as ClientKind)} onChange={onChange}
       options={[{ value: 'consumer', label: 'Privato' }, { value: 'business', label: 'Azienda o professionista' }]} />
     <p role="status" className="m-0 text-sm text-ink-muted">{value ? HINT[value] : 'Decide se il PDF riporta il diritto di recesso, e serve per mandare il link.'}</p>

@@ -526,7 +526,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       }
       if (doc) {
         const qr = resolveQrTarget(companySettings.website);
-        setQrNote(options.hideFooter || options.excludeQr ? 'QR escluso dal PDF.' : qr.ok ? `Il QR del PDF apre ${qr.url}` : `QR non inserito: ${qr.message}`);
+        setQrNote(options.hideFooter || options.excludeQr ? 'QR escluso dal PDF.' : qr.ok ? `Il QR del PDF apre ${qr.url}` : qr.reason === 'empty' ? '' : `QR non inserito: ${qr.message}`);
         pdfImageCount.current = getEmbeddedPdfImageCount(doc);
         lastPdfRun.current = { lang: selectedLang, options: { ...options }, quote: quoteSnapshot, client: clientSnapshot };
         setPdfDoc(doc);
