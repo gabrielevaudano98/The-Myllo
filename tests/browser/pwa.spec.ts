@@ -91,6 +91,8 @@ async function openControlled(page: Page) {
   await page.reload();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await expect(page.getByRole('navigation').first()).toBeVisible();
+  // The first install claims the page too: there is no older build to warn about.
+  await expect(page.locator('[data-pwa="outdated"]')).toHaveCount(0);
 }
 
 async function deploy(page: Page, release: string) {
@@ -167,6 +169,16 @@ test('an update waits while a form is unsaved, here or in another tab, then appl
   await expect(second.locator('[data-pwa="update"]')).toHaveCount(0);
   // The tab that did not ask is not reloaded.
   await expect(page).toHaveURL(/clienti\/nuovo/);
+  // It says that it still runs the old build, and reloads only when nothing can be lost.
+  const outdated = page.locator('[data-pwa="outdated"]');
+  await expect(outdated).toContainText('versione vecchia');
+  await name.fill('Altra bozza');
+  await outdated.getByRole('button', { name: 'Ricarica' }).click();
+  await expect(outdated).toContainText('Salva o chiudi il lavoro in corso');
+  await expect(name).toHaveValue('Altra bozza');
+  await name.fill('');
+  await Promise.all([page.waitForEvent('load'), outdated.getByRole('button', { name: 'Ricarica' }).click()]);
+  await expect(outdated).toHaveCount(0);
 });
 
 test('an update waits while the outbox has a pending change', async ({ page }) => {

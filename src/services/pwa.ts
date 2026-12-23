@@ -5,6 +5,8 @@
 export interface PwaState {
   /** A newer build is downloaded and waiting for the user. */
   updateReady: boolean;
+  /** Another tab activated a newer build: this page still runs the old code until it reloads. */
+  outdated: boolean;
   /** The browser offered its own install prompt (Android, desktop Chromium). */
   canPrompt: boolean;
   installed: boolean;
@@ -17,7 +19,7 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-let state: PwaState = { updateReady: false, canPrompt: false, installed: false };
+let state: PwaState = { updateReady: false, outdated: false, canPrompt: false, installed: false };
 const listeners = new Set<() => void>();
 let registration: ServiceWorkerRegistration | null = null;
 let promptEvent: InstallPromptEvent | null = null;
@@ -84,6 +86,13 @@ export async function applyUpdate(pendingChanges: () => Promise<number>): Promis
   return 'activating';
 }
 
+/** Load the build another tab already activated. Queued changes live in IndexedDB, so only this screen can hold it back. */
+export function reloadOutdated(): UpdateResult {
+  if (hasUnsavedWork()) return 'unsaved';
+  window.location.reload();
+  return 'activating';
+}
+
 export async function promptInstall(): Promise<void> {
   const event = promptEvent;
   if (!event) return;
@@ -144,10 +153,14 @@ export function registerPwa() {
     if (event.data?.type === 'myllo:busy?') event.ports[0]?.postMessage({ busy: hasUnsavedWork() });
   });
   navigator.serviceWorker.startMessages?.();
+  let controlled = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    // Only the tab that asked reloads; the others never lose what is on screen.
+    // Only the tab that asked reloads; the others never lose what is on screen, but must say they are old.
+    // The first install also claims the page: there was no older build to leave.
+    const replaced = controlled && Boolean(navigator.serviceWorker.controller);
+    controlled = Boolean(navigator.serviceWorker.controller);
     if (reloadRequested) window.location.reload();
-    else set({ updateReady: false });
+    else set({ updateReady: false, ...(replaced ? { outdated: true } : {}) });
   });
   // A long-lived tab never navigates, so ask for updates (and the kill flag) on return.
   let checkedAt = Date.now();

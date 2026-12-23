@@ -2,7 +2,7 @@ import React, { useState, useSyncExternalStore } from 'react';
 import { Button, InlineStatus } from '../../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { queueStatus } from '../services/offline';
-import { applyUpdate, getPwaState, subscribePwa, type UpdateResult } from '../services/pwa';
+import { applyUpdate, getPwaState, reloadOutdated, subscribePwa, type UpdateResult } from '../services/pwa';
 
 const refusals: Partial<Record<UpdateResult, string>> = {
   unsaved: 'Salva o chiudi il lavoro in corso, poi premi Aggiorna.',
@@ -12,11 +12,18 @@ const refusals: Partial<Record<UpdateResult, string>> = {
 };
 
 export const UpdateBanner: React.FC = () => {
-  const { updateReady } = useSyncExternalStore(subscribePwa, getPwaState);
+  const { updateReady, outdated } = useSyncExternalStore(subscribePwa, getPwaState);
   const { userId } = useAuth();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState('');
   const [later, setLater] = useState(false);
+  // No «Più tardi» here: old code next to a newer build can record a send with old data.
+  if (outdated) return <div className="mx-auto w-full max-w-5xl px-4 pt-3" data-pwa="outdated">
+    <InlineStatus tone="warning" title="Questa scheda usa una versione vecchia di Myllo"
+      action={<Button variant="outline" onClick={() => setRefusal(reloadOutdated() === 'unsaved' ? 'Salva o chiudi il lavoro in corso, poi premi Ricarica.' : '')}>Ricarica</Button>}>
+      {refusal || 'Myllo è stato aggiornato in un’altra scheda. Ricarica prima di inviare preventivi.'}
+    </InlineStatus>
+  </div>;
   if (!updateReady || later) return null;
 
   const update = async () => {
