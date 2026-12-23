@@ -4,6 +4,7 @@ import { QuoteType, type CalculatedRoom, type Pricing, type Quote, type WorkItem
 import { quotePricing, workLine, isOptionalRow } from '../domain/quote.ts';
 import { roomRows, type RoomRow } from '../domain/roomLines.ts';
 import { pricingLabels } from '../domain/pricing.ts';
+import { normalizePdfStyle, type PdfStyle } from '../domain/pdfStyle.ts';
 import { publicRoomNote } from '../domain/roomNotes.ts';
 import { formatMoney, formatNumber } from '../domain/format.ts';
 import { pricingLabel } from '../i18n/pricingLabels.ts';
@@ -15,7 +16,7 @@ export interface PublicQuotePayload {
   status: 'ok';
   lang?: string;
   company: { name?: string; address?: string; city?: string; vat?: string; cf?: string; email?: string; phone?: string;
-    website?: string; disclaimer?: string; footnote?: string; bankInfo?: string; logo?: string };
+    website?: string; disclaimer?: string; footnote?: string; bankInfo?: string; logo?: string; pdfStyle?: unknown };
   client: { name?: string };
   quote: Partial<Quote> & { customModules?: { title?: string; content?: string }[] };
   revision: { no: number; printedRef: string; sentAt: string; validUntil: string | null };
@@ -36,6 +37,8 @@ export interface QuoteView {
   clientName: string;
   ref: string;
   revisionNo: number;
+  /** «Aspetto del PDF» of the sent revision: the page uses the same colour, layout and lettering. */
+  look: PdfStyle;
   date?: string;
   validUntil?: string;
   subject?: string;
@@ -147,6 +150,7 @@ export function buildQuoteView(payload: PublicQuotePayload): QuoteView {
     clientName: text(payload.client?.name),
     ref: text(payload.revision.printedRef) || text(quote.quoteNumber),
     revisionNo: payload.revision.no,
+    look: normalizePdfStyle(company.pdfStyle),
     date: text(quote.date) || undefined,
     validUntil: formatDay(validUntil, lang) || undefined,
     subject: text(quote.subject) || undefined,

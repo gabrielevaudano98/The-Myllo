@@ -6,12 +6,14 @@ import {
 } from '../src/navigation/routes.ts';
 
 const catalog = { name: 'catalog' };
+const pdfStyle = { name: 'pdf-style' };
 const importExport = { name: 'import-export' };
 const invite = { name: 'invite', token: 'aB-_9/é' };
 
 test('0.0.4 routes round-trip through their hash', () => {
-  for (const route of [catalog, importExport, invite]) assert.deepEqual(parseHash(formatRoute(route)), route);
+  for (const route of [catalog, pdfStyle, importExport, invite]) assert.deepEqual(parseHash(formatRoute(route)), route);
   assert.equal(formatRoute(catalog), '#/impostazioni/catalogo');
+  assert.equal(formatRoute(pdfStyle), '#/impostazioni/aspetto-pdf');
   assert.equal(formatRoute(importExport), '#/impostazioni/importa-esporta');
 });
 
@@ -24,7 +26,7 @@ test('the invite address without its token is still the invite screen; extra seg
 });
 
 test('settings children live under the settings tab and go back to it on a direct link', () => {
-  for (const route of [catalog, importExport]) {
+  for (const route of [catalog, pdfStyle, importExport]) {
     assert.equal(defaultSection(route), 'settings');
     assert.equal(nextSection(route, 'home'), 'settings');
     assert.equal(isSectionRoot(route), false);

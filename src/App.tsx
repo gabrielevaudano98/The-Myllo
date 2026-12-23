@@ -489,7 +489,7 @@ const Workspace: React.FC = () => {
         return <CatalogScreen onBack={() => back({ force: true })} />;
       case 'pdf-style':
         return <PdfStyleScreen settings={companySettings} onSaveSettings={handleSaveSettings} backLabel={backLabel ?? 'Impostazioni'}
-          onBack={() => back({ force: true })} onOpenCompany={() => navigate({ name: 'settings' })} />;
+          onBack={() => back()} onOpenCompany={() => navigate({ name: 'settings' })} />;
       case 'import-export':
         return <ImportExportScreen company={companySettings} onBack={() => back({ force: true })} />;
       case 'invite':

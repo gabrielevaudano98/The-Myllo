@@ -5,6 +5,7 @@
 import './client.css';
 import { label, publicLang, type LabelKey, type PublicLang } from './i18n.ts';
 import { buildQuoteView, questionLinks, type PublicQuotePayload, type QuoteView, type ViewRow } from './document.ts';
+import { applyLook } from './look.ts';
 import { privacyNotice } from './privacy.ts';
 
 const ENDPOINT = '/api/public-quote';
@@ -96,6 +97,7 @@ function renderQuote(payload: PublicQuotePayload) {
   lang = view.lang;
   document.documentElement.lang = lang;
   document.title = `${t('quote')}${view.ref ? ` ${t('number')} ${view.ref}` : ''} · ${view.company.name || 'Myllo'}`;
+  applyLook(app, view.look);
   const c = view.company;
 
   const header = el('header', { class: 'c-company' },

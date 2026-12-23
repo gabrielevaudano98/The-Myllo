@@ -20,6 +20,7 @@ Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono
 - Tre pulsanti: **WhatsApp**, **Copia link**, **Email**.
 - Il link apre una pagina leggibile sul telefono, senza registrazione: il cliente legge il preventivo, scarica il PDF e risponde all'impresa con WhatsApp, telefono o email. Per creare il link servono il profilo completo, l'accordo sui dati accettato dal Titolare e la scelta fra privato e azienda; per i privati il PDF contiene il diritto di recesso. L'accettazione online arriverà in una fase successiva.
 - Dalla pagina il cliente può scaricare il PDF: non contiene il suo indirizzo, il luogo dei lavori né le foto, e i tuoi testi non vengono tradotti.
+- «Aspetto del PDF» nelle Impostazioni: modello, colore, carattere e grandezza del logo, con l'anteprima della prima pagina. Lo stesso aspetto vale per la pagina del cliente. Chi non sceglie nulla continua ad avere il PDF di prima.
 - Le email partono con il nome della tua impresa e le risposte arrivano a te. Vedi se l'email è stata consegnata o no, e puoi correggere l'indirizzo e reinviare.
 
 ### I miei prezzi e modelli

@@ -1,0 +1,172 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, FileText } from 'lucide-react';
+import type { jsPDF } from 'jspdf';
+import type { CompanySettings, PdfStyle } from '../../types';
+import { Button, InlineStatus, SegmentedControl, Skeleton } from '../../components/ui';
+import { BackLink } from '../components/BackLink';
+import { PdfPagePreview } from '../components/PdfPagePreview';
+import { isValidLogo } from '../domain/companyLogo';
+import { DEFAULT_PDF_STYLE, normalizePdfStyle, PDF_COLORS, PDF_FONTS, PDF_LOGO_SIZES, PDF_TEMPLATES, samePdfStyle } from '../domain/pdfStyle';
+import { saveFeedback, type SaveOutcome, type SettingsCommand } from '../domain/settingsSave';
+import type { PreviewShape } from '../services/pdfPreview';
+import '../styles/settings.css';
+import '../styles/pdf-style.css';
+
+interface Props {
+  settings: CompanySettings;
+  onSaveSettings: (command: SettingsCommand) => Promise<SaveOutcome>;
+  onBack: () => void;
+  backLabel?: string;
+  /** Where the logo is uploaded (company data). */
+  onOpenCompany: () => void;
+}
+
+type Preview = { doc: jsPDF; shapes: PreviewShape[] };
+
+/** «Aspetto del PDF»: four choices and the first page as it will really be printed. */
+export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBack, backLabel = 'Impostazioni', onOpenCompany }) => {
+  const saved = normalizePdfStyle(settings.pdfStyle);
+  const [style, setStyle] = useState<PdfStyle>(saved);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<ReturnType<typeof saveFeedback> | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [openError, setOpenError] = useState(false);
+  const dirty = !samePdfStyle(style, saved);
+  const hasLogo = isValidLogo(settings.logo);
+  const customColor = !PDF_COLORS.some(color => color.value === style.color);
+
+  // Settings that arrive after the screen opened (sync, reload) replace a style the user has not touched.
+  const lastSaved = useRef(saved);
+  useEffect(() => {
+    const before = lastSaved.current;
+    lastSaved.current = saved;
+    if (!samePdfStyle(before, saved)) setStyle(current => samePdfStyle(current, before) ? saved : current);
+  });
+
+  useEffect(() => {
+    if (!dirty && !saving) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, saving]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    // Dragging in the colour picker sends many values: draw only when it pauses.
+    const timer = window.setTimeout(async () => {
+      try {
+        const { buildPreview } = await import('../services/pdfPreview');
+        const next = await buildPreview(settings, style, controller.signal);
+        if (controller.signal.aborted) return;
+        setPreview(next);
+        setPreviewFailed(false);
+      } catch {
+        if (!controller.signal.aborted) setPreviewFailed(true);
+      }
+    }, 120);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [settings, style, attempt]);
+
+  const change = (patch: Partial<PdfStyle>) => {
+    setFeedback(null);
+    setOpenError(false);
+    setStyle(current => normalizePdfStyle({ ...current, ...patch }));
+  };
+
+  async function save() {
+    if (saving || !dirty) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      setFeedback(saveFeedback(await onSaveSettings({ type: 'edit-fields', edits: { pdfStyle: style } })));
+    } catch {
+      setFeedback({ tone: 'error', message: 'Salvataggio non riuscito. Le tue scelte sono ancora qui: riprova.' });
+    } finally { setSaving(false); }
+  }
+
+  function openSample() {
+    if (!preview) return;
+    try { preview.doc.save('Preventivo_di_prova.pdf'); setOpenError(false); } catch { setOpenError(true); }
+  }
+
+  return (
+    <div className="settings-page pdf-style">
+      <div className="settings-head">
+        <BackLink label={backLabel} onClick={onBack} disabled={saving} />
+        <h1>Aspetto del PDF</h1>
+        <p className="settings-muted">Vale per i prossimi PDF e per la pagina che apre il cliente. I preventivi già inviati restano come sono.</p>
+      </div>
+      <div className="pdf-style__layout">
+        <section className="pdf-style__preview" aria-label="Anteprima">
+          <div className="pdf-style__sheet" tabIndex={0} role="group" aria-label="Prima pagina, scorri per vederla tutta" aria-busy={!preview && !previewFailed}>
+            {preview ? <PdfPagePreview shapes={preview.shapes} label="Prima pagina di un preventivo di prova con le tue scelte" />
+              : previewFailed ? <InlineStatus tone="danger" title="Anteprima non disponibile" action={<Button variant="outline" onClick={() => { setPreviewFailed(false); setAttempt(value => value + 1); }}>Riprova</Button>}>Controlla la connessione. Puoi comunque scegliere e salvare.</InlineStatus>
+              : <div className="pdf-style__loading"><Skeleton lines={3} /><Skeleton lines={6} /></div>}
+          </div>
+        </section>
+
+        <form className="pdf-style__form" aria-label="Aspetto del PDF" onSubmit={event => { event.preventDefault(); void save(); }}>
+          <fieldset className="pdf-style__group" disabled={saving}>
+            <legend>Modello</legend>
+            <div className="pdf-style__templates">
+              {PDF_TEMPLATES.map(template => (
+                <label key={template.value} className="pdf-style__template">
+                  <input type="radio" name="pdf-template" value={template.value} checked={style.template === template.value} onChange={() => change({ template: template.value })} />
+                  <span className="pdf-style__thumb" data-template={template.value} aria-hidden="true"><i /><i /><i /><i /></span>
+                  <span className="pdf-style__template-text"><strong>{template.label}</strong><span>{template.hint}</span></span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset className="pdf-style__group" disabled={saving}>
+            <legend>Colore</legend>
+            <div className="pdf-style__colors">
+              {PDF_COLORS.map(color => (
+                <label key={color.value} className="pdf-style__color" title={color.label}>
+                  <input type="radio" name="pdf-color" value={color.value} checked={style.color === color.value} onChange={() => change({ color: color.value })} />
+                  <span className="sr-only">{color.label}</span>
+                  <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="18" fill={color.value} /></svg>
+                  <Check size={18} aria-hidden="true" />
+                </label>
+              ))}
+              <label className="pdf-style__custom" data-checked={customColor || undefined}>
+                <input type="color" value={style.color} onChange={event => change({ color: event.target.value })} />
+                <span>Il tuo colore</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <SegmentedControl label="Carattere" options={[...PDF_FONTS]} value={style.font} onChange={font => change({ font })} />
+
+          {hasLogo
+            ? <SegmentedControl label="Grandezza del logo" options={[...PDF_LOGO_SIZES]} value={style.logoSize} onChange={logoSize => change({ logoSize })} />
+            : <div className="settings-row"><p className="settings-muted">Non hai ancora caricato un logo.</p>
+                <Button variant="outline" onClick={onOpenCompany}>Vai ai dati aziendali</Button></div>}
+
+          <div className="settings-row">
+            <Button variant="outline" onClick={openSample} disabled={!preview} iconStart={<FileText size={18} aria-hidden="true" />}>Scarica un PDF di prova</Button>
+            {!samePdfStyle(style, DEFAULT_PDF_STYLE) && <Button variant="ghost" onClick={() => change({ ...DEFAULT_PDF_STYLE })} disabled={saving}>Torna all’aspetto iniziale</Button>}
+          </div>
+          {openError && <InlineStatus tone="danger">Non riesco a scaricare il PDF di prova. Riprova.</InlineStatus>}
+
+          <div className="settings-save" data-dirty={dirty || undefined}>
+            <div className="settings-save__status">
+              {feedback?.tone === 'error' ? <InlineStatus tone="danger" title="Non salvato">{feedback.message}</InlineStatus>
+                : dirty ? <InlineStatus tone="warning" quiet>Modifiche non salvate</InlineStatus>
+                : feedback ? <InlineStatus tone="success" quiet live="polite">{feedback.message}</InlineStatus> : null}
+            </div>
+            <div className="settings-save__actions">
+              {dirty && <Button variant="ghost" onClick={() => { setFeedback(null); setStyle(saved); }} disabled={saving}>Annulla</Button>}
+              <Button type="submit" loading={saving} disabled={!dirty}>Salva aspetto</Button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export default PdfStyleScreen;

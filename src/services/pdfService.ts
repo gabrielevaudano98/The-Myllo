@@ -78,7 +78,9 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
 
   const FONT = 'WorkSans';
   try {
-    await Promise.all(FONT_FILES.map(([file, style]) => addFontFromUrl(doc, fontUrl(file), file, FONT, style)));
+    // Downloaded together, registered in a fixed order: the same document always gives the same bytes.
+    await Promise.all(FONT_FILES.map(([file]) => fetchPdfFont(fontUrl(file))));
+    for (const [file, style] of FONT_FILES) await addFontFromUrl(doc, fontUrl(file), file, FONT, style);
   } catch (error) {
     throw new PdfFontError(error);
   }
