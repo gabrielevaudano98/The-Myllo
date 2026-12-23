@@ -56,9 +56,9 @@ async function installBackend(context: BrowserContext, online: boolean) {
   return remote;
 }
 
-async function openSettings(page: Page) {
-  await page.goto('/#/impostazioni');
-  await expect(page.getByRole('heading', { name: 'Impostazioni', level: 1 })).toBeVisible();
+async function openSettings(page: Page, slug = 'azienda', title = 'Dati aziendali') {
+  await page.goto(`/#/impostazioni/${slug}`);
+  await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
 }
 
 const setOnline = (page: Page, value: boolean) => page.evaluate(v => {
@@ -73,16 +73,16 @@ test('online: company data edited, saved, synced and still there after a reload'
   const company = page.getByRole('form', { name: 'Dati aziendali' });
   await company.getByRole('textbox', { name: /Ragione sociale/ }).fill('Bottega persistente');
   await company.getByRole('textbox', { name: /Email o PEC/ }).fill('info@example.invalid');
-  await company.getByRole('button', { name: 'Salva dati aziendali' }).click();
+  await company.getByRole('button', { name: 'Salva', exact: true }).click();
   await expect(company.getByRole('status').filter({ hasText: /Salvato/ })).toBeVisible();
   await expect.poll(() => remote.upserts).toBe(1);
   expect(remote.settings).toMatchObject({ name: 'Bottega persistente', email: 'info@example.invalid' });
 
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Impostazioni', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dati aziendali', level: 1 })).toBeVisible();
   await expect(company.getByRole('textbox', { name: /Ragione sociale/ })).toHaveValue('Bottega persistente');
   await expect(company.getByRole('textbox', { name: /Email o PEC/ })).toHaveValue('info@example.invalid');
-  await expect(company.getByRole('button', { name: 'Salva dati aziendali' })).toBeDisabled();
+  await expect(company.getByRole('button', { name: 'Salva', exact: true })).toBeDisabled();
   expect(remote.upserts).toBe(1);
 });
 
@@ -92,7 +92,7 @@ test('offline: save is queued locally, survives a reload, then syncs once when t
   await setOnline(page, false);
   const company = page.getByRole('form', { name: 'Dati aziendali' });
   await company.getByRole('textbox', { name: /Ragione sociale/ }).fill('Bottega offline');
-  await company.getByRole('button', { name: 'Salva dati aziendali' }).click();
+  await company.getByRole('button', { name: 'Salva', exact: true }).click();
   await expect(company.getByRole('status')).toContainText(/Salvato offline/);
   expect(remote.upserts).toBe(0);
 
@@ -110,8 +110,8 @@ test('offline: save is queued locally, survives a reload, then syncs once when t
 
 test('QR address: invalid values are refused and not saved, a valid one is normalised and persisted', async ({ context, page }) => {
   const remote = await installBackend(context, true);
-  await openSettings(page);
-  const pdf = page.getByRole('form', { name: 'Preventivo PDF' });
+  await openSettings(page, 'pdf', 'Condizioni e QR del PDF');
+  const pdf = page.getByRole('form', { name: 'Condizioni e QR del PDF' });
   const site = pdf.getByRole('textbox', { name: /Sito web per il QR code/ });
   const save = pdf.getByRole('button', { name: /^Salva/ });
   for (const bad of ['ftp://esempio.invalid', 'javascript:alert(1)', 'due parole.it']) {
@@ -133,7 +133,7 @@ test('QR address: invalid values are refused and not saved, a valid one is norma
 
 test('the version shown in Informazioni is the package.json version', async ({ context, page }) => {
   await installBackend(context, true);
-  await openSettings(page);
+  await openSettings(page, 'app', 'Aspetto e spazio');
   await expect(page.getByTestId('app-version')).toContainText(`v${pkgVersion}`);
 });
 
@@ -146,7 +146,7 @@ for (const status of [503, 401, 422]) {
     const company = page.getByRole('form', { name: 'Dati aziendali' });
     const name = company.getByRole('textbox', { name: /Ragione sociale/ });
     await name.fill('Bottega con errore remoto');
-    await company.getByRole('button', { name: 'Salva dati aziendali' }).click();
+    await company.getByRole('button', { name: 'Salva', exact: true }).click();
     await expect(company.getByRole('status').filter({ hasText: /Salvato/ })).toBeVisible();
     const sync = page.locator('[data-sync-state]');
     // Never "confirmed" while the server refuses; the state leaves "syncing" (no endless spinner).

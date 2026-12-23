@@ -29,7 +29,7 @@ export const ClientLinkSetup: React.FC<ClientLinkSetupProps> = ({ missing, compa
           {onCompleteProfile && <div className="pt-1"><Button variant="outline" onClick={onCompleteProfile}>Completa profilo</Button></div>}
         </li>}
         {missing.agreement && <li className="mb-2">
-          {isOwner ? 'Accetta l’accordo sui dati dei clienti.' : 'Il Titolare deve accettare l’accordo sui dati dei clienti, in Impostazioni, Importa ed esporta.'}
+          {isOwner ? 'Accetta l’accordo sui dati dei clienti.' : 'Il Titolare deve accettare l’accordo sui dati dei clienti, in Impostazioni › Importa, esporta e privacy.'}
           {canAccept && <div className="pt-1"><Button variant="outline" onClick={() => setReading(true)}>Leggi l’accordo</Button></div>}
           {isOwner && !online && ' Serve la connessione.'}
         </li>}

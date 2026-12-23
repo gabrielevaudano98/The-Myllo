@@ -44,6 +44,7 @@ for (const withEstimate of [true, false]) {
     await page.goto('/');
     await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
     await page.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('link', { name: 'Impostazioni' }).click();
+    await page.getByRole('link', { name: 'Aspetto e spazio' }).click();
 
     const panel = page.getByTestId('storage-panel');
     await expect(panel).toBeVisible();

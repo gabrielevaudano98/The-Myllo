@@ -108,4 +108,4 @@ export function isQuotaError(error: unknown): boolean {
   return !!e && (e.name === 'QuotaExceededError' || e.code === 22 || /quota/i.test(String(e.message ?? '')));
 }
 
-export const QUOTA_MESSAGE = 'Spazio sul dispositivo esaurito: la modifica non è stata salvata. Libera spazio da Impostazioni > Spazio sul dispositivo (le foto non ancora caricate non vengono mai eliminate).';
+export const QUOTA_MESSAGE = 'Spazio sul dispositivo esaurito: la modifica non è stata salvata. Libera spazio da Impostazioni > Aspetto e spazio (le foto non ancora caricate non vengono mai eliminate).';

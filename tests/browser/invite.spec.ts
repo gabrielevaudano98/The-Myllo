@@ -152,12 +152,20 @@ for (const theme of ['light', 'dark']) {
   test(`Collaboratori states and Cambia impresa (${theme})`, async ({ page }) => {
     const open = (state: string) => page.goto(`/tests/visual/collaborators.html?state=${state}&theme=${theme}`);
     await open('off');
-    await expect(page.getByRole('heading', { name: 'Impostazioni' })).toBeVisible();
-    await expect(page.getByText(/collaborator|impresa/i)).toHaveCount(0);
+    await expect(page.getByText('Gli inviti non sono attivi in questo momento.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Invita/ })).toHaveCount(0);
+    await open('update');
+    await expect(page.getByText(/aggiorna Myllo/)).toBeVisible();
+    await open('failed');
+    await page.getByRole('button', { name: 'Riprova' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-retried', 'yes');
+    await axe(page);
     await open('solo');
-    await expect(page.getByRole('heading', { name: 'Lavori con altre persone? Invita un collaboratore' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Per ora lavori solo tu' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Come funziona l’invito' })).toBeVisible();
+    await expect(page.getByRole('term')).toHaveText(['Titolare', 'Collaboratore']);
     await expect(page.getByRole('button', { name: 'Cambia impresa' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Invita', exact: true }).click();
+    await page.getByRole('button', { name: 'Invita un collaboratore' }).click();
     await page.getByRole('button', { name: 'Crea il link di invito' }).click();
     await expect(page.getByRole('button', { name: 'WhatsApp' })).toBeVisible();
     await page.getByRole('button', { name: 'Copia link' }).click();

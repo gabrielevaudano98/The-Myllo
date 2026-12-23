@@ -80,7 +80,7 @@ function errorText(error: AuthError) {
     case 'OTP_EXPIRED': return 'Il codice è scaduto. Richiedine uno nuovo.';
     case 'INVALID_OTP': return 'Il codice non è corretto. Controlla e riprova.';
     case 'INVALID_TOKEN': return 'Il link è scaduto o è già stato usato. Richiedine uno nuovo.';
-    case 'ACCOUNT_NOT_LINKED': return 'Questo account Myllo esiste già. Accedi con email e password, verifica l’indirizzo email e collega Google da Impostazioni → Sicurezza dell’account.';
+    case 'ACCOUNT_NOT_LINKED': return 'Questo account Myllo esiste già. Accedi con email e password, verifica l’indirizzo email e collega Google da Impostazioni → Account e accessi.';
     case 'EMAIL_NOT_VERIFIED': return 'Verifica il tuo indirizzo email prima di accedere con Google. Accedi con email e password per ricevere il codice.';
     case 'ACCESS_DENIED': return 'L’accesso è stato annullato. Puoi riprovare o accedere con email.';
     case 'TOO_MANY_ATTEMPTS': return 'Troppi tentativi: questo codice non è più valido. Richiedine uno nuovo.';

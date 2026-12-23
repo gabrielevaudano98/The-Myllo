@@ -52,3 +52,4 @@
   .pdf-style__layout > .pdf-style__preview { grid-column: 2; grid-row: 1; top: var(--space-6); margin: 0; padding: 0; border: 0; }
   .pdf-style__sheet { max-block-size: none; overflow: visible; }
 }
+.pdf-style .pdf-style__form label > input:disabled, .pdf-style__form label:has(> input:disabled) { cursor: not-allowed; }

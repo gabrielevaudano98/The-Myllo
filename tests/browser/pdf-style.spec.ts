@@ -58,3 +58,12 @@ for (const theme of ['light', 'dark']) test(`accessible and without sideways scr
   expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+test('a Collaboratore sees the look and the sample but cannot change it', async ({ page }) => {
+  await page.goto('/tests/visual/regression.html?view=pdf-style&role=member');
+  await expect(page.getByText(/Lo cambia solo il Titolare/)).toBeVisible();
+  for (const radio of await page.getByRole('radio').all()) await expect(radio).toBeDisabled();
+  await expect(page.getByLabel('Il tuo colore')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Salva aspetto' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Scarica un PDF di prova' })).toBeEnabled({ timeout: 20_000 });
+});

@@ -5,6 +5,7 @@ import type { CompanySettings, PdfStyle } from '../../types';
 import { Button, InlineStatus, SegmentedControl, Skeleton } from '../../components/ui';
 import { BackLink } from '../components/BackLink';
 import { PdfPagePreview } from '../components/PdfPagePreview';
+import { useRole } from '../hooks/useRole';
 import { isValidLogo } from '../domain/companyLogo';
 import { DEFAULT_PDF_STYLE, normalizePdfStyle, PDF_COLORS, PDF_FONTS, PDF_LOGO_SIZES, PDF_TEMPLATES, samePdfStyle } from '../domain/pdfStyle';
 import { saveFeedback, type SaveOutcome, type SettingsCommand } from '../domain/settingsSave';
@@ -25,6 +26,9 @@ type Preview = { doc: jsPDF; shapes: PreviewShape[] };
 
 /** «Aspetto del PDF»: four choices and the first page as it will really be printed. */
 export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBack, backLabel = 'Impostazioni', onOpenCompany }) => {
+  // A Collaboratore sees the look but only the Titolare changes the company settings (the server refuses the save).
+  const { role } = useRole();
+  const readOnly = role !== null && role !== 'owner';
   const saved = normalizePdfStyle(settings.pdfStyle);
   const [style, setStyle] = useState<PdfStyle>(saved);
   const [saving, setSaving] = useState(false);
@@ -76,7 +80,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
   };
 
   async function save() {
-    if (saving || !dirty) return;
+    if (saving || readOnly || !dirty) return;
     setSaving(true);
     setFeedback(null);
     try {
@@ -108,7 +112,8 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
         </section>
 
         <form className="pdf-style__form" aria-label="Aspetto del PDF" onSubmit={event => { event.preventDefault(); void save(); }}>
-          <fieldset className="pdf-style__group" disabled={saving}>
+          {readOnly && <InlineStatus tone="info">Puoi vedere l’aspetto dei preventivi. Lo cambia solo il Titolare dell’impresa.</InlineStatus>}
+          <fieldset className="pdf-style__group" disabled={saving || readOnly}>
             <legend>Modello</legend>
             <div className="pdf-style__templates">
               {PDF_TEMPLATES.map(template => (
@@ -121,7 +126,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
             </div>
           </fieldset>
 
-          <fieldset className="pdf-style__group" disabled={saving}>
+          <fieldset className="pdf-style__group" disabled={saving || readOnly}>
             <legend>Colore</legend>
             <div className="pdf-style__colors">
               {PDF_COLORS.map(color => (
@@ -139,20 +144,21 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
             </div>
           </fieldset>
 
-          <SegmentedControl label="Carattere" options={[...PDF_FONTS]} value={style.font} onChange={font => change({ font })} />
+          <fieldset disabled={saving || readOnly} style={{ display: 'contents' }}>
+            <SegmentedControl label="Carattere" options={[...PDF_FONTS]} value={style.font} onChange={font => change({ font })} />
+            {hasLogo && <SegmentedControl label="Grandezza del logo" options={[...PDF_LOGO_SIZES]} value={style.logoSize} onChange={logoSize => change({ logoSize })} />}
+          </fieldset>
 
-          {hasLogo
-            ? <SegmentedControl label="Grandezza del logo" options={[...PDF_LOGO_SIZES]} value={style.logoSize} onChange={logoSize => change({ logoSize })} />
-            : <div className="settings-row"><p className="settings-muted">Non hai ancora caricato un logo.</p>
-                <Button variant="outline" onClick={onOpenCompany}>Vai ai dati aziendali</Button></div>}
+          {!hasLogo && !readOnly && <div className="settings-row"><p className="settings-muted">Non hai ancora caricato un logo.</p>
+            <Button variant="outline" onClick={onOpenCompany}>Vai ai dati aziendali</Button></div>}
 
           <div className="settings-row">
             <Button variant="outline" onClick={openSample} disabled={!preview} iconStart={<FileText size={18} aria-hidden="true" />}>Scarica un PDF di prova</Button>
-            {!samePdfStyle(style, DEFAULT_PDF_STYLE) && <Button variant="ghost" onClick={() => change({ ...DEFAULT_PDF_STYLE })} disabled={saving}>Torna all’aspetto iniziale</Button>}
+            {!readOnly && !samePdfStyle(style, DEFAULT_PDF_STYLE) && <Button variant="ghost" onClick={() => change({ ...DEFAULT_PDF_STYLE })} disabled={saving}>Torna all’aspetto iniziale</Button>}
           </div>
           {openError && <InlineStatus tone="danger">Non riesco a scaricare il PDF di prova. Riprova.</InlineStatus>}
 
-          <div className="settings-save" data-dirty={dirty || undefined}>
+          {!readOnly && <div className="settings-save" data-dirty={dirty || undefined}>
             <div className="settings-save__status">
               {feedback?.tone === 'error' ? <InlineStatus tone="danger" title="Non salvato">{feedback.message}</InlineStatus>
                 : dirty ? <InlineStatus tone="warning" quiet>Modifiche non salvate</InlineStatus>
@@ -162,7 +168,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
               {dirty && <Button variant="ghost" onClick={() => { setFeedback(null); setStyle(saved); }} disabled={saving}>Annulla</Button>}
               <Button type="submit" loading={saving} disabled={!dirty}>Salva aspetto</Button>
             </div>
-          </div>
+          </div>}
         </form>
       </div>
     </div>

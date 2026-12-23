@@ -8,8 +8,8 @@ test.beforeEach(async ({ page, baseURL }) => {
     if (url.origin === baseURL && !url.pathname.startsWith('/api/')) return route.continue();
     return route.abort();
   });
-  await page.goto('/tests/visual/regression.html?view=settings');
-  await expect(page.getByRole('heading', { name: 'Impostazioni', level: 1 })).toBeVisible();
+  await page.goto('/tests/visual/regression.html?view=settings&page=azienda');
+  await expect(page.getByRole('heading', { name: 'Dati aziendali', level: 1 })).toBeVisible();
 });
 
 // 1x1 PNG (red), generated offline.
@@ -17,7 +17,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 test('logo upload joins the company save flow, can be removed and rejects unsupported files', async ({ page }) => {
   const company = page.getByRole('form', { name: 'Dati aziendali' });
-  const save = company.getByRole('button', { name: 'Salva dati aziendali' });
+  const save = company.getByRole('button', { name: 'Salva', exact: true });
   const input = company.getByTestId('settings-logo-file');
   await expect(company.getByRole('button', { name: 'Carica logo' })).toBeVisible();
   await expect(save).toBeDisabled();

@@ -38,7 +38,7 @@ test('settings children live under the settings tab and go back to it on a direc
 
 test('labels and titles are Italian and never contain the invite token', () => {
   assert.equal(destinationLabel(catalog), 'I miei prezzi');
-  assert.equal(documentTitle(importExport), 'Importa ed esporta · Myllo');
+  assert.equal(documentTitle(importExport), 'Importa, esporta e privacy · Myllo');
   assert.equal(documentTitle(invite), 'Invito · Myllo');
 });
 
