@@ -49,6 +49,11 @@ export function createCommercialApi(client: CommercialClient) {
         const query = client.from('quote_status').select(columns);
         return (workspaceId ? query.eq('workspace_id', workspaceId) : query).order('status_changed_at', { ascending: false }).limit(1000);
       };
+      // Email deliveries do not depend on the states: asked at the same time (#58 C2).
+      const since = new Date(now.getTime() - 90 * 86_400_000).toISOString();
+      const deliveryRead = Promise.resolve(client.from('quote_deliveries').select('id, quote_id, status, delivery_reason, created_at, last_event_at')
+        .gte('created_at', since).order('created_at', { ascending: false }).limit(1000));
+      deliveryRead.catch(() => undefined);
       let followUpAvailable = true;
       let result = await states(`${STATUS_COLUMNS}, follow_up_on, follow_up_snoozed`);
       if (result.error && missing(result.error)) {
@@ -80,9 +85,7 @@ export function createCommercialApi(client: CommercialClient) {
       }
       for (const record of shown) record.totals = totals.get(record.lastSentRevisionId!) ?? null;
 
-      const since = new Date(now.getTime() - 90 * 86_400_000).toISOString();
-      const sends = await client.from('quote_deliveries').select('id, quote_id, status, delivery_reason, created_at, last_event_at')
-        .gte('created_at', since).order('created_at', { ascending: false }).limit(1000);
+      const sends = await deliveryRead;
       // Without 0009 there is no `delivery_reason`: simply no delivery warnings.
       const deliveries = sends.error && missing(sends.error) ? [] : rows(sends) as unknown as DeliveryRow[];
       return { records, deliveries, followUpAvailable };
