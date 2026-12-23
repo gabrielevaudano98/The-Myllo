@@ -228,7 +228,8 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
 
 /**
  * Client combobox (APG list pattern). The list sits in the flow and does not close on blur, so
- * nothing moves under the finger; Escape closes it, typing, arrows or a tap open it again.
+ * nothing moves under the finger. While something is typed, Escape closes the list first (typing,
+ * arrows or a tap open it again); on an empty field it closes the sheet like any dialog (#51).
  */
 function ClientPicker({ inputRef, clients, query, error, onQuery, onPick, onCreateNew }: {
   inputRef: React.RefObject<HTMLInputElement>; clients: Client[]; query: string; error: string;
@@ -250,7 +251,7 @@ function ClientPicker({ inputRef, clients, query, error, onQuery, onPick, onCrea
 
   // Capture phase: it runs before the dialog's own Escape handler, which would close the sheet.
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === 'Escape' && open && count) {
+    if (event.key === 'Escape' && open && text) {
       event.preventDefault(); event.stopPropagation(); setOpen(false);
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();

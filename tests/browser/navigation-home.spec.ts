@@ -135,8 +135,6 @@ test('browser Back with a dialog open closes the dialog and keeps the screen', a
   // Closed with Escape: its history marker is consumed, Back then leaves the screen as usual.
   await opener.click();
   await expect(dialog).toBeVisible();
-  // With clients in the archive the first Escape closes the suggestions, the second the sheet.
-  if (await dialog.getByRole('listbox').count()) await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(/#\/$/);

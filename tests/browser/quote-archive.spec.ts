@@ -91,7 +91,7 @@ test('new quote in one step: inline new client with phone, type and suggested ti
   await expect(dialog).toHaveCount(0);
 });
 
-test('new quote for an existing client with the keyboard; Escape closes the list, then the sheet', async ({ page }) => {
+test('new quote for an existing client with the keyboard; Escape closes the sheet, or first the typed suggestions', async ({ page }) => {
   await page.goto(fixture + '?view=quotes');
   const opener = page.getByRole('button', { name: 'Nuovo preventivo' });
   await opener.click();
@@ -99,13 +99,15 @@ test('new quote for an existing client with the keyboard; Escape closes the list
   const who = dialog.getByRole('combobox', { name: 'Per chi è il lavoro?' });
   await expect(dialog.getByRole('option')).toHaveCount(3);
   await page.keyboard.press('Escape');
-  await expect(dialog.getByRole('listbox')).toHaveCount(0);
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
   await opener.click();
   await who.fill('zet');
+  await expect(dialog.getByRole('option')).toHaveCount(2);
+  await who.press('Escape');
+  await expect(dialog.getByRole('listbox')).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await who.press('ArrowDown');
   await expect(dialog.getByRole('option')).toHaveCount(2);
   await who.press('ArrowDown');
   await who.press('ArrowUp');
