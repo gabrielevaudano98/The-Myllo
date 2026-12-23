@@ -164,7 +164,7 @@ test('first run: checklist with progress, one-step first quote creates client an
   await expect(page).toHaveURL(/#\/preventivi\/q/);
 
   await nav(page).getByRole('link', { name: 'Home' }).click();
-  await expect(page.getByRole('heading', { name: 'Riprendi da dove eri rimasto' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Riprendi' })).toBeVisible();
 });
 
 test('hiding the checklist keeps the quick actions', async ({ page }) => {

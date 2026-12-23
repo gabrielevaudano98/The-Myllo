@@ -142,7 +142,7 @@ test('new quote dialog offers the three types with the editor wording', async ({
   const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
   await expect(dialog).toBeVisible();
   const types = dialog.getByRole('radiogroup', { name: 'Tipo di lavoro' });
-  for (const name of ['Interni', 'Esterni', 'Generico']) await expect(types.getByRole('radio', { name })).toBeVisible();
+  for (const name of ['Interni', 'Esterni', 'Altri lavori']) await expect(types.getByRole('radio', { name })).toBeVisible();
   await expect(types.getByRole('radio', { name: 'Interni' })).toHaveAttribute('aria-checked', 'true');
   await expect(dialog).toContainText('Calcola le superfici stanza per stanza');
   await types.getByRole('radio', { name: 'Esterni' }).click();

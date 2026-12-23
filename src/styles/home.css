@@ -1,4 +1,4 @@
-/* Home «Da fare» and the three numbers (#64, #66). Base home styles stay in workspace.css. */
+/* Home «Da fare» and the numbers (#64, #66). Base home styles stay in workspace.css. */
 .home-stats { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .home-stat {
   display: grid; min-width: 0; min-height: 64px;
@@ -21,14 +21,17 @@
 
 .home-todo-group { display: grid; gap: var(--space-2); }
 .home-todo-group__title { font-size: var(--text-small); font-weight: var(--weight-semibold); color: var(--color-ink-muted); }
-.home-todo { display: flex; align-items: center; gap: var(--space-2); }
+.home-todo { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); }
+.home-todo__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); padding-block-end: var(--space-3); }
+.home-todo__actions > * { text-decoration: none; }
+@media (max-width: 599px) { .home-todo__actions > * { flex: 1 1 6rem; justify-content: center; } }
 .home-todo__open { flex: 1 1 auto; min-width: 0; width: 100%; border: 0; background: transparent; text-align: start; font: inherit; cursor: pointer; }
 .home-todo[data-overdue] .home-todo__label { color: var(--color-danger); font-weight: var(--weight-semibold); }
 .home-row__basis { display: block; text-align: end; font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-ink-muted); }
 
 @media (min-width: 768px) {
-  .home-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
-  /* Three narrow columns: number above its text, chevron in the corner. */
+  .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  /* Narrow columns: number above its text, chevron in the corner. */
   .home-stat__button { position: relative; flex-direction: column; align-items: flex-start; justify-content: flex-start; block-size: 100%; gap: var(--space-2); }
   .home-stat__text { flex: none; }
   .home-stat__chevron { position: absolute; inset-block-start: var(--space-4); inset-inline-end: var(--space-3); }

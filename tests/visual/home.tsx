@@ -19,6 +19,7 @@ import { ConfirmationModal } from '../../src/components/ConfirmationModal';
 import { useWorkspaceRouter } from '../../src/navigation/useWorkspaceRouter';
 import { backTarget, destinationLabel, documentTitle, isSectionRoot, sectionRoot, type Section } from '../../src/navigation/routes';
 import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
+import type { SortOption } from '../../src/domain/clientSort';
 import { setUserScope } from '../../src/services/offline';
 import { QuoteType, type Client, type CompanySettings, type Quote } from '../../types';
 
@@ -74,7 +75,7 @@ function Fixture() {
   const { route, navigate, back } = router;
   const [clients, setClients] = useState(archive);
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<'newest' | 'oldest' | 'alphabetical' | 'alphabetical_reverse'>('newest');
+  const [sort, setSort] = useState<SortOption>('newest');
   const [hidden, setHidden] = useState(false);
   const [commercial, setCommercial] = useState(commercialFixture);
   const followUp = (quoteId: string, on: string | null, snoozed: boolean) => setCommercial(data => data && ({
@@ -111,11 +112,12 @@ function Fixture() {
         onOpenProfile={() => navigate({ name: 'settings' })} onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })} />}
       {(route.name === 'clients' || route.name === 'quotes') && <Dashboard documents={route.name === 'quotes'} setDocuments={v => navigate({ name: v ? 'quotes' : 'clients' })}
         clients={clients} onCreateQuote={create}
+        commercial={commercial} onFollowUp={followUp}
         onOpenQuote={id => navigate({ name: 'quote', quoteId: id })} filteredClients={clients} searchTerm={search} setSearchTerm={setSearch}
         sortOption={sort} setSortOption={setSort} onCreateClient={() => navigate({ name: 'client-new' })}
         onOpenClient={id => navigate({ name: 'client', clientId: id })} onDeleteClient={() => {}} />}
       {route.name === 'client' && (client
-        ? <ClientDetails client={client} backLabel={backLabel} onBack={() => back({ force: true })} onEditClient={() => {}} onCreateQuote={() => {}}
+        ? <ClientDetails client={client} backLabel={backLabel} commercial={commercial} onFollowUp={followUp} onBack={() => back({ force: true })} onEditClient={() => {}} onCreateQuote={() => {}}
           onOpenQuote={id => navigate({ name: 'quote', quoteId: id })} onDeleteQuote={() => {}} />
         : <NotFound kind="client" onRecover={() => navigate({ name: 'clients' }, { replace: true, force: true })} />)}
       {route.name === 'quote' && (quoteEntry

@@ -9,13 +9,10 @@ import { dateKey, money, quoteLabel } from '../domain/quote';
 import { formatRoute } from '../navigation/routes';
 import { HomeStats } from '../components/HomeStats';
 import { TodoList } from '../components/TodoList';
-import { useSession } from '../contexts/SessionContext';
-import { useCommercialData, type CommercialData } from '../hooks/useCommercialData';
+import type { CommercialData } from '../hooks/useCommercialData';
+import { useCommercialActions } from '../hooks/useCommercialActions';
 import { commercialQuotes, commercialStats, todoItems } from '../domain/commercialStats';
 import { followUpIcs, followUpIn, snoozeDate, type SnoozeUntil } from '../domain/followUp';
-import { stageFollowUp } from '../services/outbox/followUpOps';
-import { errorMessage } from '../services/errors';
-import toast from 'react-hot-toast';
 import '../styles/home.css';
 
 export interface HomeProps {
@@ -105,25 +102,15 @@ function ProfileNudge({ onOpen, onHide }: { onOpen: () => void; onHide: () => vo
   </Card>;
 }
 
-/** «Da fare» (#64) and the three numbers (#66), above «Riprendi». Nothing when there is nothing to say. */
-function CommercialHome({ clients, commercial, onFollowUp, onOpenQuote, now }: Pick<HomeProps, 'clients' | 'commercial' | 'onFollowUp' | 'onOpenQuote'> & { now: Date }) {
-  const { userId, workspaceId } = useSession();
-  const own = useCommercialData(userId, workspaceId ?? null, commercial === undefined);
-  const data = commercial === undefined ? own.data : commercial;
+/** «Da fare» (#64) and the numbers (#66). null = no data or no quotes: nothing is shown. */
+function useHomeCommercial({ clients, commercial, onFollowUp, now }: Pick<HomeProps, 'clients' | 'commercial' | 'onFollowUp'> & { now: Date }) {
+  const { data, remind, canRemind } = useCommercialActions({ commercial, onFollowUp });
   if (!data || !clients.some(client => client.quotes.length > 0)) return null;
   const quotes = commercialQuotes(clients, data.records);
-  const items = todoItems(quotes, data.deliveries, now);
-
-  const save = (quoteId: string, on: string | null, snoozed = false) => {
-    if (onFollowUp) return onFollowUp(quoteId, on, snoozed);
-    if (!userId) return;
-    void stageFollowUp(quoteId, on, userId, { snoozed }).then(own.reload)
-      .then(() => { toast.success(on ? 'Promemoria salvato' : 'Richiamo segnato come fatto'); })
-      .catch(error => toast.error(errorMessage(error)));
-  };
+  const phones = new Map(clients.flatMap(({ info, quotes: own }) => info.phone?.trim() ? own.map(q => [q.id, info.phone.trim()] as const) : []));
   const snooze = (quoteId: string, until: SnoozeUntil) => {
     const on = snoozeDate(until, now);
-    if (on) save(quoteId, on, true);
+    if (on) remind(quoteId, on, true);
   };
   const addToCalendar = (quoteId: string) => {
     const quote = quotes.find(q => q.quoteId === quoteId);
@@ -136,14 +123,15 @@ function CommercialHome({ clients, commercial, onFollowUp, onOpenQuote, now }: P
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
-  const remind = data.followUpAvailable;
-
-  return <>
-    <HomeStats stats={commercialStats(quotes, now)} onOpen={onOpenQuote} now={now}
-      onRemind={remind ? (quoteId, days) => save(quoteId, followUpIn(days, now)) : undefined} />
-    <TodoList items={items} onOpen={onOpenQuote} now={now}
-      onSnooze={remind ? snooze : undefined} onDone={remind ? quoteId => save(quoteId, null) : undefined} onAddToCalendar={remind ? addToCalendar : undefined} />
-  </>;
+  return {
+    stats: commercialStats(quotes, now),
+    items: todoItems(quotes, data.deliveries, now),
+    phoneOf: (quoteId: string) => phones.get(quoteId),
+    onRemind: canRemind ? (quoteId: string, days: 3 | 7) => remind(quoteId, followUpIn(days, now)) : undefined,
+    onSnooze: canRemind ? snooze : undefined,
+    onDone: canRemind ? (quoteId: string) => remind(quoteId, null) : undefined,
+    onAddToCalendar: canRemind ? addToCalendar : undefined,
+  };
 }
 
 /** Operational home (#42): what do I do now? Resume, recent work, quick actions, light onboarding. */
@@ -151,6 +139,7 @@ export const Home: React.FC<HomeProps> = ({
   clients, settings, lastQuoteId, onboardingHidden, onHideOnboarding, onNewQuote, onNewClient,
   onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, now = new Date(), commercial, onFollowUp,
 }) => {
+  const commercialView = useHomeCommercial({ clients, commercial, onFollowUp, now });
   const resume = pickResume(clients, lastQuoteId);
   const quotes = recentQuotes(clients, 6).filter(entry => entry.quote.id !== resume?.quote.id).slice(0, 5);
   const people = recentClients(clients, 4);
@@ -158,12 +147,11 @@ export const Home: React.FC<HomeProps> = ({
   const onboarding = showOnboarding(steps, onboardingHidden);
   const onlyProfileLeft = steps.every(step => step.done || step.optional);
   const firstRun = !resume;
-  const quoteCount = clients.reduce((sum, client) => sum + client.quotes.length, 0);
   const run = (id: OnboardingStepId) => (id === 'profile' ? onOpenProfile : id === 'client' ? onNewClient : onNewQuote)();
 
   const lede = firstRun
-    ? 'Prepara il primo preventivo in pochi minuti: bastano il nome del cliente e le misure.'
-    : `${capitalise(longToday.format(now))} · ${quoteCount} ${quoteCount === 1 ? 'preventivo' : 'preventivi'} e ${clients.length} ${clients.length === 1 ? 'cliente' : 'clienti'} in archivio`;
+    ? 'Per il primo preventivo bastano il nome del cliente e le misure.'
+    : capitalise(longToday.format(now));
 
   return <div className={`home${firstRun ? ' home--first' : ''}`}>
     <header className="home-hero">
@@ -179,10 +167,11 @@ export const Home: React.FC<HomeProps> = ({
 
     <div className="home-grid">
       <div className="home-main">
-        <CommercialHome clients={clients} commercial={commercial} onFollowUp={onFollowUp} onOpenQuote={onOpenQuote} now={now} />
+        {commercialView && <TodoList items={commercialView.items} onOpen={onOpenQuote} now={now} phoneOf={commercialView.phoneOf}
+          onSnooze={commercialView.onSnooze} onDone={commercialView.onDone} onAddToCalendar={commercialView.onAddToCalendar} />}
 
         {resume && <section aria-labelledby="home-resume-title" className="home-section">
-          <h2 id="home-resume-title" className="home-h2">Riprendi da dove eri rimasto</h2>
+          <h2 id="home-resume-title" className="home-h2">Riprendi</h2>
           <Card className="home-resume">
             <div className="home-resume__body">
               <h3 className="home-resume__title">{quoteTitle(resume)}</h3>
@@ -190,9 +179,11 @@ export const Home: React.FC<HomeProps> = ({
             </div>
             <p className="home-resume__total"><span className="home-muted">Totale</span><strong>{money(resume.quote.totalCost)}</strong></p>
             <Button variant="secondary" className="home-resume__action" iconEnd={<ArrowRight size={18} aria-hidden="true" />}
-              onClick={() => onOpenQuote(resume.quote.id)} aria-label={`Riprendi preventivo ${quoteTitle(resume)}`}>Riprendi preventivo</Button>
+              onClick={() => onOpenQuote(resume.quote.id)} aria-label={`Apri preventivo ${quoteTitle(resume)}`}>Apri preventivo</Button>
           </Card>
         </section>}
+
+        {commercialView && <HomeStats stats={commercialView.stats} onOpen={onOpenQuote} now={now} onRemind={commercialView.onRemind} />}
 
         {onboarding && firstRun && <Onboarding steps={steps} onHide={onHideOnboarding} run={run} />}
 
