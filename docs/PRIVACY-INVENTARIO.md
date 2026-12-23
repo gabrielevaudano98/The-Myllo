@@ -10,7 +10,7 @@ Dati di prova: solo sintetici. Nessun dato reale è citato in questo documento.
 | --- | --- | --- |
 | Utente dell'app (titolare dell'impresa, collaboratore) | email, nome, credenziali gestite da Neon Auth, sessione, ruolo nell'impresa | account in Neon Auth; ruoli Titolare / Collaboratore (ADR 0011) |
 | Cliente finale dell'impresa (committente) | nome, indirizzo, città, P.IVA/C.F., email, telefono, note, foto dei lavori | inserito dall'impresa; è il dato più sensibile per volume |
-| Persona che apre il link del preventivo | hash del token (SHA-256), HMAC dell'IP, orario di apertura, risposta (accetta/rifiuta/domanda), nome e cognome digitati, messaggio facoltativo, versione del testo accettato | nessun account; accesso anonimo via `/api/public-quote` (ADR 0013) |
+| Persona che apre il link del preventivo | hash del token (SHA-256), HMAC dell'IP nei contatori anti-abuso | nessun account; accesso anonimo via `/api/public-quote` (ADR 0013). Dalla fase 1 la pagina è di sola lettura: non si registrano aperture, risposte, nomi digitati |
 | Destinatario dell'email del preventivo | indirizzo email (usato per l'invio, non salvato nel registro invii) | esito di consegna da Resend |
 
 ## 2. Flussi di dati
@@ -26,9 +26,11 @@ Dati di prova: solo sintetici. Nessun dato reale è citato in questo documento.
 | F4 | Invio email del preventivo | PDF allegato, email del destinatario, nome del mittente, testo del messaggio | Resend (transito e log del provider); nel database solo ID del messaggio, stato, chiave di idempotenza e SHA-256/dimensione del documento (`quote_deliveries`) | consegna del preventivo | `api/send-quote.ts`, `api/_lib/mailTransport.ts`, migrazione 0002 |
 | F4b | Esiti di consegna | evento (consegnato, rimbalzato, reclamo), motivo | `quote_delivery_events` (nel database) | mostrare «Non consegnato» in Home | `api/resend-webhook.ts`, migrazione 0009 |
 | F4c | Email di sistema (verifica, reset, avvisi di accesso) | indirizzo dell'utente, link di azione | Resend | autenticazione | `api/auth-email.js`, `api/auth-notice.js` |
-| F5 | Apertura del link del cliente | token nel fragment del link (non arriva al server come query, né nei log né nel Referer); lato server solo SHA-256 del token | `quote_shares` (primo e ultimo accesso, contatore), `public_throttle` (chiavi di frequenza) | conteggio «Aperto il», limiti anti-abuso | `api/public-quote.ts`, `src/services/shareLinks.ts`, migrazione 0008 |
+| F5 | Apertura del link del cliente | token nel fragment del link (non arriva al server come query, né nei log né nel Referer); lato server solo SHA-256 del token | `public_throttle` (chiavi di frequenza). `quote_shares` conserva le colonne di apertura, non più scritte | mostrare il preventivo, limiti anti-abuso | `api/public-quote.ts` (solo GET), `src/services/shareLinks.ts`, migrazione 0008 |
 | F5b | Indirizzo IP del visitatore | **mai in chiaro**: solo HMAC-SHA256(segreto, IP) con segreto in Vercel (`PUBLIC_IP_HMAC_SECRET`) | `public_throttle` (con prefisso), `quote_responses.ip_hmac`; azzerato dopo 90 giorni | limite di frequenza; traccia minima di una risposta | `api/_lib/publicDb.ts` (`ipHmac`), migrazione 0008 |
-| F5c | Risposta del cliente | accetta / rifiuta (+ motivo) / domanda; nome e cognome; messaggio; versione del testo (`consent_version`) | `quote_responses` | prova dell'accettazione o del rifiuto | migrazione 0008, `src/public/consent.ts` |
+| F5c | Risposta del cliente | **non raccolta nella fase 1**: il server rifiuta ogni metodo diverso da GET prima del database. Il cliente risponde all'impresa con WhatsApp, telefono o email | `quote_responses` resta nel database, senza nuove righe | riservata all'accettazione online (fase 2) | `api/public-quote.ts`, migrazione 0008 |
+| F5d | Accordo sul trattamento dei dati | utente che accetta, impresa (nome, indirizzo, P. IVA, email), versione e impronta del testo, data e ora | `workspace_agreements` | prova dell'accordo fra impresa e Myllo (GDPR art. 28) | `src/components/DataAgreement.tsx`, migrazione 0013 |
+| F5e | Tipo di cliente (privato o azienda) | scelta dell'impresa, salvata nel preventivo e nella revisione | `quotes.quote_data`, `quote_revisions` | diritto di recesso nel PDF | `src/components/ClientKindField.tsx`, `src/legal/withdrawal.ts` |
 | F6 | Registro dei log | eventi JSON senza dati personali (redazione per nome di campo e per forma) | log runtime di Vercel (1 ora sul piano Hobby, secondo `docs/SPIKE-004-provider.md` §5) | diagnosi, allarmi | `src/services/logger.ts`, `docs/RUNBOOK-OBSERVABILITY.md` |
 | F7 | Traduzione del testo del preventivo | testo del preventivo (fino a 40.000 caratteri di HTML) inviato al servizio di traduzione quando l'utente lo chiede | servizio esterno (Google, API Generative Language); il codice non conserva il testo | traduzione del PDF in lingua diversa | `api/translate.ts` (`generativelanguage.googleapis.com`), `src/services/translation.ts` |
 | F8 | Condivisione su WhatsApp, telefono, email | link `wa.me`, `tel:`, `mailto:` generati nel browser | nessun passaggio dal server Myllo; il messaggio è inviato dal dispositivo dell'utente | contatto diretto | `src/services/shareLinks.ts` |
@@ -54,7 +56,7 @@ Il database non contiene: la password in chiaro, il token del link in chiaro, l'
 | --- | --- | --- |
 | Erogare il servizio di preventivi e l'accesso | account, dati di lavoro | esecuzione del contratto con l'impresa |
 | Inviare il preventivo e registrare l'esito | email, PDF, esito di consegna | esecuzione del contratto; interesse legittimo nella traccia di consegna |
-| Area cliente (link, accettazione, rifiuto) | token, IP HMAC, risposta, nome | esecuzione di misure precontrattuali su richiesta del cliente; prova dell'accettazione |
+| Area cliente (link di sola lettura) | token, IP HMAC | misure precontrattuali su richiesta del cliente; interesse legittimo per i limiti anti-abuso |
 | Sicurezza e anti-abuso | IP HMAC, contatori | interesse legittimo, minimizzato con HMAC e 90 giorni |
 | Diagnosi e allarmi | log senza dati personali | interesse legittimo |
 
@@ -77,8 +79,9 @@ Nel codice non risulta alcuna cessione o uso pubblicitario dei dati (da conferma
 3. Condizioni d'uso e localizzazione del servizio di traduzione Google; se disattivarlo per impostazione predefinita.
 4. Durate di conservazione: vedi `docs/RETENTION.md`.
 5. Piano Vercel: il piano Hobby è riservato a uso personale non commerciale secondo le condizioni del provider (vedi `docs/CAPACITY-004.md`).
-6. Informativa per il cliente finale che apre il link (che cosa si registra: apertura, IP in forma HMAC, risposta).
-7. Testo del consenso sull'accettazione online (versione `acc-2026-12-a`), da approvare con il consulente.
+6. Informativa per il cliente finale: bozza `2026-12-bozza-1` nella pagina (`src/public/privacy.ts`), da approvare con l'avvocato.
+7. Accordo con le imprese: bozza `dpa-2026-12-bozza-1` (`src/legal/dataAgreement.ts`); mancano i dati di chi gestisce Myllo.
+8. Accettazione online (fase 2): non attiva; richiede testi e flusso propri (obbligo di pagare, conferma, recesso online).
 
 ## 7. Verifiche tecniche collegate
 

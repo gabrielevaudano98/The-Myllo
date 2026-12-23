@@ -487,7 +487,7 @@ const Workspace: React.FC = () => {
       case 'catalog':
         return <CatalogScreen onBack={() => back({ force: true })} />;
       case 'import-export':
-        return <ImportExportScreen onBack={() => back({ force: true })} />;
+        return <ImportExportScreen company={companySettings} onBack={() => back({ force: true })} />;
       case 'invite':
         return <InviteScreen onBack={() => back({ force: true })} />;
       case 'not-found':

@@ -13,6 +13,8 @@ INSERT INTO public.quotes (id, client_id, user_id, workspace_id, quote_data) VAL
   ('t4p-q1', 't4p-c', 't4p-A', 't4p-w', '{"type":"GENERICA"}'), ('t4p-q2', 't4p-c', 't4p-A', 't4p-w', '{"type":"GENERICA"}'),
   ('t4p-q3', 't4p-c', 't4p-A', 't4p-w', '{"type":"GENERICA"}'), ('t4p-q4', 't4p-c', 't4p-A', 't4p-w', '{"type":"GENERICA"}');
 
+INSERT INTO public.workspace_agreements (workspace_id, version, text_sha256, accepted_by, controller)
+  VALUES ('t4p-w', 'test', repeat('a', 64), 't4p-A', '{"name":"Ditta"}');
 SET ROLE authenticated;
 SELECT set_config('app.uid', 't4p-A', false);
 DO $$
@@ -22,7 +24,8 @@ BEGIN
   FOREACH q IN ARRAY ARRAY['t4p-q1', 't4p-q2', 't4p-q3', 't4p-q4'] LOOP
     i := i + 1;
     PERFORM public.myllo_record_revision(('00000000-0000-4000-8000-00000000050' || i)::uuid, q, 'link', '1',
-      ('{"type":"GENERICA","subject":"<img src=x onerror=alert(1)>"}')::jsonb, '{"gross":100}', 'myllo-pdf-1');
+      ('{"type":"GENERICA","clientKind":"consumer","subject":"<img src=x onerror=alert(1)>"}')::jsonb, '{"gross":100}', 'myllo-pdf-1',
+      p_company_snapshot => '{"name":"Ditta","address":"Via Roma 1","vat":"01234567890","email":"info@ditta.example"}');
     r := public.myllo_create_share(('00000000-0000-4000-8000-00000000050' || i)::uuid);
     INSERT INTO t4p_ids VALUES (q, r ->> 'token'), (q || ':share', r ->> 'id');
   END LOOP;
@@ -30,7 +33,8 @@ BEGIN
   UPDATE public.quotes SET deleted_at = now() WHERE id = 't4p-q4';
   -- Una seconda revisione rende superato il primo link di q1: lo si conserva a parte.
   INSERT INTO t4p_ids VALUES ('superseded', (SELECT v FROM t4p_ids WHERE k = 't4p-q1'));
-  PERFORM public.myllo_record_revision('00000000-0000-4000-8000-000000000509', 't4p-q1', 'link', '1', '{"type":"GENERICA"}', '{"gross":100}', 'myllo-pdf-1');
+  PERFORM public.myllo_record_revision('00000000-0000-4000-8000-000000000509', 't4p-q1', 'link', '1', '{"type":"GENERICA","clientKind":"business"}', '{"gross":100}', 'myllo-pdf-1',
+    p_company_snapshot => '{"name":"Ditta","address":"Via Roma 1","vat":"01234567890","email":"info@ditta.example"}');
   r := public.myllo_create_share('00000000-0000-4000-8000-000000000509');
   UPDATE t4p_ids SET v = r ->> 'token' WHERE k = 't4p-q1';
 END $$;

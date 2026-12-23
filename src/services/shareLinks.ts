@@ -1,7 +1,7 @@
 // Sharing helpers (#57, ADR 0013 §9; also used for collaborator invites, ADR 0011): WhatsApp as a
 // standard channel, copy link, email. Pure string builders plus thin browser wrappers (clipboard,
 // WebCrypto, the "creator device" flag). No network.
-import { CLIENT_PATH, CREATOR_FLAG } from '../public/constants.ts';
+import { CLIENT_PATH } from '../public/constants.ts';
 
 const DEFAULT_COUNTRY = '39';
 
@@ -43,7 +43,7 @@ export function shareMessage({ companyName, subject, quoteRef, url }: ShareMessa
   const company = clean(companyName);
   const what = clean(subject) ? `«${clean(subject)}»` : clean(quoteRef) ? `n. ${clean(quoteRef)}` : '';
   const first = ['Buongiorno, ecco il preventivo', what, company ? `di ${company}` : ''].filter(Boolean).join(' ');
-  return `${first}.\nPuò vederlo e rispondere da qui: ${url}`;
+  return `${first}.\nPuò vederlo da qui: ${url}`;
 }
 
 export function whatsappShareUrl(phone: string | null | undefined, input: ShareMessageInput): string {
@@ -85,13 +85,4 @@ export function generateShareToken(random: (bytes: Uint8Array) => Uint8Array = b
 export async function shareTokenHash(token: string): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-type StorageLike = Pick<Storage, 'setItem'> | undefined;
-
-/** This device creates links: the customer page opened here is never counted as «Aperto» (R-30). */
-export function markShareCreatorDevice(storage: StorageLike = globalThis.localStorage): void {
-  try {
-    storage?.setItem(CREATOR_FLAG, '1');
-  } catch { /* storage blocked: the 60-second rule on the server still applies */ }
 }

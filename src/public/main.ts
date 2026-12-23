@@ -3,10 +3,9 @@
 // URL fragment (never sent in a URL, a log or a Referer) and travels in the X-Myllo-Share header.
 // User content is always inserted as text (textContent), never as HTML.
 import './client.css';
-import { CONSENT_TEXT, CONSENT_VERSION, type PublicLang } from './consent.ts';
-import { CREATOR_FLAG } from './constants.ts';
-import { label, publicLang, type LabelKey } from './i18n.ts';
-import { buildQuoteView, formatInstant, questionLinks, type PublicQuotePayload, type QuoteView, type ViewRow } from './document.ts';
+import { label, publicLang, type LabelKey, type PublicLang } from './i18n.ts';
+import { buildQuoteView, questionLinks, type PublicQuotePayload, type QuoteView, type ViewRow } from './document.ts';
+import { privacyNotice } from './privacy.ts';
 
 const ENDPOINT = '/api/public-quote';
 
@@ -35,14 +34,9 @@ function readToken(): string {
 }
 const token = readToken();
 
-async function call(method: 'GET' | 'POST', body?: Record<string, unknown>): Promise<{ status: number; data: Record<string, unknown> }> {
+async function fetchQuote(): Promise<{ status: number; data: Record<string, unknown> }> {
   const response = await fetch(ENDPOINT, {
-    method,
-    headers: { 'X-Myllo-Share': token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-    cache: 'no-store',
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
+    headers: { 'X-Myllo-Share': token }, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
   });
   const data = await response.json().catch(() => ({})) as Record<string, unknown>;
   return { status: response.status, data };
@@ -97,15 +91,6 @@ function totalsList(items: { label: string; amount: string; strong?: boolean }[]
   ]));
 }
 
-function decisionBanner(view: QuoteView) {
-  const accepted = view.state.status === 'accepted';
-  const at = formatInstant(view.response?.at ?? view.state.at, lang);
-  return el('div', { class: `c-banner ${accepted ? 'c-banner-ok' : 'c-banner-muted'}`, role: 'status' },
-    el('strong', {}, t(accepted ? 'acceptedTitle' : 'rejectedTitle')),
-    el('span', {}, t(accepted ? 'acceptedText' : 'rejectedText')),
-    at ? el('span', { class: 'c-meta' }, t(accepted ? 'acceptedOn' : 'rejectedOn', { date: at })) : null);
-}
-
 function renderQuote(payload: PublicQuotePayload) {
   const view = buildQuoteView(payload);
   lang = view.lang;
@@ -155,13 +140,8 @@ function renderQuote(payload: PublicQuotePayload) {
     view.bankInfo ? el('section', {}, el('h2', {}, t('payment')), el('p', { class: 'c-pre' }, view.bankInfo)) : null);
   title.id = 'c-doc-title';
 
-  const answer = el('section', { class: 'c-card c-answer', 'aria-labelledby': 'c-answer-title' },
-    el('h2', { id: 'c-answer-title' }, t('answerTitle')));
-  renderAnswer(answer, view);
-
-  show(header, doc, answer, el('footer', { class: 'c-footer' }, t('madeWith')));
+  show(header, doc, contactCard(view), privacyCard(view), el('footer', { class: 'c-footer' }, t('madeWith')));
   title.focus({ preventScroll: true });
-  markOpened();
 }
 
 /** «Scarica PDF»: the PDF engine and fonts are downloaded only when the customer asks for them. */
@@ -183,142 +163,28 @@ function pdfAction(payload: PublicQuotePayload) {
   return el('div', { class: 'c-download' }, button, status);
 }
 
-function renderAnswer(container: HTMLElement, view: QuoteView, notice?: string) {
-  const heading = container.querySelector('h2') as HTMLElement;
-  container.replaceChildren(heading);
-  if (notice) container.append(el('p', { class: 'c-alert', role: 'alert' }, notice));
-  if (view.state.status !== 'sent') {
-    container.append(decisionBanner(view));
-    if (view.state.status === 'accepted') container.append(el('p', { class: 'c-meta' }, CONSENT_TEXT[lang].notice));
-    return;
-  }
-  container.append(el('p', {}, t('answerIntro')));
-  const actions = el('div', { class: 'c-actions' },
-    el('button', { class: 'c-btn c-btn-primary', type: 'button', 'data-open': 'accept', 'aria-expanded': 'false' }, t('accept')),
-    el('button', { class: 'c-btn c-btn-secondary', type: 'button', 'data-open': 'question', 'aria-expanded': 'false' }, t('question')),
-    el('button', { class: 'c-btn c-btn-quiet', type: 'button', 'data-open': 'reject', 'aria-expanded': 'false' }, t('reject')));
-  const panel = el('div', { class: 'c-panel', id: 'c-panel' });
-  container.append(actions, el('p', { class: 'c-meta' }, CONSENT_TEXT[lang].notice), panel);
-  actions.querySelectorAll<HTMLButtonElement>('[data-open]').forEach(button => button.addEventListener('click', () => {
-    actions.querySelectorAll('[data-open]').forEach(other => other.setAttribute('aria-expanded', String(other === button)));
-    button.setAttribute('aria-controls', 'c-panel');
-    const kind = button.dataset.open as 'accept' | 'reject' | 'question';
-    panel.replaceChildren(kind === 'accept' ? acceptForm(container, view) : kind === 'reject' ? rejectForm(container, view) : questionForm(view));
-    (panel.querySelector('input, select, textarea, a, button') as HTMLElement | null)?.focus();
-  }));
-}
-
-function field(id: string, text: string, control: HTMLElement, hint?: string) {
-  if (hint) control.setAttribute('aria-describedby', `${id}-hint`);
-  return el('div', { class: 'c-field' }, el('label', { for: id }, text), hint ? el('span', { class: 'c-meta', id: `${id}-hint` }, hint) : null, control);
-}
-
-async function submit(container: HTMLElement, view: QuoteView, form: HTMLFormElement, body: Record<string, unknown>) {
-  const button = form.querySelector('button[type=submit]') as HTMLButtonElement;
-  const idle = button.textContent;
-  button.disabled = true;
-  button.textContent = t('sending');
-  try {
-    const { status, data } = await call('POST', { op: 'respond', ...body });
-    if (status === 200 || status === 409) {
-      const kind = data.kind === 'reject' ? 'reject' : 'accept';
-      const at = typeof data.at === 'string' ? data.at : new Date().toISOString();
-      const next: QuoteView = { ...view, state: { status: kind === 'accept' ? 'accepted' : 'rejected', at }, response: { kind, at } };
-      renderAnswer(container, next, status === 409 ? t('alreadyDecided', { state: t(kind === 'accept' ? 'acceptedTitle' : 'rejectedTitle').toLowerCase() }) : undefined);
-      (container.querySelector('[role=status]') as HTMLElement | null)?.setAttribute('tabindex', '-1');
-      (container.querySelector('[role=status]') as HTMLElement | null)?.focus();
-      return;
-    }
-    if (status === 404) return message('notFoundTitle', 'notFoundText');
-    if (status === 410) return message('supersededTitle', 'supersededText');
-    formError(form, t(status === 400 ? 'invalid' : status === 429 ? 'rateLimitedText' : 'genericError'));
-  } catch {
-    formError(form, t('genericError'));
-  }
-  button.disabled = false;
-  button.textContent = idle;
-}
-
-function formError(form: HTMLFormElement, text: string) {
-  let box = form.querySelector('.c-alert');
-  if (!box) {
-    box = el('p', { class: 'c-alert', role: 'alert' });
-    form.prepend(box);
-  }
-  box.textContent = text;
-}
-
-function acceptForm(container: HTMLElement, view: QuoteView) {
-  const name = el('input', { id: 'c-name', name: 'name', type: 'text', autocomplete: 'name', maxlength: '120', required: true, class: 'c-input' });
-  const terms = el('input', { id: 'c-terms', name: 'terms', type: 'checkbox', required: true });
-  const form = el('form', { class: 'c-form', novalidate: true },
-    el('h3', {}, t('acceptTitle')),
-    field('c-name', t('fullName'), name, t('fullNameHint')),
-    el('div', { class: 'c-check' }, terms, el('label', { for: 'c-terms' }, CONSENT_TEXT[lang].checkbox)),
-    el('p', { class: 'c-notice' }, CONSENT_TEXT[lang].notice),
-    el('div', { class: 'c-form-actions' },
-      el('button', { class: 'c-btn c-btn-primary', type: 'submit' }, t('confirmAccept'))));
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    const typed = name.value.replace(/\s+/g, ' ').trim();
-    name.setAttribute('aria-invalid', String(typed.length < 2));
-    terms.setAttribute('aria-invalid', String(!terms.checked));
-    if (typed.length < 2) { formError(form, t('nameRequired')); name.focus(); return; }
-    if (!terms.checked) { formError(form, t('termsRequired')); terms.focus(); return; }
-    void submit(container, view, form, { kind: 'accept', name: typed, termsAccepted: true, consentVersion: CONSENT_VERSION });
-  });
-  return form;
-}
-
-function rejectForm(container: HTMLElement, view: QuoteView) {
-  const reasons: [string, LabelKey][] = [['', 'rejectWhy'], ['price', 'reasonPrice'], ['timing', 'reasonTiming'], ['competitor', 'reasonCompetitor'], ['postponed', 'reasonPostponed'], ['other', 'reasonOther']];
-  const reason = el('select', { id: 'c-reason', name: 'reason', class: 'c-input' }, ...reasons.map(([value, key]) => el('option', { value }, value ? t(key) : '—')));
-  const note = el('textarea', { id: 'c-reject-note', name: 'message', maxlength: '2000', rows: '3', class: 'c-input' });
-  const form = el('form', { class: 'c-form', novalidate: true },
-    el('h3', {}, t('rejectTitle')),
-    field('c-reason', t('rejectWhy'), reason),
-    field('c-reject-note', t('rejectMessage'), note),
-    el('div', { class: 'c-form-actions' }, el('button', { class: 'c-btn c-btn-secondary', type: 'submit' }, t('confirmReject'))));
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    void submit(container, view, form, { kind: 'reject', reason: reason.value || null, message: note.value.trim() || null });
-  });
-  return form;
-}
-
-function questionForm(view: QuoteView) {
-  const note = el('textarea', { id: 'c-question', name: 'message', maxlength: '1000', rows: '3', class: 'c-input' });
-  const links = el('div', { class: 'c-actions' });
-  const status = el('p', { class: 'c-meta', role: 'status' });
-  const refresh = () => {
-    const target = questionLinks(view, note.value);
-    links.replaceChildren(...[
+/** Read-only page: the customer answers the company directly; nothing is sent to or recorded by Myllo. */
+function contactCard(view: QuoteView) {
+  const target = questionLinks(view);
+  return el('section', { class: 'c-card c-contact', 'aria-labelledby': 'c-contact-title' },
+    el('h2', { id: 'c-contact-title' }, t('contactTitle')),
+    el('p', {}, t('contactIntro')),
+    el('div', { class: 'c-actions' },
       target.whatsapp ? el('a', { class: 'c-btn c-btn-primary', href: target.whatsapp, target: '_blank', rel: 'noopener noreferrer', 'data-channel': 'whatsapp' }, t('viaWhatsapp')) : null,
       target.phone ? el('a', { class: 'c-btn c-btn-secondary', href: target.phone, 'data-channel': 'phone' }, t('viaPhone')) : null,
-      target.email ? el('a', { class: 'c-btn c-btn-secondary', href: target.email, 'data-channel': 'email' }, t('viaEmail')) : null,
-    ].filter((node): node is HTMLAnchorElement => node !== null));
-  };
-  refresh();
-  note.addEventListener('input', refresh);
-  let recorded = false;
-  // The question is recorded for the professional (once per page), then the chosen channel opens.
-  links.addEventListener('click', event => {
-    if (!(event.target as HTMLElement).closest('a') || recorded) return;
-    recorded = true;
-    void call('POST', { op: 'respond', kind: 'question', message: note.value.trim() || null })
-      .then(({ status: code }) => { if (code === 200) status.textContent = t('questionSent'); })
-      .catch(() => undefined);
-  });
-  return el('div', { class: 'c-form' }, el('h3', {}, t('questionTitle')), el('p', {}, t('questionIntro')),
-    field('c-question', t('questionMessage'), note), links, status);
+      target.email ? el('a', { class: 'c-btn c-btn-secondary', href: target.email, 'data-channel': 'email' }, t('viaEmail')) : null));
 }
 
-/** «Aperto il»: an explicit beacon from this script, never the HTML request (link previews do not run it). */
-function markOpened() {
-  try {
-    if (localStorage.getItem(CREATOR_FLAG)) return;
-  } catch { /* storage blocked: count the open */ }
-  void call('POST', { op: 'opened' }).catch(() => undefined);
+/** Short notice always visible, full notice of the company (GDPR art. 13) one tap away. */
+function privacyCard(view: QuoteView) {
+  const notice = privacyNotice(lang, view.company);
+  return el('section', { class: 'c-card c-privacy', 'aria-labelledby': 'c-privacy-title' },
+    el('h2', { id: 'c-privacy-title' }, notice.title),
+    el('p', {}, notice.short),
+    el('details', {},
+      el('summary', {}, notice.open),
+      ...notice.sections.flatMap(section => [el('h3', {}, section.title), el('p', {}, section.text)]),
+      el('p', { class: 'c-meta' }, notice.version)));
 }
 
 async function load() {
@@ -326,7 +192,7 @@ async function load() {
   app.replaceChildren(el('p', { class: 'c-loading', role: 'status' }, t('loading')));
   if (!token) return message('notFoundTitle', 'notFoundText');
   try {
-    const { status, data } = await call('GET');
+    const { status, data } = await fetchQuote();
     if (status === 200 && data.status === 'ok') return renderQuote(data as unknown as PublicQuotePayload);
     if (status === 404) return message('notFoundTitle', 'notFoundText');
     if (status === 410) return message('supersededTitle', 'supersededText');

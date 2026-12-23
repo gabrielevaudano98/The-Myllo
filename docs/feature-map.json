@@ -12,7 +12,7 @@
     },
     "quotes": {
       "owner": "Terra (UX) + Luna (test)",
-      "files": ["^src/components/(Quote|NewQuote|Room|room-form|Rendering|Unreadable|LightCopy|PdfViewer|ExternalEditor|GenericEditor|RichText|ModuleLeave|LanguageSelect|PricingPanel|DeliveryTimeline|Attachment(Uploader|Thumb)|PhotoAttachments)", "^src/hooks/(usePhotoStates|useStorageActive)\\.ts$", "^src/pages/(QuoteEditor|QuotesArchive|Home)\\.tsx$", "^src/components/(HomeStats|TodoList)\\.tsx$", "^src/hooks/useCommercialData\\.ts$", "^src/domain/(followUp|commercialStats)\\.ts$", "^src/services/remote/followUps\\.ts$", "^src/hooks/(useQuote|useRoomFormLogic)", "^src/domain/(quote|room|ceilingPaint|economics|edit|emailAttachment|pdf|photo|qrTarget|saveOutcome|sendIdempotency|workItem|numberInput|delivery|home|pricing)", "^src/services/(pdfService|pdfLoader|roomDrafts|translation)\\.ts$", "^src/domain/revisionSnapshot\\.ts$", "^src/services/remote/(revisions|shares|publicPage)\\.ts$", "^src/services/shareLinks\\.ts$", "^src/services/attachments/", "^src/components/WorkSiteFields\\.tsx$", "^src/domain/workSite\\.ts$", "^src/components/ClientLinkPanel\\.tsx$", "^src/hooks/useClientLink\\.ts$", "^src/domain/clientLink\\.ts$"]
+      "files": ["^src/components/(Quote|NewQuote|Room|room-form|Rendering|Unreadable|LightCopy|PdfViewer|ExternalEditor|GenericEditor|RichText|ModuleLeave|LanguageSelect|PricingPanel|DeliveryTimeline|Attachment(Uploader|Thumb)|PhotoAttachments)", "^src/hooks/(usePhotoStates|useStorageActive)\\.ts$", "^src/pages/(QuoteEditor|QuotesArchive|Home)\\.tsx$", "^src/components/(HomeStats|TodoList)\\.tsx$", "^src/hooks/useCommercialData\\.ts$", "^src/domain/(followUp|commercialStats)\\.ts$", "^src/services/remote/followUps\\.ts$", "^src/hooks/(useQuote|useRoomFormLogic)", "^src/domain/(quote|room|ceilingPaint|economics|edit|emailAttachment|pdf|photo|qrTarget|saveOutcome|sendIdempotency|workItem|numberInput|delivery|home|pricing)", "^src/services/(pdfService|pdfLoader|roomDrafts|translation)\\.ts$", "^src/domain/revisionSnapshot\\.ts$", "^src/services/remote/(revisions|shares|publicPage)\\.ts$", "^src/services/shareLinks\\.ts$", "^src/services/attachments/", "^src/components/WorkSiteFields\\.tsx$", "^src/domain/workSite\\.ts$", "^src/components/ClientLinkPanel\\.tsx$", "^src/hooks/useClientLink\\.ts$", "^src/domain/clientLink(Rules)?\\.ts$", "^src/components/(ClientLinkSetup|ClientKindField)\\.tsx$"]
     },
     "catalog": {
       "owner": "Terra (UX)",
@@ -20,7 +20,7 @@
     },
     "settings": {
       "owner": "Terra (UX) + Sol",
-      "files": ["^src/components/(SettingsNav|SettingsPage|StoragePanel)", "^src/pages/SettingsScreen\\.tsx$", "^src/domain/(settings|company|storageUsage)", "^src/services/preferences\\.ts$", "^src/components/YourDataSection\\.tsx$", "^src/services/exportWorkspace\\.ts$"]
+      "files": ["^src/components/(SettingsNav|SettingsPage|StoragePanel)", "^src/pages/SettingsScreen\\.tsx$", "^src/domain/(settings|company|storageUsage)", "^src/services/preferences\\.ts$", "^src/components/YourDataSection\\.tsx$", "^src/services/exportWorkspace\\.ts$", "^src/components/DataAgreement\\.tsx$", "^src/services/remote/agreements\\.ts$"]
     },
     "shared": {
       "owner": "Astra (integrazione)",

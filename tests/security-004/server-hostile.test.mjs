@@ -97,8 +97,7 @@ test('public-quote: unknown, malformed, revoked, expired and trashed tokens get 
     await publicCall({ token: "' OR 1=1 --" }),
     // the database already answers not_found for revoked/expired/trashed; extra fields never leak through
     await publicCall({ answer: () => ({ status: 'not_found', revoked_at: '2026-01-01', quote_id: 'q-secret' }) }),
-    await publicCall({ method: 'POST', body: { op: 'opened' }, answer: () => ({ status: 'not_found', why: 'expired' }) }),
-    await publicCall({ method: 'POST', body: { op: 'respond', kind: 'accept', name: PII.name, termsAccepted: true, consentVersion: 'x' }, token: 'bad' }),
+    await publicCall({ answer: () => ({ status: 'not_found', why: 'expired' }) }),
   ];
   for (const v of variants) {
     assert.equal(v.code, 404);

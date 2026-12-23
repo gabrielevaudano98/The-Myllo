@@ -139,6 +139,8 @@ export interface ClientInfo {
   pdfLanguage?: string;
 }
 
+export type ClientKind = 'consumer' | 'business';
+
 export interface Quote {
   id: string;
   quoteNumber?: string;
@@ -164,6 +166,8 @@ export interface Quote {
   pricing?: Pricing;
   /** Where the work takes place, when it differs from the customer's address (#62). */
   workSite?: WorkSite;
+  /** Private customer or company/professional: a private one gets the withdrawal page in the PDF. Absent = not chosen yet. */
+  clientKind?: ClientKind;
 }
 
 /** Stored quote that this app version cannot read safely: shown read-only, never re-saved. */

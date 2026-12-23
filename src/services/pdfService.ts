@@ -9,6 +9,7 @@ import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './help
 import { translateLabel, translateHtml } from '../i18n/pdf';
 import { publicRoomNote } from '../domain/roomNotes';
 import { printedWorkSite } from '../domain/workSite';
+import { withdrawalText } from '../legal/withdrawal';
 import { translateHtmlRemote, isAbortError, TranslationAbortError } from './translation';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable/es';
@@ -602,12 +603,25 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     currentY += 2;
   }
 
+  // Documents where the company said who the customer is: where to read the privacy notice and, for a private
+  // customer, the right of withdrawal (own page after the signature). Older documents are unchanged.
+  const companyEmail = settings.email?.trim() ?? '';
+  if (quote.clientKind && companyName) {
+    currentY += 2;
+    flow(label('PRIVACY_NOTE', { company: companyName, contact: companyEmail || settings.phone?.trim() || companyName }), sizes.small, 'normal', COLORS.muted);
+    currentY += 2;
+  }
+  const withdrawal = quote.clientKind === 'consumer'
+    ? withdrawalText(lang, { name: companyName, address: [settings.address?.trim(), settings.city?.trim()].filter(Boolean).join(', '), email: companyEmail }, displayId)
+    : null;
+
   // ---- Acceptance: date and client signature, kept together on one page ----
   currentY += 2.5;
-  reserve(22);
+  reserve(withdrawal ? 28 : 22);
   smallLabel(label('ACCEPTANCE'), margin, currentY);
   currentY += 5;
   flow(label('ACCEPTANCE_TEXT'), sizes.body, 'normal', COLORS.ink);
+  if (withdrawal) flow(withdrawal.before, sizes.body, 'normal', COLORS.ink);
   currentY += 9;
   const dateWidth = 52;
   rule(currentY, COLORS.rule, .3, margin, margin + dateWidth);
@@ -615,6 +629,28 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   type(sizes.label, 'normal', COLORS.muted).text(label('SIGN_DATE'), margin, currentY + 4.5);
   doc.text(label('SIGNATURE'), margin + dateWidth + 14, currentY + 4.5);
   currentY += 10;
+
+  if (withdrawal) {
+    newPage();
+    heading(withdrawal.title);
+    for (const paragraph of withdrawal.paragraphs) { flow(paragraph); currentY += 2; }
+    heading(withdrawal.formTitle, 60);
+    flow(withdrawal.formIntro);
+    currentY += 5;
+    for (const field of withdrawal.formFields) {
+      reserve(9);
+      type(sizes.small, 'normal', COLORS.muted).text(field, margin, currentY);
+      rule(currentY + .8, COLORS.rule, .3, margin + 66);
+      currentY += 9;
+    }
+    heading(withdrawal.earlyTitle, 32);
+    doc.setDrawColor(...COLORS.ink).setLineWidth(.3).rect(margin, currentY - 3, 3.6, 3.6);
+    flow(withdrawal.early, sizes.body, 'normal', COLORS.ink, margin + 7, contentWidth - 7);
+    currentY += 9;
+    rule(currentY, COLORS.rule, .3);
+    type(sizes.label, 'normal', COLORS.muted).text(withdrawal.signature, margin, currentY + 4.5);
+    currentY += 10;
+  }
 
   const skippedImages: SkippedPdfImage[] = [];
   let photoCounter = 0;

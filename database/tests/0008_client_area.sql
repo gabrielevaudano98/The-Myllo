@@ -17,6 +17,9 @@ INSERT INTO public.company_settings (user_id, workspace_id, settings) VALUES
 RESET app.uid;
 
 -- Il Collaboratore registra la revisione 1 (snapshot con dati che NON devono arrivare al cliente).
+-- Condizione dei link dalla 0013.
+INSERT INTO public.workspace_agreements (workspace_id, version, text_sha256, accepted_by, controller)
+  VALUES ('t008-wa', 'test', repeat('a', 64), 't008-ua', '{"name":"Ditta"}');
 SET ROLE authenticated;
 SET app.uid = 't008-um';
 DO $$
@@ -24,7 +27,7 @@ DECLARE r jsonb;
 BEGIN
   r := public.myllo_record_revision(
     p_revision_id => '00000000-0000-4000-8000-000000000801', p_quote_id => 't008-q1', p_channel => 'link', p_printed_ref => '7',
-    p_quote_snapshot => '{"id":"t008-q1","type":"INTERNI","date":"2026-12-01","subject":"Tinteggiatura soggiorno","discount":0,"totalCost":500,
+    p_quote_snapshot => '{"id":"t008-q1","type":"INTERNI","clientKind":"consumer","date":"2026-12-01","subject":"Tinteggiatura soggiorno","discount":0,"totalCost":500,
       "notes":"Nota stampata","workSite":{"address":"Via Segreta 9","city":"Torino"},
       "rooms":[{"id":"r1","name":"Soggiorno","internalNotes":"cliente difficile, margine alto","clientNotes":"Nota non confermata",
         "referencePhotos":[{"id":"p1","name":"foto.jpg"}],"extras":[{"id":"e1","name":"Rasatura","price":100,"type":"fixed","quantity":1}],
@@ -33,7 +36,7 @@ BEGIN
       "renderingPhotos":[{"id":"x","sha256":"abc","description":"Vista privata"}],"customModules":[{"id":"m","title":"Lavori","content":"<p>Testo</p>","templateId":"t"}]}',
     p_totals => '{"subtotal":50000,"discount":0,"net":50000,"vat":11000,"gross":61000}', p_renderer => 'myllo-pdf-1',
     p_client_snapshot => '{"name":"Mario Rossi","email":"mario.privato@example.com","phone":"+39 333 0000000","address":"Via Privata 1","taxId":"RSSMRA00A00A000A"}',
-    p_company_snapshot => '{"name":"Ditta Colori","phone":"+39 011 111111","email":"info@ditta.example","disclaimer":"Condizioni","logo":{"mime":"image/png"},"savedModules":[]}',
+    p_company_snapshot => '{"name":"Ditta Colori","address":"Via Roma 1","vat":"01234567890","phone":"+39 011 111111","email":"info@ditta.example","disclaimer":"Condizioni","logo":{"mime":"image/png"},"savedModules":[]}',
     p_valid_until => (now() AT TIME ZONE 'Europe/Rome')::date + 10);
   ASSERT (r ->> 'revision_no')::int = 1, r::text;
 END $$;
@@ -248,8 +251,8 @@ END $$;
 -- 7. Revisione superata: il vecchio link non mostra contenuto né accetta. Nuova revisione = rev. 2.
 DO $$
 BEGIN
-  PERFORM public.myllo_record_revision('00000000-0000-4000-8000-000000000802', 't008-q1', 'link', '7', '{"id":"t008-q1","subject":"Nuovo"}',
-    '{"net":40000}', 'myllo-pdf-1');
+  PERFORM public.myllo_record_revision('00000000-0000-4000-8000-000000000802', 't008-q1', 'link', '7', '{"id":"t008-q1","subject":"Nuovo","clientKind":"business"}',
+    '{"net":40000}', 'myllo-pdf-1', p_company_snapshot => '{"name":"Ditta","address":"Via Roma 1","vat":"01234567890","email":"info@ditta.example"}');
 END $$;
 RESET ROLE;
 SET ROLE myllo_public;

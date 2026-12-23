@@ -78,7 +78,7 @@ async function renderPage() {
     window: {}, navigator: { language: 'it-IT' }, location: { hash: `#${TOKEN}` },
     localStorage: { getItem: () => null }, DOMParser: class { parseFromString() { throw new Error('no modules in this payload'); } },
     HTMLElement: Element,
-    fetch: async (url, init) => { calls.push({ url, init }); return new Response(JSON.stringify(init.method === 'GET' ? payload() : { status: 'ok' }), { status: 200 }); },
+    fetch: async (url, init) => { calls.push({ url, init }); return new Response(JSON.stringify(payload()), { status: 200 }); },
   };
   for (const [k, v] of Object.entries(globals)) { saved[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true }); }
   try {
@@ -107,7 +107,9 @@ test('client page: hostile subject, notes, names and company data are rendered a
   const text = app.textContent;
   for (const s of [XSS[0], XSS[1], XSS[2]]) assert.ok(text.includes(s), `missing text ${s}`);
   // Token only in the X-Myllo-Share header, never in the URL; no credentials, no referrer.
+  assert.equal(calls.length, 1, 'read-only page: one request, nothing else is sent');
   for (const { url, init } of calls) {
+    assert.equal(init.method ?? 'GET', 'GET');
     assert.equal(url, '/api/public-quote');
     assert.equal(init.headers['X-Myllo-Share'], TOKEN);
     assert.equal(init.credentials, 'omit');
@@ -123,9 +125,9 @@ test('client page: a logo that is not a PNG/JPEG data URL is dropped by the view
   assert.equal(buildQuoteView({ ...payload(), company: { name: 'X', logo: ok } }).company.logo, ok);
 });
 
-test('client page: «Ho una domanda» links cannot become javascript: or carry extra mail headers', () => {
-  const view = buildQuoteView({ ...payload(), company: { name: 'X', phone: '+39 011 <b>123456</b>', email: 'javascript:alert(1)//@x.it' } });
-  const links = questionLinks(view, 'ciao\r\nBcc: spam@x.it');
+test('client page: contact links cannot become javascript: or carry extra mail headers', () => {
+  const view = buildQuoteView({ ...payload(), company: { name: 'X', phone: '+39 011 <b>123456</b>', email: 'javascript:alert(1)//@x.it' }, quote: { ...payload().quote, subject: 'ciao\r\nBcc: spam@x.it' } });
+  const links = questionLinks(view);
   assert.match(links.whatsapp, /^https:\/\/wa\.me\/\d+\?text=/);
   assert.match(links.phone, /^tel:\+\d+$/);
   if (links.email) {

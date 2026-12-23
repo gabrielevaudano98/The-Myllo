@@ -13,7 +13,9 @@ import { stageFollowUp } from '../services/outbox/followUpOps';
 import { getRevision, listRevisions, type RevisionSummary } from '../services/remote/revisions';
 import { isSharesUnavailable, sharesApi } from '../services/remote/shares';
 import { publicPageReady } from '../services/remote/publicPage';
-import { generateShareToken, markShareCreatorDevice, shareTokenHash, shareUrl } from '../services/shareLinks';
+import { agreementsApi, isAgreementsUnavailable } from '../services/remote/agreements';
+import { AGREEMENT_VERSION, linkRequirements } from '../domain/clientLinkRules';
+import { generateShareToken, shareTokenHash, shareUrl } from '../services/shareLinks';
 import { statusView, type QuoteStatusRecord, type QuoteStatusView, type RejectReason, type TransitionAction } from '../domain/quoteLifecycle';
 import { quoteContentKey, quoteSnapshot, type SendChannel } from '../domain/revisionSnapshot';
 import { toDeliveryEvents, type DeliveryEvent } from '../domain/delivery';
@@ -24,11 +26,21 @@ import { logger } from '../services/logger';
 
 const SENT_KEY_KIND = 'quoteSentKey';
 const LINKS_FLAG = 'myllo.clientLinks';
+const AGREEMENT_FLAG = 'myllo.dataAgreement';
 
 interface SentKey { revisionId: string; key: string }
 
 const readLinksFlag = () => { try { return globalThis.localStorage?.getItem(LINKS_FLAG) === '1'; } catch { return false; } };
 const writeLinksFlag = (on: boolean) => { try { globalThis.localStorage?.setItem(LINKS_FLAG, on ? '1' : '0'); } catch { /* private mode */ } };
+
+const agreementKey = (workspaceId: string | null) => `${workspaceId ?? ''}:${AGREEMENT_VERSION}`;
+const readAgreementFlag = (workspaceId: string | null) => { try { return !!workspaceId && globalThis.localStorage?.getItem(AGREEMENT_FLAG) === agreementKey(workspaceId); } catch { return false; } };
+const writeAgreementFlag = (workspaceId: string | null, on: boolean) => {
+  try {
+    if (on) globalThis.localStorage?.setItem(AGREEMENT_FLAG, agreementKey(workspaceId));
+    else globalThis.localStorage?.removeItem(AGREEMENT_FLAG);
+  } catch { /* private mode */ }
+};
 
 /** Label of the VAT basis of a sent revision, from its own totals (never from the working copy). */
 export function revisionVatLabel(totals: { net?: number | null; gross?: number | null; vat?: number | null }, forfettario = false): string {
@@ -115,20 +127,32 @@ export function useQuoteCommerce({ quote, client, company, userId, workspaceId, 
     : null;
 
   // Customer area (0008): probed once online, remembered for offline use.
-  const [linkAvailable, setLinkAvailable] = useState(readLinksFlag);
+  const [linkReady, setLinkReady] = useState(readLinksFlag);
+  const [agreed, setAgreed] = useState(() => readAgreementFlag(workspaceId));
   useEffect(() => {
     if (!enabled || !userId || !online || !data) return;
     let active = true;
-    // Links need both the database (0008) and the public page switched on (server variables).
-    sharesApi.listActivity(quote.id).then(() => publicPageReady()).then(ready => {
-      if (!active || ready === null) return;
-      setLinkAvailable(ready); writeLinksFlag(ready);
-    }, error => {
-      if (!active) return;
-      if (isSharesUnavailable(error)) { setLinkAvailable(false); writeLinksFlag(false); }
-    });
+    // Links need the database (0008, 0013) and the public page switched on (server variables).
+    void (async () => {
+      try {
+        await sharesApi.listActivity(quote.id);
+        const ready = await publicPageReady();
+        const accepted = ready && workspaceId ? await agreementsApi.current(workspaceId) !== null : false;
+        if (!active || ready === null) return;
+        setLinkReady(ready); writeLinksFlag(ready);
+        if (ready) { setAgreed(accepted); writeAgreementFlag(workspaceId, accepted); }
+      } catch (error) {
+        if (!active) return;
+        if (isSharesUnavailable(error) || isAgreementsUnavailable(error)) { setLinkReady(false); writeLinksFlag(false); }
+      }
+    })();
     return () => { active = false; };
-  }, [enabled, userId, online, quote.id, data === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, userId, workspaceId, online, quote.id, data === null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** What the company still has to do before a link can be created; null when nothing (or links are off). */
+  const linkSetup = linkReady ? linkRequirements(company, quote, agreed) : null;
+  const linkAvailable = linkReady && !linkSetup;
+  const agreementAccepted = useCallback(() => { setAgreed(true); writeAgreementFlag(workspaceId, true); }, [workspaceId]);
 
   // Revision list: loaded only when the disclosure opens.
   const [remote, setRemote] = useState<RevisionSummary[] | 'loading' | 'offline' | 'error' | null>(null);
@@ -192,7 +216,6 @@ export function useQuoteCommerce({ quote, client, company, userId, workspaceId, 
 
   /** A new link token for this device; the share is created on the server only once the send is confirmed. */
   const newLink = useCallback(() => {
-    markShareCreatorDevice();
     const token = generateShareToken();
     return { shareId: crypto.randomUUID(), token, url: shareUrl(location.origin, token) };
   }, []);
@@ -224,7 +247,7 @@ export function useQuoteCommerce({ quote, client, company, userId, workspaceId, 
   }, [userId, quote.id, reload]);
 
   return {
-    available: data !== null, followUpAvailable: !!data?.followUpAvailable, view, record, online, linkAvailable, revisions, revisionCount, loadRevisions, deliveries,
+    available: data !== null, followUpAvailable: !!data?.followUpAvailable, view, record, online, linkAvailable, linkSetup, agreementAccepted, revisions, revisionCount, loadRevisions, deliveries,
     transition, finalize, markEmailSent, newLink, prepareEmail, remindLater, reload,
   };
 }

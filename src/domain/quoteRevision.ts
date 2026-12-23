@@ -54,6 +54,8 @@ export function quoteProjection(quote: unknown): Record<string, unknown> | null 
     pricing: q.pricing,
     // #62: same rule for the work site.
     workSite: q.workSite,
+    // Same rule for private customer / company.
+    clientKind: q.clientKind,
   };
 }
 

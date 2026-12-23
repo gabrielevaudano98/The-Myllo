@@ -66,6 +66,11 @@ INSERT INTO public.quote_deliveries (user_id, workspace_id, quote_id, client_id,
 INSERT INTO t4a_ids SELECT 'key_b', object_key FROM public.attachments WHERE id = '00000000-0000-4000-8000-0000000004b3';
 INSERT INTO t4a_ids SELECT 'key_a', object_key FROM public.attachments WHERE id = '00000000-0000-4000-8000-0000000004a4';
 
+INSERT INTO public.workspace_agreements (workspace_id, version, text_sha256, accepted_by, controller)
+  VALUES ('t4a-wa', 'test', repeat('a', 64), 't4a-A', '{"name":"Ditta"}');
+INSERT INTO public.workspace_agreements (workspace_id, version, text_sha256, accepted_by, controller)
+  VALUES ('t4a-wb', 'test', repeat('a', 64), 't4a-B', '{"name":"Ditta"}');
+
 -- Il Collaboratore lavora: revisione, link, promemoria, slot d'invio; il Titolare invita e rimuove R.
 SET ROLE authenticated;
 SELECT set_config('app.uid', 't4a-M', false);
@@ -73,7 +78,8 @@ DO $$
 DECLARE r jsonb;
 BEGIN
   r := public.myllo_record_revision('00000000-0000-4000-8000-0000000004a5', 't4a-qa', 'link', '1',
-         '{"id":"t4a-qa","type":"GENERICA","workItems":[]}', '{"gross":0}', 'myllo-pdf-1',
+         '{"id":"t4a-qa","type":"GENERICA","clientKind":"consumer","workItems":[]}', '{"gross":0}', 'myllo-pdf-1',
+         p_company_snapshot => '{"name":"Ditta","address":"Via Roma 1","vat":"01234567890","email":"info@ditta.example"}',
          p_valid_until => current_date + 10);
   INSERT INTO t4a_ids VALUES ('rev', r ->> 'id');
   r := public.myllo_create_share('00000000-0000-4000-8000-0000000004a5');
@@ -210,6 +216,7 @@ BEGIN
       $q$SELECT public.myllo_purge_client('t4a-ca', true)$q$,
       $q$SELECT public.myllo_purge_expired_trash('t4a-wa')$q$,
       $q$SELECT public.myllo_create_share('00000000-0000-4000-8000-0000000004a5')$q$,
+      $q$SELECT public.myllo_accept_agreement('t4a-wa', 'v1', repeat('a', 64), '{"name":"X","address":"X","vat":"X","email":"x@x.example"}')$q$,
       format($q$SELECT public.myllo_revoke_share(%L)$q$, (SELECT v FROM t4a_ids WHERE k = 'share')),
       $q$SELECT public.myllo_set_follow_up('t4a-qa', NULL)$q$,
       $q$SELECT public.myllo_take_send_slot('t4a-qa')$q$,

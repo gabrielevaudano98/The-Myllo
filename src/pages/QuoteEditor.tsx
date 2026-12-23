@@ -45,10 +45,13 @@ import { LEAVE_DISCARD_EVENT } from '../navigation/useWorkspaceRouter';
 import { saveStatusView, type SaveState } from '../services/errors';
 import { useSession } from '../contexts/SessionContext';
 import { useQuoteCommerce } from '../hooks/useQuoteCommerce';
+import { useRole } from '../hooks/useRole';
 import { useQuoteCatalog } from '../hooks/useQuoteCatalog';
 import { QuoteStatusChip } from '../components/QuoteStatusChip';
 import { QuoteRevisions, RevisionEditNotice } from '../components/QuoteRevisions';
 import { QuoteShareBar, type ShareChannel, type ShareOutcome } from '../components/QuoteShareBar';
+import { ClientKindField } from '../components/ClientKindField';
+import { ClientLinkSetup } from '../components/ClientLinkSetup';
 import { DeliveryTimeline } from '../components/DeliveryTimeline';
 import { PricingBreakdownList, PricingPanel } from '../components/PricingPanel';
 import { initialPricing, pricingErrors, pricingTotals } from '../domain/pricing';
@@ -220,6 +223,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const catalog = useQuoteCatalog(userId);
   const quoteTemplates = useQuoteTemplates(step === 4);
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const { isOwner } = useRole();
   const commerce = useQuoteCommerce({ quote: localQuote, client: { ...selectedClientInfo, email: clientEmail }, company: companySettings, userId, workspaceId });
   const { handleSendEmail, isSendingEmail, lightCopyOffer, confirmLightCopy, dismissLightCopy } = useQuoteEmail(
     pdfDoc, pdfName, pdfDelivery?.client || selectedClientInfo, pdfDelivery?.quote || localQuote,
@@ -802,6 +806,9 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
           onChange={event => { setEmailDraft(event.target.value); setEmailDraftError(''); }} />
         <Button type="submit" variant="outline" loading={emailBusy}>{emailBusy ? 'Salvataggio…' : 'Salva email'}</Button>
       </form>}
+    <ClientKindField value={localQuote.clientKind} onChange={clientKind => updateQuoteData({ clientKind })} />
+    {commerce.linkSetup && <ClientLinkSetup missing={commerce.linkSetup} company={companySettings} workspaceId={workspaceId} isOwner={isOwner}
+      online={commerce.online} onCompleteProfile={onCompleteProfile} onAgreementAccepted={commerce.agreementAccepted} />}
     {/* SLOT-004: quote-share — WhatsApp · Copia link · Email, same weight. */}
     <QuoteShareBar linkAvailable={commerce.linkAvailable} online={commerce.online} blocked={shareBlocked}
       busy={isSendingEmail ? 'email' : pdfGenerating ? 'whatsapp' : null}

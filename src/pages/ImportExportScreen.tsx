@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { BookUser, Download } from 'lucide-react';
 import { Button, InlineStatus, Select } from '../../components/ui';
 import { BackLink } from '../components/BackLink';
@@ -13,7 +13,8 @@ import {
   type ClientChange, type DuplicateChoice, type ImportField, type ImportMapping, type ImportRead, type ImportTable,
 } from '../domain/clientImport';
 import { downloadCsv } from '../utils/downloadCsv';
-import type { ClientInfo } from '../../types';
+import { importWithRetry } from '../services/chunkRecovery';
+import type { ClientInfo, CompanySettings } from '../../types';
 import '../styles/your-data.css';
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -174,8 +175,10 @@ export function ImportView({ existing, onImport }: ImportViewProps) {
   </section>;
 }
 
-export const ImportExportScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
-  const { userId } = useSession();
+const DataAgreementSection = lazy(() => importWithRetry(() => import('../components/DataAgreement')).then(m => ({ default: m.DataAgreementSection })));
+
+export const ImportExportScreen: React.FC<{ onBack: () => void; company?: CompanySettings }> = ({ onBack, company }) => {
+  const { userId, workspaceId } = useSession();
   const { isOwner } = useRole();
   const [existing, setExisting] = useState<ClientInfo[] | null>(null);
   const [unreadable, setUnreadable] = useState(false);
@@ -196,6 +199,7 @@ export const ImportExportScreen: React.FC<{ onBack: () => void }> = ({ onBack })
       {unreadable && <InlineStatus tone="danger" action={<Button variant="outline" onClick={() => void load()}>Riprova</Button>}>Non riesco a leggere l’archivio su questo dispositivo.</InlineStatus>}
       <ImportView existing={existing} onImport={async changes => { await stageClientImport(changes, userId!); await load(); }} />
     </> : <p>Solo il Titolare dell’impresa può importare i clienti.</p>}
+    {company && workspaceId && <Suspense fallback={null}><DataAgreementSection workspaceId={workspaceId} company={company} isOwner={isOwner} /></Suspense>}
     <YourDataSection />
   </div>;
 };

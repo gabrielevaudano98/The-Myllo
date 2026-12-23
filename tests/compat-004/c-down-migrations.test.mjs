@@ -15,6 +15,7 @@ let cluster, me, app;
 
 // What docs/ROLLBACK.md documents; the test keeps the two in step.
 const DESTROYS = {
+  '0013': ['workspace_agreements'],
   '0012': ['attachment_purge_queue'],
   '0011': ['quote_status.follow_up_on'],
   '0010': [], // derived columns only, rebuilt by applying it again
@@ -54,7 +55,9 @@ before(async () => {
     INSERT INTO public.catalog_items (id, workspace_id, user_id, name, unit, price_cents) VALUES ('${uuid(1)}', 'ws_${A}', '${A}', 'Voce', 'm2', 100);
     INSERT INTO public.quote_templates (id, workspace_id, user_id, name, quote_type, payload) VALUES ('${uuid(2)}', 'ws_${A}', '${A}', 'Modello', 'INTERNI', '{}');
     INSERT INTO public.attachments (id, workspace_id, quote_id, kind, mime, bytes, sha256) VALUES ('${uuid(3)}', 'ws_${A}', 'q1', 'site', 'image/jpeg', 10, repeat('a', 64));
-    SELECT public.myllo_record_revision('${uuid(4)}', 'q1', 'pdf', '1', '{"subject":"inviato"}'::jsonb, '{}'::jsonb, 'myllo-pdf-1');
+    SELECT public.myllo_record_revision('${uuid(4)}', 'q1', 'pdf', '1', '{"subject":"inviato","clientKind":"consumer"}'::jsonb, '{}'::jsonb, 'myllo-pdf-1',
+      p_company_snapshot => '{"name":"Ditta","address":"Via Roma 1","vat":"01234567890","email":"info@ditta.example"}');
+    SELECT public.myllo_accept_agreement('ws_${A}', 'v1', repeat('c', 64), '{"name":"Ditta","address":"Via Roma 1","vat":"01234567890","email":"info@ditta.example"}');
     SELECT public.myllo_create_share('${uuid(4)}', '${uuid(5)}', repeat('b', 64), now() + interval '10 days');
     SELECT public.myllo_set_follow_up('q1', current_date + 3, false);`);
   cluster.sql(`
