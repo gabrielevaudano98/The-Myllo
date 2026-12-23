@@ -58,6 +58,9 @@ test('renders the quote like the PDF, token only in a header, nothing sent or st
   await expect(page.getByText('15 gennaio 2027')).toBeVisible();
   await expect(page.locator('.c-headline')).toContainText('Totale IVA inclusa');
   await expect(page.locator('.c-headline')).toContainText('605,00');
+  const total = (await page.locator('.c-headline').boundingBox())!;
+  const pdf = (await page.getByRole('button', { name: 'Scarica PDF' }).boundingBox())!;
+  expect(pdf.y - (total.y + total.height)).toBeGreaterThanOrEqual(12); // the button never touches the total
   await expect(page.getByText('Rasatura pareti')).toBeVisible();
   await expect(page.getByText('Nastratura')).toBeVisible();
   await expect(page.locator('#app script')).toHaveCount(0); // the editor HTML is shown as text only
