@@ -50,7 +50,7 @@ Lavoro da chiudere:
 In attesa del proprietario:
 
 - controlli: `provider-settings`, `devices-staging`, `owner-approval`;
-- criteri: #61 C2, #65 C4, #68 C3 e C4, #70 C2, #185 C1, #186 C1.
+- criteri: #65 C4, #68 C3 e C4, #70 C2, #185 C1, #186 C1.
 - rinviati alla 1.0.0 (decisione del 24/12): `legal-fiscal-texts`, #57 C5, #59 C4, #63 C3, #69 C2.
 
 Da sapere prima dell’approvazione:
@@ -149,7 +149,7 @@ Da sapere prima dell’approvazione:
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 Accesso tra imprese negato; formato e dimensione; rete interrotta; nessuna foto locale persa; PDF | superato | tests/attachments-api.test.mjs, tests/attachments-queue.test.mjs, tests/attachments-migration.test.mjs, tests/browser/attachments.spec.ts @ ffe87f3 |
-| C2 Bucket privato, CORS, credenziali e prova di sincronizzazione tra due dispositivi | attende il proprietario | storage foto attivo in produzione; manca la prova tra due dispositivi reali |
+| C2 Bucket privato, CORS, credenziali e prova di sincronizzazione tra due dispositivi | superato | prova del proprietario del 24/12: foto dal telefono visibile dal computer, con il segno «Prima» |
 | C3 Cancellazione dei file eliminati dal server | superato | tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql @ 87f701e (storage simulato; in produzione servono le variabili; migrazione 0012 applicata) |
 | C4 Galleria prima/dopo e pagina nel PDF | superato | PR #214–#216: tests/sites-004.test.mjs, tests/pdf-before-after.test.mjs, tests/browser/before-after.spec.ts, entry-points.spec.ts; CI @ 9600d99 |
 | C5 Planimetrie PDF | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026 (il 24/12 è rientrata solo la galleria) |

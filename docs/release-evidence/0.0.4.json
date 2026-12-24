@@ -445,9 +445,10 @@
         {
           "id": "C2",
           "text": "Bucket privato, CORS, credenziali e prova di sincronizzazione tra due dispositivi",
-          "status": "pending-owner",
+          "status": "passed",
           "owner": "dispositivi",
-          "evidence": "storage foto attivo in produzione; manca la prova di sincronizzazione tra due dispositivi reali"
+          "evidence": "Prova del proprietario in produzione il 24/12/2026: foto aggiunta dal telefono e segnata «Prima», sincronizzata e visibile dal computer nello stesso preventivo e in «Prima e dopo». Bucket privato e CORS configurati il 22/12",
+          "date": "2026-12-24"
         },
         {
           "id": "C3",
