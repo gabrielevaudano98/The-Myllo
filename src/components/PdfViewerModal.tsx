@@ -34,6 +34,8 @@ interface PdfViewerModalProps {
   onChangeOptions?: () => void;
   /** «Cambia aspetto»: look of the PDF, in Settings. Hidden until the caller provides the route. */
   onChangeAppearance?: () => void;
+  /** What to know about this document, e.g. that it was rebuilt and is not the file that was sent. */
+  documentNotice?: string;
 }
 
 type ShareNavigator = Navigator & { canShare?: (data: { files: File[] }) => boolean };
@@ -71,6 +73,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   onExported,
   onChangeOptions,
   onChangeAppearance,
+  documentNotice,
 }) => {
   const [error, setError] = useState('');
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
@@ -250,6 +253,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
           {qrNote && <p data-testid="pdf-qr-note" className="pdf-preview__meta">{qrNote}</p>}
           {generationError && <InlineStatus tone="danger" title="Il PDF non è stato creato"
             action={onRetry ? <Button variant="outline" onClick={onRetry}>Riprova</Button> : undefined}>{generationError}</InlineStatus>}
+          {documentNotice && ready && <InlineStatus tone="warning">{documentNotice}</InlineStatus>}
           {error && <InlineStatus tone="danger">{error}</InlineStatus>}
           {notice && <InlineStatus tone="warning" live="assertive">{notice}</InlineStatus>}
         </div>
