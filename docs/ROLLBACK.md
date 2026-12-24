@@ -74,10 +74,11 @@ annullare le migrazioni: la 0.0.3.1 lavora sullo schema migrato.
 - **Roll-forward** (regola): dopo che la funzione ha scritto dati, o se il down è `-- DISTRUTTIVO`, si corregge con
   una nuova migrazione provata su branch.
 - **Down** (eccezione): solo nella finestra di verifica, con OK del proprietario, in ordine inverso
-  (0013 → 0004), fermandosi al primo errore. Documenti, numeri, clienti e impostazioni restano identici.
+  (0015 → 0004; la 0014 se presente), fermandosi al primo errore. Documenti, numeri, clienti e impostazioni restano identici.
 
 | Down | Distruttivo | Si perde |
 | --- | --- | --- |
+| 0015 `revision_pdf` | no | solo la RPC che collega il PDF inviato; chiavi già scritte e file restano |
 | 0013 `client_link_requirements` | sì | accordi sui dati accettati dalle imprese (chi, quando, quale testo) |
 | 0012 `export_delete` | sì | coda dei file da cancellare (restano orfani nello storage), righe di registro «impresa eliminata» |
 | 0011 `follow_up` | sì | promemoria «Ricordami di richiamare» |

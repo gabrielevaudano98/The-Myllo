@@ -19,6 +19,7 @@ import {
   discardUpload, enqueueAttachment, listAttachmentUploads, processUploads, readUploadData, type AttachmentUpload,
 } from './queue';
 import { getAttachmentUrl } from './urls';
+import { isRevisionPdfUpload, linkRevisionPdf } from '../revisionPdf';
 import {
   AttachmentError, callAttachmentsApi, dataUrlBytes, defaultDeps, MAX_IMAGE_SIDE, MAX_UPLOAD_BYTES, prepareFile,
   type AttachmentDeps, type PreparedFile,
@@ -213,6 +214,8 @@ async function runSync(userId: string, options: PhotoSyncOptions): Promise<Photo
   await processUploads(userId, {
     deps, now,
     onUploaded: async record => {
+      // #56: the PDF of a sent revision; a throw keeps it queued until the revision is on the server.
+      if (isRevisionPdfUpload(record)) { await linkRevisionPdf(record); return; }
       const target = (record as PhotoUpload).photo;
       if (target && await linkPhoto(userId, { ...target, attachmentId: record.id }, options)) linked++;
     },

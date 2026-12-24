@@ -15,6 +15,7 @@ let cluster, me, app;
 
 // What docs/ROLLBACK.md documents; the test keeps the two in step.
 const DESTROYS = {
+  '0015': [], // only the RPC; stored PDF keys and files stay
   '0013': ['workspace_agreements'],
   '0012': ['attachment_purge_queue'],
   '0011': ['quote_status.follow_up_on'],
