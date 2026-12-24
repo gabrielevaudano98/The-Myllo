@@ -20,6 +20,9 @@ export default defineConfig(({ command }) => ({
         main: 'index.html',
         client: 'client.html',
       },
+      // #58 C2: tiny shared chunks cost a request each (a round trip on a slow network, and a
+      // connection slot on HTTP/1.1): merge the ones under 10 kB into a chunk that needs them anyway.
+      output: { experimentalMinChunkSize: 10_000 },
     },
   },
 }));

@@ -24,10 +24,12 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 
 // ---- production build and a static server with the /c rewrite of vercel.json ----
 const dist = mkdtempSync(join(tmpdir(), 'myllo-vitals-'));
-execFileSync('npx', ['vite', 'build', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error'], {
+execFileSync('npx', ['vite', 'build', '--manifest', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error'], {
   cwd: root, stdio: 'inherit',
   env: { ...process.env, VITE_NEON_AUTH_URL: 'https://auth.example.invalid', VITE_NEON_DATA_API_URL: 'https://data.example.invalid/rest/v1' },
 });
+// The service worker of `npm run build`: only the everyday reopen below lets it run.
+execFileSync('node', ['scripts/build-sw.mjs', dist], { cwd: root, stdio: 'ignore' });
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const compressed = new Map();
 const server = createServer((req, res) => {
@@ -98,10 +100,11 @@ async function dataReply(db, request) {
   return { status: 200, body: rows, headers };
 }
 
-async function openPage(browser, network, signedIn) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, locale: 'it-IT', serviceWorkers: 'block' });
+async function openPage(browser, network, signedIn, reuse = {}) {
+  const context = reuse.context ?? await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, locale: 'it-IT', serviceWorkers: reuse.serviceWorkers ?? 'block' });
   const page = await context.newPage();
-  const db = createFakeDataApi(seed, { migrated: true });
+  // A reopen in the same browser keeps the same account on the server side as well.
+  const db = reuse.db ?? createFakeDataApi(seed, { migrated: true });
   // Answers made inside the browser skip the CDP network emulation: add one round trip by hand.
   const answer = async (route, { status = 200, body, headers = {} }) => {
     await new Promise(resolve => setTimeout(resolve, network.latency));
@@ -118,11 +121,12 @@ async function openPage(browser, network, signedIn) {
     new PerformanceObserver(list => { vitals.lcp = list.getEntries().at(-1).startTime; }).observe({ type: 'largest-contentful-paint', buffered: true });
     new PerformanceObserver(list => { for (const e of list.getEntries()) if (e.interactionId) vitals.events.push(e.duration); }).observe({ type: 'event', buffered: true, durationThreshold: 16 });
   });
+  if (reuse.throttle === false) return { context, page, db };
   const cdp = await context.newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await cdp.send('Network.enable');
   await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: network.latency, downloadThroughput: network.down, uploadThroughput: network.up });
-  return { context, page };
+  return { context, page, db };
 }
 
 const lcp = async page => { await page.waitForTimeout(1500); return page.evaluate(() => window.__vitals.lcp); };
@@ -159,11 +163,28 @@ async function measure(browser, network) {
     await context.close();
   }
   {
+    // Everyday reopen (#58 C2): a phone that already used Myllo, so the service worker holds the
+    // app files and the archive and the verified identity are on the device. The first visit
+    // (unthrottled, not measured) installs the worker and fills the archive; the reopen is measured.
+    // Playwright's request routing turns off the HTTP cache, so only the worker can keep the files.
+    const first = await openPage(browser, network, true, { serviceWorkers: 'allow', throttle: false });
+    await first.page.goto(`${origin}/`);
+    await first.page.getByRole('button', { name: /^Riprendi preventivo/ }).waitFor({ timeout: 60_000 });
+    await first.page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    await first.page.waitForTimeout(500);
+    await first.page.close();
+    const warm = await openPage(browser, network, true, { context: first.context, db: first.db });
+    await warm.page.goto(`${origin}/`);
+    await warm.page.getByRole('button', { name: /^Riprendi preventivo/ }).waitFor({ timeout: 60_000 });
+    out.lcpHomeWarm = await lcp(warm.page);
+    await first.context.close();
+  }
+  {
     const { context, page } = await openPage(browser, network, false);
     await page.goto(`${origin}/c/#${'A'.repeat(43)}`);
     await page.getByRole('heading', { level: 1, name: 'Preventivo n. 45' }).waitFor({ timeout: 60_000 });
     out.lcpClient = await lcp(page);
-    out.inpClientAnswer = await tap(page, page.getByRole('button', { name: 'Accetto il preventivo' }), page.getByLabel('Nome e cognome'));
+    // The customer page is read only since the first legal phase (no «Accetto» any more): LCP only.
     await context.close();
   }
   return out;
