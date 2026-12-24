@@ -20,7 +20,7 @@ import { scaledSize } from '../domain/emailAttachment';
 import { buildPdfImageItems, RENDERING_GROUP_ID, type PdfImageSelection } from '../domain/pdfImages';
 import { planPdfImage, type SkippedPdfImage } from '../utils/pdfImageFormat';
 import { isValidLogo, logoPdfSize } from '../domain/companyLogo';
-import { normalizePdfStyle, pdfPalette, PDF_LOGO_BOXES } from '../domain/pdfStyle';
+import { normalizePdfStyle, pdfPalette, PDF_LOGO_BOXES, type Rgb } from '../domain/pdfStyle';
 
 const FONT_FILES = [
   ['WorkSans-Regular.ttf', 'normal'],
@@ -103,6 +103,9 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const COLORS = pdfPalette(look);
   const band = look.template === 'fascia';
   const minimal = look.template === 'essenziale';
+  const side = look.template === 'laterale';
+  const centered = look.template === 'centrato';
+  const boxed = look.template === 'riquadri';
   const PT = 25.4 / 72;
   const lineHeight = (size: number, factor = 1.38) => size * PT * factor;
 
@@ -250,6 +253,21 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const heading = (text: string, keepWith = 10) => {
     reserve(keepWith + 14);
     currentY += 2;
+    if (side || centered || boxed) {
+      const serif = look.font === 'tradizionale' && serifSafe(text);
+      const x = centered ? pageWidth / 2 : boxed ? margin + 3 : margin;
+      const width = contentWidth - (boxed ? 6 : 0);
+      const color = side ? COLORS.petrol : COLORS.ink;
+      const lines = serif ? serifLines(text, width, sizes.h1 + 1.5) : linesFor(text, width, sizes.h1, 'bold');
+      const step = lineHeight(sizes.h1);
+      if (boxed) doc.setFillColor(...COLORS.ivory).rect(margin, currentY - 5, contentWidth, lines.length * step + 2, 'F');
+      doc.setTextColor(...color);
+      for (const line of lines) { doc.text(line, x, currentY, { align: centered ? 'center' : 'left' }); currentY += step; }
+      currentY -= 1.6;
+      if (side) rule(currentY, COLORS.petrol, .4); else if (centered) rule(currentY);
+      currentY += 5.5;
+      return;
+    }
     if (look.font === 'tradizionale' && serifSafe(text)) {
       for (const line of serifLines(text, contentWidth, sizes.h1 + 1.5)) { doc.text(line, margin, currentY); currentY += lineHeight(sizes.h1); }
     } else flow(text, sizes.h1, 'bold', COLORS.ink);
@@ -300,29 +318,49 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     doc.setFont(serifTitle ? 'times' : FONT, serifTitle ? 'normal' : 'bold').setFontSize(serifTitle ? sizes.title : 24).setTextColor(...COLORS.onFill)
       .text(documentTitle, rightEdge, bandHeight / 2 + 3.4, { align: 'right' });
     currentY = bandHeight + 9 - 18.5;
-  } else {
+  } else if (!side && !centered && !boxed) {
     doc.setFont(serifTitle ? 'times' : FONT, serifTitle ? 'normal' : 'bold').setFontSize(look.font === 'moderno' ? 24 : sizes.title).setTextColor(...COLORS.petrol)
       .text(documentTitle, rightEdge, currentY + 7, { align: 'right' });
     if (!minimal) doc.setFillColor(...COLORS.ochre).rect(rightEdge - 16, currentY + 10.2, 16, .9, 'F');
   }
-  let rightY = currentY + 18.5;
+  /** Title of the newer layouts: shrinks when a translated title is longer than its space. */
+  const titleAt = (x: number, y: number, size: number, width: number, align: 'left' | 'center', color: Rgb) => {
+    doc.setFont(serifTitle ? 'times' : FONT, serifTitle ? 'normal' : 'bold').setFontSize(size).setTextColor(...color);
+    const measured = doc.getTextWidth(documentTitle);
+    if (measured > width) doc.setFontSize(size * width / measured);
+    doc.text(documentTitle, x, y, { align });
+  };
   const references: [string, string][] = [[label('DOCUMENT_NUMBER'), displayId], [label('DATE_LABEL'), quote.date || '']];
   if (explicit && breakdown.validUntil) references.push([label('VALID_UNTIL'), isoDay(breakdown.validUntil)]);
-  for (const [name, value] of references) {
+  // The alternative layout swaps the two columns: title and references on the left, company on the right.
+  const companyX = side ? rightEdge : centered ? pageWidth / 2 : margin;
+  const companyAlign = side ? 'right' as const : centered ? 'center' as const : 'left' as const;
+  const refsInset = boxed ? 4 : 0;
+  const refsLeft = side ? margin : rightEdge - rightWidth + refsInset;
+  const refsRight = side ? margin + rightWidth : rightEdge - refsInset;
+  const mastheadTop = currentY;
+  if (side) titleAt(margin, currentY + 7, serifTitle ? 32 : 28, rightWidth + 16, 'left', COLORS.petrol);
+  if (boxed) {
+    doc.setFillColor(...COLORS.fill).rect(rightEdge - rightWidth, mastheadTop, rightWidth, 13, 'F');
+    titleAt(rightEdge - rightWidth / 2, mastheadTop + 8.9, serifTitle ? 20 : 18, rightWidth - 8, 'center', COLORS.onFill);
+  }
+  let rightY = currentY + (boxed ? 19.5 : 18.5);
+  if (!centered) for (const [name, value] of references) {
     if (!value) continue;
     const valueLines = linesFor(value, rightWidth - 24, sizes.body, 'bold');
-    smallLabel(name, rightEdge - rightWidth, rightY);
-    valueLines.forEach((line, index) => type(sizes.body, 'bold', COLORS.ink).text(line, rightEdge, rightY + index * lineHeight(sizes.body), { align: 'right' }));
+    smallLabel(name, refsLeft, rightY);
+    valueLines.forEach((line, index) => type(sizes.body, 'bold', COLORS.ink).text(line, refsRight, rightY + index * lineHeight(sizes.body), { align: 'right' }));
     rightY += valueLines.length * lineHeight(sizes.body) + 1.2;
   }
 
   let leftY = band ? currentY + 18.5 : currentY + 4.5;
   if (!band) {
     // Company logo (#45) at the left of the masthead; the company lines start below it. Without a valid logo nothing changes.
-    if (logoSize && drawLogo(margin, currentY)) leftY = currentY + logoSize.height + 5;
+    const logoX = side ? rightEdge - (logoSize?.width ?? 0) : centered ? (pageWidth - (logoSize?.width ?? 0)) / 2 : margin;
+    if (logoSize && drawLogo(logoX, currentY)) leftY = currentY + logoSize.height + 5;
     if (companyName) {
-      for (const line of nameLines(leftWidth, 13)) {
-        doc.text(line, margin, leftY);
+      for (const line of nameLines(centered ? contentWidth : leftWidth, 13)) {
+        doc.text(line, companyX, leftY, { align: companyAlign });
         leftY += lineHeight(13, 1.25);
       }
       leftY += .8;
@@ -337,30 +375,46 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     composeContactLine(settings), companyFooterLines(settings).website,
   ].filter(Boolean) as string[];
   for (const value of companyLines) {
-    for (const line of linesFor(value, leftWidth, sizes.small, 'normal')) {
-      type(sizes.small, 'normal', COLORS.muted).text(line, margin, leftY);
+    for (const line of linesFor(value, centered ? contentWidth : leftWidth, sizes.small, 'normal')) {
+      type(sizes.small, 'normal', COLORS.muted).text(line, companyX, leftY, { align: companyAlign });
       leftY += lineHeight(sizes.small, 1.32);
     }
   }
+  if (centered) {
+    // Letterhead: company, double rule, then title and references on the page axis.
+    leftY += 1;
+    rule(leftY, COLORS.petrol, .7);
+    rule(leftY + 1.2, COLORS.petrol, .2);
+    titleAt(pageWidth / 2, leftY + 13, serifTitle ? sizes.title : 24, contentWidth, 'center', COLORS.petrol);
+    rightY = leftY + 20.5;
+    for (const [name, value] of references) {
+      if (!value) continue;
+      smallLabel(name, pageWidth / 2 - 2, rightY, 'right');
+      for (const line of linesFor(value, contentWidth / 2 - 2, sizes.body, 'bold')) { type(sizes.body, 'bold', COLORS.ink).text(line, pageWidth / 2 + 2, rightY); rightY += lineHeight(sizes.body); }
+    }
+  }
   currentY = Math.max(leftY, rightY) + 2;
-  if (minimal || band) rule(currentY); else rule(currentY, COLORS.petrol, .4);
-  currentY += 8;
+  if (boxed) doc.setDrawColor(...COLORS.fill).setLineWidth(.3).rect(rightEdge - rightWidth, mastheadTop, rightWidth, rightY - mastheadTop - 1.5);
+  else if (minimal || band || centered) rule(currentY); else rule(currentY, COLORS.petrol, .4);
+  currentY += boxed ? 5 : 8;
 
   // ---- Client and headline total ----
   const boxWidth = 70;
-  const clientWidth = contentWidth - boxWidth - 10;
+  const clientX = margin + (boxed ? 4 : 0);
+  const clientWidth = contentWidth - boxWidth - (boxed ? 14 : 10);
+  const clientPage = doc.getNumberOfPages();
   const blockTop = currentY;
   const cityLine = [client.zip, client.city, client.province && `(${client.province})`].filter(value => value && String(value).trim()).join(' ');
-  smallLabel(label('CLIENT'), margin, currentY);
-  currentY += 5.2;
+  smallLabel(label('CLIENT'), clientX, boxed ? currentY + 2 : currentY);
+  currentY += boxed ? 7.2 : 5.2;
   for (const line of linesFor(client.name || '', clientWidth, 11.5, 'bold')) {
-    type(11.5, 'bold', COLORS.ink).text(line, margin, currentY);
+    type(11.5, 'bold', COLORS.ink).text(line, clientX, currentY);
     currentY += lineHeight(11.5, 1.25);
   }
   currentY += .6;
   for (const value of [client.address, cityLine, client.taxId && `${label('TAX_ID')} ${client.taxId}`].filter(Boolean) as string[]) {
     for (const line of linesFor(value, clientWidth, sizes.body, 'normal')) {
-      type(sizes.body, 'normal', COLORS.muted).text(line, margin, currentY);
+      type(sizes.body, 'normal', COLORS.muted).text(line, clientX, currentY);
       currentY += lineHeight(sizes.body, 1.3);
     }
   }
@@ -376,7 +430,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     for (const line of linesFor(value, clientWidth, sizes.body, 'normal')) {
       // Long notes can run past the first page.
       reserve(lineHeight(sizes.body, 1.3));
-      type(sizes.body, 'normal', COLORS.ink).text(line, margin, currentY);
+      type(sizes.body, 'normal', COLORS.ink).text(line, clientX, currentY);
       currentY += lineHeight(sizes.body, 1.3);
     }
   }
@@ -405,7 +459,13 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     const detail = fitted(boxDetail, sizes.label, 'normal', boxWidth - 12, 5.5);
     doc.setTextColor(...boxText.label).text(detail, boxX + 6, boxTop + 23.5);
   }
-  currentY = Math.max(currentY, boxTop + boxHeight) + 6;
+  if (boxed && doc.getNumberOfPages() === clientPage) {
+    // One frame around the customer, as tall as its text; a customer block that runs over the page has none.
+    const bottom = Math.max(currentY - 1.5, boxTop + boxHeight);
+    doc.setDrawColor(...COLORS.rule).setLineWidth(.25).rect(margin, boxTop, contentWidth - boxWidth - 4, bottom - boxTop);
+    currentY = bottom;
+  }
+  currentY = Math.max(currentY, boxTop + boxHeight) + (boxed ? 9 : 6);
 
   if (quote.subject) {
     reserve(16);
@@ -463,7 +523,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     for (const room of quote.rooms ?? []) {
       const translatedRoomName = await safeTranslate(room.name);
       const { rows, totalCents } = roomRows(room);
-      const section = { fontStyle: 'bold', fontSize: 10, textColor: COLORS.ink, cellPadding: { ...cellPadding, top: 5.2, bottom: 2.2 }, lineColor: COLORS.rule, lineWidth: { bottom: .3 } };
+      const section = { fontStyle: 'bold', fontSize: 10, textColor: COLORS.ink, cellPadding: { ...cellPadding, top: 5.2, bottom: 2.2 }, lineColor: COLORS.rule, lineWidth: boxed ? .2 : { bottom: .3 } };
       tableBody.push([
         { content: pdfText(translatedRoomName || ''), colSpan: 4, styles: section },
         { content: amount(totalCents / 100), styles: { ...section, halign: 'right' } },
@@ -500,10 +560,12 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     head: tableHead,
     body,
     theme: 'plain',
-    styles: { font: FONT, fontSize: 9, cellPadding, textColor: COLORS.ink, valign: 'top', overflow: 'linebreak', lineColor: COLORS.hairline, lineWidth: { bottom: .2 } },
+    styles: { font: FONT, fontSize: 9, cellPadding, textColor: COLORS.ink, valign: 'top', overflow: 'linebreak', lineColor: boxed ? COLORS.rule : COLORS.hairline, lineWidth: boxed ? .2 : { bottom: .2 } },
     headStyles: band
       ? { font: FONT, fontStyle: 'bold', fontSize: sizes.label, textColor: COLORS.onFill, fillColor: COLORS.fill, lineWidth: 0, cellPadding: { ...cellPadding, top: 2, bottom: 2 } }
-      : { font: FONT, fontStyle: 'bold', fontSize: sizes.label, textColor: COLORS.muted, fillColor: false as any, lineColor: minimal ? COLORS.rule : COLORS.petrol, lineWidth: { bottom: minimal ? .25 : .35 }, cellPadding: { ...cellPadding, top: 1.4, bottom: 2 } },
+      : side || boxed
+      ? { font: FONT, fontStyle: 'bold', fontSize: sizes.label, textColor: COLORS.petrol, fillColor: COLORS.ivory, ...(side ? { lineWidth: 0 } : {}), cellPadding: { ...cellPadding, top: 2, bottom: 2 } }
+      : { font: FONT, fontStyle: 'bold', fontSize: sizes.label, textColor: COLORS.muted, fillColor: false as any, lineColor: minimal ? COLORS.rule : COLORS.petrol, lineWidth: centered ? { top: .35, bottom: .35 } : { bottom: minimal ? .25 : .35 }, cellPadding: { ...cellPadding, top: 1.4, bottom: 2 } },
     columnStyles: {
       0: { cellWidth: descriptionWidth },
       1: { cellWidth: NUMERIC_WIDTHS[0], halign: 'right' },
@@ -770,6 +832,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const footer = companyFooterLines(settings);
   for (let page = 1; page <= total; page++) {
     doc.setPage(page);
+    if (side) doc.setFillColor(...COLORS.fill).rect(0, 0, 7, pageHeight, 'F');
     if (page > 1) {
       if (band) doc.setFillColor(...COLORS.fill).rect(0, 0, pageWidth, 4, 'F');
       const refText = [reference, quote.date].filter(Boolean).join('  ·  ');

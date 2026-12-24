@@ -1,9 +1,9 @@
 import React from 'react';
 import type { PreviewShape } from '../services/pdfPreview';
 
-/** First page of the sample quote, drawn from the shapes recorded by the real PDF generator (millimetres). */
-export const PdfPagePreview: React.FC<{ shapes: PreviewShape[]; label: string }> = ({ shapes, label }) => (
-  <svg className="pdf-style__page" viewBox="0 0 210 297" role="img" aria-label={label}>
+/** First page of the sample quote, drawn from the shapes recorded by the real PDF generator (millimetres). Without a label it is a decorative thumbnail of the upper part. */
+export const PdfPagePreview: React.FC<{ shapes: PreviewShape[]; label?: string }> = ({ shapes, label }) => (
+  <svg className="pdf-style__page" viewBox={label ? '0 0 210 297' : '0 0 210 190'} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
     {shapes.map((shape, index) => {
       switch (shape.kind) {
         case 'rect': return <rect key={index} x={shape.x} y={shape.y} width={shape.width} height={shape.height} shapeRendering="crispEdges"

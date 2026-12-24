@@ -2,7 +2,7 @@
 // preview recorded from the real generator. Synthetic data only.
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
-import { DEFAULT_PDF_STYLE, contrast, hexToRgb, normalizePdfStyle, PDF_COLORS, PDF_FONTS, PDF_TEMPLATES, pdfPalette } from '../src/domain/pdfStyle.ts';
+import { DEFAULT_PDF_STYLE, contrast, hexToRgb, normalizePdfStyle, PDF_COLORS, PDF_FONTS, PDF_TEMPLATES, pdfPalette, templatePreset, withTemplate } from '../src/domain/pdfStyle.ts';
 import { applyEdits, pruneEdits } from '../src/domain/settingsDraft.ts';
 import { companySnapshot } from '../src/domain/revisionSnapshot.ts';
 import { disposePdfHarness, generateRaw, normalize, popplerAvailable, renderPdf } from './helpers/pdfContent.mjs';
@@ -22,6 +22,27 @@ test('any stored value becomes a complete safe style', () => {
     assert.deepEqual(normalizePdfStyle(bad), DEFAULT_PDF_STYLE);
   }
   assert.deepEqual(normalizePdfStyle({ template: 'fascia', color: '#ABCDEF', extra: 1 }), { ...DEFAULT_PDF_STYLE, template: 'fascia', color: '#abcdef' });
+});
+
+test('a template brings its colour and lettering; what was chosen by hand stays', () => {
+  assert.equal(new Set(PDF_TEMPLATES.map(t => t.label)).size, PDF_TEMPLATES.length);
+  assert.deepEqual(templatePreset(DEFAULT_PDF_STYLE), DEFAULT_PDF_STYLE);
+  for (const { value, color, font } of PDF_TEMPLATES) {
+    const preset = templatePreset({ ...DEFAULT_PDF_STYLE, logoSize: 'l' }, value);
+    assert.deepEqual(preset, { template: value, color, font, logoSize: 'l' });
+    assert.deepEqual(normalizePdfStyle(preset), preset);
+    assert.ok(PDF_COLORS.some(c => c.value === color), `${value}: colour among the swatches`);
+    // Trying every template and coming back changes nothing.
+    assert.deepEqual(withTemplate(withTemplate(DEFAULT_PDF_STYLE, value), 'classico'), DEFAULT_PDF_STYLE);
+    assert.deepEqual(withTemplate({ ...DEFAULT_PDF_STYLE, color: '#a3302b' }, value), { template: value, color: '#a3302b', font, logoSize: 'm' });
+  }
+});
+
+test('long translated titles stay inside the page in every template', { skip }, async () => {
+  for (const { value } of PDF_TEMPLATES) {
+    const pdf = await renderPdf({ quote: { ...quote, pdfLanguage: 'de' }, client, settings: { ...settings, pdfStyle: templatePreset(DEFAULT_PDF_STYLE, value) } });
+    try { for (const word of pdf.words[0]) assert.ok(word.xMin >= 40 && word.xMax <= 556, `${value}: ${word.text} outside`); } finally { await pdf.dispose(); }
+  }
 });
 
 test('every colour, also the lightest, stays readable as text and as background', () => {
@@ -49,7 +70,8 @@ test('the default style is the document without a style, byte for byte', async (
 });
 
 test('every style prints the same texts, legal parts included, inside the page', { skip, timeout: 180_000 }, async t => {
-  const words = pdf => normalize(pdf.text).split(' ').filter(word => !/^\d+$/.test(word)).sort();
+  // «Riepilogo» only titles the totals when they open a page: it depends on where the page ends, not on the style.
+  const words = pdf => normalize(pdf.text).split(' ').filter(word => !/^\d+$/.test(word) && word !== 'Riepilogo').sort();
   const base = await renderPdf({ quote, client, settings });
   t.after(base.dispose);
   const unique = [...new Set(words(base))];
