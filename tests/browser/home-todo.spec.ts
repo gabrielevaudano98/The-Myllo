@@ -36,7 +36,7 @@ for (const theme of ['light', 'dark']) {
     await audit(page);
     await stats.getByRole('button', { name: /In attesa di risposta/ }).click();
     await audit(page);
-    for (const control of await page.locator('.home-stat__button, .home-todo__open, .home-todo .ui-menu > button').all()) {
+    for (const control of await page.locator('.home-stat__button, .home-todo__open, .home-todo .ui-menu > button, .home-todo__actions > *').all()) {
       const box = (await control.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     }
@@ -58,8 +58,10 @@ test('a number opens its list, a reminder can be set from it, a row opens the qu
 
 test('«Fatto» and «Rimanda» remove the row; nothing left hides the group', async ({ page }) => {
   await page.goto(`${fixture}?todo=full`);
-  await page.getByRole('button', { name: 'Altre azioni per il richiamo di Anna Esempio' }).click();
-  await page.getByRole('menuitem', { name: 'Fatto' }).click();
+  await expect(page.getByRole('link', { name: 'Chiama Anna Esempio' })).toHaveAttribute('href', 'tel:+390110000010');
+  // Who to call is said once: in «Da fare», not again among the numbers.
+  await expect(page.getByRole('region', { name: 'I tuoi preventivi in numeri' })).not.toContainText('richiamare oggi');
+  await page.getByRole('button', { name: 'Fatto: richiamo di Anna Esempio' }).click();
   await page.getByRole('button', { name: 'Altre azioni per il richiamo di Bruno Campione' }).click();
   await page.getByRole('menuitem', { name: 'Rimanda: scegli la data' }).click();
   await page.getByLabel('Data').fill('2026-12-20');

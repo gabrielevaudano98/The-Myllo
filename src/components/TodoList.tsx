@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { ChevronRight } from 'lucide-react';
-import { Button, Dialog, Menu, TextField } from '../../components/ui';
+import { Check, ChevronRight, Phone } from 'lucide-react';
+import { Button, buttonClass, Dialog, Menu, TextField } from '../../components/ui';
 import type { TodoItem, TodoKind } from '../domain/commercialStats';
 import { followUpIn, type SnoozeUntil } from '../domain/followUp';
 import '../styles/home.css';
@@ -13,7 +13,16 @@ export interface TodoListProps {
   onSnooze?: (quoteId: string, until: SnoozeUntil) => void;
   onDone?: (quoteId: string) => void;
   onAddToCalendar?: (quoteId: string) => void;
+  /** Phone of the client of a quote, for the call button on the row. */
+  phoneOf?: (quoteId: string) => string | undefined;
   now?: Date;
+}
+
+/** The row already shows the name and the group says «Da richiamare»: the label keeps only the facts. */
+function shortLabel({ kind, label, clientName }: TodoItem) {
+  if (kind !== 'follow-up') return label;
+  const facts = label.slice(`Richiama ${clientName}`.length).replace(/^ · /, '') || 'Richiamo di oggi';
+  return facts.charAt(0).toUpperCase() + facts.slice(1);
 }
 
 const GROUPS: { kind: TodoKind; title: string }[] = [
@@ -22,8 +31,8 @@ const GROUPS: { kind: TodoKind; title: string }[] = [
   { kind: 'undelivered', title: 'Email non consegnate' },
 ];
 
-/** «Da fare» (#64): every row opens its quote; reminders can be postponed or closed in place. */
-export const TodoList: React.FC<TodoListProps> = ({ items, onOpen, onSnooze, onDone, onAddToCalendar, now = new Date() }) => {
+/** «Da fare» (#64): every row opens its quote; call and «Fatto» are in sight, the rest in the menu. */
+export const TodoList: React.FC<TodoListProps> = ({ items, onOpen, onSnooze, onDone, onAddToCalendar, phoneOf, now = new Date() }) => {
   const [picking, setPicking] = useState<{ quoteId: string; date: string } | null>(null);
   if (!items?.length) return null;
   const tomorrow = followUpIn(1, now);
@@ -40,18 +49,23 @@ export const TodoList: React.FC<TodoListProps> = ({ items, onOpen, onSnooze, onD
             <button type="button" className="home-row home-todo__open" onClick={() => onOpen(item.quoteId)}>
               <span className="home-row__text">
                 <span className="home-row__title">{item.clientName}</span>
-                <span className="home-row__meta home-todo__label">{item.label}</span>
+                <span className="home-row__meta home-todo__label">{shortLabel(item)}</span>
                 {item.subject && <span className="home-row__meta">{item.subject}</span>}
               </span>
               <ChevronRight size={18} aria-hidden="true" className="home-row__chevron" />
             </button>
-            {item.kind === 'follow-up' && onSnooze && onDone && <Menu label={`Altre azioni per il richiamo di ${item.clientName}`} items={[
-              { id: 'done', label: 'Fatto', onSelect: () => onDone(item.quoteId) },
+            {item.kind === 'follow-up' && onSnooze && <Menu label={`Altre azioni per il richiamo di ${item.clientName}`} items={[
               { id: 'tomorrow', label: 'Rimanda a domani', onSelect: () => onSnooze(item.quoteId, 'tomorrow') },
               { id: '3d', label: 'Rimanda di 3 giorni', onSelect: () => onSnooze(item.quoteId, '3d') },
               { id: 'date', label: 'Rimanda: scegli la data', onSelect: () => setPicking({ quoteId: item.quoteId, date: tomorrow }) },
               ...(onAddToCalendar ? [{ id: 'ics', label: 'Aggiungi al calendario', separated: true, onSelect: () => onAddToCalendar(item.quoteId) }] : []),
             ]} />}
+            {(phoneOf?.(item.quoteId) || (item.kind === 'follow-up' && onDone)) && <div className="home-todo__actions">
+              {phoneOf?.(item.quoteId) && <a className={buttonClass('secondary', 'md')} href={'tel:' + phoneOf(item.quoteId)!.replace(/[^\d+]/g, '')}
+                aria-label={`Chiama ${item.clientName}`}><Phone aria-hidden="true" size={18} />Chiama</a>}
+              {item.kind === 'follow-up' && onDone && <Button variant="outline" iconStart={<Check aria-hidden="true" size={18} />}
+                aria-label={`Fatto: richiamo di ${item.clientName}`} onClick={() => onDone(item.quoteId)}>Fatto</Button>}
+            </div>}
           </li>)}
         </ul>
       </div>;
