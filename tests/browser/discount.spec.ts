@@ -96,7 +96,7 @@ test('reducing subtotal or removing a line revalidates the existing discount wit
   await expect(page.locator('.quote-total strong')).toHaveText('40,00 €');
   // An unrelated estimate edit cannot hide or clamp the discount.
   await phase(page, /^1 Lavori/).click();
-  await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
+  await page.getByRole('button', { name: /Modifica lavorazione 1:/ }).click();
   await page.getByRole('textbox', { name: 'Quantità' }).fill('2');
   await expect(stored(page)).toContainText('"discount":60');
   await expectPdf(page, 'disabled');

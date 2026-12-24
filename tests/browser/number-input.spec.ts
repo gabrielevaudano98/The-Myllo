@@ -60,7 +60,6 @@ test.describe('NumberInput and external editor', () => {
 
   test('the façade calculator writes the total into the exterior surface', async ({ page }) => {
     await openExternal(page);
-    await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
     await page.getByRole('button', { name: 'Calcola dalle misure' }).click();
     const first = page.getByRole('group', { name: 'Facciata 1' });
     await first.getByLabel('Base (m)').fill('10');
@@ -79,7 +78,6 @@ test.describe('NumberInput and external editor', () => {
 
   test('a frequent work is one tap, with an empty price that takes the focus', async ({ page }) => {
     await openExternal(page);
-    await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
     await page.getByLabel('Superficie totale (m²)').fill('40');
     await page.getByRole('button', { name: 'Aggiungi Rasatura' }).click();
     await expect(page.getByRole('textbox', { name: 'Prezzo (€) lavorazione 1' })).toBeFocused();
