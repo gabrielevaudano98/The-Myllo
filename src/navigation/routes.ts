@@ -6,6 +6,18 @@
 
 export type Section = 'home' | 'clients' | 'quotes' | 'settings';
 
+/** One page per topic under Impostazioni (#209): slug in the address and page title. */
+export const SETTINGS_PAGE_TITLES = {
+  azienda: 'Dati aziendali',
+  collaboratori: 'Collaboratori',
+  condizioni: 'IVA, validità e acconto',
+  pdf: 'Condizioni e QR del PDF',
+  email: 'Risposte alle email',
+  account: 'Account e accessi',
+  app: 'Aspetto e spazio',
+} as const;
+export type SettingsPageId = keyof typeof SETTINGS_PAGE_TITLES;
+
 export type Route =
   | { name: 'home' }
   | { name: 'clients' }
@@ -19,10 +31,12 @@ export type Route =
   | { name: 'room'; quoteId: string; roomId: string | null }
   | { name: 'quote-photos'; quoteId: string }
   | { name: 'stats' }
-  | { name: 'settings' }
+  /** Without `page`: the index of Impostazioni. */
+  | { name: 'settings'; page?: SettingsPageId }
   | { name: 'modules' }
   | { name: 'trash' }
   | { name: 'catalog' }
+  | { name: 'pdf-style' }
   | { name: 'import-export' }
   // The only route carrying a secret instead of an id: kept in the fragment, never sent to a server.
   | { name: 'invite'; token: string }
@@ -66,7 +80,9 @@ export function parseHash(hash: string): Route | null {
     if (b === 'moduli' && !c) return { name: 'modules' };
     if (b === 'eliminati' && !c) return { name: 'trash' };
     if (b === 'catalogo' && !c) return { name: 'catalog' };
+    if (b === 'aspetto-pdf' && !c) return { name: 'pdf-style' };
     if (b === 'importa-esporta' && !c) return { name: 'import-export' };
+    if (Object.keys(SETTINGS_PAGE_TITLES).includes(b) && !c) return { name: 'settings', page: b as SettingsPageId };
   }
   if (a === 'andamento' && !b) return { name: 'stats' };
   // An empty token is the address after the app has put the secret aside (services/inviteToken).
@@ -90,10 +106,11 @@ export function formatRoute(route: Route): string {
     case 'quotes': return '#/preventivi';
     case 'quote': return `#/preventivi/${enc(route.quoteId)}`;
     case 'room': return `#/preventivi/${enc(route.quoteId)}/stanze/${route.roomId ? enc(route.roomId) : 'nuova'}`;
-    case 'settings': return '#/impostazioni';
+    case 'settings': return route.page ? `#/impostazioni/${route.page}` : '#/impostazioni';
     case 'modules': return '#/impostazioni/moduli';
     case 'trash': return '#/impostazioni/eliminati';
     case 'catalog': return '#/impostazioni/catalogo';
+    case 'pdf-style': return '#/impostazioni/aspetto-pdf';
     case 'import-export': return '#/impostazioni/importa-esporta';
     case 'invite': return route.token ? `#/invito/${enc(route.token)}` : '#/invito';
     case 'not-found': return '#/non-trovata';
@@ -116,13 +133,13 @@ export function defaultSection(route: Route): Section {
     case 'home': case 'invite': case 'not-found': case 'stats': return 'home';
     case 'clients': case 'client-new': case 'client': case 'client-edit': case 'client-sites': case 'site': return 'clients';
     case 'quotes': case 'quote': case 'room': case 'quote-photos': return 'quotes';
-    case 'settings': case 'modules': case 'trash': case 'catalog': case 'import-export': return 'settings';
+    case 'settings': case 'modules': case 'trash': case 'catalog': case 'pdf-style': case 'import-export': return 'settings';
   }
 }
 
 /** True for the four top-level destinations (no back link, nav item is the way back). */
 export const isSectionRoot = (route: Route) =>
-  route.name === 'home' || route.name === 'clients' || route.name === 'quotes' || route.name === 'settings';
+  route.name === 'home' || route.name === 'clients' || route.name === 'quotes' || (route.name === 'settings' && !route.page);
 
 /**
  * Section highlighted after navigating from `current` (in `currentSection`) to `next`.
@@ -148,9 +165,11 @@ export function parentRoute(route: Route): Route | null {
     case 'stats': return HOME;
     case 'quote': return { name: 'quotes' };
     case 'room': return { name: 'quote', quoteId: route.quoteId };
+    case 'settings': return route.page ? { name: 'settings' } : null;
     case 'modules': return { name: 'settings' };
     case 'trash': return { name: 'settings' };
     case 'catalog': return { name: 'settings' };
+    case 'pdf-style': return { name: 'settings' };
     case 'import-export': return { name: 'settings' };
     case 'invite': return HOME;
     case 'not-found': return HOME;
@@ -182,15 +201,16 @@ export function destinationLabel(route: Route, lookup: LabelLookup = {}): string
     case 'home': return 'Home';
     case 'clients': return 'Clienti';
     case 'quotes': return 'Preventivi';
-    case 'settings': return 'Impostazioni';
-    case 'modules': return 'Moduli';
+    case 'settings': return route.page ? SETTINGS_PAGE_TITLES[route.page] : 'Impostazioni';
+    case 'modules': return 'Testi pronti';
     case 'trash': return 'Eliminati';
     case 'catalog': return 'I miei prezzi';
     case 'stats': return 'Andamento';
     case 'client-sites': return 'Cantieri';
     case 'site': return 'Cantiere';
     case 'quote-photos': return 'Prima e dopo';
-    case 'import-export': return 'Importa ed esporta';
+    case 'pdf-style': return 'Aspetto del PDF';
+    case 'import-export': return 'Importa, esporta e privacy';
     case 'invite': return 'Invito';
     case 'client': case 'client-edit': return lookup.clientName?.(route.clientId) || 'Cliente';
     case 'quote': case 'room': return lookup.quoteLabel?.(route.quoteId) || 'Preventivo';
@@ -205,7 +225,7 @@ export function screenTitle(route: Route, lookup: LabelLookup = {}): string {
     case 'client-new': return 'Nuovo cliente';
     case 'client-edit': return `Modifica ${lookup.clientName?.(route.clientId) || 'cliente'}`;
     case 'room': return route.roomId ? 'Modifica stanza' : 'Nuova stanza';
-    case 'modules': return 'Moduli riutilizzabili';
+    case 'modules': return 'Testi pronti';
     case 'not-found': return 'Pagina non trovata';
     case 'client': if (lookup.ready && !lookup.clientName?.(route.clientId)) return 'Cliente non trovato'; break;
     case 'quote': if (lookup.ready && !lookup.quoteLabel?.(route.quoteId)) return 'Preventivo non trovato'; break;

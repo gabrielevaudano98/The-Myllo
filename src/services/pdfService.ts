@@ -19,6 +19,7 @@ import { scaledSize } from '../domain/emailAttachment';
 import { buildPdfImageItems, type PdfImageSelection } from '../domain/pdfImages';
 import { planPdfImage, type SkippedPdfImage } from '../utils/pdfImageFormat';
 import { isValidLogo, logoPdfSize } from '../domain/companyLogo';
+import { normalizePdfStyle, pdfPalette, PDF_LOGO_BOXES } from '../domain/pdfStyle';
 
 const FONT_FILES = [
   ['WorkSans-Regular.ttf', 'normal'],
@@ -56,7 +57,9 @@ export interface PdfGenerationOptions {
 
 export const generatePDF = async (quote: Quote, client: ClientInfo, settings: CompanySettings, options?: { hideFooter?: boolean, showDetails?: boolean, showImages?: boolean, excludeQr?: boolean, imageSelection?: PdfImageSelection, imageOptimization?: { maxDimension: number; quality: number };
   /** false: the professional's texts are printed as written (the customer page has no translation service). */
-  translate?: boolean } & PdfGenerationOptions): Promise<jsPDF> => {
+  translate?: boolean;
+  /** Called with the empty document before anything is drawn (the settings preview records the drawing). */
+  onDocument?: (doc: jsPDF) => void } & PdfGenerationOptions): Promise<jsPDF> => {
   const signal = options?.signal;
   const throwIfAborted = () => { if (signal?.aborted) throw new TranslationAbortError(); };
   throwIfAborted();
@@ -71,10 +74,13 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const includeImages = options?.showImages !== false;
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  options?.onDocument?.(doc);
 
   const FONT = 'WorkSans';
   try {
-    await Promise.all(FONT_FILES.map(([file, style]) => addFontFromUrl(doc, fontUrl(file), file, FONT, style)));
+    // Downloaded together, registered in a fixed order: the same document always gives the same bytes.
+    await Promise.all(FONT_FILES.map(([file]) => fetchPdfFont(fontUrl(file))));
+    for (const [file, style] of FONT_FILES) await addFontFromUrl(doc, fontUrl(file), file, FONT, style);
   } catch (error) {
     throw new PdfFontError(error);
   }
@@ -90,17 +96,12 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const continuationTop = 25;
   const sizes = { title: 28, h1: 11.5, h2: 11, body: 9.5, small: 8.5, label: 8, footer: 7.5 };
 
-  // Myllo palette adapted for print (#46): near-black petrol ink, petrol only for rules and totals,
-  // a hint of ochre as brand mark, ivory only behind the headline total. Reads well in black and white.
-  const COLORS: Record<'ink' | 'muted' | 'petrol' | 'ochre' | 'rule' | 'hairline' | 'ivory', [number, number, number]> = {
-    ink: [19, 46, 42],
-    muted: [77, 96, 91],
-    petrol: [15, 74, 66],
-    ochre: [153, 90, 28],
-    rule: [150, 164, 158],
-    hairline: [214, 220, 212],
-    ivory: [244, 241, 231],
-  };
+  // «Aspetto del PDF»: layout, colour, lettering and logo size. Without a saved style (or with the default one)
+  // the document is the same as before the choice existed, byte for byte (tests/pdf-golden.test.mjs).
+  const look = normalizePdfStyle(settings.pdfStyle);
+  const COLORS = pdfPalette(look);
+  const band = look.template === 'fascia';
+  const minimal = look.template === 'essenziale';
   const PT = 25.4 / 72;
   const lineHeight = (size: number, factor = 1.38) => size * PT * factor;
 
@@ -238,10 +239,19 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   };
   const rule = (y: number, color = COLORS.hairline, width = .25, x1 = margin, x2 = pageWidth - margin) =>
     doc.setDrawColor(...color).setLineWidth(width).line(x1, y, x2, y);
+  // Georgia is the brand serif on screen; in the PDF the standard Times face stands in for it (no font file to
+  // embed). Texts outside Latin-1 use Work Sans so every language renders.
+  const serifSafe = (text: string) => /^[\x20-\x7e\xa0-\xff]+$/.test(text);
+  const serifLines = (text: string, width: number, size: number, color = COLORS.ink) => {
+    doc.setFont('times', 'bold').setFontSize(size).setTextColor(...color);
+    return doc.splitTextToSize(pdfText(text), width) as string[];
+  };
   const heading = (text: string, keepWith = 10) => {
     reserve(keepWith + 14);
     currentY += 2;
-    flow(text, sizes.h1, 'bold', COLORS.ink);
+    if (look.font === 'tradizionale' && serifSafe(text)) {
+      for (const line of serifLines(text, contentWidth, sizes.h1 + 1.5)) { doc.text(line, margin, currentY); currentY += lineHeight(sizes.h1); }
+    } else flow(text, sizes.h1, 'bold', COLORS.ink);
     currentY -= 1.6;
     rule(currentY);
     currentY += 5.5;
@@ -253,12 +263,47 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   const rightWidth = 64;
   const rightEdge = pageWidth - margin;
   const leftWidth = contentWidth - rightWidth - 10;
-  // Georgia is the brand serif on screen; in the PDF the standard Times face stands in for the title
-  // (no font file to embed). Titles outside Latin-1 use Work Sans so every language renders.
-  const serifSafe = /^[\x20-\x7e\xa0-\xff]+$/.test(documentTitle);
-  doc.setFont(serifSafe ? 'times' : FONT, serifSafe ? 'normal' : 'bold').setFontSize(sizes.title).setTextColor(...COLORS.petrol)
-    .text(documentTitle, rightEdge, currentY + 7, { align: 'right' });
-  doc.setFillColor(...COLORS.ochre).rect(rightEdge - 16, currentY + 10.2, 16, .9, 'F');
+  const serifTitle = look.font !== 'moderno' && serifSafe(documentTitle);
+  const logo = isValidLogo(settings.logo) ? settings.logo : null;
+  const logoSize = logo ? logoPdfSize(logo, PDF_LOGO_BOXES[look.logoSize]) : null;
+  const drawLogo = (x: number, y: number) => {
+    if (!logo || !logoSize) return false;
+    try {
+      doc.addImage(logo.dataUrl, logo.mime === 'image/png' ? 'PNG' : 'JPEG', x, y, logoSize.width, logoSize.height);
+      return true;
+    } catch { return false; /* an unreadable logo must never block the quote */ }
+  };
+  const logoReadable = () => {
+    if (!logo) return false;
+    try { doc.getImageProperties(logo.dataUrl); return true; } catch { return false; }
+  };
+  const nameSerif = look.font === 'tradizionale' && serifSafe(companyName);
+  const nameLines = (width: number, size: number, color = COLORS.ink) =>
+    nameSerif ? serifLines(companyName, width, size + 1.5, color) : (() => { const lines = linesFor(companyName, width, size, 'bold'); doc.setTextColor(...color); return lines; })();
+  if (band) {
+    // Full-width band: logo on a white plate (a logo drawn for white paper stays readable) and company name, title on the right.
+    const plate = logoSize && logoReadable() ? { width: logoSize.width + 5, height: logoSize.height + 5 } : null;
+    const nameX = margin + (plate ? plate.width + 5 : 0);
+    const nameWidth = rightEdge - rightWidth - 4 - nameX;
+    const lines = companyName ? nameLines(nameWidth, 13, COLORS.onFill) : [];
+    const nameStep = lineHeight(13, 1.25);
+    const bandHeight = Math.max(30, (plate?.height ?? 0) + 12, lines.length * nameStep + 14);
+    doc.setFillColor(...COLORS.fill).rect(0, 0, pageWidth, bandHeight, 'F');
+    if (plate) {
+      const top = (bandHeight - plate.height) / 2;
+      doc.setFillColor(255, 255, 255).rect(margin, top, plate.width, plate.height, 'F');
+      drawLogo(margin + 2.5, top + 2.5);
+    }
+    if (companyName) nameLines(nameWidth, 13, COLORS.onFill).forEach((line, index) =>
+      doc.text(line, nameX, bandHeight / 2 - (lines.length - 1) * nameStep / 2 + 1.7 + index * nameStep));
+    doc.setFont(serifTitle ? 'times' : FONT, serifTitle ? 'normal' : 'bold').setFontSize(serifTitle ? sizes.title : 24).setTextColor(...COLORS.onFill)
+      .text(documentTitle, rightEdge, bandHeight / 2 + 3.4, { align: 'right' });
+    currentY = bandHeight + 9 - 18.5;
+  } else {
+    doc.setFont(serifTitle ? 'times' : FONT, serifTitle ? 'normal' : 'bold').setFontSize(look.font === 'moderno' ? 24 : sizes.title).setTextColor(...COLORS.petrol)
+      .text(documentTitle, rightEdge, currentY + 7, { align: 'right' });
+    if (!minimal) doc.setFillColor(...COLORS.ochre).rect(rightEdge - 16, currentY + 10.2, 16, .9, 'F');
+  }
   let rightY = currentY + 18.5;
   const references: [string, string][] = [[label('DOCUMENT_NUMBER'), displayId], [label('DATE_LABEL'), quote.date || '']];
   if (explicit && breakdown.validUntil) references.push([label('VALID_UNTIL'), isoDay(breakdown.validUntil)]);
@@ -270,21 +315,17 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     rightY += valueLines.length * lineHeight(sizes.body) + 1.2;
   }
 
-  let leftY = currentY + 4.5;
-  // Company logo (#45) at the left of the masthead; the company lines start below it. Without a valid logo nothing changes.
-  if (isValidLogo(settings.logo)) {
-    const size = logoPdfSize(settings.logo);
-    try {
-      doc.addImage(settings.logo.dataUrl, settings.logo.mime === 'image/png' ? 'PNG' : 'JPEG', margin, currentY, size.width, size.height);
-      leftY = currentY + size.height + 5;
-    } catch { /* an unreadable logo must never block the quote */ }
-  }
-  if (companyName) {
-    for (const line of linesFor(companyName, leftWidth, 13, 'bold')) {
-      type(13, 'bold', COLORS.ink).text(line, margin, leftY);
-      leftY += lineHeight(13, 1.25);
+  let leftY = band ? currentY + 18.5 : currentY + 4.5;
+  if (!band) {
+    // Company logo (#45) at the left of the masthead; the company lines start below it. Without a valid logo nothing changes.
+    if (logoSize && drawLogo(margin, currentY)) leftY = currentY + logoSize.height + 5;
+    if (companyName) {
+      for (const line of nameLines(leftWidth, 13)) {
+        doc.text(line, margin, leftY);
+        leftY += lineHeight(13, 1.25);
+      }
+      leftY += .8;
     }
-    leftY += .8;
   }
   const fiscal = [
     settings.vat?.trim() && `${label('VAT')} ${settings.vat.trim()}`,
@@ -301,7 +342,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     }
   }
   currentY = Math.max(leftY, rightY) + 2;
-  rule(currentY, COLORS.petrol, .4);
+  if (minimal || band) rule(currentY); else rule(currentY, COLORS.petrol, .4);
   currentY += 8;
 
   // ---- Client and headline total ----
@@ -348,14 +389,20 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
         ? `${label('LINES_SUBTOTAL')} ${cents(breakdown.subtotalCents)}  ·  ${label('DISCOUNT')} − ${cents(breakdown.discountCents - breakdown.roundingCents)}`
         : '';
   const boxHeight = boxDetail ? 29 : 24;
-  doc.setFillColor(...COLORS.ivory).rect(boxX, boxTop, boxWidth, boxHeight, 'F');
-  doc.setFillColor(...COLORS.petrol).rect(boxX, boxTop, .9, boxHeight, 'F');
-  smallLabel(explicit ? priceLabels.total : label('NET_TOTAL'), boxX + 6, boxTop + 7);
+  const boxText = band ? { label: COLORS.onFillMuted, amount: COLORS.onFill } : { label: COLORS.muted, amount: COLORS.petrol };
+  if (minimal) {
+    rule(boxTop, COLORS.petrol, .4, boxX);
+    rule(boxTop + boxHeight, COLORS.hairline, .25, boxX);
+  } else {
+    doc.setFillColor(...(band ? COLORS.fill : COLORS.ivory)).rect(boxX, boxTop, boxWidth, boxHeight, 'F');
+    if (!band) doc.setFillColor(...COLORS.petrol).rect(boxX, boxTop, .9, boxHeight, 'F');
+  }
+  type(sizes.label, 'bold', boxText.label).text(pdfText(explicit ? priceLabels.total : label('NET_TOTAL')), boxX + 6, boxTop + 7, { align: 'left' });
   const headline = fitted(amount(totalCost), 18, 'bold', boxWidth - 12);
-  doc.setTextColor(...COLORS.petrol).text(headline, boxX + 6, boxTop + 16.5);
+  doc.setTextColor(...boxText.amount).text(headline, boxX + 6, boxTop + 16.5);
   if (boxDetail) {
     const detail = fitted(boxDetail, sizes.label, 'normal', boxWidth - 12, 5.5);
-    doc.setTextColor(...COLORS.muted).text(detail, boxX + 6, boxTop + 23.5);
+    doc.setTextColor(...boxText.label).text(detail, boxX + 6, boxTop + 23.5);
   }
   currentY = Math.max(currentY, boxTop + boxHeight) + 6;
 
@@ -453,7 +500,9 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     body,
     theme: 'plain',
     styles: { font: FONT, fontSize: 9, cellPadding, textColor: COLORS.ink, valign: 'top', overflow: 'linebreak', lineColor: COLORS.hairline, lineWidth: { bottom: .2 } },
-    headStyles: { font: FONT, fontStyle: 'bold', fontSize: sizes.label, textColor: COLORS.muted, fillColor: false as any, lineColor: COLORS.petrol, lineWidth: { bottom: .35 }, cellPadding: { ...cellPadding, top: 1.4, bottom: 2 } },
+    headStyles: band
+      ? { font: FONT, fontStyle: 'bold', fontSize: sizes.label, textColor: COLORS.onFill, fillColor: COLORS.fill, lineWidth: 0, cellPadding: { ...cellPadding, top: 2, bottom: 2 } }
+      : { font: FONT, fontStyle: 'bold', fontSize: sizes.label, textColor: COLORS.muted, fillColor: false as any, lineColor: minimal ? COLORS.rule : COLORS.petrol, lineWidth: { bottom: minimal ? .25 : .35 }, cellPadding: { ...cellPadding, top: 1.4, bottom: 2 } },
     columnStyles: {
       0: { cellWidth: descriptionWidth },
       1: { cellWidth: NUMERIC_WIDTHS[0], halign: 'right' },
@@ -693,6 +742,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   for (let page = 1; page <= total; page++) {
     doc.setPage(page);
     if (page > 1) {
+      if (band) doc.setFillColor(...COLORS.fill).rect(0, 0, pageWidth, 4, 'F');
       const refText = [reference, quote.date].filter(Boolean).join('  ·  ');
       type(sizes.label, 'normal', COLORS.muted);
       const refWidth = Math.min(doc.getTextWidth(pdfText(refText)), contentWidth * .5);

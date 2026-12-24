@@ -42,6 +42,8 @@ test('customer PDF: only the public data, file name and language from the link, 
     assert.equal(input.quote.pdfLanguage, lang);
     assert.equal(input.quote.quoteNumber, '2026/45');
     assert.equal(pdfInput({ ...payload, lang, quote: { ...payload.quote, clientKind: 'consumer' } }).quote.clientKind, 'consumer'); // withdrawal page
+    const style = { template: 'fascia', color: '#1f4e8c', font: 'moderno', logoSize: 'l' };
+    assert.deepEqual(pdfInput({ ...payload, lang, company: { ...payload.company, pdfStyle: style } }).settings.pdfStyle, style); // same look as the company's own PDF
     assert.deepEqual(input.client, { id: '', name: 'Synthetic Client' });
     assert.equal(input.settings.logo, null); // the raw data URL never reaches the generator without its size
     const pdf = await renderPdf({ ...input, options: { translate: false } });

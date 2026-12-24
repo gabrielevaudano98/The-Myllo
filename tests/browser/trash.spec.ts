@@ -104,7 +104,7 @@ async function deleteCustomer(page: Page, name: string, expectText: RegExp) {
 
 async function openTrash(page: Page) {
   await page.goto('/#/impostazioni');
-  await page.getByRole('button', { name: 'Apri Eliminati' }).click();
+  await page.getByRole('link', { name: 'Eliminati' }).click();
   await expect(page.getByRole('heading', { name: 'Eliminati', level: 1 })).toBeVisible();
 }
 

@@ -2,7 +2,7 @@
 
 **Stato: bozza, non ancora rilasciata** (24 dicembre 2026). La versione dell'app è ancora 0.0.3. In produzione: migrazioni 0004–0013 applicate, foto sul server accese, inviti accesi (provati con due account il 23/12), pagina cliente di sola lettura accesa per prove interne. Le altre funzioni si accendono dopo le attività del proprietario elencate in fondo. Stato dei controlli: [RELEASE-004-GATE.md](RELEASE-004-GATE.md).
 
-Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono solo quando servono.
+Chi lavora da solo non trova passaggi in più: le funzioni per più persone stanno in una pagina a parte.
 
 ## Cosa c'è di nuovo
 
@@ -21,6 +21,7 @@ Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono
 - Tre pulsanti: **WhatsApp**, **Copia link**, **Email**.
 - Il link apre una pagina di sola lettura, leggibile sul telefono e senza registrazione: il cliente legge il preventivo, scarica il PDF e risponde all'impresa con WhatsApp, telefono o email. Per ora la pagina è accesa solo per prove interne. Per creare il link servono il profilo completo, l'accordo sui dati accettato dal Titolare e la scelta fra privato e azienda; per i privati il PDF contiene il diritto di recesso. L'accettazione online arriverà in una fase successiva.
 - Dalla pagina il cliente può scaricare il PDF: non contiene il suo indirizzo, il luogo dei lavori né le foto, e i tuoi testi non vengono tradotti.
+- «Aspetto del PDF» nelle Impostazioni: modello, colore, carattere e grandezza del logo, con l'anteprima della prima pagina. Lo stesso aspetto vale per la pagina del cliente. Chi non sceglie nulla continua ad avere il PDF di prima.
 - Le email partono con il nome della tua impresa e le risposte arrivano a te. Vedi se l'email è stata consegnata o no, e puoi correggere l'indirizzo e reinviare.
 
 ### I miei prezzi e modelli
@@ -29,7 +30,14 @@ Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono
 - Duplica un preventivo o una stanza; salva un preventivo come modello. I dati del cliente non vengono copiati.
 - In fondo a «I miei prezzi» c'è l'elenco dei modelli: il Titolare li rinomina o li elimina.
 
+### Impostazioni più semplici
+- Le impostazioni si aprono con un indice: La tua impresa, Preventivi, Account e app. Ogni voce dice cosa è impostato ora e apre una pagina con un solo argomento.
+- C'è la ricerca: scrivi «logo», «acconto» o «cestino» e arrivi al punto giusto.
+- «Moduli riutilizzabili» ora si chiama «Testi pronti».
+
 ### Collaboratori
+- La pagina è sempre in Impostazioni, anche per chi lavora da solo: persone, inviti in attesa e cosa può fare ogni ruolo.
+- Un Collaboratore vede i dati dell'impresa ma non li può cambiare. Prima l'app gli mostrava «Salvato» per una modifica che il server rifiutava.
 - Inviti con un link monouso. Due ruoli: Titolare e Collaboratore. «Togli accesso» chiude l'accesso e rimuove i dati dell'impresa dal suo dispositivo alla prossima connessione.
 - Se un Collaboratore modifica qualcosa che solo il Titolare può cambiare, la modifica non resta bloccata in coda: Myllo avvisa che non è stata salvata e sincronizza il resto.
 

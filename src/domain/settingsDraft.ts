@@ -1,6 +1,7 @@
 import type { CompanySettings } from '../../types';
+import { normalizePdfStyle, samePdfStyle } from './pdfStyle.ts';
 
-export const EDITABLE_SETTINGS_KEYS = ['name', 'address', 'city', 'vat', 'cf', 'email', 'phone', 'website', 'disclaimer', 'footnote', 'logo', 'replyTo', 'pricingDefaults'] as const;
+export const EDITABLE_SETTINGS_KEYS = ['name', 'address', 'city', 'vat', 'cf', 'email', 'phone', 'website', 'disclaimer', 'footnote', 'logo', 'replyTo', 'pricingDefaults', 'pdfStyle'] as const;
 export type SettingsEdits = Partial<Pick<CompanySettings, typeof EDITABLE_SETTINGS_KEYS[number]>>;
 
 /** Keep only edits that differ from the baseline (dirty-field tracking). */
@@ -18,6 +19,12 @@ export function pruneEdits(baseline: CompanySettings, edits: SettingsEdits): Set
       // «Documento e condizioni» (0.0.4): an object compared by content; undefined means «none».
       const next = edits.pricingDefaults;
       if (JSON.stringify(next ?? null) !== JSON.stringify(baseline.pricingDefaults ?? null)) result.pricingDefaults = next;
+      continue;
+    }
+    if (key === 'pdfStyle') {
+      // «Aspetto del PDF»: no saved style and the default one are the same document.
+      const next = normalizePdfStyle(edits.pdfStyle);
+      if (!samePdfStyle(next, normalizePdfStyle(baseline.pdfStyle))) result.pdfStyle = next;
       continue;
     }
     const value = edits[key] ?? '';

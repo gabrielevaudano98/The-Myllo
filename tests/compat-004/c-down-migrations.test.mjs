@@ -17,6 +17,7 @@ let cluster, me, app;
 const DESTROYS = {
   '0016': ['work_sites'],
   '0015': [], // only the RPC; stored PDF keys and files stay
+  '0014': [], // only what the customer page receives
   '0013': ['workspace_agreements'],
   '0012': ['attachment_purge_queue'],
   '0011': ['quote_status.follow_up_on'],
@@ -72,7 +73,7 @@ before(async () => {
 });
 after(() => cluster?.stop());
 
-test('every destructive down is marked DISTRUTTIVO, and only 0010 is not', { skip }, () => {
+test('every destructive down is marked DISTRUTTIVO, and only 0010 and 0014 are not', { skip }, () => {
   for (const version of after004()) {
     const marked = readFileSync(migrationFile(version, true), 'utf8').startsWith('-- DISTRUTTIVO');
     assert.equal(marked, DESTROYS[version].length > 0, `${version}: marker and list disagree`);
