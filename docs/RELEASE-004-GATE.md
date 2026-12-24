@@ -50,7 +50,7 @@ Lavoro da chiudere:
 In attesa del proprietario:
 
 - controlli: `provider-settings`, `devices-staging`, `owner-approval`;
-- criteri: #60 C2, #61 C2, #65 C4, #68 C3 e C4, #70 C2, #185 C1, #186 C1.
+- criteri: #61 C2, #65 C4, #68 C3 e C4, #70 C2, #185 C1, #186 C1.
 - rinviati alla 1.0.0 (decisione del 24/12): `legal-fiscal-texts`, #57 C5, #59 C4, #63 C3, #69 C2.
 
 Da sapere prima dell’approvazione:
@@ -141,7 +141,7 @@ Da sapere prima dell’approvazione:
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 Webhook duplicato o fuori ordine, rimbalzo, timeout; nessun dato personale nei log; Reply-To aziendale | superato | tests/resend-webhook.test.mjs, tests/send-quote-email.test.mjs, tests/delivery-timeline.test.mjs, database/tests/0009_delivery_events.sql @ ffe87f3 |
-| C2 Mittente verificato, tracciamento disattivato, eventi webhook | attende il proprietario | pannello Resend (migrazione 0009 in produzione) |
+| C2 Mittente verificato, tracciamento disattivato, eventi webhook | superato | pannello Resend controllato dal proprietario il 24/12: dominio mail.tyave.com verificato, tracciamento mai configurato, webhook attivo |
 | C3 Preferenze di notifica e verifica del Reply-To con codice | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
 ### #61 Foto e allegati

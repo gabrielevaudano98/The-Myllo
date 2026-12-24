@@ -416,8 +416,10 @@
         {
           "id": "C2",
           "text": "Mittente verificato, tracciamento disattivato, eventi webhook",
-          "status": "pending-owner",
-          "owner": "pannello Resend (migrazione 0009 in produzione)"
+          "status": "passed",
+          "owner": "pannello Resend (migrazione 0009 in produzione)",
+          "evidence": "Pannello Resend controllato dal proprietario il 24/12/2026: dominio mail.tyave.com verificato (mittenti accesso@ e preventivi@), tracciamento di aperture e clic mai configurato (nessun sottodominio di tracking), webhook verso myllo.tyave.com attivo",
+          "date": "2026-12-24"
         },
         {
           "id": "C3",
