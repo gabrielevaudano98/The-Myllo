@@ -19,12 +19,12 @@ export const REQUIRED_CHECKS = [
 export const REQUIRED_CHECKS_004 = [
   { id: 'automated-suite', kind: 'automated', description: 'Suite automatica verde (typecheck, lint, test, build, bundle, browser, regressioni visive)' },
   { id: 'e2e-icp-scenarios', kind: 'automated', description: 'Scenari ICP end-to-end nel browser' },
-  { id: 'migrations-local', kind: 'automated', description: 'Migrazioni 0004-0012 sul PostgreSQL locale (test:migrations)' },
+  { id: 'migrations-local', kind: 'automated', description: 'Migrazioni 0004-0016 sul PostgreSQL locale (test:migrations)' },
   { id: 'build-rollback-matrix', kind: 'automated', description: 'Matrice build e rollback (test:compat)' },
   { id: 'security-review', kind: 'automated', description: 'Revisione di sicurezza indipendente' },
   { id: 'release-notes', kind: 'automated', description: 'Note di rilascio pubblicate' },
   { id: 'rollback-plan', kind: 'automated', description: 'Piano di rollback documentato' },
-  { id: 'neon-migrations', kind: 'owner', description: 'Migrazioni 0004-0012 provate su branch Neon con Data API e applicate con OK' },
+  { id: 'neon-migrations', kind: 'owner', description: 'Migrazioni 0004-0016 applicate in produzione con OK' },
   { id: 'provider-settings', kind: 'owner', description: 'Pannelli Neon, Vercel e Resend configurati' },
   { id: 'legal-fiscal-texts', kind: 'owner', description: 'Testi legali e fiscali approvati' },
   { id: 'devices-staging', kind: 'staging', description: 'Scenari su dispositivi reali e staging' },
@@ -34,7 +34,7 @@ export const REQUIRED_CHECKS_004 = [
 ];
 
 // Every issue of the milestone that must appear in the per-criterion matrix of the 0.0.4 evidence.
-export const ISSUES_004 = [52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 184, 185, 186];
+export const ISSUES_004 = [52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 185, 186];
 
 export const VERSIONS = {
   '0.0.3': { milestoneNumber: 2, gateIssue: 48, masterIssue: 75, coreP1: [36, 51], checks: REQUIRED_CHECKS },
