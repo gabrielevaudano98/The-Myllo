@@ -34,7 +34,7 @@ export const REQUIRED_CHECKS_004 = [
 ];
 
 // Every issue of the milestone that must appear in the per-criterion matrix of the 0.0.4 evidence.
-export const ISSUES_004 = [52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 185, 186];
+export const ISSUES_004 = [52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 185];
 
 export const VERSIONS = {
   '0.0.3': { milestoneNumber: 2, gateIssue: 48, masterIssue: 75, coreP1: [36, 51], checks: REQUIRED_CHECKS },

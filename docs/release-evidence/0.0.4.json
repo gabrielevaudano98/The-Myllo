@@ -753,8 +753,11 @@
         {
           "id": "C1",
           "text": "Verifiche su staging, dispositivi, accessibilità manuale e pannelli rimandate dalla 0.0.3",
-          "status": "pending-owner",
-          "owner": "proprietario"
+          "status": "deferred",
+          "owner": "proprietario",
+          "deferredTo": "1.0.0",
+          "decision": "decisione di Gabriele del 24/12/2026: #186 spostata alla milestone 1.0.0",
+          "date": "2026-12-24"
         }
       ]
     }

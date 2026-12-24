@@ -50,7 +50,7 @@ Lavoro da chiudere:
 In attesa del proprietario:
 
 - controlli: `owner-approval`;
-- criteri: #68 C4, #186 C1.
+- criteri: #68 C4 (approvazione finale).
 - rinviati alla 1.0.0 (decisione del 24/12): `legal-fiscal-texts`, #57 C5, #59 C4, #63 C3, #69 C2.
 
 Da sapere prima dell’approvazione:
@@ -237,7 +237,7 @@ Da sapere prima dell’approvazione:
 
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
-| C1 Verifiche su staging, dispositivi, accessibilità manuale e pannelli rimandate dalla 0.0.3 | attende il proprietario | proprietario |
+| C1 Verifiche su staging, dispositivi, accessibilità manuale e pannelli rimandate dalla 0.0.3 | rinviato | alla 1.0.0: decisione di Gabriele del 24/12/2026 (issue spostata nella milestone 1.0.0) |
 
 ## Limiti delle evidenze
 
