@@ -140,7 +140,7 @@ Restano «da fare»: CI verde sul commit da rilasciare (`automated-suite`, #68 C
 | C1 Accesso tra imprese negato; formato e dimensione; rete interrotta; nessuna foto locale persa; PDF | superato | tests/attachments-api.test.mjs, tests/attachments-queue.test.mjs, tests/attachments-migration.test.mjs, tests/browser/attachments.spec.ts @ ffe87f3 |
 | C2 Bucket privato, CORS, credenziali e prova di sincronizzazione tra due dispositivi | attende il proprietario | storage foto attivo in produzione; manca la prova tra due dispositivi reali |
 | C3 Cancellazione dei file eliminati dal server | superato | tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql @ 87f701e (storage simulato; in produzione servono le variabili; migrazione 0012 applicata) |
-| C4 Galleria prima/dopo e pagina nel PDF | da fare | galleria, segni e dati della pagina PDF @ dbe9ca8 (tests/sites-004.test.mjs, tests/browser/before-after.spec.ts); manca il disegno della pagina in pdfService (thread PDF) e il selettore nella foto della stanza (thread editor) |
+| C4 Galleria prima/dopo e pagina nel PDF | da fare | galleria, segni e dati della pagina PDF @ dbe9ca8 (tests/sites-004.test.mjs, tests/browser/before-after.spec.ts); pagina disegnata in pdfService dopo gli allegati (tests/pdf-before-after.test.mjs); manca il selettore nella foto della stanza (thread editor) |
 | C5 Planimetrie PDF | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026 (il 24/12 è rientrata solo la galleria) |
 
 ### #62 Luogo dei lavori
