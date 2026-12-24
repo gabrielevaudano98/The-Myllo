@@ -1,6 +1,6 @@
 import { resolvePdfLanguage } from '../domain/pdfLanguage';
 import '../styles/pdf-dialogs.css';
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, ImageOff } from 'lucide-react';
 import { Button, Dialog, IconButton, InlineStatus } from '../../components/ui';
 import { resolveQrTarget } from '../domain/qrTarget';
@@ -11,10 +11,12 @@ import {
   type PdfImageChoice, type PdfImageSelection,
 } from '../domain/pdfImages';
 
+export interface PdfDialogOptions { hideFooter: boolean; showDetails: boolean; showImages: boolean; excludeQr: boolean; imageSelection: PdfImageSelection }
+
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (lang: string, options: { hideFooter: boolean; showDetails: boolean; showImages: boolean; excludeQr: boolean; imageSelection: PdfImageSelection }) => void;
+  onConfirm: (lang: string, options: PdfDialogOptions) => void;
   /** Company website as saved in the profile; the QR target is derived from it. */
   website?: string;
   initialShowImages?: boolean;
@@ -49,6 +51,8 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
   const [probing, setProbing] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [announce, setAnnounce] = useState('');
+  // Choices of the last confirmation: the dialog reopens on them for as long as the editor stays open.
+  const confirmed = useRef<{ selected: string; hideFooter: boolean; showDetails: boolean; showImages: boolean; excludeQr: boolean; order: string[]; excluded: Set<string> } | null>(null);
   const choice: PdfImageChoice = { order, excluded, unreadable };
   const ordered = orderItems(items, order);
   const counts = countByGroup(items, choice);
@@ -58,9 +62,11 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
 
   useEffect(() => {
     if (isOpen) {
-      setSelected(resolvePdfLanguage(initialLanguage));
-      setShowImages(initialShowImages);
-      setOrder([]); setExcluded(new Set()); setAcknowledged(false); setAnnounce('');
+      const last = confirmed.current;
+      setSelected(last?.selected ?? resolvePdfLanguage(initialLanguage));
+      setShowImages(last?.showImages ?? initialShowImages);
+      if (last) { setHideFooter(last.hideFooter); setShowDetails(last.showDetails); setExcludeQr(last.excludeQr); }
+      setOrder(last?.order ?? []); setExcluded(new Set(last?.excluded)); setAcknowledged(false); setAnnounce('');
     }
   }, [isOpen, initialLanguage, initialShowImages]);
 
@@ -95,23 +101,19 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
     setAnnounce(`${item?.label ?? 'Foto'} spostata alla posizione ${next.indexOf(key) + 1} di ${next.length}`);
   };
 
-  const summary = [
-    LANGUAGES.find(lang => lang.value === selected)?.label,
-    `foto ${showImages ? 'incluse' : 'escluse'}`,
-    `dettagli ${showDetails ? 'visibili' : 'nascosti'}`,
-    `piè di pagina ${hideFooter ? 'essenziale' : 'con sito e contatti'}`,
-  ].join(' · ');
-
   return (
     <Dialog id={dialogId} open={isOpen} onClose={onClose} initialFocus={titleFocus} size="wide" variant="sheet"
-      className="pdf-options" title="Lingua e opzioni PDF" description="Scegli la lingua del documento e cosa includere."
+      className="pdf-options" title="Lingua e opzioni PDF"
       footer={<>
         <Button variant="secondary" onClick={onClose}>Annulla</Button>
         <Button disabled={needsAck} aria-describedby={probing && showImages ? 'pdf-probe-status' : undefined}
-          onClick={() => onConfirm(selected, { hideFooter, showDetails, showImages, excludeQr, imageSelection: resolveSelection(items, choice) })}>Conferma</Button>
+          onClick={() => {
+            confirmed.current = { selected, hideFooter, showDetails, showImages, excludeQr, order, excluded };
+            onConfirm(selected, { hideFooter, showDetails, showImages, excludeQr, imageSelection: resolveSelection(items, choice) });
+          }}>Crea il PDF</Button>
       </>}>
       <section className="pdf-options__section" aria-labelledby={`${dialogId}-lang`}>
-        <h3 id={`${dialogId}-lang`} className="pdf-options__heading">Lingua del documento</h3>
+        <h3 id={`${dialogId}-lang`} className="pdf-options__heading">Lingua</h3>
         <div className="pdf-options__languages" role="group" aria-labelledby={`${dialogId}-lang`}>
           {LANGUAGES.map(lang => (
             <button key={lang.value} type="button" lang={lang.value} className="pdf-options__language"
@@ -121,15 +123,15 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
             </button>
           ))}
         </div>
-        {selected !== 'it' && <p className="pdf-options__hint">Oggetto, voci e note vengono tradotti al momento: controlla il PDF prima di inviarlo.</p>}
+        {selected !== 'it' && <p className="pdf-options__hint">Titolo, lavorazioni e note vengono tradotti in automatico: rileggi il PDF prima di inviarlo.</p>}
       </section>
 
       <section className="pdf-options__section" aria-labelledby={`${dialogId}-content`}>
         <h3 id={`${dialogId}-content`} className="pdf-options__heading">Contenuto</h3>
         <ul className="pdf-options__list">
-          <OptionRow label="Dettagli delle lavorazioni" hint="Tipo di pittura o descrizione sotto ogni voce" checked={showDetails} onChange={setShowDetails} />
-          <OptionRow label="Foto allegate" hint="Foto delle stanze e rendering in pagine finali" checked={showImages} onChange={setShowImages} />
-          <OptionRow label="Sito e contatti nel piè di pagina" hint="Senza, ogni pagina mostra solo nome, numero e pagina" checked={!hideFooter} onChange={on => setHideFooter(!on)} />
+          <OptionRow label="Dettagli delle lavorazioni" hint="Tipo di pittura o descrizione sotto ogni lavorazione" checked={showDetails} onChange={setShowDetails} />
+          <OptionRow label="Foto allegate" hint="In fondo al PDF, su pagine a parte" checked={showImages} onChange={setShowImages} />
+          <OptionRow label="Sito e contatti nel piè di pagina" hint="Se lo togli restano nome, numero e pagina" checked={!hideFooter} onChange={on => setHideFooter(!on)} />
           {!hideFooter && <OptionRow nested label="Codice QR del sito" checked={!excludeQr} onChange={on => setExcludeQr(!on)}
             hint={<span data-testid="qr-target">{excludeQr ? 'QR escluso dal PDF.' : qr.ok ? <>Il QR aprirà <strong>{qr.url}</strong></> : null}</span>} />}
         </ul>
@@ -146,7 +148,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
               {includedTotal} {includedTotal === 1 ? 'foto verrà inclusa' : 'foto verranno incluse'} su {items.length}
               {includedTotal === 0 ? ' · nessuna pagina allegati' : ''}
             </p>
-            <ul className="pdf-options__summary" aria-label="Riepilogo per ambiente">
+            <ul className="pdf-options__summary" aria-label="Foto per stanza">
               {counts.map(g => (
                 <li key={g.groupId} data-testid={`pdf-images-summary-${g.groupId}`}>
                   <strong>{g.label}</strong>: {g.available} disponibili · {g.excluded} escluse · {g.missing + g.unreadable} mancanti o illeggibili
@@ -201,12 +203,11 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
               );
             })}
             <p className="sr-only" aria-live="polite">{announce}</p>
-            <p className="pdf-options__hint">Escludere una foto non elimina il file originale dal preventivo.</p>
+            <p className="pdf-options__hint">Le foto che togli dal PDF restano nel preventivo.</p>
           </>)}
         </section>
       )}
 
-      <p className="pdf-options__recap" aria-live="polite">{summary}</p>
       {probing && showImages && <p id="pdf-probe-status" role="status" className="pdf-options__hint">Verifica delle foto in corso…</p>}
     </Dialog>
   );

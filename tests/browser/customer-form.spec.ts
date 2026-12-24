@@ -29,7 +29,7 @@ test('quick customer: focus, only name required, essentials visible, internation
   await expect(email).toHaveAttribute('type', 'email');
   await expect(email).toHaveAttribute('inputmode', 'email');
   await expect(email).toHaveAttribute('autocomplete', 'email');
-  await expect(page.getByRole('button', { name: /Indirizzo e dati fiscali/ })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: /indirizzo e dati fiscali/i })).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('textbox', { name: 'Indirizzo', exact: true })).not.toBeVisible();
   // Inline validation on blur, not while typing the first character.
   await nameInput(page).fill('   ');
@@ -78,7 +78,7 @@ test('person/company switch changes labels and keeps typed data', async ({ page 
   const company = page.getByRole('textbox', { name: 'Ragione sociale' });
   await expect(company).toHaveValue('Edilizia Demo');
   await expect(company).toHaveAttribute('autocomplete', 'organization');
-  await page.getByRole('button', { name: /Indirizzo e dati fiscali/ }).click();
+  await page.getByRole('button', { name: /indirizzo e dati fiscali/i }).click();
   await expect(page.getByRole('textbox', { name: /Partita IVA/ })).toBeVisible();
   await company.fill('');
   await company.press('Tab');
@@ -87,7 +87,7 @@ test('person/company switch changes labels and keeps typed data', async ({ page 
 
 test('editing a customer with optional data opens the disclosure; a plain name stays a person', async ({ page }) => {
   await page.goto(fixture + '?edit');
-  await expect(page.getByRole('button', { name: /Indirizzo e dati fiscali/ })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: /indirizzo e dati fiscali/i })).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('radio', { name: 'Persona' })).toBeChecked();
 });
 
@@ -105,7 +105,7 @@ test('optional fields, dark mode and a duplicate hint that never blocks saving',
   await expect(email).toHaveAttribute('aria-invalid', 'true');
   await expect(page.locator('#client-email-error')).toContainText('Email non valida');
   await email.fill('contatto@example.invalid');
-  await page.getByRole('button', { name: /Indirizzo e dati fiscali/ }).click();
+  await page.getByRole('button', { name: /indirizzo e dati fiscali/i }).click();
   await page.getByRole('textbox', { name: 'Indirizzo', exact: true }).fill('Demo 1');
   await page.getByRole('textbox', { name: 'CAP' }).fill('A0A 0A0');
   await page.getByRole('textbox', { name: 'Provincia / Regione' }).fill('Regione demo');
@@ -134,11 +134,26 @@ test('"Apri cliente esistente" asks before discarding typed data', async ({ page
   await expect(page.getByRole('heading', { name: /^Aperto/ })).toBeVisible();
 });
 
+test('"Salva e fai il preventivo" validates, then saves once and moves on; only when creating', async ({ page }) => {
+  await page.goto(fixture + '?empty');
+  const andQuote = page.getByRole('button', { name: 'Salva e fai il preventivo' });
+  await andQuote.click();
+  await expect(page.getByRole('alert')).toBeFocused();
+  expect(await attempts(page)).toEqual([]);
+  await nameInput(page).fill('Lia Esempio');
+  await noOverflow(page);
+  await andQuote.click();
+  await expect(page.getByRole('heading', { name: 'Cliente salvato, avanti col preventivo' })).toBeVisible();
+  expect(await attempts(page)).toMatchObject([{ name: 'Lia Esempio' }]);
+  await page.goto(fixture + '?edit');
+  await expect(andQuote).toHaveCount(0);
+});
+
 test.describe('phone viewport', () => {
   test.use({ viewport: { width: 390, height: 600 } });
   test('save bar stays visible while scrolling a long form and nothing overflows', async ({ page }) => {
     await page.goto(fixture + '?empty');
-    await page.getByRole('button', { name: /Indirizzo e dati fiscali/ }).click();
+    await page.getByRole('button', { name: /indirizzo e dati fiscali/i }).click();
     await page.getByRole('combobox', { name: 'Lingua del preventivo' }).scrollIntoViewIfNeeded();
     const save = page.getByRole('button', { name: 'Salva cliente' });
     await expect(save).toBeInViewport();

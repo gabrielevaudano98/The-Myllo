@@ -5,13 +5,13 @@ import { CalculatedRoom } from '../../types';
 import { ROOM_PRESETS } from '../constants/rooms';
 import { Copy, X } from 'lucide-react';
 import { Button, Dialog, IconButton, InlineStatus, Menu, TextField } from '../../components/ui';
-import { useRoomFormLogic } from '../hooks/useRoomFormLogic';
+import { useRoomFormLogic, type RoomCarry } from '../hooks/useRoomFormLogic';
 import { DimensionsSection, measureFieldId } from './room-form/DimensionsSection';
 import { ExtrasSection } from './room-form/ExtrasSection';
 import { InternalSection } from './room-form/InternalSection';
 import { roomRows } from '../domain/roomLines';
 import type { RowCatalog } from '../hooks/useQuoteCatalog';
-import { copyName, duplicateRoom, formatMeasure, measureBreakdown } from '../domain/roomMeasurements';
+import { copyName, duplicateRoom, measureBreakdown } from '../domain/roomMeasurements';
 import { money } from '../domain/quote';
 import type { MeasureField } from '../utils/roomMeasures';
 import '../styles/measure.css';
@@ -48,9 +48,10 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
   const [pending, setPending] = useState(!!scope);
   const [resumed, setResumed] = useState<CalculatedRoom | undefined>(undefined);
   const [bodyKey, setBodyKey] = useState(0);
+  const [carry, setCarry] = useState<RoomCarry | undefined>(undefined);
 
   useEffect(() => {
-    setDraft(null); setResumed(undefined); setPending(!!scope);
+    setDraft(null); setResumed(undefined); setCarry(undefined); setPending(!!scope);
     if (!scope) return;
     let alive = true;
     loadRoomDraft(idbDraftStorage, scope.userId, scope.quoteId, scope.roomId)
@@ -63,6 +64,10 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
   const resume = () => {
     if (!draft) return;
     setResumed(draft.room); setBodyKey(k => k + 1); setPending(false); setDraft(null);
+  };
+  /** The room is stored and its draft gone: an empty form starts over, with a new id. */
+  const startNext = (next: RoomCarry) => {
+    setResumed(undefined); setDraft(null); setPending(false); setCarry(next); setBodyKey(k => k + 1);
   };
   const discard = () => {
     if (scope) void discardRoomDraft(idbDraftStorage, scope.userId, scope.quoteId, scope.roomId).catch(() => {});
@@ -84,6 +89,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
       )}
       <div {...(draft ? { inert: true } as object : {})} aria-disabled={draft ? true : undefined} style={draft ? { opacity: 0.6, pointerEvents: 'none' } : undefined}>
       <RoomFormBody key={`${scopeKey}#${bodyKey}`} initialData={resumed ?? initialData} onSave={onSave} onCancel={onCancel}
+        carry={carry} onSavedNext={initialData ? undefined : startNext}
         draftScope={scope && !pending ? scope : null} catalog={catalog} quoteId={quoteId} savedPhotoIds={savedPhotoIds} />
       </div>
     </>
@@ -92,8 +98,23 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
 
 const newId = () => Math.random().toString(36).slice(2, 11);
 
-const RoomFormBody: React.FC<RoomFormProps & { draftScope: DraftScope | null; savedPhotoIds: ReadonlySet<string> }> = ({ initialData, onSave, onCancel, draftScope, catalog, quoteId, savedPhotoIds }) => {
-  const { state, setters, calculations, measureErrors, constructRoomData, paintRevision } = useRoomFormLogic(initialData, catalog?.paintDefault);
+type BodyProps = RoomFormProps & {
+  draftScope: DraftScope | null;
+  savedPhotoIds: ReadonlySet<string>;
+  carry?: RoomCarry;
+  /** Only for a new room: «Salva e aggiungi un'altra». */
+  onSavedNext?: (carry: RoomCarry) => void;
+};
+
+const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draftScope, catalog, quoteId, savedPhotoIds, carry, onSavedNext }) => {
+  const { state, setters, calculations, measureErrors, constructRoomData, paintRevision } = useRoomFormLogic(initialData, catalog?.paintDefault, carry);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // The next room of a series starts from the top, where its name is.
+  useEffect(() => {
+    if (!carry) return;
+    window.scrollTo({ top: 0 });
+    heading.current?.focus({ preventScroll: true });
+  }, [carry]);
 
   // Errors appear for a field once it has been left, and for every field after a save attempt.
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
@@ -199,8 +220,8 @@ const RoomFormBody: React.FC<RoomFormProps & { draftScope: DraftScope | null; sa
   const [copyDialog, setCopyDialog] = useState(false);
   const [copyLabel, setCopyLabel] = useState('');
 
-  /** Saves the room and then, when asked, a copy of it as a new room. */
-  const save = async (copyAs?: string) => {
+  /** Saves the room and then, when asked, a copy of it as a new room or starts the next one. */
+  const save = async (copyAs?: string, next?: boolean) => {
     // One save at a time: a second tap while the first is in flight does nothing.
     if (saving.current || !validate()) return;
     saving.current = true;
@@ -209,12 +230,16 @@ const RoomFormBody: React.FC<RoomFormProps & { draftScope: DraftScope | null; sa
     try {
       const room = constructRoomData();
       // With a copy to write, the form stays open until the copy: it closes exactly once.
-      const outcome = toSaveOutcome(await onSave(room, { close: !copyAs }), navigator.onLine);
+      const outcome = toSaveOutcome(await onSave(room, { close: !copyAs && !next }), navigator.onLine);
       if (!outcome.ok) { setSaveError(outcome.message); return; }
       done.current = true;
       writer.current?.cancel();
       if (draftScope) void discardRoomDraft(idbDraftStorage, draftScope.userId, draftScope.quoteId, draftScope.roomId).catch(() => {});
-      if (!copyAs) { toast.success(roomSavedMessage(outcome)); return; }
+      if (!copyAs) {
+        toast.success(roomSavedMessage(outcome));
+        if (next) onSavedNext?.({ height: state.dims.height > 0 ? state.dims.height : 0, paintType: state.paintType, price: state.basePrice });
+        return;
+      }
       const copied = toSaveOutcome(await onSave(duplicateRoom(room, copyAs, newId), { close: true }), navigator.onLine);
       if (copied.ok) toast.success(`«${room.name}» salvata e duplicata come «${copyAs}».`);
       else {
@@ -236,7 +261,8 @@ const RoomFormBody: React.FC<RoomFormProps & { draftScope: DraftScope | null; sa
     setCopyDialog(true);
   };
 
-  const title = state.isEditing ? 'Modifica stanza' : 'Nuova stanza';
+  // A resumed draft of a new room is still a new room.
+  const title = onSavedNext ? 'Nuova stanza' : 'Modifica stanza';
   const amount = pricingIssue || measureIssue ? null : calculations.totalCost;
   const suggestions = ROOM_PRESETS.filter(item => item !== roomName);
 
@@ -244,8 +270,7 @@ const RoomFormBody: React.FC<RoomFormProps & { draftScope: DraftScope | null; sa
     <div className="room-form measure-ui">
       <header className="room-form__header">
         <div className="room-form__heading">
-          <h1 className="room-form__title">{title}</h1>
-          <p className="room-form__subtitle">{breakdown.complete ? `${formatMeasure(calculations.totalArea, 'm²')} da trattare` : 'Misure, lavorazioni e note di un ambiente'}</p>
+          <h1 className="room-form__title" ref={heading} tabIndex={-1}>{title}</h1>
         </div>
         <div className="room-form__tools">
           <Menu label="Altre azioni per la stanza" items={[
@@ -260,7 +285,7 @@ const RoomFormBody: React.FC<RoomFormProps & { draftScope: DraftScope | null; sa
           <section className="room-section" aria-labelledby="room-name-title">
             <h2 id="room-name-title" className="sr-only">Stanza</h2>
             <TextField id="room-name" label="Nome stanza" value={roomName} placeholder="Ad esempio Cucina"
-              autoComplete="off" onChange={event => setRoomName(event.target.value)} hint={!roomName.trim() ? 'Senza nome la stanza si chiamerà «Stanza»' : undefined} />
+              autoComplete="off" onChange={event => setRoomName(event.target.value)} />
             <div className="room-presets" role="group" aria-label="Nomi frequenti">
               {suggestions.map(item => (
                 <button key={item} type="button" className="room-chip" aria-label={`Seleziona stanza ${item}`} onClick={() => setRoomName(item)}>{item}</button>
@@ -313,14 +338,17 @@ const RoomFormBody: React.FC<RoomFormProps & { draftScope: DraftScope | null; sa
             <span className="room-form__total-label">Totale stanza</span>
             <strong className={`room-form__total-amount ${amount === null ? 'is-pending' : ''}`}>{amount === null ? 'Da completare' : money(amount)}</strong>
           </p>
-          <Button variant="primary" size="lg" onClick={() => void save()} loading={isSaving} className="room-form__save">
-            {isSaving ? 'Salvataggio…' : 'Salva stanza'}
-          </Button>
+          <div className="room-form__actions">
+            {onSavedNext && <Button variant="outline" size="lg" onClick={() => void save(undefined, true)} disabled={isSaving}>Salva e aggiungi un’altra</Button>}
+            <Button variant="primary" size="lg" onClick={() => void save()} loading={isSaving} className="room-form__save">
+              {isSaving ? 'Salvataggio…' : 'Salva stanza'}
+            </Button>
+          </div>
         </div>
       </div>
 
       <Dialog open={copyDialog} onClose={() => setCopyDialog(false)} title="Duplicare la stanza?"
-        description={`Misure, superfici e lavorazioni vengono copiate in una nuova stanza. Note e foto restano solo in «${constructRoomData().name}».${state.isEditing ? ' Salvo anche le modifiche fatte qui.' : ''}`}
+        description={`Misure, superfici e lavorazioni vengono copiate in una nuova stanza. Note e foto restano solo in «${constructRoomData().name}».${!onSavedNext ? ' Salvo anche le modifiche fatte qui.' : ''}`}
         footer={<>
           <Button variant="outline" onClick={() => setCopyDialog(false)}>Annulla</Button>
           <Button variant="primary" disabled={!copyLabel.trim()} onClick={() => { setCopyDialog(false); void save(copyLabel.trim()); }}>Duplica stanza</Button>

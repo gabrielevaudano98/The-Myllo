@@ -8,6 +8,7 @@ import { ClientForm } from '../../src/components/ClientForm';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 import type { Client } from '../../types';
+import type { SortOption } from '../../src/domain/clientSort';
 import { pickFocusTarget } from '../../src/domain/focusReturn';
 
 // Synthetic data only. Open /tests/visual/ in the Vite development server.
@@ -17,7 +18,7 @@ function Fixture() {
   const [view, setView] = useState('archive');
   const [documents, setDocuments] = useState(false);
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<'newest' | 'oldest' | 'alphabetical' | 'alphabetical_reverse'>('newest');
+  const [sort, setSort] = useState<SortOption>('newest');
   const [mode, setMode] = useState<'create' | 'edit'>('create');
   const opener = useRef<{ element: HTMLElement | null; id: string } | null>(null);
   const openForm = (next: 'create' | 'edit', openerId: string) => {

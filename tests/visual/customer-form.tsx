@@ -19,19 +19,21 @@ function Fixture() {
   const [saved, setSaved] = useState<ClientInfo | null>(null);
   const [canceled, setCanceled] = useState(false);
   const [opened, setOpened] = useState('');
+  const [quoting, setQuoting] = useState(false);
   return <div className="studio workspace"><main className="workspace-main">
     {!saved && !canceled ? <ClientForm
       initialData={options.has('edit') ? sample : undefined}
       existingClients={options.has('empty') ? [] : [sample]}
       onCancel={() => setCanceled(true)}
       onOpenExisting={client => { setOpened(client.name); setCanceled(true); }}
+      onSaveAndQuote={async info => { setAttempts(previous => [...previous, info]); setQuoting(true); setSaved(info); }}
       onSave={async info => {
         setAttempts(previous => [...previous, info]);
         await new Promise(resolve => setTimeout(resolve, options.has('slow') && attempts.length === 0 ? 3000 : 300));
         if (options.has('failFirst') && attempts.length === 0) throw new Error('Errore sintetico');
         setSaved(info);
       }}
-    /> : <h1>{saved ? 'Cliente salvato' : opened ? 'Aperto ' + opened : 'Creazione annullata'}</h1>}
+    /> : <h1>{saved ? (quoting ? 'Cliente salvato, avanti col preventivo' : 'Cliente salvato') : opened ? 'Aperto ' + opened : 'Creazione annullata'}</h1>}
     <output hidden data-testid="attempts">{JSON.stringify(attempts)}</output>
   </main></div>;
 }

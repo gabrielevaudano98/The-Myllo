@@ -15,9 +15,8 @@
 .pdf-options .ui-dialog__body { display: grid; gap: var(--space-6); padding-block: var(--space-5); }
 .pdf-options__section { display: grid; gap: var(--space-3); min-width: 0; }
 .pdf-options__heading { font-size: var(--text-body); font-weight: var(--weight-semibold); line-height: var(--leading-snug); color: var(--color-ink); }
-.pdf-options__hint, .pdf-options__count, .pdf-options__recap { font-size: var(--text-small); line-height: var(--leading-body); color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.pdf-options__hint, .pdf-options__count { font-size: var(--text-small); line-height: var(--leading-body); color: var(--color-ink-muted); overflow-wrap: anywhere; }
 .pdf-options__count { color: var(--color-ink); font-weight: var(--weight-medium); }
-.pdf-options__recap { padding-block-start: var(--space-4); border-block-start: 1px solid var(--color-line); }
 
 .pdf-options__languages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 @media (min-width: 600px) { .pdf-options__languages { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

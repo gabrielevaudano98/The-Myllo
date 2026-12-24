@@ -20,8 +20,8 @@ In produzione si applicano seguendo [docs/MIGRATION-RUNBOOK-004.md](../../docs/M
 | 0012 | `0012_export_delete` | «Chiudi account»: RPC `myllo_delete_workspace`, coda dei file da cancellare e funzioni di pulizia per `myllo_maintenance` | 3 | applicata in produzione il 22/12/2026 |
 | 0013 | `0013_client_link_requirements` | accordo sui dati accettato dal Titolare (`workspace_agreements`, RPC `myllo_accept_agreement`), condizioni per creare un link del cliente, `clientKind` nella pagina | fase 1 legale | applicata in produzione |
 | 0014 | `0014_client_pdf_style` | la pagina del cliente riceve l'aspetto dei documenti scelto dall'impresa (`pdfStyle`) | aspetto del PDF | applicata in produzione il 24/12/2026 |
-| 0015 | `0015_revision_pdf` | PDF davvero inviato: RPC `myllo_attach_revision_pdf` scrive `pdf_object_key`/`pdf_sha256` sulla revisione una volta sola (unica eccezione all'immutabilità) | #56 | in repo, **non applicata** |
-| 0016 | `0016_work_sites` | cantieri (#62): tabella `work_sites` per impresa (cliente, indirizzo, note, stato attivo/archiviato), RLS come i clienti (solo il Titolare elimina), backfill una tantum dagli indirizzi del lavoro dei preventivi (id deterministico, quote_data intatto) | 0.0.4 rientro | in repo, **non applicata** |
+| 0015 | `0015_revision_pdf` | PDF davvero inviato: RPC `myllo_attach_revision_pdf` scrive `pdf_object_key`/`pdf_sha256` sulla revisione una volta sola (unica eccezione all'immutabilità) | #56 | applicata in produzione il 24/12/2026 |
+| 0016 | `0016_work_sites` | cantieri (#62): tabella `work_sites` per impresa (cliente, indirizzo, note, stato attivo/archiviato), RLS come i clienti (solo il Titolare elimina), backfill una tantum dagli indirizzi del lavoro dei preventivi (id deterministico, quote_data intatto) | 0.0.4 rientro | applicata in produzione il 24/12/2026 |
 
 Un numero non si riusa e non si salta avanti senza aggiornare questa tabella. Le policy sono già state
 sostituite dalla 0004: non serve una migrazione "contract".

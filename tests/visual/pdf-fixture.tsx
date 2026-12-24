@@ -15,6 +15,7 @@ function Fixture() {
   const [lastFilename, setLastFilename] = useState('');
   const [sending, setSending] = useState(false);
   const [email, setEmail] = useState(params.get('email') === 'missing' ? '' : 'cliente@example.com');
+  const [extras, setExtras] = useState<string[]>([]);
   const [savedEmails, setSavedEmails] = useState(0);
   const [fakePdf] = useState(() => ({
     output: () => URL.createObjectURL(new Blob(['Synthetic PDF preview'], { type: 'application/pdf' })),
@@ -35,6 +36,7 @@ function Fixture() {
     <button onClick={() => setDialog('preview')}>Apri anteprima PDF</button>
     <button onClick={() => document.documentElement.classList.toggle('dark')}>Cambia tema</button>
     <output className="sr-only" data-testid="pdf-action-result">{JSON.stringify({ downloaded, sent, lastFilename, savedEmails })}</output>
+    <output className="sr-only" data-testid="pdf-extras">{extras.join(' ')}</output>
     <LanguageSelectModal isOpen={dialog === 'options'} onClose={() => setDialog('')} onConfirm={() => setDialog('preview')} />
     <PdfViewerModal isOpen={dialog === 'preview'} pdfDoc={params.get('state') ? null : fakePdf} fileName="esempio.pdf"
       clientEmail={email}
@@ -42,6 +44,8 @@ function Fixture() {
         if (params.get('addEmail') === 'fail') return false;
         setEmail(value); setSavedEmails(n => n + 1);
       } : undefined}
+      onChangeOptions={params.get('extras') ? () => setExtras(list => [...list, 'options']) : undefined}
+      onChangeAppearance={params.get('extras') ? () => setExtras(list => [...list, 'appearance']) : undefined}
       onSendEmail={send} isSending={sending} onClose={() => setDialog('')}
       loading={params.get('state') === 'loading'}
       generationError={params.get('state') === 'error' ? 'La traduzione non ha risposto in tempo. Il preventivo non è cambiato.' : undefined}

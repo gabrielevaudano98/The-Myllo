@@ -10,7 +10,7 @@ interface Props {
 }
 
 /**
- * Four-step path of the quote editor (#44). Every step stays reachable: moving forward
+ * Three-step path of the quote editor (#44, #134). Every step stays reachable: moving forward
  * validates the steps in between (the editor decides), moving back never blocks.
  */
 export function QuoteStepper({ current, type, progress, onSelect }: Props) {

@@ -7,7 +7,7 @@ import '../styles/catalog.css';
 export type { CatalogItemView };
 
 /**
- * Slot `row-catalog` (docs/UI-SLOTS-004.md, #53): the «Aggiungi voce» field with a price list
+ * Slot `row-catalog` (docs/UI-SLOTS-004.md, #53): the «Aggiungi lavorazione» field with a price list
  * search (ARIA combobox). `results === null` (no price list) leaves today's free text field.
  * Picking copies the entry into the row: the caller uses toWorkItem / toExtraItem.
  */
@@ -21,7 +21,7 @@ export interface CatalogPickerProps {
   label?: string;
 }
 
-export function CatalogPicker({ query, onQueryChange, results, onPick, onAddFree, listId, label = 'Aggiungi voce' }: CatalogPickerProps) {
+export function CatalogPicker({ query, onQueryChange, results, onPick, onAddFree, listId, label = 'Aggiungi lavorazione' }: CatalogPickerProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const items = Array.isArray(results) ? results : [];
@@ -83,7 +83,7 @@ export function CatalogPicker({ query, onQueryChange, results, onPick, onAddFree
           {expanded && free && (
             <li id={optionId(items.length)} role="option" aria-selected={current === items.length} className="catalog-row catalog-option"
               onPointerDown={event => event.preventDefault()} onClick={() => choose(items.length)}>
-              <span className="catalog-row__text">Aggiungi «{free}» come voce libera</span>
+              <span className="catalog-row__text">Aggiungi «{free}»</span>
               <Plus size={18} aria-hidden="true" />
             </li>
           )}

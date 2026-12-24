@@ -1,7 +1,7 @@
 // Slot `quote-status` (docs/UI-SLOTS-004.md, #52). Presentation only: data in, callbacks out.
 // Not mounted yet: P3-A mounts it in the editor header and in quote rows.
 import React, { useState } from 'react';
-import { Archive, ArchiveRestore, CalendarClock, Check, ChevronDown, X } from 'lucide-react';
+import { Archive, ArchiveRestore, BellRing, CalendarClock, Check, ChevronDown, Send, X } from 'lucide-react';
 import { Button, Dialog, Menu, type MenuItem } from '../../components/ui';
 import { availableActions, REJECT_REASONS, statusLabel, statusTone, type QuoteStatusView, type RejectReason } from '../domain/quoteLifecycle';
 
@@ -13,6 +13,10 @@ export interface QuoteStatusChipProps {
   size?: 'sm' | 'md';
   /** Absent = read only (list rows, reserved viewer role). */
   onMark?: (to: 'accepted' | 'rejected', reason?: RejectReason) => void;
+  /** «Segna come inviato»: the quote left the device some other way (printed, handed over). */
+  onMarkSent?: () => void;
+  /** «Ricordami di richiamare»: only for a sent quote. */
+  onRemind?: () => void;
   onRenew?: () => void;
   onArchive?: (archived: boolean) => void;
   disabled?: boolean;
@@ -34,14 +38,14 @@ function chipClass(view: QuoteStatusView, size: 'sm' | 'md') {
   return `${base} ${dims} ${TONES[statusTone(view)]}`;
 }
 
-export const QuoteStatusChip: React.FC<QuoteStatusChipProps> = ({ view, size = 'md', onMark, onRenew, onArchive, disabled, now }) => {
+export const QuoteStatusChip: React.FC<QuoteStatusChipProps> = ({ view, size = 'md', onMark, onMarkSent, onRemind, onRenew, onArchive, disabled, now }) => {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState<RejectReason | null>(null);
   if (!view) return null;
 
   const label = statusLabel(view, now);
   const archivedNote = view.archived ? <span className="font-normal text-ink-muted">· fuori lista</span> : null;
-  const interactive = !!(onMark || onRenew || onArchive) && !disabled;
+  const interactive = !!(onMark || onMarkSent || onRemind || onRenew || onArchive) && !disabled;
 
   if (!interactive) {
     return (
@@ -52,9 +56,13 @@ export const QuoteStatusChip: React.FC<QuoteStatusChipProps> = ({ view, size = '
   }
 
   const items: MenuItem[] = [];
+  if (onMarkSent && (view.status === 'draft' || view.unsentChanges)) {
+    items.push({ id: 'sent', label: view.status === 'draft' ? 'Segna come inviato' : 'Segna inviata la versione nuova', icon: <Send size={18} />, onSelect: onMarkSent });
+  }
   for (const action of availableActions(view)) {
     if (action === 'accept' && onMark) items.push({ id: 'accept', label: 'Segna come accettato', icon: <Check size={18} />, onSelect: () => onMark('accepted') });
     if (action === 'reject' && onMark) items.push({ id: 'reject', label: 'Segna come rifiutato', icon: <X size={18} />, onSelect: () => { setReason(null); setRejecting(true); } });
+    if (action === 'reject' && onRemind) items.push({ id: 'remind', label: 'Ricordami di richiamare', icon: <BellRing size={18} />, onSelect: onRemind });
     if (action === 'renew' && onRenew) items.push({ id: 'renew', label: 'Rinnova validità', icon: <CalendarClock size={18} />, onSelect: onRenew });
     if (action === 'archive' && onArchive) items.push({ id: 'archive', label: 'Togli dalla lista', icon: <Archive size={18} />, onSelect: () => onArchive(true), separated: items.length > 0 });
     if (action === 'unarchive' && onArchive) items.push({ id: 'unarchive', label: 'Rimetti in lista', icon: <ArchiveRestore size={18} />, onSelect: () => onArchive(false), separated: items.length > 0 });

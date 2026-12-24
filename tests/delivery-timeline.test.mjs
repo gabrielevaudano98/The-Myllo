@@ -30,9 +30,9 @@ test('nothing without sends', () => {
 
 test('each state with its time in Italian, actions only when the last send failed', () => {
   const failed = text(render({ events: [event('1', 'bounced', { reason: 'indirizzo inesistente', outcomeAt: '2026-12-12T09:15:00Z' }), event('2', 'delivered'), event('3', 'sending'), event('4', 'failed')], onFixEmail() {}, onResend() {} }));
-  for (const word of ['Inviato a mario@…', '10:14', '10:15', 'Rimbalzato : indirizzo inesistente', 'Consegnato', 'In consegna', 'Non consegnato', 'Correggi email', 'Reinvia']) {
+  for (const word of ['A mario@…', '10:14', '10:15', 'Tornata indietro : indirizzo inesistente', 'Consegnata', 'In consegna', 'Non consegnata', 'Correggi email', 'Invia di nuovo']) {
     assert.ok(failed.replace(/ +:/g, ' :').includes(word) || failed.includes(word.replace(' :', ':')), word);
   }
   assert.doesNotMatch(failed, /bounce|webhook|delivered/i);
-  assert.doesNotMatch(text(render({ events: [event('2', 'delivered'), event('1', 'bounced')], onResend() {} })), /Reinvia/);
+  assert.doesNotMatch(text(render({ events: [event('2', 'delivered'), event('1', 'bounced')], onResend() {} })), /Invia di nuovo/);
 });
