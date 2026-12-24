@@ -28,6 +28,8 @@ export interface HomeProps {
   onOpenProfile: () => void;
   onShowQuotes: () => void;
   onShowClients: () => void;
+  /** «Vedi andamento» under the numbers (Titolare only). */
+  onOpenStats?: () => void;
   /**
    * The archive is still being opened (#58 C2): greeting, date and actions at once, the lists as
    * placeholders. Shown on a device with nothing stored yet, until the first server answer.
@@ -161,7 +163,7 @@ function OpeningLists() {
 /** Operational home (#42): what do I do now? Resume, recent work, quick actions, light onboarding. */
 export const Home: React.FC<HomeProps> = ({
   clients, settings, lastQuoteId, onboardingHidden, onHideOnboarding, onNewQuote, onNewClient,
-  onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, now = new Date(), commercial, onFollowUp, loading = false,
+  onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, onOpenStats, now = new Date(), commercial, onFollowUp, loading = false,
 }) => {
   const commercialView = useHomeCommercial({ clients, commercial, onFollowUp, now });
   const resume = pickResume(clients, lastQuoteId);
@@ -211,7 +213,7 @@ export const Home: React.FC<HomeProps> = ({
           </Card>
         </section>}
 
-        {commercialView && <HomeStats stats={commercialView.stats} onOpen={onOpenQuote} now={now} onRemind={commercialView.onRemind} />}
+        {commercialView && <HomeStats stats={commercialView.stats} onOpen={onOpenQuote} now={now} onRemind={commercialView.onRemind} onOpenStats={onOpenStats} />}
 
         {onboarding && firstRun && <Onboarding steps={steps} onHide={onHideOnboarding} run={run} />}
 

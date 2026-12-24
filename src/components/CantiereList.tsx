@@ -18,13 +18,15 @@ export interface CantiereListProps {
   onOpen: (site: Cantiere) => void;
   /** Absent: the role does not allow creating. */
   onAdd?: () => void;
+  /** On a screen with its own main action, «Nuovo cantiere» stays secondary. */
+  quiet?: boolean;
   /** Heading level 2 by default; the customer card may want a compact title. */
   title?: string;
 }
 
 const count = (n: number) => n === 1 ? '1 preventivo' : `${n} preventivi`;
 
-export function CantiereList({ sites, state, fresh = true, quoteCounts = {}, onOpen, onAdd, title = 'Cantieri' }: CantiereListProps) {
+export function CantiereList({ sites, state, fresh = true, quoteCounts = {}, onOpen, onAdd, quiet, title = 'Cantieri' }: CantiereListProps) {
   if (state === 'unavailable') return null;
   const sorted = sortSites(sites);
   return <section className="catalog__group" aria-labelledby="sites-title">
@@ -50,7 +52,7 @@ export function CantiereList({ sites, state, fresh = true, quoteCounts = {}, onO
       })}
     </ul>}
     {onAdd && state !== 'unknown' && <div className="catalog__actions">
-      <Button variant={sites.length ? 'outline' : 'primary'} onClick={onAdd} iconStart={<Plus size={18} aria-hidden="true" />}>Nuovo cantiere</Button>
+      <Button variant={sites.length || quiet ? 'outline' : 'primary'} onClick={onAdd} iconStart={<Plus size={18} aria-hidden="true" />}>Nuovo cantiere</Button>
     </div>}
   </section>;
 }

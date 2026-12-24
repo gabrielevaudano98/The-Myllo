@@ -2,7 +2,7 @@ import '../styles/registry.css';
 import React, { useState } from 'react';
 import { BellPlus, CheckCheck, FilePlus2, FileText, Mail, MessageCircle, Pencil, Phone, Plus, Send } from 'lucide-react';
 import { Button, buttonClass, EmptyState, type MenuItem } from '../../components/ui';
-import type { Client, Quote, QuoteType, QuoteTemplate } from '../../types';
+import type { Cantiere, Client, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { compareQuotesNewest, money } from '../domain/quote';
 import { clientSituation, STATE_LABELS } from '../domain/clientPipeline';
 import { BASIS_LABELS, commercialQuotes, sumByBasis, type Amount } from '../domain/commercialStats';
@@ -13,6 +13,9 @@ import { FollowUpDialog, OutcomeDialog, type CommercialTarget } from '../compone
 import { NewQuoteDialog } from '../components/NewQuoteDialog';
 import { UnreadableQuoteRow } from '../components/UnreadableQuoteRow';
 import { BackLink } from '../components/BackLink';
+import { CantiereList } from '../components/CantiereList';
+import { useWorkSites } from '../hooks/useWorkSites';
+import { quotesOfSite } from '../domain/workSites';
 import { useCommercialActions, type CommercialOverrides } from '../hooks/useCommercialActions';
 import { whatsappUrl } from '../services/shareLinks';
 
@@ -26,6 +29,8 @@ interface ClientDetailsProps extends CommercialOverrides {
   onOpenQuote: (quoteId: string) => void;
   onDeleteQuote: (quoteId: string) => void;
   onDuplicateQuote?: (quote: Quote) => void;
+  /** A cantiere of this client, or the list where one is added. Absent: no «Cantieri» section. */
+  onOpenSites?: (site?: Cantiere) => void;
 }
 
 const telHref = (phone: string) => 'tel:' + phone.replace(/[^\d+]/g, '');
@@ -33,7 +38,7 @@ const telHref = (phone: string) => 'tel:' + phone.replace(/[^\d+]/g, '');
 const sumText = (amounts: Amount[] | null) => (amounts ?? []).map(a => `${money(a.cents / 100)} ${BASIS_LABELS[a.basis]}`).join(' + ');
 
 /** Client sheet (#38): who, how to reach them, the one next step, the quotes, then the registry data. */
-export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDuplicateQuote, commercial, onFollowUp, onOutcome }) => {
+export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDuplicateQuote, onOpenSites, commercial, onFollowUp, onOutcome }) => {
   const [creating, setCreating] = useState(false);
   const [outcomeFor, setOutcomeFor] = useState<CommercialTarget | null>(null);
   const [remindFor, setRemindFor] = useState<CommercialTarget | null>(null);
@@ -134,6 +139,8 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
               {unreadable.length > 0 && <div className="client-sheet__unreadable">{unreadable.map(u => <UnreadableQuoteRow key={'u' + u.id} quote={u} />)}</div>}
             </>}
           </section>
+
+          {onOpenSites && <ClientSites client={client} onOpen={onOpenSites} />}
         </div>
 
         <section className="client-sheet__info" aria-labelledby="client-info-title">
@@ -156,4 +163,14 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
     </div>
   );
 };
+/** Cantieri of the client (#62). Nothing while they are read, or on a server without them. */
+function ClientSites({ client, onOpen }: { client: Client; onOpen: (site?: Cantiere) => void }) {
+  const sites = useWorkSites();
+  const mine = sites.sites.filter(site => site.clientId === client.info.id);
+  if (sites.state === 'loading' && !mine.length) return null;
+  return <CantiereList sites={mine} state={sites.state} fresh={sites.fresh} quiet
+    quoteCounts={Object.fromEntries(mine.map(site => [site.id, quotesOfSite(client.quotes, site).length]))}
+    onOpen={onOpen} onAdd={sites.canWrite ? () => onOpen() : undefined} />;
+}
+
 export default ClientDetails;

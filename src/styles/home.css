@@ -18,6 +18,7 @@
 .home-stat__chevron { flex: none; color: var(--color-ink-muted); transition: transform var(--duration-slow) var(--ease-out); }
 .home-stat__button[aria-expanded="true"] .home-stat__chevron { transform: rotate(180deg); }
 .home-stats-invite { max-width: 60ch; }
+.home-stats-more { justify-self: start; }
 
 .home-todo-group { display: grid; gap: var(--space-2); }
 .home-todo-group__title { font-size: var(--text-small); font-weight: var(--weight-semibold); color: var(--color-ink-muted); }

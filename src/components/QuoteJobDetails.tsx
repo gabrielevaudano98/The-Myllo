@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, MapPin, Pencil, Phone } from 'lucide-react';
 import type { ClientInfo, Quote, WorkSite } from '../../types';
-import { Button, TextField } from '../../components/ui';
+import { Button, Select, TextField } from '../../components/ui';
 import { isValidEmail, normalizeEmail } from '../domain/deliveryChecks';
 import { addressLine, normalizeWorkSite } from '../domain/workSite';
+import { linkQuoteToSite, siteTitle, sortSites } from '../domain/workSites';
+import { useWorkSites } from '../hooks/useWorkSites';
 import { WorkSiteFields } from './WorkSiteFields';
 
 export interface ClientContacts { email: string; phone: string }
@@ -70,10 +72,26 @@ function JobForm({ quote, client, onOpenChange, subjectError, onSubjectChange, o
           onChange={event => { setSubject(event.target.value); onSubjectChange(event.target.value); }} />
         {/* SLOT-004: work-site — closed by default: one button, no extra step. */}
         <WorkSiteFields value={quote.workSite} clientAddress={clientPlace(client)} onChange={onWorkSiteChange} />
+        <SiteSelect quote={quote} clientId={client.id} onChange={onWorkSiteChange} />
         <ContactsForm client={client} onSave={onSaveContacts} />
       </div>
     </section>
   );
+}
+
+/** «Cantiere» (#62): one of the client's active ones. Nothing without cantieri or on a server without them. */
+function SiteSelect({ quote, clientId, onChange }: { quote: Quote; clientId: string; onChange: (site: WorkSite) => void }) {
+  const { sites, state } = useWorkSites();
+  const linked = quote.workSite?.siteId;
+  // An archived one stays listed on the quote that already has it.
+  const options = sortSites(sites.filter(site => site.clientId === clientId && (site.status === 'active' || site.id === linked)));
+  if (state === 'unavailable' || !options.length) return null;
+  return <Select id="quote-site" label="Cantiere" value={options.some(site => site.id === linked) ? linked : ''}
+    options={[{ value: '', label: 'Nessuno' }, ...options.map(site => ({ value: site.id, label: siteTitle(site) }))]}
+    onChange={event => {
+      const next = linkQuoteToSite(quote, options.find(site => site.id === event.target.value) ?? null).workSite;
+      if (next) onChange(next);
+    }} />;
 }
 
 function ContactsForm({ client, onSave }: { client: ClientInfo; onSave?: Props['onSaveContacts'] }) {
