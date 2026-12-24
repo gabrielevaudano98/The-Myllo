@@ -68,8 +68,11 @@
     {
       "id": "legal-fiscal-texts",
       "kind": "owner",
-      "status": "pending-owner",
-      "owner": "consulente e commercialista"
+      "status": "deferred",
+      "owner": "consulente e commercialista",
+      "deferredTo": "#206",
+      "decision": "decisione di Gabriele del 24/12/2026: le verifiche legali, fiscali e a pagamento passano alla 1.0.0, prima versione pubblica",
+      "date": "2026-12-24"
     },
     {
       "id": "devices-staging",
@@ -311,9 +314,12 @@
         {
           "id": "C5",
           "text": "Testi di accettazione e informativa, ruolo myllo_public, variabili, limite WAF",
-          "status": "pending-owner",
+          "status": "deferred",
           "owner": "legale, Vercel",
-          "evidence": "ruolo myllo_public (0008) e accordo sui dati (0013) in produzione, pagina cliente di sola lettura accesa per prove interne (PR #201–#204); mancano l’informativa e il limite WAF (i testi di accettazione seguono #57 C2 alla 1.0.0)"
+          "evidence": "ruolo myllo_public (0008) e accordo sui dati (0013) in produzione, pagina cliente di sola lettura accesa per prove interne (PR #201–#204); mancano l’informativa e il limite WAF (i testi di accettazione seguono #57 C2 alla 1.0.0)",
+          "deferredTo": "1.0.0",
+          "decision": "decisione di Gabriele del 24/12/2026: le verifiche legali, fiscali e a pagamento passano alla 1.0.0, prima versione pubblica",
+          "date": "2026-12-24"
         },
         {
           "id": "C6",
@@ -387,8 +393,11 @@
         {
           "id": "C4",
           "text": "Revisione commerciale e fiscale delle diciture",
-          "status": "pending-owner",
-          "owner": "commercialista"
+          "status": "deferred",
+          "owner": "commercialista",
+          "deferredTo": "1.0.0",
+          "decision": "decisione di Gabriele del 24/12/2026: le verifiche legali, fiscali e a pagamento passano alla 1.0.0, prima versione pubblica",
+          "date": "2026-12-24"
         }
       ]
     },
@@ -500,8 +509,11 @@
         {
           "id": "C3",
           "text": "Informativa, DPA, retention",
-          "status": "pending-owner",
-          "owner": "consulente"
+          "status": "deferred",
+          "owner": "consulente",
+          "deferredTo": "1.0.0",
+          "decision": "decisione di Gabriele del 24/12/2026: le verifiche legali, fiscali e a pagamento passano alla 1.0.0, prima versione pubblica",
+          "date": "2026-12-24"
         },
         {
           "id": "C4",
@@ -664,8 +676,11 @@
         {
           "id": "C2",
           "text": "Dati di fatturazione e piani Neon/Vercel/Resend",
-          "status": "pending-owner",
-          "owner": "proprietario"
+          "status": "deferred",
+          "owner": "proprietario",
+          "deferredTo": "1.0.0",
+          "decision": "decisione di Gabriele del 24/12/2026: le verifiche legali, fiscali e a pagamento passano alla 1.0.0, prima versione pubblica",
+          "date": "2026-12-24"
         },
         {
           "id": "C3",

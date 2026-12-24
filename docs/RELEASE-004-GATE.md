@@ -34,7 +34,7 @@ Il gate 0.0.4 si apre solo se:
 | Piano di rollback (`rollback-plan`) | superato | docs/ROLLBACK.md, tests/compat-004 |
 | Migrazioni su Neon (`neon-migrations`) | superato | 0004–0016 in produzione: 0004–0013 dal 22/12, 0014 il 24/12 07:01 UTC, 0015 e 0016 il 24/12 09:16 UTC (protezione `pre-0015-20261224`, dati invariati) |
 | Pannelli Neon, Vercel, Resend (`provider-settings`) | attende il proprietario | Neon, Vercel, Resend |
-| Testi legali e fiscali (`legal-fiscal-texts`) | attende il proprietario | consulente e commercialista |
+| Testi legali e fiscali (`legal-fiscal-texts`) | rinviato | a #206 (1.0.0): decisione di Gabriele del 24/12/2026 |
 | Dispositivi reali e staging (`devices-staging`) | attende il proprietario | Android, iPhone, due account |
 | Prova di ripristino (`restore-drill`) | attende il proprietario | OK del proprietario (docs/BACKUP-RESTORE.md §5) |
 | Versione 0.0.4 (`version-bump`) | superato | package.json 0.0.4; 0.0.3.1 non rilasciata (soglia di rollback 0.0.4, IndexedDB v3) |
@@ -49,8 +49,9 @@ Lavoro da chiudere:
 
 In attesa del proprietario:
 
-- controlli: `provider-settings`, `legal-fiscal-texts`, `devices-staging`, `restore-drill`, `owner-approval`;
-- criteri: #57 C5, #59 C4, #60 C2, #61 C2, #63 C2 e C3, #65 C4, #68 C3 e C4, #69 C2, #70 C2, #185 C1, #186 C1.
+- controlli: `provider-settings`, `devices-staging`, `restore-drill`, `owner-approval`;
+- criteri: #60 C2, #61 C2, #63 C2, #65 C4, #68 C3 e C4, #70 C2, #185 C1, #186 C1.
+- rinviati alla 1.0.0 (decisione del 24/12): `legal-fiscal-texts`, #57 C5, #59 C4, #63 C3, #69 C2.
 
 Da sapere prima dell’approvazione:
 
@@ -114,7 +115,7 @@ Da sapere prima dell’approvazione:
 | C2 Accetta, rifiuta, domanda con consenso e orario; nessuna promessa di firma | rinviato | alla 1.0.0: decisione del proprietario del 24/12/2026, insieme all’OK dell’avvocato; la pagina cliente resta di sola lettura |
 | C3 Revoca del link, «Aperto il» ed elenco delle risposte nell’app | superato | tests/client-link.test.mjs, tests/browser/client-link.spec.ts @ 87f701e |
 | C4 PDF scaricabile dalla pagina cliente | superato | tests/public-pdf.test.mjs, tests/browser/client-area.spec.ts @ 4c60995; il PDF nasce nel browser dai soli dati della pagina: senza indirizzo del cliente, luogo dei lavori e foto, testi dell’impresa non tradotti |
-| C5 Testi di accettazione e informativa, ruolo myllo_public, variabili, limite WAF | attende il proprietario | ruolo `myllo_public` (0008) e accordo sui dati (0013) in produzione; mancano informativa e limite WAF (testi di accettazione con #57 C2 alla 1.0.0) |
+| C5 Testi di accettazione e informativa, ruolo myllo_public, variabili, limite WAF | rinviato | alla 1.0.0: decisione di Gabriele del 24/12/2026 (verifiche legali, fiscali e a pagamento nella prima versione pubblica) |
 | C6 Firma col dito | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
 ### #58 Indici
@@ -133,7 +134,7 @@ Da sapere prima dell’approvazione:
 | C1 Arrotondamenti al centesimo e combinazioni; PDF, editor e server identici; nessuna aliquota forzata | superato | tests/price-generative.test.mjs, tests/pricing-consistency.test.mjs @ ffe87f3 |
 | C2 Voci facoltative distinguibili | superato | tests/browser/e2e-004-mount.spec.ts @ ffe87f3 |
 | C3 IVA per riga e opzioni alternative complete | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
-| C4 Revisione commerciale e fiscale delle diciture | attende il proprietario | commercialista |
+| C4 Revisione commerciale e fiscale delle diciture | rinviato | alla 1.0.0: decisione di Gabriele del 24/12/2026 (verifiche legali, fiscali e a pagamento nella prima versione pubblica) |
 
 ### #60 Consegna email
 
@@ -166,7 +167,7 @@ Da sapere prima dell’approvazione:
 |---|---|---|
 | C1 Inventario dei flussi, export e chiusura account | superato | tests/import-export.test.mjs, database/tests/0012_export_delete.sql @ ffe87f3 |
 | C2 Restore provato su ambiente isolato con RPO/RTO reali | attende il proprietario | OK del proprietario e branch Neon |
-| C3 Informativa, DPA, retention | attende il proprietario | consulente |
+| C3 Informativa, DPA, retention | rinviato | alla 1.0.0: decisione di Gabriele del 24/12/2026 (verifiche legali, fiscali e a pagamento nella prima versione pubblica) |
 | C4 Cancellazione di allegati e dati derivati | superato | tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql @ 87f701e (storage simulato; in produzione servono le variabili; migrazione 0012 applicata) |
 
 ### #64 Promemoria
@@ -215,7 +216,7 @@ Da sapere prima dell’approvazione:
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 Stima di costo per impresa e soglie proposte | superato | docs/CAPACITY-004.md @ ffe87f3 |
-| C2 Dati di fatturazione e piani Neon/Vercel/Resend | attende il proprietario | proprietario |
+| C2 Dati di fatturazione e piani Neon/Vercel/Resend | rinviato | alla 1.0.0: decisione di Gabriele del 24/12/2026 (verifiche legali, fiscali e a pagamento nella prima versione pubblica) |
 | C3 Load test su 1.000 imprese e misure p50/p95 | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
 ### #70 PWA
