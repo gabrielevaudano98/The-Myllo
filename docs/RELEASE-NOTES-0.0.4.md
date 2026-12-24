@@ -2,7 +2,7 @@
 
 **Stato: bozza, non ancora rilasciata** (22 dicembre 2026). La versione dell'app è ancora 0.0.3. Alcune funzioni si accendono solo dopo le attività del proprietario elencate in fondo; finché non sono attive, l'app lavora come prima. Stato dei controlli: [RELEASE-004-GATE.md](RELEASE-004-GATE.md).
 
-Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono solo quando servono.
+Chi lavora da solo non trova passaggi in più: le funzioni per più persone stanno in una pagina a parte.
 
 ## Cosa c'è di nuovo
 
@@ -27,7 +27,14 @@ Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono
 - Salvi una voce dalla riga e la ritrovi mentre scrivi. Unità: m², metro, ora, pezzo, a corpo. Puoi importare ed esportare il listino in CSV (anche da Excel italiano).
 - Duplica un preventivo o una stanza; salva un preventivo come modello. I dati del cliente non vengono copiati.
 
+### Impostazioni più semplici
+- Le impostazioni si aprono con un indice: La tua impresa, Preventivi, Account e app. Ogni voce dice cosa è impostato ora e apre una pagina con un solo argomento.
+- C'è la ricerca: scrivi «logo», «acconto» o «cestino» e arrivi al punto giusto.
+- «Moduli riutilizzabili» ora si chiama «Testi pronti».
+
 ### Collaboratori
+- La pagina è sempre in Impostazioni, anche per chi lavora da solo: persone, inviti in attesa e cosa può fare ogni ruolo.
+- Un Collaboratore vede i dati dell'impresa ma non li può cambiare. Prima l'app gli mostrava «Salvato» per una modifica che il server rifiutava.
 - Inviti con un link monouso. Due ruoli: Titolare e Collaboratore. «Togli accesso» chiude l'accesso e rimuove i dati dell'impresa dal suo dispositivo alla prossima connessione.
 
 ### Foto del sopralluogo

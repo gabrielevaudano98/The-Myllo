@@ -2,7 +2,7 @@
 // presentational; the page that mounts them calls these hooks.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useSession } from '../contexts/SessionContext';
-import { inviteAvailability, inviteMessage, inviteUrl, visibleRole, type InviteView, type MemberRole, type MemberView } from '../domain/members';
+import { inviteAvailability, inviteMessage, inviteUrl, visibleRole, type InviteAvailability, type InviteView, type MemberRole, type MembersStatus, type MemberView } from '../domain/members';
 import { afterDialogsUnwound } from '../navigation/dialogHistory';
 import { membersApi, membersErrorText, toMembersError, type MembersApi, type WorkspaceSummary } from '../services/remote/members';
 import { copyText, mailtoUrl, whatsappUrl } from '../services/shareLinks';
@@ -27,8 +27,8 @@ export async function refreshUntil(userId: string, ready: (ids: string[]) => boo
   if (!ready(await ids())) await ids();
 }
 
-interface Loaded { available: boolean; members: MemberView[] | null; invites: InviteView[] }
-const NOTHING: Loaded = { available: false, members: null, invites: [] };
+interface Loaded { status: MembersStatus; inviting: InviteAvailability; members: MemberView[] | null; invites: InviteView[] }
+const NOTHING: Loaded = { status: 'loading', inviting: 'off', members: null, invites: [] };
 
 export function useCollaborators(companyName: string, api: MembersApi = membersApi) {
   const { userId, workspaceId } = useSession();
@@ -36,22 +36,24 @@ export function useCollaborators(companyName: string, api: MembersApi = membersA
   const role = useSyncExternalStore(subscribeWorkspaces, () => userId ? activeRole(userId) : 'viewer');
 
   const load = useCallback(async () => {
-    if (!userId || !workspaceId) return;
+    if (!userId) return;
+    if (!workspaceId) { setData({ ...NOTHING, status: 'unavailable' }); return; }
     try {
       const flag = await api.inviteFlag();
-      if (!flag) { setData(NOTHING); return; }
+      if (!flag) { setData({ ...NOTHING, status: 'unavailable' }); return; }
       const personal = workspaceId === personalWorkspaceId(userId);
       let members = await api.listMembers(workspaceId, userId);
-      const available = inviteAvailability(flag, APP_VERSION) === 'on';
+      const inviting = inviteAvailability(flag, APP_VERSION);
       // A new account has no impresa on the server until its first save.
-      if (!members.length && personal && available) {
+      if (!members.length && personal && inviting === 'on') {
         await api.ensureWorkspace();
         members = await api.listMembers(workspaceId, userId);
       }
       const owner = members.find(m => m.isMe)?.role === 'owner';
-      setData({ available, members, invites: owner ? await api.listInvites(workspaceId) : [] });
+      setData({ status: 'ready', inviting, members, invites: owner ? await api.listInvites(workspaceId) : [] });
     } catch (error) {
-      // Offline or refused: the section keeps what it had (nothing, for a first read).
+      // Offline or refused: what was already read stays on screen.
+      setData(previous => previous.members ? previous : { ...previous, status: 'failed' });
       logger.warn('members.load_failed', { error });
     }
   }, [api, userId, workspaceId]);
@@ -75,6 +77,7 @@ export function useCollaborators(companyName: string, api: MembersApi = membersA
     ...data,
     myRole,
     companyName,
+    onRetry: () => { setData(NOTHING); return load(); },
     onCreateInvite: async (label: string) => {
       try {
         const invite = await api.createInvite(workspaceId!, label);

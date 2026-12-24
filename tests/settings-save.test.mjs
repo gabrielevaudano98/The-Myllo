@@ -46,3 +46,9 @@ test('double click: second save is rejected while one is running, one write only
   assert.equal(a.kind, 'saved'); assert.equal(b.kind, 'failed'); assert.equal(b.reason, 'busy'); assert.equal(writes, 1);
   assert.equal((await guard(task)).kind, 'saved');
 });
+
+test('a Collaboratore cannot save company settings: nothing is written nor reported as saved', async () => {
+  let wrote = false;
+  const out = await executeSettingsCommand(deps({ allowed: false, stage: async () => { wrote = true; } }), base, { type: 'edit-fields', edits: { name: 'B' } });
+  assert.deepEqual([out.kind, out.reason, wrote], ['failed', 'not-allowed', false]);
+});

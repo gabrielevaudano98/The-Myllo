@@ -17,7 +17,7 @@ const destinations = [
   [ALL_QUOTE_TYPES, 'Tutti i tipi'],
   [QuoteType.INTERNI, 'Interni'],
   [QuoteType.ESTERNI, 'Esterni'],
-  [QuoteType.GENERICA, 'Generico'],
+  [QuoteType.GENERICA, 'Altri lavori'],
 ] as const;
 
 export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange, onEditingChange, disabled }) => {
@@ -65,9 +65,9 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
     requestAnimationFrame(() => (neighbor ? editButtons.current.get(neighbor.id) : newButtonRef.current)?.focus());
   }
   return <div className="settings-stack">
-    <Card title={`${savedModules.length} ${savedModules.length === 1 ? 'modello' : 'modelli'}`}
-      actions={<Button ref={newButtonRef} onClick={() => open()} disabled={locked} iconStart={<Plus size={18} aria-hidden/>}>Nuovo modulo</Button>}>
-      {!savedModules.length && <EmptyState title="Nessun modulo ancora" description="Crea un modello di descrizione da riutilizzare nei preventivi." headingLevel={3}/>}
+    <Card title={`${savedModules.length} ${savedModules.length === 1 ? 'testo' : 'testi'}`}
+      actions={<Button ref={newButtonRef} onClick={() => open()} disabled={locked} iconStart={<Plus size={18} aria-hidden/>}>Nuovo testo</Button>}>
+      {!savedModules.length && <EmptyState title="Nessun testo ancora" description="Scrivi una volta una descrizione o una clausola e inseriscila nei preventivi." headingLevel={3}/>}
       <div className="module-list">
         {savedModules.map((module, index) => <div key={module.id} className="module-row">
           <div className="min-w-0">
@@ -83,28 +83,28 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
         </div>)}
       </div>
     </Card>
-    {draft && <Card aria-label="Editor modulo" title={newModule ? 'Nuovo modulo' : 'Modifica modulo'}>
+    {draft && <Card aria-label="Editor del testo" title={newModule ? 'Nuovo testo' : 'Modifica testo'}>
       <div className="settings-stack">
         <TextField label="Titolo" autoFocus value={draft.title || ''} onChange={event => setDraft({ ...draft, title: event.target.value })}/>
         <div className="settings-stack">
-          <h3 className="settings-subtitle">Tipologie di preventivo</h3>
-          <p className="settings-muted" id="module-types-help">Scegli “Tutti i tipi” oppure una o più tipologie: il modulo compare solo nei preventivi indicati. I moduli già inseriti nei preventivi non cambiano.</p>
+          <h3 className="settings-subtitle">Dove usarlo</h3>
+          <p className="settings-muted" id="module-types-help">Il testo compare solo nei tipi di preventivo che scegli. Quelli già inseriti non cambiano.</p>
           <div className="module-types" role="group" aria-label="Tipologie" aria-describedby="module-types-help">
             {destinations.map(([choice, label]) => <button key={choice} type="button" aria-pressed={isDestinationSelected(draft.appliesTo, choice)} onClick={() => {
               setDraft({ ...draft, appliesTo: toggleModuleDestination(draft.appliesTo, choice) });
             }}>{label}</button>)}
           </div>
         </div>
-        <RichTextEditor key={draft.id} label="Contenuto del modulo" content={draft.content} onChange={content => setDraft(previous => previous ? { ...previous, content } : previous)}/>
+        <RichTextEditor key={draft.id} label="Contenuto del testo" content={draft.content} onChange={content => setDraft(previous => previous ? { ...previous, content } : previous)}/>
         <div className="module-actions">
           <Button variant="outline" onClick={close}>Annulla</Button>
-          <Button disabled={!draft.title?.trim()} onClick={confirm}>Conferma modulo</Button>
+          <Button disabled={!draft.title?.trim()} onClick={confirm}>Conferma testo</Button>
         </div>
       </div>
     </Card>}
-    <ConfirmationModal isOpen={pendingRemove !== null} title={`Eliminare il modello “${pendingRemove?.title || 'Senza titolo'}”?`}
-      message="Il modello verrà rimosso dall’elenco quando salvi le modifiche. I preventivi che lo usano non cambieranno."
-      confirmLabel="Elimina modello" isDanger onCancel={() => setPendingRemove(null)} onConfirm={confirmRemove} />
+    <ConfirmationModal isOpen={pendingRemove !== null} title={`Eliminare il testo “${pendingRemove?.title || 'Senza titolo'}”?`}
+      message="Sparisce dall’elenco quando salvi le modifiche. I preventivi che lo usano non cambiano."
+      confirmLabel="Elimina testo" isDanger onCancel={() => setPendingRemove(null)} onConfirm={confirmRemove} />
   </div>;
 };
 

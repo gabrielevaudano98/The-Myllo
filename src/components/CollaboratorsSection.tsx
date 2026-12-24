@@ -1,20 +1,21 @@
 import React, { useState } from 'react';
 import { Copy, Mail, MessageCircle, UserPlus } from 'lucide-react';
-import { Button, Dialog, InlineStatus, Menu, TextField, type MenuItem } from '../../components/ui';
+import { Button, Card, Dialog, InlineStatus, Menu, TextField, type MenuItem } from '../../components/ui';
 import {
-  canInvite, canLeave, memberActions, memberName, ROLE_LABEL, sectionMode,
-  type InviteView, type MemberRole, type MemberView,
+  canInvite, canLeave, memberActions, memberName, ROLE_ABILITIES, ROLE_LABEL,
+  type InviteAvailability, type InviteView, type MemberRole, type MembersStatus, type MemberView,
 } from '../domain/members';
 import '../styles/collaborators.css';
 
 export type ShareChannel = 'whatsapp' | 'copy' | 'email';
 
 export interface CollaboratorsSectionProps {
-  /** false = invitations are off (server flag or minimum version). */
-  available: boolean;
+  status: MembersStatus;
+  /** Server flag and minimum version. */
+  inviting: InviteAvailability;
   myRole: MemberRole;
   companyName: string;
-  /** null = not available (server without 0004, or not read yet): nothing is rendered. */
+  /** null = not read yet, or not readable: `status` says which. */
   members: MemberView[] | null;
   invites: InviteView[];
   onCreateInvite: (label: string) => Promise<{ url: string } | { error: string }>;
@@ -24,6 +25,7 @@ export interface CollaboratorsSectionProps {
   onRemoveMember: (userId: string) => Promise<void>;
   onChangeRole: (userId: string, role: MemberRole) => Promise<void>;
   onLeave?: () => Promise<void>;
+  onRetry: () => void;
 }
 
 type Ask =
@@ -37,15 +39,28 @@ const day = (iso: string) => {
 };
 const message = (error: unknown) => error instanceof Error ? error.message : 'Operazione non riuscita. Riprova tra poco.';
 
+const STEPS = [
+  'Crei un link di invito, senza scegliere password per nessuno.',
+  'Lo mandi con WhatsApp, email o come preferisci. Vale 7 giorni, per una persona.',
+  'Chi lo apre accede a Myllo e trova i tuoi clienti e preventivi.',
+];
+
+/** Content of the page «Collaboratori» (#55, #209): people, pending invitations, roles. */
 export function CollaboratorsSection(props: CollaboratorsSectionProps) {
-  const { available, myRole, companyName, members, invites } = props;
+  const { status, inviting: availability, myRole, companyName, members, invites } = props;
   const [inviting, setInviting] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
-  const mode = sectionMode({ available, myRole, members, invites });
-  if (mode === 'hidden' || !members) return null;
+  if (!members) return (
+    <Card>
+      {status === 'failed'
+        ? <InlineStatus tone="warning" title="Non riesco a leggere i collaboratori" action={<Button variant="outline" onClick={props.onRetry}>Riprova</Button>}>Serve la connessione a Internet.</InlineStatus>
+        : status === 'unavailable' ? <InlineStatus tone="info">Questa funzione non è ancora disponibile per il tuo account.</InlineStatus>
+        : <InlineStatus tone="info" quiet live="polite">Carico i collaboratori…</InlineStatus>}
+    </Card>
+  );
 
   const run = async (key: string, action: () => Promise<void>) => {
     setBusy(key);
@@ -55,10 +70,9 @@ export function CollaboratorsSection(props: CollaboratorsSectionProps) {
     finally { setBusy(''); }
   };
   const open = (next: Ask) => { setError(''); setAsk(next); };
-  const inviteButton = canInvite(available, myRole) && (
-    <Button variant="outline" iconStart={<UserPlus size={18} aria-hidden="true" />} onClick={() => setInviting(true)}>
-      {mode === 'entry' ? 'Invita' : 'Invita un collaboratore'}
-    </Button>
+  const alone = members.length < 2;
+  const inviteButton = canInvite(availability, myRole) && (
+    <Button iconStart={<UserPlus size={18} aria-hidden="true" />} onClick={() => setInviting(true)}>Invita un collaboratore</Button>
   );
 
   const items = (member: MemberView): MenuItem[] => {
@@ -88,52 +102,61 @@ export function CollaboratorsSection(props: CollaboratorsSectionProps) {
   };
 
   return (
-    <section className="collaborators" aria-labelledby="collaborators-title">
-      {mode === 'entry' ? (
-        <div className="collaborators__entry">
-          <h3 id="collaborators-title">Lavori con altre persone? Invita un collaboratore</h3>
-          {inviteButton}
-        </div>
-      ) : (
-        <>
-          <h3 id="collaborators-title">Collaboratori</h3>
-          <ul className="collaborators__list">
-            {members.map(member => {
-              const actions = items(member);
-              return (
-                <li key={member.userId}>
-                  <span className="collaborators__who">
-                    <strong>{memberName(member)}{member.isMe && member.displayName ? ' (tu)' : ''}</strong>
-                    <span>{ROLE_LABEL[member.role]}</span>
-                  </span>
-                  {actions.length > 0 && <Menu label={`Azioni per ${memberName(member)}`} items={actions} />}
-                </li>
-              );
-            })}
+    <div className="collaborators">
+      <Card title={alone ? 'Per ora lavori solo tu' : `${members.length} persone`} actions={inviteButton || undefined}>
+        <ul className="collaborators__list" aria-label="Persone">
+          {members.map(member => {
+            const actions = items(member);
+            return (
+              <li key={member.userId}>
+                <span className="collaborators__who">
+                  <strong>{memberName(member)}{member.isMe && member.displayName ? ' (tu)' : ''}</strong>
+                  <span>{ROLE_LABEL[member.role]}</span>
+                </span>
+                {actions.length > 0 && <Menu label={`Azioni per ${memberName(member)}`} items={actions} />}
+              </li>
+            );
+          })}
+        </ul>
+        {!inviteButton && (
+          <p className="collaborators__hint">{myRole !== 'owner' ? 'Solo il Titolare può invitare altre persone.'
+            : availability === 'update-required' ? 'Per invitare qualcuno aggiorna Myllo all’ultima versione.' : 'Gli inviti non sono attivi in questo momento.'}</p>
+        )}
+        {error && !ask && <InlineStatus tone="danger">{error}</InlineStatus>}
+      </Card>
+
+      {invites.length > 0 && myRole === 'owner' && (
+        <Card title="Inviti in attesa" description="Se il link è andato perso, revocalo e creane uno nuovo.">
+          <ul className="collaborators__list" aria-label="Inviti in attesa">
+            {invites.map(invite => (
+              <li key={invite.id}>
+                <span className="collaborators__who">
+                  <strong>{invite.label || 'Invito senza nome'}</strong>
+                  <span>Scade il {day(invite.expiresAt)}</span>
+                </span>
+                <Button variant="ghost" loading={busy === invite.id} aria-label={`Revoca l’invito ${invite.label || 'senza nome'}`}
+                  onClick={() => void run(invite.id, () => props.onRevokeInvite(invite.id))}>Revoca</Button>
+              </li>
+            ))}
           </ul>
-          {invites.length > 0 && myRole === 'owner' && (
-            <>
-              <h4>Inviti in attesa</h4>
-              <ul className="collaborators__list">
-                {invites.map(invite => (
-                  <li key={invite.id}>
-                    <span className="collaborators__who">
-                      <strong>{invite.label || 'Invito senza nome'}</strong>
-                      <span>Scade il {day(invite.expiresAt)}</span>
-                    </span>
-                    <Button variant="ghost" loading={busy === invite.id} aria-label={`Revoca l’invito ${invite.label || 'senza nome'}`}
-                      onClick={() => void run(invite.id, () => props.onRevokeInvite(invite.id))}>Revoca</Button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {error && !ask && <InlineStatus tone="danger">{error}</InlineStatus>}
-          <div className="collaborators__actions">
-            {inviteButton}
-            {props.onLeave && canLeave(members) && <Button variant="danger" onClick={() => open({ kind: 'leave' })}>Esci dall’impresa</Button>}
-          </div>
-        </>
+        </Card>
+      )}
+
+      {alone && inviteButton && !invites.length && (
+        <Card title="Come funziona l’invito">
+          <ol className="collaborators__steps">{STEPS.map(step => <li key={step}>{step}</li>)}</ol>
+        </Card>
+      )}
+
+      <Card title="Cosa può fare ogni persona">
+        <dl className="collaborators__roles">
+          {(['owner', 'member'] as const).map(role => <div key={role}><dt>{ROLE_LABEL[role]}</dt><dd>{ROLE_ABILITIES[role]}</dd></div>)}
+        </dl>
+      </Card>
+
+      {props.onLeave && canLeave(members) && (
+        <Card title="Lasciare l’impresa" description="Non vedrai più i suoi clienti e preventivi."
+          actions={<Button variant="danger" onClick={() => open({ kind: 'leave' })}>Esci dall’impresa</Button>} />
       )}
 
       {inviting && <InviteDialog onClose={() => setInviting(false)} onCreate={props.onCreateInvite} onShare={props.onShareInvite} />}
@@ -148,7 +171,7 @@ export function CollaboratorsSection(props: CollaboratorsSectionProps) {
           {error ? <InlineStatus tone="danger">{error}</InlineStatus> : null}
         </Dialog>
       )}
-    </section>
+    </div>
   );
 }
 

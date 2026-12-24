@@ -1,13 +1,14 @@
 /* «Collaboratori», «Cambia impresa» and the invitation screen (#55). Design tokens only. */
-.collaborators { display: grid; gap: var(--space-3, 12px); }
-.collaborators h3, .collaborators h4 { margin: 0; font-size: 1rem; font-weight: 600; }
-.collaborators__entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.collaborators__entry h3 { font-weight: 400; }
+.collaborators { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
 .collaborators__list { display: grid; margin: 0; padding: 0; list-style: none; }
 .collaborators__list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; border-top: 1px solid var(--color-line); }
+.collaborators__list li:first-child { border-top: 0; }
 .collaborators__who { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .collaborators__who span, .collaborators__hint { color: var(--color-ink-muted); font-size: 0.875rem; }
-.collaborators__actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.collaborators__steps { display: grid; gap: var(--space-2); margin: 0; padding-inline-start: var(--space-5); list-style: decimal; }
+.collaborators__roles { display: grid; gap: var(--space-4); margin: 0; }
+.collaborators__roles dt { font-weight: var(--weight-semibold); }
+.collaborators__roles dd { margin: 0; color: var(--color-ink-muted); }
 .collaborators__form { display: grid; gap: 16px; }
 .collaborators__form p { margin: 0; }
 .collaborators__share { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }

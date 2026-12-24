@@ -5,6 +5,7 @@ import { ModulesSettingsSection } from '../components/ModulesSettingsSection';
 import { ConfirmationModal } from '../components/ConfirmationModal';
 import { CompanySettings } from '../../types';
 import { saveFeedback, type SaveOutcome, type SettingsCommand } from '../domain/settingsSave';
+import { useRole } from '../hooks/useRole';
 import '../styles/settings.css';
 
 interface Props {
@@ -21,6 +22,8 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const hasChanges = JSON.stringify(localModules) !== JSON.stringify(savedModules);
+  const { role } = useRole();
+  const readOnly = role !== null && role !== 'owner'; // a Collaboratore uses the modules, the Titolare changes them (#55)
   const locked = saving || editing;
   useEffect(() => {
     if (!hasChanges && !editing && !saving) return;
@@ -44,12 +47,12 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
       if (!hasChanges && !editing) onBack();
       else setConfirmLeave(true);
     }} />
-    <h1>Moduli riutilizzabili</h1>
-    <ModulesSettingsSection savedModules={localModules} onChange={modules => { setFeedback(null); setLocalModules(modules); }} onEditingChange={setEditing} disabled={saving}/>
-    <div className="settings-save">
+    <h1>Testi pronti</h1>
+    <ModulesSettingsSection savedModules={localModules} onChange={modules => { setFeedback(null); setLocalModules(modules); }} onEditingChange={setEditing} disabled={saving || readOnly}/>
+    {readOnly ? <InlineStatus tone="info">Puoi usare questi testi nei preventivi. Li cambia solo il Titolare dell’impresa.</InlineStatus> : <div className="settings-save">
       <div className="settings-save__status">
         {feedback?.tone === 'error' ? <InlineStatus tone="danger" title="Non salvato">{feedback.message}</InlineStatus>
-          : editing ? <InlineStatus tone="warning" quiet>Conferma o annulla il modulo prima di salvare.</InlineStatus>
+          : editing ? <InlineStatus tone="warning" quiet>Conferma o annulla il testo prima di salvare.</InlineStatus>
           : hasChanges ? <InlineStatus tone="warning" quiet>Modifiche non salvate</InlineStatus>
           : feedback?.tone === 'success' ? <InlineStatus tone="success" quiet>{feedback.message}</InlineStatus> : null}
       </div>
@@ -57,9 +60,9 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
         <Button variant="ghost" disabled={!hasChanges || locked} onClick={() => setLocalModules(savedModules)}>Annulla modifiche</Button>
         <Button loading={saving} disabled={!hasChanges || locked} onClick={() => void handleSave()}>{saving ? 'Salvataggio…' : 'Salva modifiche'}</Button>
       </div>
-    </div>
+    </div>}
     <ConfirmationModal isOpen={confirmLeave} title="Uscire senza salvare?"
-      message="Le modifiche ai moduli non salvate andranno perse." confirmLabel="Esci senza salvare" isDanger
+      message="Le modifiche ai testi non salvate andranno perse." confirmLabel="Esci senza salvare" isDanger
       onCancel={() => setConfirmLeave(false)} onConfirm={() => { setConfirmLeave(false); onBack(); }} />
   </div>;
 };
