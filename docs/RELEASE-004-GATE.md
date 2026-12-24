@@ -27,7 +27,7 @@ Il gate 0.0.4 si apre solo se:
 |---|---|---|
 | Suite automatica completa (`automated-suite`) | da fare | CI verde solo su 5db83b2; `main` (912638a, PR #201–#204) e i rami successivi non hanno ancora una CI verde |
 | Scenari ICP nel browser (`e2e-icp-scenarios`) | superato | tests/browser/e2e-004-mount.spec.ts @ ffe87f3 (provider simulati; parti su dispositivi in devices-staging) |
-| Migrazioni 0004–0015 in locale (`migrations-local`) | superato | npm run test:migrations ALL OK con 0004–0013 e 0015, 24/12 |
+| Migrazioni 0004–0016 in locale (`migrations-local`) | superato | npm run test:migrations ALL OK con 0004–0013, 0015 e 0016 @ dbe9ca8, 24/12 |
 | Matrice build e rollback (`build-rollback-matrix`) | superato | tests/compat-004 21/21 @ ffe87f3 |
 | Revisione di sicurezza (`security-review`) | superato | docs/SECURITY-REVIEW-004.md, tests/security-004, database/tests/security_004_*.sql @ ffe87f3; aperto A-01 (rate limit WAF), A-08 (verifica su Neon) |
 | Note di rilascio (`release-notes`) | superato | docs/RELEASE-NOTES-0.0.4.md, aggiornate al 24/12 |
@@ -74,7 +74,7 @@ Restano «da fare»: CI verde sul commit da rilasciare (`automated-suite`, #68 C
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 Nuovo da modello e duplicazione; nessun dato del cliente copiato; moduli compatibili | superato | tests/templates.test.mjs, tests/browser/e2e-004-mount.spec.ts @ ffe87f3 |
-| C2 Modelli preimpostati per mestiere | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
+| C2 Modelli preimpostati per mestiere | superato | tests/sites-004.test.mjs, tests/browser/template-starters.spec.ts @ dbe9ca8 (riportato nella 0.0.4 da Gabriele il 24/12) |
 | C3 Modelli attivi in produzione (migrazione 0007) | superato | produzione, 22/12 20:06–20:12 UTC ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) «Produzione») |
 
 ### #55 Impresa e ruoli
@@ -140,14 +140,15 @@ Restano «da fare»: CI verde sul commit da rilasciare (`automated-suite`, #68 C
 | C1 Accesso tra imprese negato; formato e dimensione; rete interrotta; nessuna foto locale persa; PDF | superato | tests/attachments-api.test.mjs, tests/attachments-queue.test.mjs, tests/attachments-migration.test.mjs, tests/browser/attachments.spec.ts @ ffe87f3 |
 | C2 Bucket privato, CORS, credenziali e prova di sincronizzazione tra due dispositivi | attende il proprietario | storage foto attivo in produzione; manca la prova tra due dispositivi reali |
 | C3 Cancellazione dei file eliminati dal server | superato | tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql @ 87f701e (storage simulato; in produzione servono le variabili; migrazione 0012 applicata) |
-| C4 Planimetrie PDF e galleria prima/dopo | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
+| C4 Galleria prima/dopo e pagina nel PDF | da fare | galleria, segni e dati della pagina PDF @ dbe9ca8 (tests/sites-004.test.mjs, tests/browser/before-after.spec.ts); manca il disegno della pagina in pdfService (thread PDF) e il selettore nella foto della stanza (thread editor) |
+| C5 Planimetrie PDF | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026 (il 24/12 è rientrata solo la galleria) |
 
 ### #62 Luogo dei lavori
 
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 Indirizzo del lavoro nel preventivo, nel PDF e in Mappe, disponibile offline | superato | tests/work-site.test.mjs, database/tests/0005_work_site.sql @ ffe87f3 |
-| C2 Scheda cantiere, più cantieri per cliente, permessi e archiviazione | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
+| C2 Scheda cantiere, più cantieri per cliente, permessi e archiviazione | attende il proprietario | fatto @ dbe9ca8: migrazione 0016 (database/tests/0016_work_sites.sql, test:migrations ALL OK), tests/sites-004.test.mjs, tests/browser/work-sites.spec.ts; serve applicare la 0016 su Neon; sezione «Cantieri» in scheda cliente e scelta del cantiere nel preventivo da montare nei rispettivi thread |
 
 ### #63 Privacy e backup
 
@@ -181,7 +182,7 @@ Restano «da fare»: CI verde sul commit da rilasciare (`automated-suite`, #68 C
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 Tre numeri calcolati su fixture, apribili, stato senza dati leggibile | superato | tests/commercial-stats.test.mjs, tests/browser/home-todo.spec.ts @ ffe87f3 |
-| C2 Pagina Andamento, conversione, filtri per periodo | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
+| C2 Pagina Andamento, conversione, filtri per periodo | superato | tests/sites-004.test.mjs, tests/browser/andamento.spec.ts @ dbe9ca8 (route #/andamento, solo Titolare; link dalla Home da montare) |
 
 ### #67 Etichette inglesi
 

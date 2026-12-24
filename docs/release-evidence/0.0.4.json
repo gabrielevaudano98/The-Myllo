@@ -21,7 +21,7 @@
       "id": "migrations-local",
       "kind": "automated",
       "status": "passed",
-      "evidence": "npm run test:migrations ALL OK con 0004–0013 e 0015 su local/d1 (base main 912638a + PR #210, non ancora in main)",
+      "evidence": "npm run test:migrations ALL OK con 0004–0013, 0015 e 0016 su local/d2 @ dbe9ca8 (base local/d1)",
       "date": "2026-12-24"
     },
     {
@@ -185,10 +185,10 @@
         {
           "id": "C2",
           "text": "Modelli preimpostati per mestiere",
-          "status": "deferred",
-          "deferredTo": "0.0.5",
-          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
-          "date": "2026-12-21"
+          "status": "passed",
+          "evidence": "tests/sites-004.test.mjs, tests/browser/template-starters.spec.ts @ dbe9ca8 (usa la tabella 0007 già in produzione)",
+          "date": "2026-12-24",
+          "note": "riportato nella 0.0.4 da Gabriele il 24/12/2026 («le più utili subito»)"
         },
         {
           "id": "C3",
@@ -442,10 +442,17 @@
         },
         {
           "id": "C4",
-          "text": "Planimetrie PDF e galleria prima/dopo",
+          "text": "Galleria prima/dopo e pagina nel PDF",
+          "status": "planned",
+          "evidence": "galleria, segni prima/dopo e dati della pagina PDF (beforeAfterPdfPage): tests/sites-004.test.mjs, tests/browser/before-after.spec.ts @ dbe9ca8",
+          "note": "manca il disegno della pagina in src/services/pdfService.ts (thread PDF) e il selettore nella foto della stanza (thread editor); riportato nella 0.0.4 da Gabriele il 24/12/2026"
+        },
+        {
+          "id": "C5",
+          "text": "Planimetrie PDF",
           "status": "deferred",
           "deferredTo": "0.0.5",
-          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
+          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto (il 24/12 è rientrata solo la galleria prima/dopo)",
           "date": "2026-12-21"
         }
       ]
@@ -463,10 +470,11 @@
         {
           "id": "C2",
           "text": "Scheda cantiere, più cantieri per cliente, permessi e archiviazione",
-          "status": "deferred",
-          "deferredTo": "0.0.5",
-          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
-          "date": "2026-12-21"
+          "status": "pending-owner",
+          "owner": "migrazione 0016 su Neon",
+          "evidence": "database/migrations/0016_work_sites.sql, database/tests/0016_work_sites.sql, tests/sites-004.test.mjs, tests/browser/work-sites.spec.ts @ dbe9ca8; npm run test:migrations ALL OK con 0016",
+          "date": "2026-12-24",
+          "note": "riportato nella 0.0.4 da Gabriele il 24/12/2026; sezione «Cantieri» in scheda cliente e scelta del cantiere nei dettagli del preventivo da montare nei rispettivi thread"
         }
       ]
     },
@@ -582,10 +590,10 @@
         {
           "id": "C2",
           "text": "Pagina Andamento, conversione, filtri per periodo",
-          "status": "deferred",
-          "deferredTo": "0.0.5",
-          "decision": "decisione di Gabriele del 21/12/2026: perimetro ridotto",
-          "date": "2026-12-21"
+          "status": "passed",
+          "evidence": "tests/sites-004.test.mjs, tests/browser/andamento.spec.ts @ dbe9ca8 (dati commerciali già sul dispositivo, nessuna migrazione)",
+          "date": "2026-12-24",
+          "note": "riportato nella 0.0.4 da Gabriele il 24/12/2026; voce «Vedi andamento» in Home da montare nel thread della Home"
         }
       ]
     },
