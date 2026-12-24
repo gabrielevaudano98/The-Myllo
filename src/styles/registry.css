@@ -12,9 +12,11 @@
 }
 .archive__title:focus { outline: none; }
 .archive__cta { flex: none; }
+.archive__actions { display: flex; align-items: center; gap: var(--space-2); }
 @media (max-width: 599px) {
   .archive__head { align-items: stretch; flex-direction: column; gap: var(--space-4); }
   .archive__cta { inline-size: 100%; }
+  .archive__actions > .archive__cta { flex: 1; inline-size: auto; }
 }
 
 /* ---------- Toolbar: search, filters, sort ---------- */

@@ -82,14 +82,15 @@ test('a missing title never stops the work: it is asked before sending, in its o
 test('title, site and contacts are changed in place from the summary row', async ({ page }) => {
   await page.goto('/tests/visual/quote.html');
   const row = page.locator('.quote-job');
-  await expect(row).toContainText('Restauro pareti e porte · Cliente Sintetico');
+  // Title and client are in the header: the row adds the place only.
+  await expect(row).toContainText('Via di prova 1, 10100 Torino (TO)');
   await expect(page.locator('#quote-subject')).toHaveCount(0);
   await row.getByRole('button', { name: 'Modifica i dati del lavoro' }).click();
   await page.getByRole('textbox', { name: 'Titolo del lavoro' }).fill('Restauro scala');
   await expect(page.getByRole('button', { name: /Aggiungi luogo/ })).toBeVisible();
   await noHorizontalOverflow(page);
   await page.getByRole('button', { name: 'Fine', exact: true }).click();
-  await expect(row).toContainText('Restauro scala');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Restauro scala');
   await expect(row.getByRole('button', { name: 'Modifica i dati del lavoro' })).toBeFocused();
 });
 

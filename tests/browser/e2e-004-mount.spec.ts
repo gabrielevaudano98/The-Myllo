@@ -214,7 +214,7 @@ test('8 · «Duplica stanza» dall’elenco e «Salva come modello» dal menu', 
   await page.getByRole('menuitem', { name: 'Duplica stanza' }).click();
   await expect.poll(async () => (await storedRooms(page)).map(room => room.name)).toEqual(['Cucina', 'Cucina 2']);
 
-  await page.getByRole('button', { name: 'Altre azioni' }).click();
+  await page.getByRole('button', { name: 'Altre azioni', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Salva come modello' }).click();
   const dialog = page.getByRole('dialog', { name: 'Salva come modello' });
   await expect(dialog).toContainText('Cliente, numero, data e foto non vengono copiati.');

@@ -206,10 +206,10 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
           const unit = UNIT_SHORT[item.billing];
           return <div className={`quote-work-item ${open ? 'is-open' : ''}`} key={item.id}>
             <button type="button" className="quote-work-toggle" id={`${rowId}-summary`}
-              aria-label={`${open ? 'Comprimi' : 'Modifica'} ${rowName}: ${name}, importo ${amount}`}
               aria-expanded={open} aria-controls={`${rowId}-details`}
               ref={node => { if (node) summaries.current.set(item.id, node); else summaries.current.delete(item.id); }}
               onClick={() => open ? collapse(item.id) : setExpandedId(item.id)}>
+              <span className="sr-only">{open ? 'Comprimi' : 'Modifica'} {rowName}: </span>
               <span className="quote-work-name">
                 <strong className={item.name?.trim() ? '' : 'is-placeholder'}>{name}</strong>
                 {/* Context and formula share one line on phones: three rows stay compact (#43). */}
@@ -223,7 +223,7 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
               </span>
               <span className="quote-work-comparison quote-work-quantity">{formatQty(item.qty ?? 1)} {unit}</span>
               <span className="quote-work-comparison quote-work-price">{money(item.price || 0)}/{unit}</span>
-              <strong className="quote-work-total">{amount}</strong>
+              <strong className="quote-work-total"><span className="sr-only">, importo </span>{amount}</strong>
               <ChevronDown size={18} className="quote-work-chevron" aria-hidden />
             </button>
             <fieldset className="quote-work-details" id={`${rowId}-details`} hidden={!open}>

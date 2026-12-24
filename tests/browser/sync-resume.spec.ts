@@ -234,7 +234,7 @@ test('#74 a quote numbered by another tab\u2019s replay shows the same number in
   await seedArchive(context);
   await openWorkspace(page);
   await openQuote(page);
-  await expect(page.getByRole('heading', { name: 'Preventivo #FIXTUR', exact: true })).toBeVisible();
+  await expect(page.locator('.quote-editor-subject').filter({ hasText: 'Preventivo #FIXTUR' })).toBeVisible();
   const other = await context.newPage();
   await openWorkspace(other);
   // Only the second tab comes back online and replays the creation.

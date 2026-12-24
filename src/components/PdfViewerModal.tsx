@@ -28,6 +28,8 @@ interface PdfViewerModalProps {
   onRetry?: () => void;
   /** Opened from the email channel: sending is the main action, downloading the second one. */
   sendFirst?: boolean;
+  /** The PDF was saved or handed to another app: the caller may ask whether it was sent. */
+  onExported?: () => void;
   /** «Opzioni PDF»: language, details and photos of this document. */
   onChangeOptions?: () => void;
   /** «Cambia aspetto»: look of the PDF, in Settings. Hidden until the caller provides the route. */
@@ -66,6 +68,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   generationError,
   onRetry,
   sendFirst = false,
+  onExported,
   onChangeOptions,
   onChangeAppearance,
 }) => {
@@ -153,7 +156,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
 
   const handleDownload = () => {
     if (!pdfDoc) return;
-    try { pdfDoc.save(fileName); setError(''); } catch { setError('Impossibile scaricare il PDF. Riprova.'); }
+    try { pdfDoc.save(fileName); setError(''); onExported?.(); } catch { setError('Impossibile scaricare il PDF. Riprova.'); }
   };
 
   // Opens the PDF in a new tab. A blocked popup (null) is reported, never silent.
@@ -173,6 +176,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
       const file = new File([blob], fileName, { type: 'application/pdf' });
       await (navigator as ShareNavigator).share({ files: [file], title: fileName.replace(/\.pdf$/i, '') } as ShareData);
       setNotice('');
+      onExported?.();
     } catch (cause) {
       // Closing the share sheet is a choice, not an error.
       if (!(cause instanceof DOMException && cause.name === 'AbortError')) setNotice('Non riesco ad aprire la condivisione. Usa Scarica PDF e allega il file.');

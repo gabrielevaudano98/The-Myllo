@@ -45,7 +45,7 @@ export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onDup
   return (
     <div className="quote-stack">
       <section className="rooms measure-ui" aria-labelledby="rooms-title">
-        <h3 id="rooms-title" className="rooms__title">Stanze</h3>
+        <h3 id="rooms-title" className="sr-only">Stanze</h3>
         {quote.rooms.length === 0 ? <div className="rooms__empty">
           <p>Misura la prima stanza: superficie e prezzo si calcolano da soli.</p>
           {add}

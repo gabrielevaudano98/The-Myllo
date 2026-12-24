@@ -30,7 +30,7 @@ export function jobPlace(quote: Quote, client: ClientInfo): string {
   return (site && addressLine(site)) || clientPlace(client);
 }
 
-/** Title, place and client on top of the work step (#134): one line, edited in place, always autosaved. */
+/** Place of the work (and the title, while missing) on top of the work step (#134): one line, edited in place, always autosaved. */
 export function QuoteJobDetails(props: Props) {
   const { quote, client, open, onOpenChange } = props;
   if (open) return <JobForm {...props} />;
@@ -39,8 +39,9 @@ export function QuoteJobDetails(props: Props) {
   return (
     <div className="quote-job">
       <p className="quote-job__line">
-        {subject ? <strong>{subject}</strong> : <span className="quote-job__missing">Titolo da scrivere</span>}
-        {' · '}{client.name}{place && <>{' · '}{place}</>}
+        {/* Title and client are already in the header: here only what is missing there. */}
+        {!subject && <span className="quote-job__missing">Titolo da scrivere</span>}
+        {!subject && ' · '}{place || 'Indirizzo del lavoro non indicato'}
       </p>
       <Button id="quote-job-edit" variant="ghost" iconStart={<Pencil size={16} aria-hidden />} aria-expanded={false} onClick={() => onOpenChange(true)}>
         Modifica<span className="sr-only"> i dati del lavoro</span>

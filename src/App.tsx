@@ -13,6 +13,7 @@ import AppLayout from './components/AppLayout';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { InlineStatus, Skeleton, Button } from '../components/ui';
 import { useAuth } from './hooks/useAuth';
+import { useRole } from './hooks/useRole';
 import { useClientData } from './hooks/useClientData';
 import { useQuoteDetail } from './hooks/useQuoteDetail';
 import { isQuoteShell } from './domain/quoteIndex';
@@ -93,6 +94,7 @@ const linkGoogle = () => new URLSearchParams(location.search).get('auth') === 'l
 const ARCHIVE_ROUTES = new Set<Route['name']>(['home', 'clients', 'quotes']);
 
 const Workspace: React.FC = () => {
+  const { isOwner } = useRole();
   useMobileEnhancements();
 
   const { isAuthenticated, isLoading: isAuthLoading, userId } = useAuth();
@@ -407,6 +409,7 @@ const Workspace: React.FC = () => {
           sortOption={sortOption}
           setSortOption={changeSort}
           onCreateClient={() => navigate({ name: 'client-new' })}
+          onImportClients={isOwner ? () => navigate({ name: 'import-export' }) : undefined}
           onOpenClient={openClient}
           onDeleteClient={requestDeleteClient}
         />;

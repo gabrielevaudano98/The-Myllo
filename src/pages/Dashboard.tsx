@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FilePlus2, Mail, MessageCircle, Phone, Plus, SearchX, Trash2, Users } from 'lucide-react';
-import { Button, EmptyState, type MenuItem } from '../../components/ui';
+import { FilePlus2, FileUp, Mail, MessageCircle, Phone, Plus, SearchX, Trash2, Users } from 'lucide-react';
+import { Button, EmptyState, Menu, type MenuItem } from '../../components/ui';
 import type { Client, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { ArchiveList, ArchiveRow, ArchiveSearch, CompactSelect, FilterChips } from '../components/ArchiveRow';
 import { NewQuoteDialog, type NewQuoteTarget } from '../components/NewQuoteDialog';
@@ -31,6 +31,8 @@ interface DashboardProps extends CommercialOverrides {
   sortOption: string;
   setSortOption: (v: Sort) => void;
   onCreateClient: () => void;
+  /** Import from a file; absent for those who cannot (only the Titolare can). */
+  onImportClients?: () => void;
   onOpenClient: (clientId: string) => void;
   onDeleteClient: (clientId: string) => void;
   onDeleteQuote?: (clientId: string, quoteId: string) => void;
@@ -97,7 +99,7 @@ export const Dashboard: React.FC<DashboardProps> = props => {
 /** Client archive (#38): search, persistent sort, rows with contacts in a menu, distinct empty and no-results states. */
 const ClientArchive: React.FC<DashboardProps> = ({
   filteredClients, clients, searchTerm, setSearchTerm, sortOption, setSortOption,
-  onCreateClient, onOpenClient, onDeleteClient, onCreateQuote, preferenceScope, commercial,
+  onCreateClient, onImportClients, onOpenClient, onDeleteClient, onCreateQuote, preferenceScope, commercial,
 }) => {
   const [quoteFor, setQuoteFor] = useState<{ id: string; name: string } | null>(null);
   const viewKey = `${preferenceScope || 'anon'}:clients`;
@@ -153,13 +155,17 @@ const ClientArchive: React.FC<DashboardProps> = ({
     <section className="archive" aria-labelledby="clients-archive-title">
       <header className="archive__head">
         <h1 id="clients-archive-title" className="archive__title">Clienti</h1>
-        {!empty && <Button id="new-client-action" size="lg" className="archive__cta" iconStart={<Plus aria-hidden="true" size={20} />} onClick={onCreateClient}>Nuovo cliente</Button>}
+        {!empty && <div className="archive__actions">
+          <Button id="new-client-action" size="lg" className="archive__cta" iconStart={<Plus aria-hidden="true" size={20} />} onClick={onCreateClient}>Nuovo cliente</Button>
+          {onImportClients && <Menu label="Altre azioni sui clienti" items={[{ id: 'import', label: 'Importa clienti', icon: <FileUp size={18} />, onSelect: onImportClients }]} />}
+        </div>}
       </header>
 
       {empty ? (
         <EmptyState icon={<Users size={28} />} title="Nessun cliente ancora"
           description="Qui trovi le persone e le aziende per cui prepari i preventivi, con i loro contatti."
-          action={<Button id="new-client-action" iconStart={<Plus aria-hidden="true" size={18} />} onClick={onCreateClient}>Aggiungi il primo cliente</Button>} />
+          action={<Button id="new-client-action" iconStart={<Plus aria-hidden="true" size={18} />} onClick={onCreateClient}>Aggiungi il primo cliente</Button>}
+          secondaryAction={onImportClients && <Button variant="outline" iconStart={<FileUp aria-hidden="true" size={18} />} onClick={onImportClients}>Importa clienti</Button>} />
       ) : <>
         <div className="archive__toolbar">
           <ArchiveSearch value={searchTerm} onChange={setSearchTerm} label="Cerca cliente, città, telefono, oggetto o numero preventivo"

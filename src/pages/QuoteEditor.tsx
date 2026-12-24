@@ -48,6 +48,7 @@ import { saveStatusView, type SaveState } from '../services/errors';
 import { useSession } from '../contexts/SessionContext';
 import { useQuoteCommerce } from '../hooks/useQuoteCommerce';
 import { useRole } from '../hooks/useRole';
+import { FollowUpDialog } from '../components/CommercialDialogs';
 import { useQuoteCatalog } from '../hooks/useQuoteCatalog';
 import { QuoteStatusChip } from '../components/QuoteStatusChip';
 import { QuoteRevisions, RevisionEditNotice } from '../components/QuoteRevisions';
@@ -254,7 +255,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
         ...run.options, translationCache: translationCache.current, imageOptimization: { maxDimension: tier.maxDimension, quality: tier.quality },
       } as never);
       return { doc, imageCount: getEmbeddedPdfImageCount(doc) };
-    } }, { prepare: commerce.prepareEmail, onAccepted: id => void commerce.markEmailSent(id) });
+    } }, { prepare: commerce.prepareEmail, onAccepted: id => void commerce.markEmailSent(id).then(() => { if (commerce.followUpAvailable) setReminding(true); }) });
 
   const history = useRef<HistoryState<EditSnapshot>>(emptyHistory());
   const historyQuoteId = useRef(selectedQuote.id);
@@ -288,6 +289,10 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   }, [selectedQuote]);
 
   const [pdfVersion, setPdfVersion] = useState<number | null>(null);
+  // The PDF left the app (saved or shared): step 3 asks whether the client has it.
+  const [exported, setExported] = useState(false);
+  const [reminding, setReminding] = useState(false);
+  const previewedDoc = useRef<any | null>(null);
   // Customer link of the send in progress: reused until the user confirms it went out.
   const pendingLink = useRef<{ shareId: string; token: string; url: string } | null>(null);
   const shareBar = useRef<QuoteShareBarHandle>(null);
@@ -485,6 +490,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     window.addEventListener('online', schedule);
     return () => { disposed = true; clearTimeout(timer); window.removeEventListener('online', schedule); };
   }, []);
+
+  useEffect(() => { if (isPdfModalOpen && pdfDoc) previewedDoc.current = pdfDoc; }, [isPdfModalOpen, pdfDoc]);
 
   /** `preview: false` (WhatsApp share): the document is returned instead of opening the preview. */
   const handleGeneratePdf = async (selectedLang: string, options: PdfRunOptions, run: { preview?: boolean } = {}): Promise<any | null> => {
@@ -732,6 +739,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
    * what was chosen in «Opzioni PDF». The dialog opens by itself only when some photo cannot be printed,
    * because leaving it out needs the user's confirmation (#81).
    */
+  const pdfLanguage = () => pdfChoice.current?.lang ?? resolvePdfLanguage(localQuote.pdfLanguage, selectedClientInfo.pdfLanguage);
   const createPdf = async (purpose: 'preview' | 'download' | ShareChannel): Promise<any | null> => {
     if (!pdfAllowed()) return null;
     setPdfPurpose(purpose);
@@ -748,7 +756,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
         if (await hasUnprintablePhotos(resolved)) { optionsFromPreview.current = false; showPdfOptions(resolved); return null; }
       } finally { setCheckingPhotos(false); }
     }
-    return handleGeneratePdf(chosen?.lang ?? resolvePdfLanguage(localQuote.pdfLanguage, selectedClientInfo.pdfLanguage), options, { preview: purpose === 'preview' || purpose === 'email' });
+    return handleGeneratePdf(pdfLanguage(), options, { preview: purpose === 'preview' || purpose === 'email' });
   };
   const resolveLeave = (choice: 'save' | 'discard' | 'continue') => {
     const action = pendingLeave;
@@ -829,7 +837,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const downloadPdf = async () => {
     const doc = pdfCurrent && canFinalize ? pdfDoc : await createPdf('download');
     if (!doc) return;
-    try { doc.save(pdfFileName()); } catch { toast.error('Non riesco a scaricare il PDF. Riprova.'); }
+    try { doc.save(pdfFileName()); setExported(true); } catch { toast.error('Non riesco a scaricare il PDF. Riprova.'); }
   };
   const pdfFileName = () => `Preventivo_${localQuote.quoteNumber || localQuote.id.slice(0, 6)}.pdf`;
   const shareText = (url?: string) => url
@@ -845,6 +853,12 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       if (channel === 'copy') return await copyText(link.url) ? { kind: 'shared', needsConfirmation: confirm } : { kind: 'error', message: 'Non riesco a copiare il link: riprova.', retry: true };
       window.open(whatsappUrl(selectedClientInfo.phone, shareText(link.url)), '_blank', 'noopener,noreferrer');
       return { kind: 'shared', needsConfirmation: confirm };
+    }
+    // #67: a translated PDF is read once before it reaches the client.
+    if (pdfLanguage() !== 'it' && !(pdfCurrent && previewedDoc.current === pdfDoc)) {
+      toast('Il PDF è tradotto: controllalo, poi chiudi l’anteprima e invia.', { duration: 6000 });
+      openPreview();
+      return { kind: 'cancelled' };
     }
     // Without the customer area WhatsApp carries the PDF itself.
     const doc = pdfCurrent ? pdfDoc : await createPdf('whatsapp');
@@ -872,6 +886,24 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       toast.error('Non riesco a registrare l’invio. Riprova da «Invia».');
     }
   };
+  // #52: printed, handed over or sent from another app. Same revision and state as a send from here.
+  const canMarkSent = Boolean(commerce.view && (commerce.view.status === 'draft' || commerce.view.unsentChanges));
+  const markSent = (channel: 'manual' | 'pdf') => leaveModuleEditor(() => {
+    if (issues.errors.length) { show(3, 'quote-step-title'); toast('Prima sistema i punti indicati, poi segna il preventivo come inviato.'); return; }
+    if (!canFinalize) { toast('Attendi il salvataggio, poi riprova.'); return; }
+    setAsk({
+      title: 'L’hai già mandato al cliente?', danger: false, confirmLabel: 'Sì, segna come inviato',
+      message: 'Il preventivo passa a «Inviato» e Myllo conserva questa versione. Al cliente non parte nulla.',
+      run: () => void commerce.finalize(channel).then(() => {
+        setExported(false);
+        toast.success('Segnato come inviato');
+        if (commerce.followUpAvailable) setReminding(true);
+      }).catch(error => {
+        logger.error('quote.mark_sent_failed', { error });
+        toast.error('Non riesco a segnare il preventivo come inviato. Riprova.');
+      }),
+    });
+  });
   const hasPhone = Boolean(selectedClientInfo.phone?.trim());
   const hasEmail = isValidEmail(clientEmail);
   const shareBlocked = issues.errors.length ? { message: 'Per inviare sistema prima i punti qui sopra.' }
@@ -913,6 +945,9 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       <Button variant="outline" iconStart={<Download size={18} aria-hidden />} disabled={!isReady || pdfBusy} loading={pdfBusy && pdfPurpose === 'download'} onClick={() => void downloadPdf()}>Scarica PDF</Button>
       <Button variant="ghost" iconStart={<SlidersHorizontal size={18} aria-hidden />} disabled={!isReady || pdfBusy} onClick={() => openPdfOptions()}>Opzioni PDF</Button>
     </div>
+    {exported && canMarkSent && <InlineStatus tone="info" action={<Button variant="outline" onClick={() => markSent('pdf')}>Segna come inviato</Button>}>
+      Hai mandato il PDF al cliente?
+    </InlineStatus>}
     {linkSetup && <ClientLinkSetup missing={linkSetup} company={companySettings} workspaceId={workspaceId} isOwner={isOwner}
       online={commerce.online} onCompleteProfile={onCompleteProfile} onAgreementAccepted={commerce.agreementAccepted} />}
   </>;
@@ -962,6 +997,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
             // SLOT-004: quote-status
             status={<QuoteStatusChip view={commerce.view} disabled={!userId}
               onMark={(to, reason) => void commerce.transition(to === 'accepted' ? 'accept' : 'reject', reason).catch(() => toast.error('Questo cambio di stato non è possibile.'))}
+              onMarkSent={() => markSent('manual')}
+              onRemind={commerce.followUpAvailable ? () => setReminding(true) : undefined}
               onRenew={() => leaveModuleEditor(() => show(2, 'quote-validity'))}
               onArchive={archived => void commerce.transition(archived ? 'archive' : 'unarchive').catch(() => toast.error('Non riesco a cambiare la lista. Riprova.'))} />}>
             <RevisionEditNotice view={commerce.view} acceptedWhileEditing={commerce.view?.status === 'accepted' && commerce.view.unsentChanges} />
@@ -1074,7 +1111,10 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       <ConfirmationModal isOpen={ask !== null} title={ask?.title ?? ''} message={ask?.message ?? ''} confirmLabel={ask?.confirmLabel} isDanger={ask?.danger}
         onCancel={() => setAsk(null)} onConfirm={() => { const run = ask?.run; setAsk(null); run?.(); }} />
       <LanguageSelectModal key={localQuote.id} quote={photoQuote ?? localQuote} website={companySettings.website} isOpen={isLangModalOpen && canFinalize} onClose={closePdfOptions} onConfirm={confirmPdfOptions} initialShowImages={localQuote.showImages} initialLanguage={resolvePdfLanguage(localQuote.pdfLanguage, selectedClientInfo.pdfLanguage)} />
-      <PdfViewerModal qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? clientEmail} onSaveEmail={onUpdateClient ? saveClientEmail : undefined}
+      <FollowUpDialog target={reminding ? { quoteId: localQuote.id, clientName: selectedClientInfo.name, title: localQuote.subject?.trim() || 'Lavoro senza titolo' } : null}
+        onClose={() => setReminding(false)}
+        onPick={(_, on) => void commerce.remindOn(on).then(() => toast.success('Promemoria salvato')).catch(() => toast.error('Promemoria non salvato. Riprova.'))} />
+      <PdfViewerModal onExported={() => setExported(true)} qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? clientEmail} onSaveEmail={onUpdateClient ? saveClientEmail : undefined}
         onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}
         isSending={isSendingEmail} suspended={Boolean(lightCopyOffer)} sendFirst={pdfPurpose === 'email'} onChangeOptions={() => openPdfOptions(true)} isOpen={isPdfModalOpen && canFinalize} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
       <PdfViewerModal isOpen={revisionPdf !== null} pdfDoc={revisionPdf?.doc ?? null} fileName={revisionPdf?.name ?? ''} onClose={() => setRevisionPdf(null)} />

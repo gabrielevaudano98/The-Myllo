@@ -100,7 +100,8 @@ async function install(context: BrowserContext) {
   return state;
 }
 
-const email = (page: Page) => page.getByRole('textbox', { name: 'Email', exact: true });
+// The login form only: «Dati del lavoro» has an Email field of its own.
+const email = (page: Page) => page.getByRole('textbox', { name: 'Email', exact: true }).and(page.locator(':not(#job-client-email)'));
 /** The job title: shown as the heading, changed in «Dati del lavoro» (opened from the summary row, #134). */
 const jobTitle = (page: Page) => page.locator('.quote-editor-title');
 async function fillSubject(page: Page, value: string) {
@@ -243,6 +244,8 @@ test('expiry found when back online: an open module comes back unconfirmed and c
   await expect(page.locator('.quote-module__title')).toHaveText('Modifica in corso: garanzia');
   await expect.poll(() => JSON.stringify(state.data.alfa.quotes[0].quote_data)).toContain('Modifica in corso: garanzia');
   await page.reload();
+  // Without rooms the quote always opens on «Lavori».
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Prezzi e testi/ }).click();
   await expect(page.locator('.quote-module__title')).toHaveText('Modifica in corso: garanzia');
   await expect(title).toHaveCount(0);
   // A module already in the quote reopens from the heading of its step.
