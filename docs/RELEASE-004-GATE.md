@@ -50,7 +50,7 @@ Lavoro da chiudere:
 In attesa del proprietario:
 
 - controlli: `provider-settings`, `devices-staging`, `owner-approval`;
-- criteri: #65 C4, #68 C3 e C4, #70 C2, #185 C1, #186 C1.
+- criteri: #65 C4, #68 C3 e C4, #185 C1, #186 C1.
 - rinviati alla 1.0.0 (decisione del 24/12): `legal-fiscal-texts`, #57 C5, #59 C4, #63 C3, #69 C2.
 
 Da sapere prima dell’approvazione:
@@ -224,7 +224,7 @@ Da sapere prima dell’approvazione:
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 Apertura offline, aggiornamento con bozza o coda in attesa, nessuna cache di dati, kill switch | superato | tests/pwa.test.mjs, tests/browser/pwa.spec.ts, tests/offline-platform.test.mjs @ ffe87f3 |
-| C2 Installazione e rientro online su iPhone e Android | attende il proprietario | dispositivi reali |
+| C2 Installazione e rientro online su iPhone e Android | superato | prova del proprietario del 24/12: installazione, apertura offline e rientro online («funziona tutto», senza distinguere iPhone e Android) |
 | C3 Rilascio 0.0.3.1 | rinviato | nella 0.0.4: scelta del 22/12/2026 con il rilascio della PR 196, la 0.0.3.1 non viene rilasciata; la soglia di rollback è la 0.0.4 |
 
 ### #185 Revoca dispositivo

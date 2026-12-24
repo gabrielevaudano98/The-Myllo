@@ -712,8 +712,10 @@
         {
           "id": "C2",
           "text": "Installazione e rientro online su iPhone e Android",
-          "status": "pending-owner",
-          "owner": "dispositivi reali"
+          "status": "passed",
+          "owner": "dispositivi reali",
+          "evidence": "Prova del proprietario in produzione il 24/12/2026: app installata dalla schermata Home, preventivo aperto in modalità aereo, modifica sincronizzata al ritorno online («funziona tutto»; esito riferito senza distinguere iPhone e Android)",
+          "date": "2026-12-24"
         },
         {
           "id": "C3",
