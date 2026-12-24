@@ -103,8 +103,10 @@
     {
       "id": "owner-approval",
       "kind": "owner",
-      "status": "pending-owner",
-      "owner": "Gabriele"
+      "status": "passed",
+      "owner": "Gabriele",
+      "evidence": "Approvazione finale di Gabriele il 24/12/2026 alle 11:25 UTC (scheda «Dai l’OK finale per chiudere la 0.0.4?»: «Sì, chiudi la 0.0.4»), dopo le prove in produzione del 24/12",
+      "date": "2026-12-24"
     }
   ],
   "issues": [
@@ -672,8 +674,10 @@
         {
           "id": "C4",
           "text": "Versione 0.0.4 in UI e approvazione",
-          "status": "pending-owner",
-          "owner": "proprietario"
+          "status": "passed",
+          "owner": "proprietario",
+          "evidence": "package.json 0.0.4 (versione mostrata nell’app dopo il deploy). Approvazione finale di Gabriele il 24/12/2026 alle 11:25 UTC (scheda «Dai l’OK finale per chiudere la 0.0.4?»: «Sì, chiudi la 0.0.4»), dopo le prove in produzione del 24/12",
+          "date": "2026-12-24"
         }
       ]
     },

@@ -1,6 +1,6 @@
 # Gate di rilascio 0.0.4 (#68)
 
-**Esito al 24 dicembre 2026: NON SUPERATO.** Versione 0.0.4 in `package.json`; CI (`checks` e `visual`) verde su `9600d99` (`main` dopo la PR #216). Produzione: migrazioni 0004–0016 applicate, PR #210–#216 in `main` e pubblicate, foto sul server accese, inviti accesi e provati con due account il 23/12, pagina cliente in sola lettura accesa solo per prove interne. Cosa lo tiene chiuso è in «Cosa blocca ancora il gate». Fonte dello stato: [`release-evidence/0.0.4.json`](release-evidence/0.0.4.json); le tabelle qui sotto ne sono un'istantanea.
+**Esito al 24 dicembre 2026: SUPERATO** (approvazione finale di Gabriele alle 11:25 UTC). Versione 0.0.4 in `package.json`; CI (`checks` e `visual`) verde su `9600d99` (`main` dopo la PR #216). Produzione: migrazioni 0004–0016 applicate, PR #210–#216 in `main` e pubblicate, foto sul server accese, inviti accesi e provati con due account il 23/12, pagina cliente in sola lettura accesa solo per prove interne. Cosa lo tiene chiuso è in «Cosa blocca ancora il gate». Fonte dello stato: [`release-evidence/0.0.4.json`](release-evidence/0.0.4.json); le tabelle qui sotto ne sono un'istantanea.
 
 ```
 npm run release:gate -- 0.0.4                                   # legge le issue della milestone 0.0.4 da GitHub
@@ -38,7 +38,7 @@ Il gate 0.0.4 si apre solo se:
 | Dispositivi reali e staging (`devices-staging`) | superato | prove del proprietario su telefono e computer in produzione il 24/12 (non su uno staging separato) e due account il 23/12 |
 | Prova di ripristino (`restore-drill`) | superato | point-in-time su branch isolato `restore-drill-20261224`, 24/12: pronto in ~15 s, dati e RLS identici alla produzione |
 | Versione 0.0.4 (`version-bump`) | superato | package.json 0.0.4; 0.0.3.1 non rilasciata (soglia di rollback 0.0.4, IndexedDB v3) |
-| Approvazione finale (`owner-approval`) | attende il proprietario | Gabriele |
+| Approvazione finale (`owner-approval`) | superato | Gabriele, 24/12/2026 11:25 UTC |
 
 ## Cosa blocca ancora il gate
 
@@ -209,7 +209,7 @@ Da sapere prima dell’approvazione:
 | C1 Note di rilascio e procedura di rollback provata in locale | superato | docs/RELEASE-NOTES-0.0.4.md (24/12), docs/ROLLBACK.md, tests/compat-004 @ ffe87f3 |
 | C2 Test 0.0.3 e suite verdi in CI | superato | CI `checks` e `visual` @ 9600d99 |
 | C3 Demo su staging con dati fittizi e scenari su dispositivi | superato | prove su dispositivi reali in produzione con dati di prova, 24/12 (non su uno staging separato) |
-| C4 Versione 0.0.4 in UI e approvazione | attende il proprietario | proprietario |
+| C4 Versione 0.0.4 in UI e approvazione | superato | versione 0.0.4; approvazione finale di Gabriele il 24/12/2026 alle 11:25 UTC |
 
 ### #69 Costi
 
