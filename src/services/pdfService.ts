@@ -5,6 +5,7 @@ import { quotePricingIssue, roomRows } from '../domain/roomLines';
 import { formatMoney, formatNumber, resolveLocale, unitSymbol } from '../domain/format';
 import { companyFooterLines, composeContactLine } from "../domain/companyContact";
 import { Quote, ClientInfo, CompanySettings, QuoteType } from "../../types";
+import { beforeAfterPdfPage } from '../domain/beforeAfter';
 import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
 import { publicRoomNote } from '../domain/roomNotes';
@@ -16,7 +17,7 @@ import autoTable from 'jspdf-autotable/es';
 import QRCode from 'qrcode';
 import { resolveQrTarget } from "../domain/qrTarget";
 import { scaledSize } from '../domain/emailAttachment';
-import { buildPdfImageItems, type PdfImageSelection } from '../domain/pdfImages';
+import { buildPdfImageItems, RENDERING_GROUP_ID, type PdfImageSelection } from '../domain/pdfImages';
 import { planPdfImage, type SkippedPdfImage } from '../utils/pdfImageFormat';
 import { isValidLogo, logoPdfSize } from '../domain/companyLogo';
 import { normalizePdfStyle, pdfPalette, PDF_LOGO_BOXES } from '../domain/pdfStyle';
@@ -731,6 +732,34 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
       embeddedCount++;
       if (photo.caption) flow(await safeTranslate(photo.caption));
       currentY += 7;
+    }
+
+    // «Prima e dopo» (#61): one comparison per row, only when both photos can be printed.
+    const comparison = beforeAfterPdfPage(quote);
+    const gutter = 8;
+    const column = (contentWidth - gutter) / 2;
+    let started = false;
+    let previousGroup: string | null = null;
+    for (const row of comparison?.rows ?? []) {
+      const sides = [];
+      for (const [photo, caption] of [[row.before, label('BEFORE')], [row.after, label('AFTER')]] as const) {
+        const image = await loadImage(photo.dataUrl);
+        const embedded = image?.width && image.height ? embedPhoto(photo.dataUrl, image, options?.imageOptimization) : null;
+        if (!image || !embedded) { skippedImages.push({ index: photoCounter++, caption: `${caption}: ${photo.label}`, reason: 'Immagine non leggibile' }); continue; }
+        const scale = Math.min(column / image.width, 100 / image.height);
+        sides.push({ embedded, caption, width: image.width * scale, height: image.height * scale });
+      }
+      if (sides.length < 2) continue;
+      const height = Math.max(...sides.map(side => side.height));
+      if (!started) { newPage(); heading(label('BEFORE_AFTER'), height + 16); started = true; }
+      reserve(height + 22);
+      if (row.before.groupId !== RENDERING_GROUP_ID && previousGroup !== row.before.groupId) { flow(await safeTranslate(row.groupLabel), sizes.body, 'bold', COLORS.ink); currentY += 1.5; previousGroup = row.before.groupId; }
+      sides.forEach((side, index) => {
+        const x = margin + index * (column + gutter);
+        smallLabel(side.caption, x, currentY);
+        doc.addImage(side.embedded.data, side.embedded.format, x, currentY + 2, side.width, side.height);
+      });
+      currentY += height + 11;
     }
   }
 
