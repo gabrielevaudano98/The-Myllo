@@ -163,10 +163,18 @@ async function openWorkspace(page: Page) {
   await expect(page.getByText(customerName, { exact: true })).toBeVisible();
 }
 
+/** The job title: shown as the heading, changed in «Dati del lavoro» (opened from the summary row, #134). */
+const jobTitle = (page: Page) => page.locator('.quote-editor-title');
+async function fillSubject(page: Page, value: string) {
+  const field = page.getByRole('textbox', { name: 'Titolo del lavoro' });
+  if (!await field.isVisible()) await page.getByRole('button', { name: 'Modifica i dati del lavoro' }).click();
+  await field.fill(value);
+}
+
 async function openQuote(page: Page) {
   await page.getByText(customerName, { exact: true }).click();
   await page.getByText('Bozza non sincronizzata', { exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Oggetto del preventivo' })).toHaveValue('Bozza non sincronizzata');
+  await expect(jobTitle(page)).toHaveText('Bozza non sincronizzata');
 }
 
 async function suspend(page: Page) {
@@ -192,25 +200,24 @@ test('wake without online event replays pending saves once and keeps the open ed
   await seedArchive(context);
   await openWorkspace(page);
   await openQuote(page);
-  const subject = page.getByRole('textbox', { name: 'Oggetto del preventivo' });
-  await subject.fill(updatedSubject);
+  await fillSubject(page, updatedSubject);
   await expect.poll(async () => (await localSnapshot(page)).queue.length).toBe(3);
-  // #44: modules live in step 3 (Condizioni); the subject stays in the saved quote checked below.
-  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Condizioni/ }).click();
-  await page.getByRole('button', { name: 'Nuovo modulo' }).click();
-  const title = page.getByRole('textbox', { name: 'Titolo', exact: true });
+  // #134: ready texts live in step 2 (Prezzi e testi); the subject stays in the saved quote checked below.
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Prezzi e testi/ }).click();
+  await page.getByRole('button', { name: 'Scrivi un testo nuovo' }).click();
+  const title = page.getByRole('textbox', { name: 'Titolo del testo' });
   await title.fill('Modulo ancora in modifica');
   await suspend(page);
   expect(remote.customerPosts).toBe(0);
   await resume(page);
   await expect.poll(async () => (await localSnapshot(page)).queue.length).toBe(0);
   await expect(title).toHaveValue('Modulo ancora in modifica');
-  await expect(page.getByRole('button', { name: 'Conferma modulo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Conferma testo' })).toBeVisible();
   const saved = await localSnapshot(page);
   expect(saved.clients[0].quotes[0].subject).toBe(updatedSubject);
   expect(saved.clients[0].quotes[0].quoteNumber).toBe('42');
   // #74: the open editor shows the acknowledged server number.
-  await expect(page.getByRole('heading', { name: 'Preventivo 42', exact: true })).toBeVisible();
+  await expect(page.locator('.quote-editor-subject').filter({ hasText: 'Preventivo 42' })).toBeVisible();
   expect(saved.clients[0].quotes[0].rooms[0].referencePhotos).toHaveLength(1);
   expect(remote.quotes.get(draftId)?.quote_data.subject).toBe(updatedSubject);
   expect(remote.freshChecks).toBe(1);
@@ -236,9 +243,9 @@ test('#74 a quote numbered by another tab\u2019s replay shows the same number in
   await expect.poll(async () => (await localSnapshot(other)).queue.length).toBe(0);
   expect(remote.quotePosts).toBe(1);
   // The first tab never replayed, yet its editor adopts the number.
-  await expect(page.getByRole('heading', { name: 'Preventivo 42', exact: true })).toBeVisible();
+  await expect(page.locator('.quote-editor-subject').filter({ hasText: 'Preventivo 42' })).toBeVisible();
   expect(await page.evaluate(() => window.syncResumeProbe.online)).toBe(false);
-  await page.getByRole('textbox', { name: 'Oggetto del preventivo' }).fill('Modifica dopo la numerazione');
+  await fillSubject(page, 'Modifica dopo la numerazione');
   await expect.poll(async () => (await localSnapshot(page)).clients[0].quotes[0].subject).toBe('Modifica dopo la numerazione');
   expect((await localSnapshot(page)).clients[0].quotes[0].quoteNumber).toBe('42');
   await other.getByText(customerName, { exact: true }).click();
@@ -318,8 +325,7 @@ test('empty outbox still checks identity and freshness; a refresh started before
   await expect.poll(() => remote.archiveReads).toBe(3);
   await page.getByText('Archivio più recente', { exact: true }).click();
   await page.getByText('Bozza non sincronizzata', { exact: true }).click();
-  const subject = page.getByRole('textbox', { name: 'Oggetto del preventivo' });
-  await expect(subject).toHaveValue('Bozza non sincronizzata');
+  await expect(jobTitle(page)).toHaveText('Bozza non sincronizzata');
   remote.quotes.get(draftId)!.quote_data.subject = 'Snapshot che non deve sostituire la bozza';
   const responseFinished = page.waitForEvent('requestfinished', request =>
     new URL(request.url()).hostname === 'data.example.invalid' && new URL(request.url()).pathname.endsWith('/quotes'));
@@ -329,7 +335,7 @@ test('empty outbox still checks identity and freshness; a refresh started before
   // Assert absence of a stale commit once the successful response and IDB
   // continuation have had an opportunity to complete.
   await page.waitForTimeout(300);
-  await expect(subject).toHaveValue('Bozza non sincronizzata');
+  await expect(jobTitle(page)).toHaveText('Bozza non sincronizzata');
   expect((await localSnapshot(page)).clients[0].quotes[0].subject).toBe('Bozza non sincronizzata');
 });
 
@@ -385,7 +391,7 @@ test('if auth itself loses the account, unmount revokes the old replay scope and
   await seedArchive(context);
   await openWorkspace(page);
   await openQuote(page);
-  await page.getByRole('textbox', { name: 'Oggetto del preventivo' }).fill(updatedSubject);
+  await fillSubject(page, updatedSubject);
   await expect.poll(async () => (await localSnapshot(page)).queue.length).toBe(3);
   // The SDK's synthetic token has a one-second cache floor. Expire it before
   // returning, so the existing SessionProvider asks the server and loses the
@@ -430,10 +436,10 @@ test('#30 two tabs editing the same quote: the stale tab gets an explicit confli
   await openQuote(page);
   await openQuote(other);
   const first = 'Modifica della prima scheda';
-  await page.getByRole('textbox', { name: 'Oggetto del preventivo' }).fill(first);
+  await fillSubject(page, first);
   await expect.poll(async () => (await localSnapshot(page)).clients[0].quotes[0].subject).toBe(first);
   // The second tab still shows the copy it opened: its save must not win silently.
-  await other.getByRole('textbox', { name: 'Oggetto del preventivo' }).fill('Modifica della seconda scheda');
+  await fillSubject(other, 'Modifica della seconda scheda');
   const banner = other.getByRole('alert').filter({ hasText: 'Preventivo modificato altrove.' });
   await expect(banner).toBeVisible();
   expect((await localSnapshot(other)).clients[0].quotes[0].subject).toBe(first);

@@ -56,7 +56,7 @@ test('PDF options keyboard, focus, selected language and fallback', async ({ pag
   await expect(page.getByRole('button', { name: 'Apri opzioni PDF' })).toBeFocused();
   await page.getByRole('button', { name: 'Apri anteprima PDF' }).click();
   const preview = page.getByRole('dialog', { name: 'Anteprima preventivo' });
-  await expect(preview.getByText('Destinatario · cliente@example.com')).toBeVisible();
+  await expect(preview.getByText('Destinatario: cliente@example.com.', { exact: false })).toBeVisible();
   await expect(preview.getByRole('link', { name: 'apri il PDF in una nuova scheda' })).toBeVisible();
   await assertNoHorizontalOverflow(page);
   await page.keyboard.press('Escape');
@@ -67,10 +67,9 @@ test('quote draft, editable rows, save failure retry, real synthetic PDF', async
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/tests/visual/quote.html');
-  await expect(page.getByRole('heading', { name: 'Preventivo 42' })).toBeVisible();
-  // Module drafts and the leave guard are covered in quote-modules.spec (modules are in step 3 since #44).
-  await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
-  await expect(page.getByRole('heading', { name: 'Lavorazioni' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
+  // Module drafts and the leave guard are covered in quote-modules.spec (ready texts are in step 2 since #134).
+  await expect(page.getByRole('heading', { name: 'Lavorazioni', exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
   await page.getByRole('textbox', { name: 'Quantità' }).fill('2,5');
   await expect(page.getByText('62,50 €').first()).toBeVisible();
@@ -82,8 +81,8 @@ test('quote draft, editable rows, save failure retry, real synthetic PDF', async
   await page.getByRole('button', { name: 'Simula errore salvataggio' }).click();
   await page.getByRole('button', { name: 'Riprova', exact: true }).click();
   await expect(page.getByRole('alert')).not.toBeVisible();
-  await page.getByRole('button', { name: 'PDF', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Lingua e opzioni PDF' }).getByRole('button', { name: 'Conferma' }).click();
+  await page.getByRole('button', { name: 'Altre azioni' }).click();
+  await page.getByRole('menuitem', { name: 'Anteprima PDF' }).click();
   const preview = page.getByRole('dialog', { name: 'Anteprima preventivo' });
   await expect(preview).toBeVisible({ timeout: 30_000 });
   await expect(preview.getByRole('link', { name: 'apri il PDF in una nuova scheda' })).toBeVisible();
@@ -105,15 +104,15 @@ test('local font actually loaded without Google Fonts', async ({ page }) => {
 
 test('prepared Italian PDF is available without a connection', async ({ page }) => {
   await page.goto('/tests/visual/quote.html');
-  await expect(page.getByRole('heading', { name: 'Preventivo 42' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
   await page.evaluate(async () => {
     const path = '/src/services/pdfLoader.ts';
     const loader = await import(/* @vite-ignore */ path);
     await loader.preparePdfExport();
   });
   await page.context().setOffline(true);
-  await page.getByRole('button', { name: 'PDF', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Lingua e opzioni PDF' }).getByRole('button', { name: 'Conferma' }).click();
+  await page.getByRole('button', { name: 'Altre azioni' }).click();
+  await page.getByRole('menuitem', { name: 'Anteprima PDF' }).click();
   const preview = page.getByRole('dialog', { name: 'Anteprima preventivo' });
   await expect(preview).toBeVisible({ timeout: 30_000 });
   await expect(preview.getByRole('link', { name: 'apri il PDF in una nuova scheda' })).toBeVisible();

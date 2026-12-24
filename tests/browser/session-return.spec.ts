@@ -101,7 +101,13 @@ async function install(context: BrowserContext) {
 }
 
 const email = (page: Page) => page.getByRole('textbox', { name: 'Email', exact: true });
-const subject = (page: Page) => page.getByRole('textbox', { name: 'Oggetto del preventivo' });
+/** The job title: shown as the heading, changed in «Dati del lavoro» (opened from the summary row, #134). */
+const jobTitle = (page: Page) => page.locator('.quote-editor-title');
+async function fillSubject(page: Page, value: string) {
+  const field = page.getByRole('textbox', { name: 'Titolo del lavoro' });
+  if (!await field.isVisible()) await page.getByRole('button', { name: 'Modifica i dati del lavoro' }).click();
+  await field.fill(value);
+}
 
 async function signIn(page: Page, account: Account) {
   await email(page).fill(`${account}@example.invalid`);
@@ -193,15 +199,15 @@ const keptDrafts = (page: Page) => page.evaluate(async () => {
 async function openAlfaQuote(page: Page, state: { account: Account | null }) {
   state.account = 'alfa';
   await page.goto('/' + quoteHash);
-  await expect(subject(page)).toHaveValue(subjects.alfa);
+  await expect(jobTitle(page)).toHaveText(subjects.alfa);
 }
 
 test('expiry on tab switch: the same account finds the same quote and the edit not yet stored', async ({ context, page }) => {
   const state = await install(context);
   await openAlfaQuote(page, state);
   await holdArchive(page, 'alfa');
-  await subject(page).fill('Modifica in corso, prima versione');
-  await subject(page).fill('Modifica in corso, versione finale');
+  await fillSubject(page, 'Modifica in corso, prima versione');
+  await fillSubject(page, 'Modifica in corso, versione finale');
   await expireAndReturn(page, state, 'tab');
   await expectNothingOf(page, 'alfa');
   await page.screenshot({ path: test.info().outputPath('expired.png') });
@@ -210,30 +216,30 @@ test('expiry on tab switch: the same account finds the same quote and the edit n
   await page.waitForTimeout(300);
   expect(await storedSubjects(page, 'alfa')).not.toContain('Modifica in corso, versione finale');
   await signIn(page, 'alfa');
-  await expect(subject(page)).toHaveValue('Modifica in corso, versione finale');
+  await expect(jobTitle(page)).toHaveText('Modifica in corso, versione finale');
   expect(new URL(page.url()).hash).toBe(quoteHash);
   await expect.poll(() => storedSubjects(page, 'alfa')).toEqual(['Modifica in corso, versione finale']);
   await expect.poll(() => (state.data.alfa.quotes[0].quote_data as { subject: string }).subject).toBe('Modifica in corso, versione finale');
   // Once stored, the kept copy is gone: a reload shows the archive, with no second recovery.
   await page.reload();
-  await expect(subject(page)).toHaveValue('Modifica in corso, versione finale');
+  await expect(jobTitle(page)).toHaveText('Modifica in corso, versione finale');
   await expect(page.getByText('Modifiche recuperate.')).toHaveCount(0);
 });
 
 test('expiry found when back online: an open module comes back unconfirmed and can be confirmed', async ({ context, page }) => {
   const state = await install(context);
   await openAlfaQuote(page, state);
-  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Condizioni/ }).click();
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Prezzi e testi/ }).click();
   await page.evaluate(() => { window.sessionProbe.online = false; window.dispatchEvent(new Event('offline')); });
-  await page.getByRole('button', { name: 'Nuovo modulo' }).first().click();
-  const title = page.getByRole('textbox', { name: 'Titolo', exact: true });
+  await page.getByRole('button', { name: 'Scrivi un testo nuovo' }).first().click();
+  const title = page.getByRole('textbox', { name: 'Titolo del testo' });
   await title.fill('Modifica in corso: garanzia');
   await expireAndReturn(page, state, 'online');
   await expectNothingOf(page, 'alfa');
   await signIn(page, 'alfa');
   await expect(title).toHaveValue('Modifica in corso: garanzia');
   await expect(title).toBeFocused();
-  await page.getByRole('button', { name: 'Conferma modulo' }).click();
+  await page.getByRole('button', { name: 'Conferma testo' }).click();
   await expect(page.locator('.quote-module__title')).toHaveText('Modifica in corso: garanzia');
   await expect.poll(() => JSON.stringify(state.data.alfa.quotes[0].quote_data)).toContain('Modifica in corso: garanzia');
   await page.reload();
@@ -241,7 +247,7 @@ test('expiry found when back online: an open module comes back unconfirmed and c
   await expect(title).toHaveCount(0);
   // A module already in the quote reopens from the heading of its step.
   await page.getByRole('button', { name: /^Modifica.*garanzia/ }).first().click();
-  const editedTitle = page.getByRole('textbox', { name: 'Titolo modulo' });
+  const editedTitle = page.getByRole('textbox', { name: 'Titolo del testo' });
   await editedTitle.fill('Modifica in corso: garanzia estesa');
   await expireAndReturn(page, state, 'tab');
   await signIn(page, 'alfa');
@@ -267,8 +273,8 @@ test('a quote changed elsewhere meanwhile is not overwritten by the recovered ed
   const state = await install(context);
   await openAlfaQuote(page, state);
   await holdArchive(page, 'alfa');
-  await subject(page).fill('Modifica in corso, prima versione');
-  await subject(page).fill('Modifica in corso, versione finale');
+  await fillSubject(page, 'Modifica in corso, prima versione');
+  await fillSubject(page, 'Modifica in corso, versione finale');
   await expireAndReturn(page, state, 'tab');
   // The held write must not reach the archive: drop its queue with the copy another device saved.
   await page.evaluate(() => window.releaseArchive!());
@@ -282,7 +288,7 @@ test('a quote changed elsewhere meanwhile is not overwritten by the recovered ed
   await signIn(page, 'alfa');
   const banner = page.getByRole('alert').filter({ hasText: 'Preventivo modificato altrove.' });
   await expect(banner).toBeVisible();
-  await expect(subject(page)).toHaveValue('Modifica in corso, versione finale');
+  await expect(jobTitle(page)).toHaveText('Modifica in corso, versione finale');
   expect(await storedSubjects(page, 'alfa')).toEqual(['Versione di un altro dispositivo']);
   page.on('dialog', dialog => void dialog.accept());
   // A busy device: the kept copy is deleted late, and the reload must wait for it.
@@ -293,7 +299,7 @@ test('a quote changed elsewhere meanwhile is not overwritten by the recovered ed
     await new Promise<void>(started => { const spin = () => { store.count().onsuccess = () => { started(); if (Date.now() < until) spin(); }; }; spin(); });
   });
   await banner.getByRole('button', { name: 'Usa l’altra versione' }).click();
-  await expect(subject(page)).toHaveValue('Versione di un altro dispositivo');
+  await expect(jobTitle(page)).toHaveText('Versione di un altro dispositivo');
   await expect(banner).toHaveCount(0);
 });
 
@@ -301,8 +307,8 @@ test('another account after an expiry sees its own archive only, and the first a
   const state = await install(context);
   await openAlfaQuote(page, state);
   await holdArchive(page, 'alfa');
-  await subject(page).fill('Modifica in corso, prima versione');
-  await subject(page).fill('Modifica in corso, versione finale');
+  await fillSubject(page, 'Modifica in corso, prima versione');
+  await fillSubject(page, 'Modifica in corso, versione finale');
   await expireAndReturn(page, state, 'tab');
   await page.evaluate(() => window.releaseArchive!());
   await signIn(page, 'beta');
@@ -317,7 +323,7 @@ test('another account after an expiry sees its own archive only, and the first a
   await expectNothingOf(page, 'beta');
   await page.goto('/' + quoteHash);
   await signIn(page, 'alfa');
-  await expect(subject(page)).toHaveValue('Modifica in corso, versione finale');
+  await expect(jobTitle(page)).toHaveText('Modifica in corso, versione finale');
   expect(state.writes.filter(write => write.account === 'beta')).toEqual([]);
 });
 
@@ -342,7 +348,7 @@ test('Google sign-in returns to the quote that was open', async ({ context, page
   const state = await install(context);
   await page.goto('/' + quoteHash);
   await page.getByRole('button', { name: 'Continua con Google' }).click();
-  await expect(subject(page)).toHaveValue(subjects.alfa);
+  await expect(jobTitle(page)).toHaveText(subjects.alfa);
   const callback = new URL(state.social!.callbackURL);
   expect(callback.origin).toBe(new URL(page.url()).origin);
   expect(callback.searchParams.get('return')).toBe('/preventivi/quote-alfa');
@@ -360,7 +366,7 @@ test('a magic link opened in another tab returns to the quote; a forged destinat
   state.account = 'alfa';
   const link = await context.newPage();
   await link.goto(state.magic!.callbackURL);
-  await expect(subject(link)).toHaveValue(subjects.alfa);
+  await expect(jobTitle(link)).toHaveText(subjects.alfa);
   expect(new URL(link.url()).search).toBe('');
   for (const forged of ['https://evil.example/x', '//evil.example', 'javascript:alert(1)', '/sconosciuta']) {
     await link.goto('/?auth=callback&return=' + encodeURIComponent(forged));
@@ -390,19 +396,19 @@ test('edits typed before the kept copy is read win, and the older copy does not 
   const state = await install(context);
   await openAlfaQuote(page, state);
   await holdArchive(page, 'alfa');
-  await subject(page).fill('Modifica in corso, superata');
+  await fillSubject(page, 'Modifica in corso, superata');
   await expireAndReturn(page, state, 'tab');
   await expect.poll(() => keptDrafts(page)).toBe(1);
   await page.evaluate(() => window.releaseArchive!());
   await holdDrafts(page);
   await signIn(page, 'alfa');
-  await subject(page).fill('Scritto dopo il rientro');
+  await fillSubject(page, 'Scritto dopo il rientro');
   await page.evaluate(() => window.releaseDrafts!());
   await expect.poll(() => keptDrafts(page)).toBe(0);
-  await expect(subject(page)).toHaveValue('Scritto dopo il rientro');
+  await expect(jobTitle(page)).toHaveText('Scritto dopo il rientro');
   await expect.poll(() => storedSubjects(page, 'alfa')).toEqual(['Scritto dopo il rientro']);
   await page.reload();
-  await expect(subject(page)).toHaveValue('Scritto dopo il rientro');
+  await expect(jobTitle(page)).toHaveText('Scritto dopo il rientro');
   await expect(page.getByRole('alert').filter({ hasText: 'Preventivo modificato altrove.' })).toHaveCount(0);
 });
 

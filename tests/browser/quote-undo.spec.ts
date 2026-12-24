@@ -11,7 +11,6 @@ test.beforeEach(async ({ page, baseURL }) => {
 
 test('undo and redo two price edits and a deletion, with total and stored rows', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?rows=empty&type=generic');
-  await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   const history = page.getByRole('group', { name: 'Cronologia modifiche' });
   const undo = history.getByRole('button', { name: 'Annulla', exact: true });
   const redo = history.getByRole('button', { name: 'Ripeti', exact: true });

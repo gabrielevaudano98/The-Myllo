@@ -15,7 +15,8 @@ const stored = (page: import('@playwright/test').Page) => page.getByTestId('stor
 
 test('conflict: edits are refused until the user chooses to overwrite', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?conflict=1');
-  const subject = page.getByRole('textbox', { name: /Oggetto del preventivo/ });
+  await page.getByRole('button', { name: 'Modifica i dati del lavoro' }).click();
+  const subject = page.getByRole('textbox', { name: 'Titolo del lavoro' });
   await subject.fill('Versione di questa scheda');
   const banner = page.getByRole('alert').filter({ hasText: 'Preventivo modificato altrove.' });
   await expect(banner).toBeVisible();
@@ -40,7 +41,8 @@ test('conflict: edits are refused until the user chooses to overwrite', async ({
 
 test('conflict with a quote deleted elsewhere offers only a reload', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?conflict=deleted');
-  await page.getByRole('textbox', { name: /Oggetto del preventivo/ }).fill('Modifica');
+  await page.getByRole('button', { name: 'Modifica i dati del lavoro' }).click();
+  await page.getByRole('textbox', { name: 'Titolo del lavoro' }).fill('Modifica');
   const banner = page.getByRole('alert').filter({ hasText: 'Preventivo eliminato in un’altra scheda.' });
   await expect(banner).toBeVisible();
   await expect(banner.getByRole('button', { name: 'Sovrascrivi con la mia versione' })).toHaveCount(0);
