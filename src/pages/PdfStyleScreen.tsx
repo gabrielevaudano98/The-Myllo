@@ -7,7 +7,7 @@ import { BackLink } from '../components/BackLink';
 import { PdfPagePreview } from '../components/PdfPagePreview';
 import { useRole } from '../hooks/useRole';
 import { isValidLogo } from '../domain/companyLogo';
-import { DEFAULT_PDF_STYLE, normalizePdfStyle, PDF_COLORS, PDF_FONTS, PDF_LOGO_SIZES, PDF_TEMPLATES, samePdfStyle } from '../domain/pdfStyle';
+import { DEFAULT_PDF_STYLE, normalizePdfStyle, PDF_COLORS, PDF_FONTS, PDF_LOGO_SIZES, PDF_TEMPLATES, pdfPalette, rgbToHex, samePdfStyle } from '../domain/pdfStyle';
 import { saveFeedback, type SaveOutcome, type SettingsCommand } from '../domain/settingsSave';
 import type { PreviewShape } from '../services/pdfPreview';
 import '../styles/settings.css';
@@ -138,7 +138,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
                   <input type="radio" name="pdf-color" value={color.value} checked={style.color === color.value} onChange={() => change({ color: color.value })} />
                   <span className="sr-only">{color.label}</span>
                   <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="18" fill={color.value} /></svg>
-                  <Check size={18} aria-hidden="true" />
+                  <Check size={18} color={rgbToHex(pdfPalette({ ...style, color: color.value }).onFill)} aria-hidden="true" />
                 </label>
               ))}
               <label className="pdf-style__custom" data-checked={customColor || undefined}>

@@ -7,7 +7,7 @@ import { SETTINGS_PAGE_TITLES, type Route, type SettingsPageId } from '../naviga
 export type SettingsEntryId = SettingsPageId | 'prezzi' | 'moduli' | 'aspetto-pdf' | 'dati' | 'eliminati';
 
 /** A field or panel inside a page: `target` is the element that receives the focus. */
-export interface SettingsPart { label: string; words?: string; target?: string }
+export interface SettingsPart { label: string; words?: string; target: string }
 
 export interface SettingsEntry {
   id: SettingsEntryId;
@@ -116,13 +116,7 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
           { label: 'Sito web per il QR code', words: 'link internet codice', target: 'settings-website' },
         ],
       }),
-      { id: 'aspetto-pdf', title: 'Aspetto del PDF', summary: pdfStyleSummary(settings), route: { name: 'pdf-style' }, words: 'grafica stile layout documento stampa',
-        parts: [
-          { label: 'Modello del PDF', words: 'fascia classico essenziale template impaginazione' },
-          { label: 'Colore del PDF', words: 'colori tinta' },
-          { label: 'Carattere del PDF', words: 'font scrittura' },
-          { label: 'Grandezza del logo', words: 'dimensione marchio' },
-        ] },
+      { id: 'aspetto-pdf', title: 'Aspetto del PDF', summary: pdfStyleSummary(settings), route: { name: 'pdf-style' }, words: 'grafica stile layout modello modelli template fascia classico essenziale colore colori carattere font scrittura grandezza dimensione logo documento stampa', parts: [] },
       page('email', {
         summary: replyTo ? `Arrivano a ${replyTo}` : 'Scegli dove ti rispondono i clienti', words: 'invio posta mail risposta clienti mittente', parts: [],
       }),

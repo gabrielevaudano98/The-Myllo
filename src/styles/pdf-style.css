@@ -38,7 +38,7 @@
 .pdf-style__color { position: relative; display: grid; place-items: center; inline-size: var(--size-target); block-size: var(--size-target); border: 2px solid transparent; border-radius: 50%; }
 .pdf-style__color > svg { grid-area: 1 / 1; }
 .pdf-style__color > svg:first-of-type { inline-size: 34px; block-size: 34px; }
-.pdf-style__color > svg:last-of-type { visibility: hidden; color: var(--color-print); }
+.pdf-style__color > svg:last-of-type { visibility: hidden; }
 .pdf-style__color:has(input:checked) { border-color: var(--color-ink); }
 .pdf-style__color:has(input:checked) > svg:last-of-type { visibility: visible; }
 .pdf-style__color:has(input:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }

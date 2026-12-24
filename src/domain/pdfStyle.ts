@@ -61,7 +61,7 @@ export const samePdfStyle = (a: PdfStyle, b: PdfStyle) =>
 
 export const hexToRgb = (hex: string): Rgb => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)) as Rgb;
 export const rgbToHex = (rgb: Rgb) => `#${rgb.map(channel => channel.toString(16).padStart(2, '0')).join('')}`;
-const mix = (from: Rgb, to: Rgb, amount: number) => from.map((channel, i) => Math.round(channel + (to[i] - channel) * amount)) as Rgb;
+export const mix = (from: Rgb, to: Rgb, amount: number) => from.map((channel, i) => Math.round(channel + (to[i] - channel) * amount)) as Rgb;
 
 /** WCAG 2 contrast ratio. */
 export function contrast(a: Rgb, b: Rgb): number {
