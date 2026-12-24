@@ -58,8 +58,8 @@ test('search: accents, everyday words, several words; names before synonyms', ()
 
 test('look of the PDF: tells the current choices and is found by everyday words', () => {
   const summary = pdfStyle => entry(index({ ...company, pdfStyle }), 'aspetto-pdf').summary;
-  assert.equal(summary(undefined), 'Modello Classico · Petrolio');
-  assert.equal(summary({ template: 'fascia', color: '#123456', font: 'moderno', logoSize: 'm' }), 'Modello Fascia · Il tuo colore');
+  assert.equal(summary(undefined), 'Template Classico · Petrolio');
+  assert.equal(summary({ template: 'fascia', color: '#123456', font: 'moderno', logoSize: 'm' }), 'Template Moderno · Il tuo colore');
   assert.equal(titles('grafica')[0], 'Aspetto del PDF');
   assert.equal(searchSettings(index(), 'font')[0].entry.id, 'aspetto-pdf');
 });
