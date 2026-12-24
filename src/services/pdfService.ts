@@ -273,12 +273,16 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
       return true;
     } catch { return false; /* an unreadable logo must never block the quote */ }
   };
+  const logoReadable = () => {
+    if (!logo) return false;
+    try { doc.getImageProperties(logo.dataUrl); return true; } catch { return false; }
+  };
   const nameSerif = look.font === 'tradizionale' && serifSafe(companyName);
   const nameLines = (width: number, size: number, color = COLORS.ink) =>
     nameSerif ? serifLines(companyName, width, size + 1.5, color) : (() => { const lines = linesFor(companyName, width, size, 'bold'); doc.setTextColor(...color); return lines; })();
   if (band) {
     // Full-width band: logo on a white plate (a logo drawn for white paper stays readable) and company name, title on the right.
-    const plate = logoSize ? { width: logoSize.width + 5, height: logoSize.height + 5 } : null;
+    const plate = logoSize && logoReadable() ? { width: logoSize.width + 5, height: logoSize.height + 5 } : null;
     const nameX = margin + (plate ? plate.width + 5 : 0);
     const nameWidth = rightEdge - rightWidth - 4 - nameX;
     const lines = companyName ? nameLines(nameWidth, 13, COLORS.onFill) : [];

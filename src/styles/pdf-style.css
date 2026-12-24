@@ -46,6 +46,11 @@
 .pdf-style__custom[data-checked] { border-color: var(--color-primary); background: var(--color-selected); }
 .pdf-style__custom > input { flex: none; inline-size: 28px; block-size: 28px; min-block-size: 28px; padding: 0; border: 0; background: none; cursor: pointer; }
 
+/* The save bar sits on the page, not in a card; on a low window the preview already takes the room. */
+.pdf-style__form .settings-save[data-dirty] { background: var(--color-canvas); }
+@media (max-height: 640px) { .pdf-style__form .settings-save[data-dirty] { position: static; } }
+@media (max-width: 899px) { .pdf-style__form :is(input, button) { scroll-margin-block-start: calc(38dvh + var(--space-8)); } }
+
 @media (min-width: 900px) {
   .pdf-style__layout { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); gap: var(--space-10); }
   .pdf-style__form { order: -1; grid-column: 1; }

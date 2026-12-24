@@ -67,3 +67,25 @@ test('a Collaboratore sees the look and the sample but cannot change it', async 
   await expect(page.getByRole('button', { name: 'Salva aspetto' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Scarica un PDF di prova' })).toBeEnabled({ timeout: 20_000 });
 });
+
+test('a preview that cannot be drawn again never passes for the current choices', async ({ page }) => {
+  await page.goto('/tests/visual/regression.html?view=pdf-style');
+  const sheet = page.getByRole('img', { name: preview });
+  const sample = page.getByRole('button', { name: 'Scarica un PDF di prova' });
+  await expect(sheet).toBeVisible({ timeout: 20_000 });
+  await expect(sample).toBeEnabled();
+  // The generator writes every coordinate with toFixed: breaking it makes the next drawing fail.
+  await page.evaluate(() => {
+    const original = Number.prototype.toFixed;
+    Number.prototype.toFixed = () => { throw new Error('fixture'); };
+    (window as unknown as { __repair: () => void }).__repair = () => { Number.prototype.toFixed = original; };
+  });
+  await page.getByRole('radio', { name: /Fascia/ }).check();
+  await expect(page.getByText('Anteprima non disponibile')).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  await expect(sample).toBeDisabled();
+  await page.evaluate(() => (window as unknown as { __repair: () => void }).__repair());
+  await page.getByRole('button', { name: 'Riprova' }).click();
+  await expect(sheet).toBeVisible();
+  await expect(sample).toBeEnabled();
+});

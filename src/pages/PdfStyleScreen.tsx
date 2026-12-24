@@ -22,7 +22,8 @@ interface Props {
   onOpenCompany: () => void;
 }
 
-type Preview = { doc: jsPDF; shapes: PreviewShape[] };
+/** The drawn page, with the choices it was drawn from. */
+type Preview = { doc: jsPDF; shapes: PreviewShape[]; settings: CompanySettings; style: PdfStyle };
 
 /** «Aspetto del PDF»: four choices and the first page as it will really be printed. */
 export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBack, backLabel = 'Impostazioni', onOpenCompany }) => {
@@ -37,6 +38,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
   const [previewFailed, setPreviewFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [openError, setOpenError] = useState(false);
+  const upToDate = preview?.style === style && preview.settings === settings;
   const dirty = !samePdfStyle(style, saved);
   const hasLogo = isValidLogo(settings.logo);
   const customColor = !PDF_COLORS.some(color => color.value === style.color);
@@ -64,10 +66,12 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
         const { buildPreview } = await import('../services/pdfPreview');
         const next = await buildPreview(settings, style, controller.signal);
         if (controller.signal.aborted) return;
-        setPreview(next);
+        setPreview({ ...next, settings, style });
         setPreviewFailed(false);
       } catch {
-        if (!controller.signal.aborted) setPreviewFailed(true);
+        if (controller.signal.aborted) return;
+        setPreview(null); // an old page must not pass for the current choices
+        setPreviewFailed(true);
       }
     }, 120);
     return () => { window.clearTimeout(timer); controller.abort(); };
@@ -91,7 +95,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
   }
 
   function openSample() {
-    if (!preview) return;
+    if (!preview || !upToDate) return;
     try { preview.doc.save('Preventivo_di_prova.pdf'); setOpenError(false); } catch { setOpenError(true); }
   }
 
@@ -104,14 +108,14 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
       </div>
       <div className="pdf-style__layout">
         <section className="pdf-style__preview" aria-label="Anteprima">
-          <div className="pdf-style__sheet" tabIndex={0} role="group" aria-label="Prima pagina, scorri per vederla tutta" aria-busy={!preview && !previewFailed}>
+          <div className="pdf-style__sheet" tabIndex={0} role="group" aria-label="Prima pagina, scorri per vederla tutta" aria-busy={!upToDate && !previewFailed}>
             {preview ? <PdfPagePreview shapes={preview.shapes} label="Prima pagina di un preventivo di prova con le tue scelte" />
               : previewFailed ? <InlineStatus tone="danger" title="Anteprima non disponibile" action={<Button variant="outline" onClick={() => { setPreviewFailed(false); setAttempt(value => value + 1); }}>Riprova</Button>}>Controlla la connessione. Puoi comunque scegliere e salvare.</InlineStatus>
               : <div className="pdf-style__loading"><Skeleton lines={3} /><Skeleton lines={6} /></div>}
           </div>
         </section>
 
-        <form className="pdf-style__form" aria-label="Aspetto del PDF" onSubmit={event => { event.preventDefault(); void save(); }}>
+        <form className="settings-form pdf-style__form" aria-label="Aspetto del PDF" onSubmit={event => { event.preventDefault(); void save(); }}>
           {readOnly && <InlineStatus tone="info">Puoi vedere l’aspetto dei preventivi. Lo cambia solo il Titolare dell’impresa.</InlineStatus>}
           <fieldset className="pdf-style__group" disabled={saving || readOnly}>
             <legend>Modello</legend>
@@ -153,7 +157,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
             <Button variant="outline" onClick={onOpenCompany}>Vai ai dati aziendali</Button></div>}
 
           <div className="settings-row">
-            <Button variant="outline" onClick={openSample} disabled={!preview} iconStart={<FileText size={18} aria-hidden="true" />}>Scarica un PDF di prova</Button>
+            <Button variant="outline" onClick={openSample} disabled={!upToDate} iconStart={<FileText size={18} aria-hidden="true" />}>Scarica un PDF di prova</Button>
             {!readOnly && !samePdfStyle(style, DEFAULT_PDF_STYLE) && <Button variant="ghost" onClick={() => change({ ...DEFAULT_PDF_STYLE })} disabled={saving}>Torna all’aspetto iniziale</Button>}
           </div>
           {openError && <InlineStatus tone="danger">Non riesco a scaricare il PDF di prova. Riprova.</InlineStatus>}

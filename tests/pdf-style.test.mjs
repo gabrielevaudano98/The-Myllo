@@ -68,3 +68,9 @@ test('an unreadable logo never blocks a styled document', async () => {
   const { doc } = await generateRaw({ quote, client, settings: { ...settings, logo: { dataUrl: 'data:image/png;base64,AAAA', width: 1, height: 1, mime: 'image/png' }, pdfStyle: { template: 'fascia' } } });
   assert.ok(doc.getNumberOfPages() >= 2);
 });
+
+test('in the band an unreadable logo leaves no empty plate', { skip }, async () => {
+  const unreadable = { dataUrl: 'data:image/png;base64,AAAA', width: 400, height: 160, mime: 'image/png' };
+  const words = async logo => (await renderPdf({ quote, client, settings: { ...settings, logo, pdfStyle: { template: 'fascia' } } })).words;
+  assert.deepEqual(await words(unreadable), await words(undefined));
+});
