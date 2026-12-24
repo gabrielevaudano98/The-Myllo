@@ -96,7 +96,7 @@ function Fixture() {
           photos: (item.referencePhotos ?? []).map(photo => photo.visibility ?? 'none'),
         })),
       })}</output>
-      <QuoteEditor selectedQuote={quote} selectedClientInfo={client} companySettings={settings} onBack={() => {}}
+      <QuoteEditor selectedQuote={quote} selectedClientInfo={client} companySettings={settings} onBack={() => {}} onChangeAppearance={params.has('owner') ? () => { location.hash = '#/impostazioni/aspetto-pdf'; } : undefined}
         editingRoomId={editing} isRoomFormActive={!!editing} onAddRoom={() => setEditing('new')} onEditRoom={item => setEditing(item.id)} onCancelRoom={() => setEditing(null)}
         onSaveRoom={(updated, options) => { setQuote(updated); if (options?.close !== false) setEditing(null); return true; }} rememberStep={false}
         onUpdateQuote={async updated => { setQuote(updated); return true; }} />

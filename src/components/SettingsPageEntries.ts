@@ -1,9 +1,10 @@
 // Index of Impostazioni (#209): one entry per topic, its current state in one line and the
 // words people search for. Pure: no React, no network.
 import type { CompanySettings } from '../../types';
+import { normalizePdfStyle, PDF_COLORS, PDF_TEMPLATES } from '../domain/pdfStyle.ts';
 import { SETTINGS_PAGE_TITLES, type Route, type SettingsPageId } from '../navigation/routes.ts';
 
-export type SettingsEntryId = SettingsPageId | 'prezzi' | 'moduli' | 'dati' | 'eliminati';
+export type SettingsEntryId = SettingsPageId | 'prezzi' | 'moduli' | 'aspetto-pdf' | 'dati' | 'eliminati';
 
 /** A field or panel inside a page: `target` is the element that receives the focus. */
 export interface SettingsPart { label: string; words?: string; target: string }
@@ -59,6 +60,13 @@ function pdfSummary(settings: CompanySettings): string {
   return `Nel PDF: ${text}`;
 }
 
+function pdfStyleSummary(settings: CompanySettings): string {
+  const style = normalizePdfStyle(settings.pdfStyle);
+  const template = PDF_TEMPLATES.find(item => item.value === style.template)?.label;
+  const color = PDF_COLORS.find(item => item.value === style.color)?.label ?? 'Il tuo colore';
+  return `Modello ${template} · ${color}`;
+}
+
 const THEME = { light: 'Tema chiaro', dark: 'Tema scuro', system: 'Tema come il dispositivo' } as const;
 
 export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme, collaborators, readOnly }: SettingsIndexInput): SettingsEntryGroup[] {
@@ -108,6 +116,7 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
           { label: 'Sito web per il QR code', words: 'link internet codice', target: 'settings-website' },
         ],
       }),
+      { id: 'aspetto-pdf', title: 'Aspetto del PDF', summary: pdfStyleSummary(settings), route: { name: 'pdf-style' }, words: 'grafica stile layout modello modelli template fascia classico essenziale colore colori carattere font scrittura grandezza dimensione logo documento stampa', parts: [] },
       page('email', {
         summary: replyTo ? `Arrivano a ${replyTo}` : 'Scegli dove ti rispondono i clienti', words: 'invio posta mail risposta clienti mittente', parts: [],
       }),

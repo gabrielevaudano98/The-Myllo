@@ -98,6 +98,8 @@ interface QuoteEditorProps {
   /** Name of the back destination (#41): «Preventivi», the client's name, «Home». */
   backLabel?: string;
   onCompleteProfile?: () => void;
+  /** «Cambia aspetto» in the preview: Impostazioni, Aspetto del PDF. Absent for those who cannot change it. */
+  onChangeAppearance?: () => void;
   /** Opens the client sheet («Altre azioni»). */
   onOpenClient?: () => void;
   onUpdateQuote?: (updated: Quote) => boolean | Promise<boolean>;
@@ -144,7 +146,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = props => {
 };
 
 const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
-  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, backLabel = 'Preventivi', onCompleteProfile, onOpenClient, onUpdateQuote, onUpdateClient, isRoomFormActive = false, rememberStep = true
+  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, backLabel = 'Preventivi', onCompleteProfile, onChangeAppearance, onOpenClient, onUpdateQuote, onUpdateClient, isRoomFormActive = false, rememberStep = true
 }) => {
   // Resume where the document was left, but never past a step that now blocks; without work, on Lavori.
   const initialStep = (quote: Quote): QuoteStep => rememberStep
@@ -1114,7 +1116,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       <FollowUpDialog target={reminding ? { quoteId: localQuote.id, clientName: selectedClientInfo.name, title: localQuote.subject?.trim() || 'Lavoro senza titolo' } : null}
         onClose={() => setReminding(false)}
         onPick={(_, on) => void commerce.remindOn(on).then(() => toast.success('Promemoria salvato')).catch(() => toast.error('Promemoria non salvato. Riprova.'))} />
-      <PdfViewerModal onExported={() => setExported(true)} qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? clientEmail} onSaveEmail={onUpdateClient ? saveClientEmail : undefined}
+      <PdfViewerModal onExported={() => setExported(true)} onChangeAppearance={onChangeAppearance && (() => leaveEditorTo(onChangeAppearance))} qrNote={qrNote} profileMissing={missingCompanyProfile(companySettings)} onCompleteProfile={onCompleteProfile} clientEmail={pdfDelivery?.client.email ?? clientEmail} onSaveEmail={onUpdateClient ? saveClientEmail : undefined}
         onSendEmail={canFinalize ? () => { if (!validateDiscountText(latestQuote.current, discountTextRef.current)) return handleSendEmail(); } : undefined}
         isSending={isSendingEmail} suspended={Boolean(lightCopyOffer)} sendFirst={pdfPurpose === 'email'} onChangeOptions={() => openPdfOptions(true)} isOpen={isPdfModalOpen && canFinalize} pdfDoc={pdfDoc} fileName={pdfName} onClose={() => setIsPdfModalOpen(false)} />
       <PdfViewerModal isOpen={revisionPdf !== null} pdfDoc={revisionPdf?.doc ?? null} fileName={revisionPdf?.name ?? ''} onClose={() => setRevisionPdf(null)} />

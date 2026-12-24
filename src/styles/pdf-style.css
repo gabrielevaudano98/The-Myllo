@@ -1,0 +1,60 @@
+/* «Aspetto del PDF»: preview beside the choices; on the phone it stays on top while choosing. Token-only. */
+.pdf-style__layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.pdf-style__preview { position: sticky; top: 0; z-index: 1; margin-inline: calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4); background: var(--color-canvas); border-block-end: 1px solid var(--color-line); }
+.pdf-style__sheet { max-block-size: 38dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--color-print); border: 1px solid var(--color-line); border-radius: var(--radius-sm); box-shadow: var(--shadow-1); }
+.pdf-style__page { display: block; inline-size: 100%; block-size: auto; font-family: var(--font-ui); }
+.pdf-style__serif { font-family: "Times New Roman", Times, serif; }
+.pdf-style__loading { display: grid; gap: var(--space-6); padding: var(--space-6); min-block-size: 30dvh; }
+
+.pdf-style__form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+.pdf-style__group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.pdf-style__group > legend { padding: 0; margin-block-end: var(--space-2); font-weight: var(--weight-semibold); }
+.pdf-style :is(.pdf-style__template, .pdf-style__color) > input { position: absolute; opacity: 0; inline-size: 100%; block-size: 100%; inset: 0; margin: 0; cursor: pointer; }
+
+.pdf-style__templates { display: grid; gap: var(--space-2); }
+.pdf-style__template { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4); align-items: center; padding: var(--space-3); border: 1px solid var(--color-line-control); border-radius: var(--radius-md); background: var(--color-surface); }
+.pdf-style__template:hover { border-color: var(--color-line-strong); }
+.pdf-style__template:has(input:checked) { border-color: var(--color-primary); background: var(--color-selected); }
+.pdf-style__template:has(input:focus-visible), .pdf-style__custom:has(input:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.pdf-style__template-text { display: grid; }
+.pdf-style__template-text > strong { font-weight: var(--weight-semibold); }
+.pdf-style__template-text > span { color: var(--color-ink-muted); font-size: var(--text-small); }
+
+/* Tiny page: header, title, total, rows. */
+.pdf-style__thumb { position: relative; display: block; inline-size: 40px; block-size: 54px; overflow: hidden; background: var(--color-print); border: 1px solid var(--color-line-control); border-radius: 3px; }
+.pdf-style__thumb > i { position: absolute; display: block; background: var(--color-brand); }
+.pdf-style__thumb > i:nth-child(1) { inset: 6px 5px auto auto; inline-size: 14px; block-size: 3px; }
+.pdf-style__thumb > i:nth-child(2) { inset: 18px 5px auto auto; inline-size: 14px; block-size: 8px; opacity: .3; }
+.pdf-style__thumb > i:nth-child(3) { inset: 14px 5px auto; block-size: 1px; }
+.pdf-style__thumb > i:nth-child(4) { inset: 32px 5px auto; block-size: 1px; opacity: .5; }
+.pdf-style__thumb[data-template="fascia"] > i:nth-child(1) { inset: 0 0 auto; inline-size: auto; block-size: 13px; }
+.pdf-style__thumb[data-template="fascia"] > i:nth-child(2) { opacity: 1; }
+.pdf-style__thumb[data-template="fascia"] > i:nth-child(3) { display: none; }
+.pdf-style__thumb[data-template="fascia"] > i:nth-child(4) { block-size: 4px; opacity: 1; }
+.pdf-style__thumb[data-template="essenziale"] > i:nth-child(2) { block-size: 1px; opacity: 1; }
+.pdf-style__thumb[data-template="essenziale"] > i:nth-child(3) { opacity: .4; }
+
+.pdf-style__colors { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.pdf-style__color { position: relative; display: grid; place-items: center; inline-size: var(--size-target); block-size: var(--size-target); border: 2px solid transparent; border-radius: 50%; }
+.pdf-style__color > svg { grid-area: 1 / 1; }
+.pdf-style__color > svg:first-of-type { inline-size: 34px; block-size: 34px; }
+.pdf-style__color > svg:last-of-type { visibility: hidden; }
+.pdf-style__color:has(input:checked) { border-color: var(--color-ink); }
+.pdf-style__color:has(input:checked) > svg:last-of-type { visibility: visible; }
+.pdf-style__color:has(input:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.pdf-style__custom { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--size-target); padding-inline: var(--space-2) var(--space-3); border: 1px solid var(--color-line-control); border-radius: var(--radius-pill); background: var(--color-surface); font-size: var(--text-small); font-weight: var(--weight-medium); cursor: pointer; }
+.pdf-style__custom[data-checked] { border-color: var(--color-primary); background: var(--color-selected); }
+.pdf-style__custom > input { flex: none; inline-size: 28px; block-size: 28px; min-block-size: 28px; padding: 0; border: 0; background: none; cursor: pointer; }
+
+/* The save bar sits on the page, not in a card; on a low window the preview already takes the room. */
+.pdf-style__form .settings-save[data-dirty] { background: var(--color-canvas); }
+@media (max-height: 640px) { .pdf-style__form .settings-save[data-dirty] { position: static; } }
+@media (max-width: 899px) { .pdf-style__form :is(input, button) { scroll-margin-block-start: calc(38dvh + var(--space-8)); } }
+
+@media (min-width: 900px) {
+  .pdf-style__layout { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); gap: var(--space-10); }
+  .pdf-style__form { order: -1; grid-column: 1; }
+  .pdf-style__layout > .pdf-style__preview { grid-column: 2; grid-row: 1; top: var(--space-6); margin: 0; padding: 0; border: 0; }
+  .pdf-style__sheet { max-block-size: none; overflow: visible; }
+}
+.pdf-style .pdf-style__form label > input:disabled, .pdf-style__form label:has(> input:disabled) { cursor: not-allowed; }

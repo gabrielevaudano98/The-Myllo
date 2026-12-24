@@ -28,3 +28,16 @@ test('«Segna come inviato» chiede conferma e poi propone il richiamo con data 
   await page.getByRole('menuitem', { name: 'Ricordami di richiamare' }).click();
   await expect(reminder).toBeVisible();
 });
+
+test('«Cambia aspetto» nell’anteprima PDF c’è solo per chi può cambiarlo', async ({ page }) => {
+  for (const owner of [true, false]) {
+    await page.goto(`/tests/visual/mount.html?commerce=1${owner ? '&owner=1' : ''}`);
+    await page.getByRole('button', { name: 'Altre azioni', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Anteprima PDF' }).click();
+    const preview = page.getByRole('dialog', { name: 'Anteprima preventivo' });
+    await expect(preview.getByRole('button', { name: 'Scarica PDF' })).toBeEnabled({ timeout: 30_000 });
+    const look = preview.getByRole('button', { name: 'Cambia aspetto' });
+    await expect(look).toHaveCount(owner ? 1 : 0);
+    if (owner) { await look.click(); await expect(page).toHaveURL(/#\/impostazioni\/aspetto-pdf$/); }
+  }
+});

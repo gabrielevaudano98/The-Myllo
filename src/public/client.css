@@ -127,3 +127,18 @@ a { color: var(--color-primary); text-underline-offset: 2px; }
 .c-privacy details[open] summary::before { content: "\2212"; }
 .c-privacy h3 { font-size: var(--text-body); }
 .c-privacy details p { overflow-wrap: anywhere; }
+
+/* «Aspetto del PDF» (look.ts): without the custom properties the page keeps its own colours. */
+a { color: var(--look-accent, var(--color-primary)); }
+.c-headline { border-left-color: var(--look-accent, var(--color-primary)); }
+.c-btn-primary { background: var(--look-fill, var(--color-primary)); color: var(--look-on-fill, var(--color-on-primary)); }
+.c-btn-primary:hover { background: var(--look-fill-hover, var(--color-primary-hover)); }
+.c-privacy summary { color: var(--look-accent, var(--color-primary)); }
+#app[data-font="moderno"] :is(h1, h2) { font-family: var(--font-ui); font-weight: var(--weight-semibold); }
+#app[data-font="tradizionale"] .c-company-name { font-family: var(--font-display); }
+#app[data-template="essenziale"] .c-headline { background: none; border-left: 0; border-top: 2px solid var(--look-accent, var(--color-primary)); border-bottom: 1px solid var(--color-line); border-radius: 0; padding-inline: 0; }
+#app[data-template="fascia"] .c-company { padding: var(--space-4); border-radius: var(--radius-lg); background: var(--look-fill); color: var(--look-on-fill); }
+#app[data-template="fascia"] .c-company :is(.c-meta, a) { color: var(--look-on-fill); }
+#app[data-template="fascia"] .c-logo { padding: var(--space-2); }
+#app[data-template="fascia"] .c-headline { background: var(--look-fill); border-left: 0; }
+#app[data-template="fascia"] .c-headline :is(span, strong) { color: var(--look-on-fill); }

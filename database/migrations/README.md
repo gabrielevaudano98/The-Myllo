@@ -19,6 +19,7 @@ In produzione si applicano seguendo [docs/MIGRATION-RUNBOOK-004.md](../../docs/M
 | 0011 | `0011_follow_up` | «Ricordami di richiamare» (`quote_status.follow_up_on`, RPC `myllo_set_follow_up`, chiusura automatica) | 3 | applicata in produzione il 22/12/2026 |
 | 0012 | `0012_export_delete` | «Chiudi account»: RPC `myllo_delete_workspace`, coda dei file da cancellare e funzioni di pulizia per `myllo_maintenance` | 3 | applicata in produzione il 22/12/2026 |
 | 0013 | `0013_client_link_requirements` | accordo sui dati accettato dal Titolare (`workspace_agreements`, RPC `myllo_accept_agreement`), condizioni per creare un link del cliente, `clientKind` nella pagina | fase 1 legale | in repo, **non applicata** |
+| 0014 | `0014_client_pdf_style` | la pagina del cliente riceve l'aspetto dei documenti scelto dall'impresa (`pdfStyle`) | aspetto del PDF | in repo, **non applicata** |
 
 Un numero non si riusa e non si salta avanti senza aggiornare questa tabella. Le policy sono già state
 sostituite dalla 0004: non serve una migrazione "contract".
