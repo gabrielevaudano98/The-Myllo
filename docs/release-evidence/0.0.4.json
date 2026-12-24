@@ -586,9 +586,10 @@
         {
           "id": "C4",
           "text": "«Scegli dalla rubrica» dove il telefono lo consente",
-          "status": "pending-owner",
+          "status": "passed",
           "owner": "prova su un telefono Android reale",
-          "evidence": "src/pages/ImportExportScreen.tsx, tests/browser/import-export.spec.ts (nascosto dove non supportato) @ ffe87f3"
+          "evidence": "Prova del proprietario in produzione il 24/12/2026: «Scegli dalla rubrica» su Android crea il cliente; su iPhone il pulsante non compare («funziona»). src/pages/ImportExportScreen.tsx, tests/browser/import-export.spec.ts",
+          "date": "2026-12-24"
         },
         {
           "id": "C5",

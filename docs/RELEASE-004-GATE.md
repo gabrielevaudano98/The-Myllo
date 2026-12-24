@@ -50,7 +50,7 @@ Lavoro da chiudere:
 In attesa del proprietario:
 
 - controlli: `provider-settings`, `devices-staging`, `owner-approval`;
-- criteri: #65 C4, #68 C3 e C4, #185 C1, #186 C1.
+- criteri: #68 C3 e C4, #185 C1, #186 C1.
 - rinviati alla 1.0.0 (decisione del 24/12): `legal-fiscal-texts`, #57 C5, #59 C4, #63 C3, #69 C2.
 
 Da sapere prima dell’approvazione:
@@ -185,7 +185,7 @@ Da sapere prima dell’approvazione:
 | C1 Anteprima, errori per riga, doppioni, file non valido senza effetti, CSV injection, round trip | superato | tests/csv.test.mjs, tests/import-export.test.mjs, tests/browser/import-export.spec.ts @ ffe87f3 |
 | C2 Export autorizzato e registrato | superato | tests/import-export.test.mjs @ ffe87f3 |
 | C3 Zip dei PDF | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
-| C4 «Scegli dalla rubrica» dove il telefono lo consente | attende il proprietario | prova su un telefono Android reale (in locale: src/pages/ImportExportScreen.tsx, tests/browser/import-export.spec.ts (nascosto dove non supportato) @ ffe87f3) |
+| C4 «Scegli dalla rubrica» dove il telefono lo consente | superato | prova del proprietario del 24/12 su Android e iPhone («funziona») |
 | C5 Export registrato in produzione (migrazione 0012) | superato | produzione, 22/12 20:06–20:12 UTC ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) «Produzione») |
 
 ### #66 Numeri in Home
