@@ -6,9 +6,9 @@
     {
       "id": "automated-suite",
       "kind": "automated",
-      "status": "passed",
-      "evidence": "CI verde su 5db83b2",
-      "date": "2026-12-22"
+      "status": "planned",
+      "evidence": "CI verde su 5db83b2; main è a 912638a (PR #201–#204) e i rami successivi non hanno ancora una CI verde. In locale su local/d1 (base main 912638a + PR #210, non ancora in main): npm test 897/897, typecheck, lint 0 errori, build e budget",
+      "date": "2026-12-24"
     },
     {
       "id": "e2e-icp-scenarios",
@@ -21,8 +21,8 @@
       "id": "migrations-local",
       "kind": "automated",
       "status": "passed",
-      "evidence": "npm run test:migrations ALL OK @ ffe87f3",
-      "date": "2026-12-22"
+      "evidence": "npm run test:migrations ALL OK con 0004–0013 e 0015 su local/d1 (base main 912638a + PR #210, non ancora in main)",
+      "date": "2026-12-24"
     },
     {
       "id": "build-rollback-matrix",
@@ -42,8 +42,8 @@
       "id": "release-notes",
       "kind": "automated",
       "status": "passed",
-      "evidence": "docs/RELEASE-NOTES-0.0.4.md",
-      "date": "2026-12-22"
+      "evidence": "docs/RELEASE-NOTES-0.0.4.md aggiornate allo stato di produzione del 24/12",
+      "date": "2026-12-24"
     },
     {
       "id": "rollback-plan",
@@ -56,8 +56,8 @@
       "id": "neon-migrations",
       "kind": "owner",
       "status": "passed",
-      "evidence": "docs/NEON-BRANCH-TEST-004.md: prova su branch con Data API (§3, §8) e «Produzione»",
-      "date": "2026-12-22"
+      "evidence": "0004–0012 in produzione il 22/12 20:06–20:12 UTC, 0013 applicata dopo (docs/NEON-BRANCH-TEST-004.md); 0015 (PDF inviato, #56) in repo, da applicare",
+      "date": "2026-12-24"
     },
     {
       "id": "provider-settings",
@@ -234,8 +234,9 @@
         {
           "id": "C5",
           "text": "Prova con due account su dispositivi reali",
-          "status": "pending-owner",
-          "owner": "dispositivi e account di prova"
+          "status": "passed",
+          "evidence": "inviti accesi in produzione e provati dal proprietario con due account il 23/12/2026 (esito riferito: «funziona tutto»); nessun registro della prova nel repo",
+          "date": "2026-12-23"
         }
       ]
     },
@@ -259,8 +260,9 @@
         {
           "id": "C3",
           "text": "PDF precedente identico conservato sul server",
-          "status": "pending-owner",
-          "owner": "bucket Object Storage (migrazioni 0005/0006 in produzione)"
+          "status": "planned",
+          "evidence": "implementato su local/d1 (base main 912638a + PR #210, non ancora in main): il PDF inviato entra nella coda allegati (revision_pdf) e la RPC della migrazione 0015 lo collega alla revisione; tests/revision-pdf.test.mjs, database/tests/0015_revision_pdf.sql. Mancano merge, 0015 in produzione, aggancio in QuoteEditor e una prova reale (storage foto già attivo)",
+          "date": "2026-12-24"
         },
         {
           "id": "C4",
@@ -285,9 +287,9 @@
         {
           "id": "C2",
           "text": "Accetta, rifiuta, domanda con consenso e orario; nessuna promessa di firma",
-          "status": "passed",
-          "evidence": "tests/browser/client-area.spec.ts @ ffe87f3",
-          "date": "2026-12-22"
+          "status": "planned",
+          "evidence": "non più superato: dal PR #202 (fase 1 legale) la pagina cliente è di sola lettura, accesa solo per prove interne; accetta/rifiuta online arriva in fase 2 dopo i testi legali, o va rinviato con decisione del proprietario",
+          "date": "2026-12-24"
         },
         {
           "id": "C3",
@@ -307,7 +309,8 @@
           "id": "C5",
           "text": "Testi di accettazione e informativa, ruolo myllo_public, variabili, limite WAF",
           "status": "pending-owner",
-          "owner": "legale, Neon, Vercel"
+          "owner": "legale, Vercel",
+          "evidence": "ruolo myllo_public (0008) e accordo sui dati (0013) in produzione, pagina cliente accesa per prove interne (PR #201–#204); mancano testi di accettazione e informativa e il limite WAF"
         },
         {
           "id": "C6",
@@ -427,7 +430,8 @@
           "id": "C2",
           "text": "Bucket privato, CORS, credenziali e prova di sincronizzazione tra due dispositivi",
           "status": "pending-owner",
-          "owner": "Neon Object Storage, Vercel, dispositivi"
+          "owner": "dispositivi",
+          "evidence": "storage foto attivo in produzione; manca la prova di sincronizzazione tra due dispositivi reali"
         },
         {
           "id": "C3",
@@ -612,15 +616,15 @@
           "id": "C1",
           "text": "Note di rilascio e procedura di rollback provata in locale",
           "status": "passed",
-          "evidence": "docs/RELEASE-NOTES-0.0.4.md, tests/compat-004 @ ffe87f3",
-          "date": "2026-12-22"
+          "evidence": "docs/RELEASE-NOTES-0.0.4.md (24/12), docs/ROLLBACK.md, tests/compat-004 @ ffe87f3",
+          "date": "2026-12-24"
         },
         {
           "id": "C2",
           "text": "Test 0.0.3 e suite verdi in CI",
-          "status": "passed",
-          "evidence": "CI verde su 5db83b2",
-          "date": "2026-12-22"
+          "status": "planned",
+          "evidence": "CI verde solo su 5db83b2: serve una CI verde sul commit da rilasciare",
+          "date": "2026-12-24"
         },
         {
           "id": "C3",

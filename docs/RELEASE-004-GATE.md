@@ -1,6 +1,6 @@
 # Gate di rilascio 0.0.4 (#68)
 
-**Esito al 22 dicembre 2026: NON SUPERATO.** Build provato: `ffe87f3` (PR #196); PDF cliente e misure LCP/INP sui commit successivi. Fonte dello stato: [`release-evidence/0.0.4.json`](release-evidence/0.0.4.json); le tabelle qui sotto ne sono un'istantanea.
+**Esito al 24 dicembre 2026: NON SUPERATO.** Build provato: `ffe87f3` (PR #196); PDF cliente e misure LCP/INP sui commit successivi; `main` è a `912638a` (PR #201–#204) senza una nuova CI. Produzione: migrazioni 0004–0013 applicate, foto sul server accese, inviti accesi e provati con due account il 23/12, pagina cliente in sola lettura accesa solo per prove interne. Fonte dello stato: [`release-evidence/0.0.4.json`](release-evidence/0.0.4.json); le tabelle qui sotto ne sono un'istantanea.
 
 ```
 npm run release:gate -- 0.0.4                                   # legge le issue della milestone 0.0.4 da GitHub
@@ -25,14 +25,14 @@ Il gate 0.0.4 si apre solo se:
 
 | Controllo | Stato | Evidenza o motivo |
 |---|---|---|
-| Suite automatica completa (`automated-suite`) | superato | CI verde su 5db83b2; i commit successivi richiedono una nuova CI |
+| Suite automatica completa (`automated-suite`) | da fare | CI verde solo su 5db83b2; `main` (912638a, PR #201–#204) e i rami successivi non hanno ancora una CI verde |
 | Scenari ICP nel browser (`e2e-icp-scenarios`) | superato | tests/browser/e2e-004-mount.spec.ts @ ffe87f3 (provider simulati; parti su dispositivi in devices-staging) |
-| Migrazioni 0004–0012 in locale (`migrations-local`) | superato | npm run test:migrations ALL OK @ ffe87f3 |
+| Migrazioni 0004–0015 in locale (`migrations-local`) | superato | npm run test:migrations ALL OK con 0004–0013 e 0015, 24/12 |
 | Matrice build e rollback (`build-rollback-matrix`) | superato | tests/compat-004 21/21 @ ffe87f3 |
 | Revisione di sicurezza (`security-review`) | superato | docs/SECURITY-REVIEW-004.md, tests/security-004, database/tests/security_004_*.sql @ ffe87f3; aperto A-01 (rate limit WAF), A-08 (verifica su Neon) |
-| Note di rilascio (`release-notes`) | superato | docs/RELEASE-NOTES-0.0.4.md |
+| Note di rilascio (`release-notes`) | superato | docs/RELEASE-NOTES-0.0.4.md, aggiornate al 24/12 |
 | Piano di rollback (`rollback-plan`) | superato | docs/ROLLBACK.md, tests/compat-004 |
-| Migrazioni su Neon (`neon-migrations`) | superato | prova su branch e produzione, [NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) |
+| Migrazioni su Neon (`neon-migrations`) | superato | 0004–0012 il 22/12, poi 0013 ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md)); **0015 da applicare** |
 | Pannelli Neon, Vercel, Resend (`provider-settings`) | attende il proprietario | Neon, Vercel, Resend |
 | Testi legali e fiscali (`legal-fiscal-texts`) | attende il proprietario | consulente e commercialista |
 | Dispositivi reali e staging (`devices-staging`) | attende il proprietario | Android, iPhone, due account |
@@ -42,10 +42,11 @@ Il gate 0.0.4 si apre solo se:
 
 ## Cosa manca, oltre al proprietario
 
-Nessun criterio resta «da fare». Da sapere prima dell’approvazione:
+Restano «da fare»: CI verde sul commit da rilasciare (`automated-suite`, #68 C2), #56 C3 (PDF inviato conservato: codice pronto, manca il merge, la 0015 in produzione e una prova reale) e #57 C2 (accettazione online: la pagina cliente oggi è di sola lettura). Da sapere prima dell’approvazione:
 
 - #58 C2 — in Fast 3G l’accesso è sceso a 2,25 s (era 4,1) e la Home riaperta con i dati sul dispositivo si mostra in 0,79 s, nei budget; la Home al primo avvio senza nulla sul dispositivo è scesa a 3,38 s (era 8,5) ma resta oltre i 2,5 s ([PERF-004-web-vitals.md](PERF-004-web-vitals.md)). Accettare questo residuo o chiedere il passo successivo è una decisione del proprietario.
 - I commit dopo 5db83b2 vanno verificati in CI.
+- #57 C2 non è più superato: dal PR #202 la pagina cliente è di sola lettura. Serve la fase 2 (dopo i testi legali) oppure un rinvio deciso dal proprietario.
 
 ## Criteri per issue
 
@@ -84,7 +85,7 @@ Nessun criterio resta «da fare». Da sapere prima dell’approvazione:
 | C2 Inviti con scadenza, revoca, cambio impresa; nessun ruolo elevato dal client | superato | tests/members.test.mjs, tests/browser/invite.spec.ts, database/tests/0004_workspaces.sql @ ffe87f3 |
 | C3 Ruolo di sola lettura | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 | C4 Migrazione dello storico verificata sui dati di produzione (0004) | superato | produzione, 22/12 20:06–20:12 UTC ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) «Produzione») |
-| C5 Prova con due account su dispositivi reali | attende il proprietario | dispositivi e account di prova |
+| C5 Prova con due account su dispositivi reali | superato | inviti accesi in produzione e provati dal proprietario con due account il 23/12 (esito riferito; nessun registro nel repo) |
 
 ### #56 Revisioni
 
@@ -92,7 +93,7 @@ Nessun criterio resta «da fare». Da sapere prima dell’approvazione:
 |---|---|---|
 | C1 Modifica dopo invio crea una nuova revisione; importi storici conservati | superato | tests/revisions.test.mjs, database/tests/0005_revisions_status.sql @ ffe87f3 |
 | C2 Numero univoco in concorrenza | superato | database/tests/0005_concurrency.sh @ ffe87f3 |
-| C3 PDF precedente identico conservato sul server | attende il proprietario | bucket Object Storage (migrazioni 0005/0006 in produzione) |
+| C3 PDF precedente identico conservato sul server | da fare | codice pronto fuori da main: coda allegati `revision_pdf` e migrazione 0015; tests/revision-pdf.test.mjs, database/tests/0015_revision_pdf.sql. Mancano merge, 0015 in produzione, aggancio in QuoteEditor e prova reale |
 | C4 Differenze tra revisioni e formato anno/numero | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
 ### #57 Area cliente
@@ -100,10 +101,10 @@ Nessun criterio resta «da fare». Da sapere prima dell’approvazione:
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 Link non enumerabile, scadenza, revoca e revisione superata lato server; dati limitati | superato | tests/public-quote.test.mjs, database/tests/0008_client_area.sql, database/tests/security_004_public.sql @ ffe87f3 |
-| C2 Accetta, rifiuta, domanda con consenso e orario; nessuna promessa di firma | superato | tests/browser/client-area.spec.ts @ ffe87f3 |
+| C2 Accetta, rifiuta, domanda con consenso e orario; nessuna promessa di firma | da fare | non più superato: dal PR #202 (fase 1 legale) la pagina è di sola lettura, accesa solo per prove interne; accetta/rifiuta online in fase 2 dopo i testi legali, o rinvio deciso dal proprietario |
 | C3 Revoca del link, «Aperto il» ed elenco delle risposte nell’app | superato | tests/client-link.test.mjs, tests/browser/client-link.spec.ts @ 87f701e |
 | C4 PDF scaricabile dalla pagina cliente | superato | tests/public-pdf.test.mjs, tests/browser/client-area.spec.ts @ 4c60995; il PDF nasce nel browser dai soli dati della pagina: senza indirizzo del cliente, luogo dei lavori e foto, testi dell’impresa non tradotti |
-| C5 Testi di accettazione e informativa, ruolo myllo_public, variabili, limite WAF | attende il proprietario | legale, Neon, Vercel |
+| C5 Testi di accettazione e informativa, ruolo myllo_public, variabili, limite WAF | attende il proprietario | ruolo `myllo_public` (0008) e accordo sui dati (0013) in produzione, pagina accesa per prove interne (PR #201–#204); mancano testi e limite WAF |
 | C6 Firma col dito | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
 ### #58 Indici
@@ -137,7 +138,7 @@ Nessun criterio resta «da fare». Da sapere prima dell’approvazione:
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 Accesso tra imprese negato; formato e dimensione; rete interrotta; nessuna foto locale persa; PDF | superato | tests/attachments-api.test.mjs, tests/attachments-queue.test.mjs, tests/attachments-migration.test.mjs, tests/browser/attachments.spec.ts @ ffe87f3 |
-| C2 Bucket privato, CORS, credenziali e prova di sincronizzazione tra due dispositivi | attende il proprietario | Neon Object Storage, Vercel, dispositivi |
+| C2 Bucket privato, CORS, credenziali e prova di sincronizzazione tra due dispositivi | attende il proprietario | storage foto attivo in produzione; manca la prova tra due dispositivi reali |
 | C3 Cancellazione dei file eliminati dal server | superato | tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql @ 87f701e (storage simulato; in produzione servono le variabili; migrazione 0012 applicata) |
 | C4 Planimetrie PDF e galleria prima/dopo | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
@@ -193,8 +194,8 @@ Nessun criterio resta «da fare». Da sapere prima dell’approvazione:
 
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
-| C1 Note di rilascio e procedura di rollback provata in locale | superato | docs/RELEASE-NOTES-0.0.4.md, tests/compat-004 @ ffe87f3 |
-| C2 Test 0.0.3 e suite verdi in CI | superato | CI verde su 5db83b2 |
+| C1 Note di rilascio e procedura di rollback provata in locale | superato | docs/RELEASE-NOTES-0.0.4.md (24/12), docs/ROLLBACK.md, tests/compat-004 @ ffe87f3 |
+| C2 Test 0.0.3 e suite verdi in CI | da fare | CI verde solo su 5db83b2: serve sul commit da rilasciare |
 | C3 Demo su staging con dati fittizi e scenari su dispositivi | attende il proprietario | dispositivi e staging |
 | C4 Versione 0.0.4 in UI e approvazione | attende il proprietario | proprietario |
 
@@ -242,7 +243,7 @@ Nessun criterio resta «da fare». Da sapere prima dell’approvazione:
 
 1. CI verde sul commit pubblicato.
 2. Decisioni del proprietario su 0.0.3.1 e sull’LCP della Home al primo avvio senza dati.
-3. Testi, variabili e pannelli (le migrazioni 0004–0012 sono in produzione).
+3. Migrazione 0015 (con il merge del PDF inviato), testi, variabili e pannelli (0004–0013 sono già in produzione).
 4. Scenari su dispositivi e prova di ripristino.
 5. `package.json` a 0.0.4, chiusura delle issue verificate, approvazione finale.
 

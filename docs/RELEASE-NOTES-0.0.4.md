@@ -1,6 +1,6 @@
 # Myllo 0.0.4 - Note di rilascio
 
-**Stato: bozza, non ancora rilasciata** (22 dicembre 2026). La versione dell'app è ancora 0.0.3. Alcune funzioni si accendono solo dopo le attività del proprietario elencate in fondo; finché non sono attive, l'app lavora come prima. Stato dei controlli: [RELEASE-004-GATE.md](RELEASE-004-GATE.md).
+**Stato: bozza, non ancora rilasciata** (24 dicembre 2026). La versione dell'app è ancora 0.0.3. In produzione: migrazioni 0004–0013 applicate, foto sul server accese, inviti accesi (provati con due account il 23/12), pagina cliente di sola lettura accesa per prove interne. Le altre funzioni si accendono dopo le attività del proprietario elencate in fondo. Stato dei controlli: [RELEASE-004-GATE.md](RELEASE-004-GATE.md).
 
 Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono solo quando servono.
 
@@ -15,10 +15,11 @@ Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono
 ### Stato del preventivo e revisioni
 - Ogni preventivo è Bozza, Inviato, Accettato o Rifiutato; «Scaduto» compare da solo a validità passata. Puoi toglierlo dalla lista senza cancellarlo.
 - Ogni invio resta registrato come revisione: se poi modifichi, il cliente continua a risultare destinatario di quello che gli hai mandato e il nuovo invio diventa la revisione 2.
+- Il PDF che parte (email, WhatsApp, scaricato) viene conservato sul server, anche se lo mandi senza rete: «Apri PDF» su una revisione mostra quel file. Per le revisioni più vecchie il PDF viene ricostruito dai dati inviati, e lo dice (serve la migrazione 0015).
 
 ### Mandarlo al cliente
 - Tre pulsanti: **WhatsApp**, **Copia link**, **Email**.
-- Il link apre una pagina leggibile sul telefono, senza registrazione: il cliente legge il preventivo, scarica il PDF e risponde all'impresa con WhatsApp, telefono o email. Per creare il link servono il profilo completo, l'accordo sui dati accettato dal Titolare e la scelta fra privato e azienda; per i privati il PDF contiene il diritto di recesso. L'accettazione online arriverà in una fase successiva.
+- Il link apre una pagina di sola lettura, leggibile sul telefono e senza registrazione: il cliente legge il preventivo, scarica il PDF e risponde all'impresa con WhatsApp, telefono o email. Per ora la pagina è accesa solo per prove interne. Per creare il link servono il profilo completo, l'accordo sui dati accettato dal Titolare e la scelta fra privato e azienda; per i privati il PDF contiene il diritto di recesso. L'accettazione online arriverà in una fase successiva.
 - Dalla pagina il cliente può scaricare il PDF: non contiene il suo indirizzo, il luogo dei lavori né le foto, e i tuoi testi non vengono tradotti.
 - Le email partono con il nome della tua impresa e le risposte arrivano a te. Vedi se l'email è stata consegnata o no, e puoi correggere l'indirizzo e reinviare.
 
@@ -26,9 +27,11 @@ Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono
 - La prima volta spunti le lavorazioni che fai e correggi i prezzi in un'unica schermata. Nelle stanze trovi solo il tuo elenco, e una stanza nuova parte dal tuo prezzo della tinteggiatura.
 - Salvi una voce dalla riga e la ritrovi mentre scrivi. Unità: m², metro, ora, pezzo, a corpo. Puoi importare ed esportare il listino in CSV (anche da Excel italiano).
 - Duplica un preventivo o una stanza; salva un preventivo come modello. I dati del cliente non vengono copiati.
+- In fondo a «I miei prezzi» c'è l'elenco dei modelli: il Titolare li rinomina o li elimina.
 
 ### Collaboratori
 - Inviti con un link monouso. Due ruoli: Titolare e Collaboratore. «Togli accesso» chiude l'accesso e rimuove i dati dell'impresa dal suo dispositivo alla prossima connessione.
+- Se un Collaboratore modifica qualcosa che solo il Titolare può cambiare, la modifica non resta bloccata in coda: Myllo avvisa che non è stata salvata e sincronizza il resto.
 
 ### Foto del sopralluogo
 - Le foto si possono conservare sul server, non solo sul telefono, con stato di caricamento, didascalia e scelta «Visibile al cliente» o «Solo per te».
@@ -51,35 +54,38 @@ Chi lavora da solo non trova passaggi in più: collaboratori e imprese compaiono
 ## Cosa non c'è ancora
 
 - Le domande del cliente ti arrivano su WhatsApp, telefono o email e nell'app le vedi nel riepilogo del preventivo; non c'è un avviso automatico delle risposte.
-- La cancellazione automatica dei file eliminati dal server non è attiva ([RETENTION.md](RETENTION.md) §3).
+- Accettare o rifiutare il preventivo dalla pagina cliente: arriva dopo i testi legali (fase 2).
+- La cancellazione automatica dei file eliminati dal server parte solo con `CRON_SECRET` e `MAINTENANCE_DATABASE_URL` impostate; non è ancora stata verificata in produzione ([RETENTION.md](RETENTION.md) §3).
 - Rimandato: passkey (#184), scheda cantiere, sola lettura, conversione e andamento, notifiche push, traduzione dell'interfaccia, prova di carico.
 
 ## Sezione tecnica
 
-### Migrazioni (nessuna applicata in produzione)
+### Migrazioni
 
-| N. | Contenuto |
-| --- | --- |
-| 0004 | imprese, membri, inviti, `workspace_id` e nuove policy |
-| 0005 | numerazione per impresa, stato, revisioni immutabili |
-| 0006 | allegati |
-| 0007 | listino e modelli |
-| 0008 | area cliente, ruolo `myllo_public`; revoca `USAGE` su `public` da PUBLIC |
-| 0009 | eventi di consegna e limite invii |
-| 0010 | indice dei preventivi |
-| 0011 | promemoria di richiamo |
-| 0012 | export e chiusura account; pulizia giornaliera dei file eliminati |
+| N. | Contenuto | Produzione |
+| --- | --- | --- |
+| 0004 | imprese, membri, inviti, `workspace_id` e nuove policy | applicata il 22/12 |
+| 0005 | numerazione per impresa, stato, revisioni immutabili | applicata il 22/12 |
+| 0006 | allegati | applicata il 22/12 |
+| 0007 | listino e modelli | applicata il 22/12 |
+| 0008 | area cliente, ruolo `myllo_public`; revoca `USAGE` su `public` da PUBLIC | applicata il 22/12 |
+| 0009 | eventi di consegna e limite invii | applicata il 22/12 |
+| 0010 | indice dei preventivi | applicata il 22/12 |
+| 0011 | promemoria di richiamo | applicata il 22/12 |
+| 0012 | export e chiusura account; pulizia giornaliera dei file eliminati | applicata il 22/12 |
+| 0013 | accordo sui dati del Titolare e condizioni per creare un link del cliente | applicata |
+| 0015 | PDF davvero inviato collegato alla revisione (RPC `myllo_attach_revision_pdf`) | **da applicare** |
 
-Procedura: [MIGRATION-RUNBOOK-004.md](MIGRATION-RUNBOOK-004.md), una alla volta, con branch di protezione. Ordine: migrazioni, poi web.
+Procedura: [MIGRATION-RUNBOOK-004.md](MIGRATION-RUNBOOK-004.md), una alla volta, con branch di protezione. Ordine: migrazioni, poi web. La 0014 è riservata a un altro ramo. Senza la 0015 il PDF inviato si salva lo stesso fra gli allegati, ma la revisione non ne registra la chiave.
 
 ### Interruttori e kill switch
 
 | Cosa | Acceso da | Spento da |
 | --- | --- | --- |
-| Inviti | `UPDATE public.myllo_flags SET enabled = true, min_client_version = '0.0.4' WHERE name = 'invites';` (serve l'app a 0.0.4) | `enabled = false` |
+| Inviti (acceso in produzione, 23/12) | `UPDATE public.myllo_flags SET enabled = true … WHERE name = 'invites';` | `enabled = false` |
 | Link nelle email | `MYLLO_CLIENT_LINKS=1` | variabile assente |
-| Pagina cliente | `PUBLIC_DATABASE_URL` e `PUBLIC_IP_HMAC_SECRET` | variabili assenti (503) |
-| Foto sul server | le cinque variabili di storage | una assente (503, le foto restano sul telefono) |
+| Pagina cliente (accesa per prove interne) | `PUBLIC_DATABASE_URL` e `PUBLIC_IP_HMAC_SECRET` | variabili assenti (503) |
+| Foto sul server (accese) | le cinque variabili di storage | una assente (503, le foto restano sul telefono) |
 | Manutenzione notturna | `CRON_SECRET` e `MAINTENANCE_DATABASE_URL` | una assente |
 | Service worker | attivo di default | build con `MYLLO_SW_KILL=1` |
 
@@ -97,4 +103,4 @@ Dettagli e rollback: [ROLLBACK.md](ROLLBACK.md).
 4. **Vercel**: piano (Hobby è per uso non commerciale), variabili, regola di rate limit su `/api/public-quote`.
 5. **Resend**: mittente, tracciamento disattivato, eventi webhook.
 6. **Ordine**: le variabili della pagina cliente vanno impostate **prima** della 0008, perché dopo la migrazione l'app propone subito i link.
-7. **Prove**: Android, iPhone, due account di prova, ripristino di un backup.
+7. **Prove**: Android, iPhone, ripristino di un backup (i due account sono stati provati il 23/12).
