@@ -33,9 +33,9 @@ Il gate 0.0.4 si apre solo se:
 | Note di rilascio (`release-notes`) | superato | docs/RELEASE-NOTES-0.0.4.md, aggiornate al 24/12 |
 | Piano di rollback (`rollback-plan`) | superato | docs/ROLLBACK.md, tests/compat-004 |
 | Migrazioni su Neon (`neon-migrations`) | superato | 0004–0016 in produzione: 0004–0013 dal 22/12, 0014 il 24/12 07:01 UTC, 0015 e 0016 il 24/12 09:16 UTC (protezione `pre-0015-20261224`, dati invariati) |
-| Pannelli Neon, Vercel, Resend (`provider-settings`) | attende il proprietario | Neon, Vercel, Resend |
+| Pannelli Neon, Vercel, Resend (`provider-settings`) | superato | Resend controllato dal proprietario il 24/12; Neon e Vercel configurati il 22–23/12 con il suo ok |
 | Testi legali e fiscali (`legal-fiscal-texts`) | rinviato | a #206 (1.0.0): decisione di Gabriele del 24/12/2026 |
-| Dispositivi reali e staging (`devices-staging`) | attende il proprietario | Android, iPhone, due account |
+| Dispositivi reali e staging (`devices-staging`) | superato | prove del proprietario su telefono e computer in produzione il 24/12 (non su uno staging separato) e due account il 23/12 |
 | Prova di ripristino (`restore-drill`) | superato | point-in-time su branch isolato `restore-drill-20261224`, 24/12: pronto in ~15 s, dati e RLS identici alla produzione |
 | Versione 0.0.4 (`version-bump`) | superato | package.json 0.0.4; 0.0.3.1 non rilasciata (soglia di rollback 0.0.4, IndexedDB v3) |
 | Approvazione finale (`owner-approval`) | attende il proprietario | Gabriele |
@@ -49,8 +49,8 @@ Lavoro da chiudere:
 
 In attesa del proprietario:
 
-- controlli: `provider-settings`, `devices-staging`, `owner-approval`;
-- criteri: #68 C3 e C4, #185 C1, #186 C1.
+- controlli: `owner-approval`;
+- criteri: #68 C4, #186 C1.
 - rinviati alla 1.0.0 (decisione del 24/12): `legal-fiscal-texts`, #57 C5, #59 C4, #63 C3, #69 C2.
 
 Da sapere prima dell’approvazione:
@@ -208,7 +208,7 @@ Da sapere prima dell’approvazione:
 |---|---|---|
 | C1 Note di rilascio e procedura di rollback provata in locale | superato | docs/RELEASE-NOTES-0.0.4.md (24/12), docs/ROLLBACK.md, tests/compat-004 @ ffe87f3 |
 | C2 Test 0.0.3 e suite verdi in CI | superato | CI `checks` e `visual` @ 9600d99 |
-| C3 Demo su staging con dati fittizi e scenari su dispositivi | attende il proprietario | dispositivi e staging |
+| C3 Demo su staging con dati fittizi e scenari su dispositivi | superato | prove su dispositivi reali in produzione con dati di prova, 24/12 (non su uno staging separato) |
 | C4 Versione 0.0.4 in UI e approvazione | attende il proprietario | proprietario |
 
 ### #69 Costi
@@ -231,7 +231,7 @@ Da sapere prima dell’approvazione:
 
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
-| C1 Revoca di una sessione e degli altri dispositivi in produzione; avvisi email; nuova verifica | attende il proprietario | dispositivi e account di prova (in locale: tests/browser/account-security.spec.ts @ ffe87f3) |
+| C1 Revoca di una sessione e degli altri dispositivi in produzione; avvisi email; nuova verifica | superato | prova del proprietario del 24/12: revoca, nuova verifica e avviso email |
 
 ### #186 Verifiche rimandate dalla 0.0.3
 

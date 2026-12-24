@@ -62,8 +62,10 @@
     {
       "id": "provider-settings",
       "kind": "owner",
-      "status": "pending-owner",
-      "owner": "Neon, Vercel, Resend"
+      "status": "passed",
+      "owner": "Neon, Vercel, Resend",
+      "evidence": "Resend: dominio mail.tyave.com verificato, tracciamento mai configurato, webhook attivo (controllo del proprietario, 24/12). Neon: bucket privato attachments con CORS limitato, credenziale vercel-attachments-prod, ruoli myllo_maintenance e myllo_public (22–23/12, con ok del proprietario). Vercel: variabili di produzione per foto, manutenzione, cron e pagina cliente (22–23/12, con ok del proprietario)",
+      "date": "2026-12-24"
     },
     {
       "id": "legal-fiscal-texts",
@@ -77,8 +79,10 @@
     {
       "id": "devices-staging",
       "kind": "staging",
-      "status": "pending-owner",
-      "owner": "Android, iPhone, due account"
+      "status": "passed",
+      "owner": "Android, iPhone, due account",
+      "evidence": "Prove del proprietario su dispositivi reali (telefono e computer) in produzione il 24/12/2026, con dati di prova: foto fra due dispositivi, app installata e lavoro offline, rubrica Android/iPhone, revoca dei dispositivi con avviso email; collaboratori con due account il 23/12. Fatte in produzione e non su uno staging separato",
+      "date": "2026-12-24"
     },
     {
       "id": "restore-drill",
@@ -660,8 +664,10 @@
         {
           "id": "C3",
           "text": "Demo su staging con dati fittizi e scenari su dispositivi",
-          "status": "pending-owner",
-          "owner": "dispositivi e staging"
+          "status": "passed",
+          "owner": "dispositivi e staging",
+          "evidence": "Prove del proprietario su dispositivi reali (telefono e computer) in produzione il 24/12/2026, con dati di prova: foto fra due dispositivi, app installata e lavoro offline, rubrica Android/iPhone, revoca dei dispositivi con avviso email; collaboratori con due account il 23/12. Fatte in produzione e non su uno staging separato",
+          "date": "2026-12-24"
         },
         {
           "id": "C4",
@@ -734,9 +740,10 @@
         {
           "id": "C1",
           "text": "Revoca di una sessione e degli altri dispositivi in produzione; avvisi email; nuova verifica",
-          "status": "pending-owner",
+          "status": "passed",
           "owner": "dispositivi e account di prova",
-          "evidence": "tests/browser/account-security.spec.ts @ ffe87f3"
+          "evidence": "Prova del proprietario in produzione il 24/12/2026 con telefono e computer: revoca del singolo dispositivo, nuova verifica, ritorno al login sul dispositivo revocato e avviso email arrivato («funziona tutto»). tests/browser/account-security.spec.ts",
+          "date": "2026-12-24"
         }
       ]
     },
