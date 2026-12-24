@@ -200,8 +200,11 @@ export interface CompanyLogo {
 }
 
 export interface PdfStyle {
-  /** classico: white header; fascia: coloured header band; essenziale: hairlines only, little ink. */
-  template: 'classico' | 'fascia' | 'essenziale';
+  /**
+   * Layout. classico: white header; fascia: coloured header band; essenziale: hairlines only, little ink;
+   * laterale: coloured side strip, title on the left; centrato: centred header; riquadri: boxes and grid table.
+   */
+  template: 'classico' | 'fascia' | 'essenziale' | 'laterale' | 'centrato' | 'riquadri';
   /** Accent colour, `#rrggbb`. Texts always use a shade of it that stays readable. */
   color: string;
   /** elegante: serif title; moderno: Work Sans everywhere; tradizionale: serif title, company name and headings. */

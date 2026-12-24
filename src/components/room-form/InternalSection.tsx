@@ -4,6 +4,8 @@ import { importWithRetry } from '../../services/chunkRecovery';
 import { Camera, ChevronDown, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ReferencePhoto } from '../../../types';
+import { withPhase } from '../../domain/beforeAfter';
+import { PhotoPhaseToggle } from '../BeforeAfterGallery';
 import { Button, IconButton, TextAreaField } from '../../../components/ui';
 import { compressImage } from '../../utils/imageCompressor';
 import { logger } from '../../services/logger';
@@ -104,9 +106,15 @@ export const InternalSection: React.FC<InternalSectionProps> = (props) => {
             <ul className="room-photos__grid">
               {referencePhotos.map((photo, index) => (
                 <li key={photo.id} className="room-photo">
-                  <img src={photo.dataUrl} alt={photo.name || `Foto ${index + 1}`} />
-                  <IconButton label={`Rimuovi foto ${index + 1}`} variant="outline" icon={<Trash2 size={18} />} className="room-photo__remove"
-                    onClick={() => setReferencePhotos(referencePhotos.filter(p => p.id !== photo.id))} />
+                  <div className="room-photo__thumb">
+                    <img src={photo.dataUrl} alt={photo.name || `Foto ${index + 1}`} />
+                    <IconButton label={`Rimuovi foto ${index + 1}`} variant="outline" icon={<Trash2 size={18} />} className="room-photo__remove"
+                      onClick={() => setReferencePhotos(referencePhotos.filter(p => p.id !== photo.id))} />
+                  </div>
+                  <div className="photo-phase">
+                    <PhotoPhaseToggle label={`Foto ${index + 1}`} value={photo.phase}
+                      onChange={phase => setReferencePhotos(list => list.map(p => p.id === photo.id ? withPhase(p, phase) : p))} />
+                  </div>
                 </li>
               ))}
             </ul>

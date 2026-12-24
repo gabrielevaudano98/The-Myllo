@@ -7,7 +7,7 @@ import { BackLink } from '../components/BackLink';
 import { PdfPagePreview } from '../components/PdfPagePreview';
 import { useRole } from '../hooks/useRole';
 import { isValidLogo } from '../domain/companyLogo';
-import { DEFAULT_PDF_STYLE, normalizePdfStyle, PDF_COLORS, PDF_FONTS, PDF_LOGO_SIZES, PDF_TEMPLATES, pdfPalette, rgbToHex, samePdfStyle } from '../domain/pdfStyle';
+import { normalizePdfStyle, PDF_COLORS, PDF_FONTS, PDF_LOGO_SIZES, PDF_TEMPLATES, pdfPalette, rgbToHex, samePdfStyle, templatePreset, withTemplate } from '../domain/pdfStyle';
 import { saveFeedback, type SaveOutcome, type SettingsCommand } from '../domain/settingsSave';
 import type { PreviewShape } from '../services/pdfPreview';
 import '../styles/settings.css';
@@ -25,7 +25,30 @@ interface Props {
 /** The drawn page, with the choices it was drawn from. */
 type Preview = { doc: jsPDF; shapes: PreviewShape[]; settings: CompanySettings; style: PdfStyle };
 
-/** «Aspetto del PDF»: four choices and the first page as it will really be printed. */
+/** Every template as it would look now, drawn one at a time by the real generator after the main preview. */
+function useTemplateThumbs(settings: CompanySettings, style: PdfStyle) {
+  const [thumbs, setThumbs] = useState<Partial<Record<PdfStyle['template'], PreviewShape[]>>>({});
+  // Moving between untouched templates changes nothing here: draw again only when a thumbnail would differ.
+  const looks = JSON.stringify(PDF_TEMPLATES.map(template => withTemplate(style, template.value)));
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const { buildPreview } = await import('../services/pdfPreview');
+        for (const look of JSON.parse(looks) as PdfStyle[]) {
+          const { shapes } = await buildPreview(settings, look, controller.signal);
+          if (controller.signal.aborted) return;
+          setThumbs(current => ({ ...current, [look.template]: shapes }));
+          await new Promise(resolve => window.setTimeout(resolve)); // let taps through between two pages
+        }
+      } catch { /* the names still tell the templates apart; the main preview reports the failure */ }
+    }, 400);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [settings, looks]);
+  return thumbs;
+}
+
+/** «Aspetto del PDF»: a template, then its details, and the first page as it will really be printed. */
 export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBack, backLabel = 'Impostazioni', onOpenCompany }) => {
   // A Collaboratore sees the look but only the Titolare changes the company settings (the server refuses the save).
   const { role } = useRole();
@@ -41,6 +64,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
   const upToDate = preview?.style === style && preview.settings === settings;
   const dirty = !samePdfStyle(style, saved);
   const hasLogo = isValidLogo(settings.logo);
+  const thumbs = useTemplateThumbs(settings, style);
   const customColor = !PDF_COLORS.some(color => color.value === style.color);
 
   // Settings that arrive after the screen opened (sync, reload) replace a style the user has not touched.
@@ -118,16 +142,18 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
         <form className="settings-form pdf-style__form" aria-label="Aspetto del PDF" onSubmit={event => { event.preventDefault(); void save(); }}>
           {readOnly && <InlineStatus tone="info">Puoi vedere l’aspetto dei preventivi. Lo cambia solo il Titolare dell’impresa.</InlineStatus>}
           <fieldset className="pdf-style__group" disabled={saving || readOnly}>
-            <legend>Modello</legend>
+            <legend>Scegli un template</legend>
             <div className="pdf-style__templates">
               {PDF_TEMPLATES.map(template => (
                 <label key={template.value} className="pdf-style__template">
-                  <input type="radio" name="pdf-template" value={template.value} checked={style.template === template.value} onChange={() => change({ template: template.value })} />
-                  <span className="pdf-style__thumb" data-template={template.value} aria-hidden="true"><i /><i /><i /><i /></span>
-                  <span className="pdf-style__template-text"><strong>{template.label}</strong><span>{template.hint}</span></span>
+                  <input type="radio" name="pdf-template" value={template.value} checked={style.template === template.value} onChange={() => change(withTemplate(style, template.value))} />
+                  <span className="pdf-style__thumb" aria-hidden="true">{thumbs[template.value] && <PdfPagePreview shapes={thumbs[template.value]!} />}</span>
+                  <span className="pdf-style__template-name">{template.label}</span>
                 </label>
               ))}
             </div>
+            <p className="settings-muted pdf-style__hint">{PDF_TEMPLATES.find(template => template.value === style.template)?.hint}{' '}
+              {!readOnly && 'Usalo così oppure cambia colore e carattere qui sotto.'}</p>
           </fieldset>
 
           <fieldset className="pdf-style__group" disabled={saving || readOnly}>
@@ -158,7 +184,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
 
           <div className="settings-row">
             <Button variant="outline" onClick={openSample} disabled={!upToDate} iconStart={<FileText size={18} aria-hidden="true" />}>Scarica un PDF di prova</Button>
-            {!readOnly && !samePdfStyle(style, DEFAULT_PDF_STYLE) && <Button variant="ghost" onClick={() => change({ ...DEFAULT_PDF_STYLE })} disabled={saving}>Torna all’aspetto iniziale</Button>}
+            {!readOnly && !samePdfStyle(style, templatePreset(style)) && <Button variant="ghost" onClick={() => change(templatePreset(style))} disabled={saving}>Torna a colore e carattere del template</Button>}
           </div>
           {openError && <InlineStatus tone="danger">Non riesco a scaricare il PDF di prova. Riprova.</InlineStatus>}
 

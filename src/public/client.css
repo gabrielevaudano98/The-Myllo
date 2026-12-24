@@ -137,6 +137,10 @@ a { color: var(--look-accent, var(--color-primary)); }
 #app[data-font="moderno"] :is(h1, h2) { font-family: var(--font-ui); font-weight: var(--weight-semibold); }
 #app[data-font="tradizionale"] .c-company-name { font-family: var(--font-display); }
 #app[data-template="essenziale"] .c-headline { background: none; border-left: 0; border-top: 2px solid var(--look-accent, var(--color-primary)); border-bottom: 1px solid var(--color-line); border-radius: 0; padding-inline: 0; }
+#app[data-template="laterale"] .c-company { padding-inline-start: var(--space-4); border-inline-start: 6px solid var(--look-fill); }
+#app[data-template="centrato"] .c-company { justify-content: center; text-align: center; padding-block-end: var(--space-4); border-block-end: 3px double var(--look-accent); }
+#app[data-template="riquadri"] .c-company { padding: var(--space-4); border: 1px solid var(--look-accent); }
+#app[data-template="riquadri"] .c-headline { border: 1px solid var(--look-accent); border-radius: 0; }
 #app[data-template="fascia"] .c-company { padding: var(--space-4); border-radius: var(--radius-lg); background: var(--look-fill); color: var(--look-on-fill); }
 #app[data-template="fascia"] .c-company :is(.c-meta, a) { color: var(--look-on-fill); }
 #app[data-template="fascia"] .c-logo { padding: var(--space-2); }

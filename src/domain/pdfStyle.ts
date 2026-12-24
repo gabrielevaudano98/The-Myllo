@@ -10,10 +10,14 @@ export type Rgb = [number, number, number];
 
 export const DEFAULT_PDF_STYLE: Readonly<PdfStyle> = Object.freeze({ template: 'classico', color: '#0f4a42', font: 'elegante', logoSize: 'm' });
 
-export const PDF_TEMPLATES: readonly { value: PdfStyle['template']; label: string; hint: string }[] = [
-  { value: 'classico', label: 'Classico', hint: 'Testata bianca, colore nei dettagli' },
-  { value: 'fascia', label: 'Fascia', hint: 'Testata piena del tuo colore' },
-  { value: 'essenziale', label: 'Essenziale', hint: 'Solo linee sottili, poco inchiostro' },
+/** Complete looks: a layout with its own colour and lettering, ready to use or to adjust. */
+export const PDF_TEMPLATES: readonly { value: PdfStyle['template']; label: string; hint: string; color: string; font: PdfStyle['font'] }[] = [
+  { value: 'classico', label: 'Classico', hint: 'Testata bianca, colore nei dettagli.', color: '#0f4a42', font: 'elegante' },
+  { value: 'fascia', label: 'Moderno', hint: 'Testata piena di colore.', color: '#1f4e8c', font: 'moderno' },
+  { value: 'essenziale', label: 'Minimalista', hint: 'Solo linee sottili, poco inchiostro.', color: '#2b2f33', font: 'moderno' },
+  { value: 'laterale', label: 'Alternativo', hint: 'Striscia di colore sul lato, titolo a sinistra.', color: '#b4531a', font: 'moderno' },
+  { value: 'centrato', label: 'Elegante', hint: 'Testata al centro, come una carta intestata.', color: '#6b3f7c', font: 'tradizionale' },
+  { value: 'riquadri', label: 'Tecnico', hint: 'Riquadri e tabella a griglia.', color: '#2f6f3e', font: 'moderno' },
 ];
 export const PDF_COLORS: readonly { value: string; label: string }[] = [
   { value: '#0f4a42', label: 'Petrolio' },
@@ -26,8 +30,8 @@ export const PDF_COLORS: readonly { value: string; label: string }[] = [
   { value: '#2b2f33', label: 'Grafite' },
 ];
 export const PDF_FONTS: readonly { value: PdfStyle['font']; label: string }[] = [
-  { value: 'elegante', label: 'Elegante' },
-  { value: 'moderno', label: 'Moderno' },
+  { value: 'elegante', label: 'Misto' },
+  { value: 'moderno', label: 'Lineare' },
   { value: 'tradizionale', label: 'Tradizionale' },
 ];
 export const PDF_LOGO_SIZES: readonly { value: PdfStyle['logoSize']; label: string }[] = [
@@ -58,6 +62,21 @@ export function normalizePdfStyle(value: unknown): PdfStyle {
 
 export const samePdfStyle = (a: PdfStyle, b: PdfStyle) =>
   a.template === b.template && a.color === b.color && a.font === b.font && a.logoSize === b.logoSize;
+
+const presetOf = (template: PdfStyle['template']) => PDF_TEMPLATES.find(item => item.value === template) ?? PDF_TEMPLATES[0];
+
+/** The template as it comes, with its own colour and lettering. The logo size belongs to the logo, not to the template. */
+export const templatePreset = (style: PdfStyle, template = style.template): PdfStyle => {
+  const { color, font } = presetOf(template);
+  return { template, color, font, logoSize: style.logoSize };
+};
+
+/** Another template: what the user has not touched follows it, a colour or lettering chosen by hand stays. */
+export function withTemplate(style: PdfStyle, template: PdfStyle['template']): PdfStyle {
+  const from = presetOf(style.template);
+  const to = presetOf(template);
+  return { ...style, template, color: style.color === from.color ? to.color : style.color, font: style.font === from.font ? to.font : style.font };
+}
 
 export const hexToRgb = (hex: string): Rgb => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)) as Rgb;
 export const rgbToHex = (rgb: Rgb) => `#${rgb.map(channel => channel.toString(16).padStart(2, '0')).join('')}`;

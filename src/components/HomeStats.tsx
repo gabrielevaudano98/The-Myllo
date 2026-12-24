@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { BellPlus, ChevronDown, ChevronRight } from 'lucide-react';
-import { Menu } from '../../components/ui';
+import { Button, Menu } from '../../components/ui';
 import { BASIS_LABELS, type Amount, type CommercialQuote, type CommercialStats } from '../domain/commercialStats';
 import { formatDay } from '../domain/quoteLifecycle';
 import { money } from '../domain/quote';
+import { useRole } from '../hooks/useRole';
 import '../styles/home.css';
 
 export interface HomeStatsProps {
@@ -12,6 +13,8 @@ export interface HomeStatsProps {
   onOpen: (quoteId: string) => void;
   /** Absent = reminders not available on this server. */
   onRemind?: (quoteId: string, days: 3 | 7) => void;
+  /** «Vedi andamento»: shown to the Titolare only. */
+  onOpenStats?: () => void;
   now?: Date;
 }
 
@@ -22,7 +25,8 @@ function Amounts({ amounts }: { amounts: Amount[] | null }) {
 }
 
 /** Tappable numbers (#66): each one opens its short list. Who to call today is in «Da fare», not here. */
-export const HomeStats: React.FC<HomeStatsProps> = ({ stats, onOpen, onRemind, now = new Date() }) => {
+export const HomeStats: React.FC<HomeStatsProps> = ({ stats, onOpen, onRemind, onOpenStats, now = new Date() }) => {
+  const { isOwner } = useRole();
   const [open, setOpen] = useState<Key | null>(null);
   if (!stats) return <p className="home-muted home-stats-invite">Quando invii un preventivo, qui vedi chi deve ancora rispondere e cosa ti hanno accettato.</p>;
   const { awaiting, accepted } = stats;
@@ -70,6 +74,8 @@ export const HomeStats: React.FC<HomeStatsProps> = ({ stats, onOpen, onRemind, n
         </li>)}
       </ul>}
     </div>
+    {isOwner && onOpenStats && <Button variant="ghost" className="home-stats-more" onClick={onOpenStats}
+      iconEnd={<ChevronRight size={18} aria-hidden="true" />}>Vedi andamento</Button>}
   </section>;
 };
 

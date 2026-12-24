@@ -22,7 +22,7 @@ import { QuoteSendStep, type ReviewPart } from '../components/QuoteSendStep';
 import { Button, InlineStatus, TextAreaField, TextField, type MenuItem } from '../../components/ui';
 import { blockingIssue, hasWork, nextStep, parseStoredStep, resumeStep, previousStep, reviewLines, sendIssues, stepCopy, stepProgress, stepStorageKey, SUBJECT_REQUIRED, textsSummary, type QuoteStep, type SendIssue } from '../domain/quoteSteps';
 import { RoomForm, type RoomSaveOptions } from '../components/RoomForm';
-import { AlertTriangle, ArrowRight, BookmarkPlus, CheckCircle2, ClipboardPen, Download, Eye, History, Info, Loader2, Redo2, SlidersHorizontal, Undo2, UserRound, WifiOff, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BookmarkPlus, CheckCircle2, ClipboardPen, Download, Eye, History, Images, Info, Loader2, Redo2, SlidersHorizontal, Undo2, UserRound, WifiOff, XCircle } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
 import { LightCopyDialog } from '../components/LightCopyDialog';
@@ -103,6 +103,8 @@ interface QuoteEditorProps {
   onChangeAppearance?: () => void;
   /** Opens the client sheet («Altre azioni»). */
   onOpenClient?: () => void;
+  /** «Prima e dopo» of this quote («Altre azioni»). */
+  onOpenPhotos?: () => void;
   onUpdateQuote?: (updated: Quote) => boolean | Promise<boolean>;
   /** Persists a client edit (only email and phone are changed here). Must not navigate away. */
   onUpdateClient?: (info: ClientInfo) => void | boolean | Promise<void | boolean>;
@@ -147,7 +149,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = props => {
 };
 
 const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
-  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, backLabel = 'Preventivi', onCompleteProfile, onChangeAppearance, onOpenClient, onUpdateQuote, onUpdateClient, isRoomFormActive = false, rememberStep = true
+  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, backLabel = 'Preventivi', onCompleteProfile, onChangeAppearance, onOpenClient, onOpenPhotos, onUpdateQuote, onUpdateClient, isRoomFormActive = false, rememberStep = true
 }) => {
   // Resume where the document was left, but never past a step that now blocks; without work, on Lavori.
   const initialStep = (quote: Quote): QuoteStep => rememberStep
@@ -997,6 +999,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     { id: 'job', label: 'Dati del lavoro', icon: <ClipboardPen size={18} />, onSelect: () => openJob() },
     ...(step !== 3 ? [{ id: 'pdf', label: 'Anteprima PDF', icon: <Eye size={18} />, disabled: !canFinalize || pdfBusy, onSelect: () => openPreview() }] : []),
     ...(onOpenClient ? [{ id: 'client', label: 'Apri scheda cliente', icon: <UserRound size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenClient) }] : []),
+    ...(onOpenPhotos ? [{ id: 'photos', label: 'Prima e dopo', icon: <Images size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenPhotos) }] : []),
     ...(commerce.revisionCount > 0 ? [{ id: 'revisions', label: 'Versioni inviate', icon: <History size={18} />, onSelect: () => leaveModuleEditor(() => {
       commerce.loadRevisions(); setRevisionsOpened(count => count + 1); show(3, 'quote-revisions');
     }) }] : []),

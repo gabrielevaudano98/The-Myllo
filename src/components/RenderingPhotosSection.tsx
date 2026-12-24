@@ -9,6 +9,8 @@ import toast from 'react-hot-toast';
 import { compressImage } from '../utils/imageCompressor';
 import { checkPhotoFile, uploadSummary, type FileOutcome, type PhotoCommand } from '../domain/photoCommands';
 import { logger } from '../services/logger';
+import { withPhase, type PhotoPhase } from '../domain/beforeAfter';
+import { PhotoPhaseToggle } from './BeforeAfterGallery';
 import '../styles/attachments.css';
 
 interface RenderingPhotosSectionProps {
@@ -87,6 +89,8 @@ const LocalPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ photos, onC
 
   const updateDescription = (id: string, description: string) => command.current({ type: 'caption', id, description }, removed.current);
 
+  const setPhase = (id: string, phase: PhotoPhase | null) => command.current({ type: 'update', apply: list => list.map(photo => photo.id === id ? withPhase(photo, phase) : photo) }, removed.current);
+
   const removePhoto = (id: string) => {
     removed.current.add(id);
     command.current({ type: 'remove', id }, removed.current);
@@ -106,6 +110,9 @@ const LocalPhotosSection: React.FC<RenderingPhotosSectionProps> = ({ photos, onC
               <div className="quote-photo__body">
                 <TextAreaField label={`Descrizione foto ${index + 1}`} rows={2} value={photo.description || ''}
                   placeholder="Ad esempio «Parete nord prima dei lavori»" onChange={event => updateDescription(photo.id, event.target.value)} />
+                <div className="photo-phase">
+                  <PhotoPhaseToggle label={`Foto ${index + 1}`} value={photo.phase} onChange={phase => setPhase(photo.id, phase)} />
+                </div>
                 <Button variant="ghost" className="quote-photo__remove" aria-label={`Rimuovi foto ${index + 1}`} iconStart={<Trash2 size={18} aria-hidden />}
                   onClick={() => removePhoto(photo.id)}>Rimuovi</Button>
               </div>
