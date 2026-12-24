@@ -99,7 +99,13 @@
   background: var(--color-surface);
   border-block-start: 1px solid var(--color-line);
 }
-.customer-form__actions { display: flex; align-items: center; gap: var(--space-3); }
+/* Person/company is a detail: small, above the name. */
+.customer-form__kind .ui-segmented { inline-size: fit-content; max-inline-size: 100%; }
+.customer-form__kind .ui-segmented__option { padding-inline: var(--space-4); font-size: var(--text-small); }
+
+.customer-form__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+/* Phones: the second way to save gets its own row, so «Salva cliente» stays under the thumb. */
+.customer-form__quote { flex: 1 0 100%; }
 .customer-form__actions > .myllo-button--primary { flex: 1; }
 .customer-form__dirty { display: none; font-size: var(--text-small); color: var(--color-ink-muted); margin-inline-end: auto; }
 
@@ -115,6 +121,8 @@
     border-block-start: 0;
   }
   .customer-form__actions { justify-content: flex-end; }
+  .customer-form__quote { flex: initial; }
+  .customer-form__cancel { order: -1; }
   .customer-form__actions > .myllo-button--primary { flex: initial; min-width: 11rem; }
-  .customer-form__dirty { display: inline; }
+  .customer-form__dirty { display: inline; order: -2; }
 }

@@ -21,7 +21,7 @@ const clean = async (page: Page) => {
 test('an entry is added in two taps, copied with its unit and price', async ({ page }) => {
   await page.goto(fixture);
   let taps = 0;
-  await page.getByRole('combobox', { name: 'Aggiungi voce' }).click(); taps++;
+  await page.getByRole('combobox', { name: 'Aggiungi lavorazione' }).click(); taps++;
   const option = page.getByRole('option', { name: /Rasatura armata/ });
   await expect(option).toContainText('14,00/m²');
   await clean(page);
@@ -33,12 +33,12 @@ test('an entry is added in two taps, copied with its unit and price', async ({ p
 
 test('keyboard: type, Enter takes the first result; a new name is added as free text', async ({ page }) => {
   await page.goto(fixture);
-  const input = page.getByRole('combobox', { name: 'Aggiungi voce' });
+  const input = page.getByRole('combobox', { name: 'Aggiungi lavorazione' });
   await input.fill('LAVAB');
   await input.press('Enter');
   await expect(page.getByTestId('rows')).toContainText('Idropittura lavabile · 7 · per_sqm');
   await input.fill('Voce nuova');
-  await expect(page.getByRole('option')).toHaveText(/Aggiungi «Voce nuova» come voce libera/);
+  await expect(page.getByRole('option')).toHaveText(/Aggiungi «Voce nuova»/);
   await input.press('Enter');
   await expect(page.getByTestId('rows')).toContainText('Voce nuova · 0 · fixed');
 });
@@ -100,10 +100,9 @@ test('guided start: tick the works, correct the prices, save them all at once', 
 test('own prices arriving after the room opened are its start, not an edit; an edited price stays', async ({ page }) => {
   const arrive = () => page.evaluate(() => (window as unknown as { __catalogArrives: () => void }).__catalogArrives());
   const leaveBlocked = () => page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; });
-  const price = page.getByRole('group', { name: 'Dettagli Tinteggiatura' }).getByRole('textbox', { name: /^Prezzo/ });
+  const price = page.getByRole('group', { name: 'Pittura e prezzo' }).getByRole('textbox', { name: /^Prezzo/ });
   const open = async () => {
     await page.goto('/tests/visual/regression.html?view=room&late=1');
-    await page.getByRole('button', { name: /^Tinteggiatura/ }).click();
     await expect(price).toHaveValue('13');
   };
   await open();
@@ -119,7 +118,7 @@ test('own prices arriving after the room opened are its start, not an edit; an e
   await open();
   await price.fill('20');
   await arrive();
-  await expect(page.getByRole('group', { name: 'Dettagli Tinteggiatura' }).getByLabel('Prodotto').locator('option', { hasText: 'Lavabile' })).toHaveCount(1);
+  await expect(page.getByRole('group', { name: 'Pittura e prezzo' }).getByLabel('Pittura').locator('option', { hasText: 'Lavabile' })).toHaveCount(1);
   await expect(price).toHaveValue('20');
   expect(await leaveBlocked()).toBe(true);
 });

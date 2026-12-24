@@ -155,16 +155,16 @@ test('first run: checklist with progress, one-step first quote creates client an
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
   await expect(dialog.getByText('Inserisci il nome del cliente')).toBeVisible();
-  await expect(dialog.getByRole('textbox', { name: /Nome del cliente/ })).toBeFocused();
-  await dialog.getByRole('textbox', { name: /Nome del cliente/ }).fill('Cliente Di Prova');
+  await expect(dialog.getByRole('textbox', { name: 'Per chi è il lavoro?' })).toBeFocused();
+  await dialog.getByRole('textbox', { name: 'Per chi è il lavoro?' }).fill('Cliente Di Prova');
   await dialog.getByRole('radio', { name: 'Esterni' }).click();
-  await dialog.getByRole('textbox', { name: /Oggetto/ }).fill('Facciata di prova');
+  await dialog.getByRole('textbox', { name: 'Titolo del preventivo' }).fill('Facciata di prova');
   await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Facciata di prova' })).toBeVisible();
   await expect(page).toHaveURL(/#\/preventivi\/q/);
 
   await nav(page).getByRole('link', { name: 'Home' }).click();
-  await expect(page.getByRole('heading', { name: 'Riprendi da dove eri rimasto' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Riprendi' })).toBeVisible();
 });
 
 test('hiding the checklist keeps the quick actions', async ({ page }) => {

@@ -203,12 +203,9 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
 
   return (
     <section className="room-section" aria-labelledby="room-works-title">
-      <div className="room-section__head">
-        <h2 id="room-works-title" className="room-section__title">Lavorazioni</h2>
-        <p className="room-hint">{totalArea > 0 ? `Calcolate su ${formatMeasure(totalArea, 'm²')}` : 'Le voci a m² usano la superficie della stanza'}</p>
-      </div>
+      <h2 id="room-works-title" className="room-section__title">Lavorazioni</h2>
 
-      {selectedExtras.length === 0 && <p className="room-empty">Nessuna lavorazione. Aggiungi la tinteggiatura o un’altra voce per calcolare il prezzo.</p>}
+      {selectedExtras.length === 0 && <p className="room-empty">Aggiungi la tinteggiatura o un’altra lavorazione per avere il prezzo.</p>}
 
       {selectedExtras.length > 0 && <ul className="room-works">
         {selectedExtras.map((extra, index) => {
@@ -242,6 +239,13 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
               <IconButton label={`Rimuovi ${name}`} icon={<Trash2 size={18} />} onClick={() => remove(extra.id, index)} />
             </div>
 
+            {/* Paint and rate are what changes most: no need to open the row. */}
+            {painting && extra.type === 'per_sqm' && <div className="room-quick" role="group" aria-label="Pittura e prezzo">
+              {paintSelect('Pittura', paintType, (product, price) => { setPaintType(product); if (Number.isFinite(price)) setBasePrice(price); })}
+              <NumberField label={priceMode === 'split' && surfaceType === SurfaceType.ALL ? 'Prezzo pareti' : 'Prezzo'} unit="€/m²" unitName="euro al metro quadrato"
+                value={basePrice || 0} onChange={setBasePrice} placeholder="0,00" />
+            </div>}
+
             <div id={detailsId} className="room-work__details" hidden={!open} role="group" aria-label={`Dettagli ${name}`}>
               <TextField label="Descrizione" value={extra.name} placeholder="Ad esempio Raschiatura"
                 ref={node => { if (node) nameInputs.current.set(extra.id, node); else nameInputs.current.delete(extra.id); }}
@@ -252,17 +256,11 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
               {painting && extra.type === 'per_sqm' ? <>
                 {surfaceType === SurfaceType.ALL && <SegmentedControl label="Prezzo di pareti e soffitto" className="room-wide"
                   options={[{ value: 'unified', label: 'Uguale' }, { value: 'split', label: 'Separato' }]} value={priceMode} onChange={setPriceMode} />}
-                <div className="room-paint">
-                  {priceMode === 'split' && surfaceType === SurfaceType.ALL && <h3 className="room-subtitle room-wide">Pareti</h3>}
-                  {paintSelect('Prodotto', paintType, (name, price) => { setPaintType(name); if (Number.isFinite(price)) setBasePrice(price); })}
-                  <NumberField label={priceMode === 'split' && surfaceType === SurfaceType.ALL ? 'Prezzo pareti' : 'Prezzo'} unit="€/m²" unitName="euro al metro quadrato"
-                    value={basePrice || 0} onChange={setBasePrice} placeholder="0,00" />
-                  <TextField label="Colore o codice" optional value={customPaintColor} placeholder="Ad esempio NCS S 0502-Y"
-                    onChange={event => setCustomPaintColor(event.target.value)} fieldClassName="room-wide" />
-                </div>
+                <TextField label="Colore o codice" optional value={customPaintColor} placeholder="Ad esempio NCS S 0502-Y"
+                  onChange={event => setCustomPaintColor(event.target.value)} fieldClassName="room-wide" />
                 {priceMode === 'split' && surfaceType === SurfaceType.ALL && <div className="room-paint room-paint--ceiling">
                   <h3 className="room-subtitle room-wide">Soffitto</h3>
-                  {paintSelect('Prodotto soffitto', ceilingPaintType, (name, price) => {
+                  {paintSelect('Pittura soffitto', ceilingPaintType, (name, price) => {
                     setCeilingPaintType(name);
                     if (name && Number.isFinite(price)) setCeilingBasePrice(price);
                   }, `Come le pareti (${paintType})`)}
@@ -283,7 +281,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
                   </div>}
                 </div>}
               </> : <>
-                {painting && paintSelect('Prodotto', paintType, name => setPaintType(name))}
+                {painting && paintSelect('Pittura', paintType, name => setPaintType(name))}
                 {extra.type === 'per_sqm' && <>
                   <Select label="Si applica a" value={extra.appliedSurface ?? 'all'} options={surfaceOptions(extra)}
                     onChange={event => update(extra.id, { appliedSurface: event.target.value as Applied })} fieldClassName="room-wide" />
@@ -316,7 +314,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
       <Button id="room-add-work" variant="outline" iconStart={<Plus size={18} />} onClick={() => setPicker(true)}>Aggiungi lavorazione</Button>
 
       <Dialog open={picker} onClose={closePicker} variant="sheet" title="Aggiungi lavorazione"
-        description={own.length ? 'Le tue lavorazioni con i tuoi prezzi. Qui puoi sempre modificarli.' : 'Scegli una voce frequente: prezzo e unità restano modificabili.'}>
+        description={own.length ? 'I prezzi sono i tuoi: puoi cambiarli per questa stanza.' : 'Prezzo e unità si possono cambiare.'}>
         {own.length > 8 && <TextField label="Cerca" type="search" value={query} onChange={event => setQuery(event.target.value)} fieldClassName="room-picker__search" />}
         <ul className="room-picker">
           <li><button type="button" className="room-picker__item room-picker__item--custom" onClick={() => addExtra()}>
@@ -327,7 +325,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
           {shownOwn.map(view => pickerRow(view.name, priceLabel(view.priceCents, unitOfBilling(view.billing)), () => addOwn(view), view.id))}
         </ul>
         {own.length > 0 && query.trim() && !shownOwn.length && !presets.length && <p className="room-hint" role="status">Nessuna lavorazione trovata.</p>}
-        {catalog && !own.length && <p className="room-hint">Vuoi trovare qui i tuoi prezzi? Impostali una volta sola in Impostazioni, «I miei prezzi».</p>}
+        {catalog && !own.length && <p className="room-hint">Per trovare qui i tuoi prezzi, salvali in Impostazioni, «I miei prezzi».</p>}
       </Dialog>
 
       {pending && pendingUnit && <UnitChangeDialog open name={pending.name?.trim() || 'Lavorazione'} from={pending.type} to={pendingUnit.to}

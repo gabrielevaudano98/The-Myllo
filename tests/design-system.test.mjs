@@ -9,7 +9,7 @@ import ts from 'typescript';
  * acceptance still belongs to the browser matrix and independent reviewer.
  * CSS token definitions live in shared styles, not in these feature files.
  */
-const components = ['src/components/ClientForm.tsx', 'src/components/PdfViewerModal.tsx'];
+const components = ['src/components/ClientForm.tsx', 'src/components/NewQuoteDialog.tsx', 'src/components/PdfViewerModal.tsx'];
 const styles = ['src/styles/customer-form.css', 'src/styles/pdf-dialogs.css'];
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const line = (source, offset) => source.slice(0, offset).split('\n').length;
@@ -94,7 +94,7 @@ test('guard rejects named and modern CSS colors, style attributes and arbitrary 
 // #36 foundation: primitives, global CSS and token contrast.
 const primitives = ['Button', 'IconButton', 'Field', 'SegmentedControl', 'Card', 'Dialog', 'Menu', 'EmptyState', 'InlineStatus']
   .map(name => `components/ui/${name}.tsx`);
-const tokenStyles = ['src/styles/ui.css', 'src/styles/workspace.css', 'src/styles/registry.css', 'src/styles/settings.css', 'src/styles/quote-editor.css', 'src/pages/Login.css'];
+const tokenStyles = ['src/styles/ui.css', 'src/styles/workspace.css', 'src/styles/registry.css', 'src/styles/new-quote.css', 'src/styles/settings.css', 'src/styles/quote-editor.css', 'src/pages/Login.css'];
 
 test('ui primitives and shared stylesheets use only semantic tokens', () => {
   const issues = [...[...primitives, 'src/components/ConfirmationModal.tsx'].flatMap(file => problems(file, read(file))),

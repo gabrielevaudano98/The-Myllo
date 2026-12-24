@@ -310,7 +310,7 @@ test('remote shares: RPC arguments, token returned once, activity mapped without
 // ---- slot component (not mounted) ----
 const ui = await (async () => {
   const built = await build({
-    stdin: { contents: "export { QuoteShareBar } from '../src/components/QuoteShareBar.tsx';", resolveDir: new URL('.', import.meta.url).pathname, loader: 'ts' },
+    stdin: { contents: "export { QuoteShareBar, primaryChannel } from '../src/components/QuoteShareBar.tsx';", resolveDir: new URL('.', import.meta.url).pathname, loader: 'ts' },
     bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent', jsx: 'automatic', loader: { '.css': 'empty' },
     external: ['react', 'react/*', 'react-dom', 'react-dom/*', 'lucide-react'],
   });
@@ -324,12 +324,15 @@ const ui = await (async () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 })();
 
-test('QuoteShareBar: fixed order WhatsApp · Copia link · Email; no copy before the customer area; blocked shows why', () => {
+test('QuoteShareBar: one primary channel chosen from the contacts, then the others; no copy before the customer area; blocked shows why', () => {
   const base = { online: true, hasClientPhone: true, hasClientEmail: true, onShare: async () => ({ kind: 'cancelled' }), onConfirmSent: () => {} };
   const full = ui.render({ ...base, linkAvailable: true });
   assert.deepEqual([...full.matchAll(/data-channel="(\w+)"/g)].map(m => m[1]), ['whatsapp', 'copy', 'email']);
-  assert.match(full, /grid-cols-3/);
-  assert.doesNotMatch(full, /myllo-button--primary/, 'no channel is the page primary');
+  assert.equal(full.match(/myllo-button--primary/g).length, 1, 'one primary action');
+  assert.equal(ui.primaryChannel(true, true), 'whatsapp');
+  assert.equal(ui.primaryChannel(false, true), 'email');
+  assert.equal(ui.primaryChannel(false, false), 'whatsapp');
+  assert.deepEqual([...ui.render({ ...base, linkAvailable: true, hasClientPhone: false }).matchAll(/data-channel="(\w+)"/g)].map(m => m[1]), ['email', 'whatsapp', 'copy']);
   const before = ui.render({ ...base, linkAvailable: false });
   assert.deepEqual([...before.matchAll(/data-channel="(\w+)"/g)].map(m => m[1]), ['whatsapp', 'email']);
   const blocked = ui.render({ ...base, linkAvailable: true, blocked: { message: 'Manca l’email del cliente', onFix: () => {} } });
@@ -338,7 +341,7 @@ test('QuoteShareBar: fixed order WhatsApp · Copia link · Email; no copy before
   assert.match(blocked, />Correggi</);
   const offline = ui.render({ ...base, linkAvailable: true, online: false, hasClientPhone: false });
   assert.match(offline, /il cliente lo vedrà dopo la sincronizzazione/);
-  assert.match(offline, /sceglierai tu il contatto/);
+  assert.match(offline, /scegli tu il contatto/);
   assert.doesNotMatch(full + offline, /firma/i);
 });
 

@@ -15,7 +15,6 @@ const storedRooms = (page: Page) => page.getByTestId('stored-rooms').evaluate(n 
 // The room form is a single page since #43 (no inner steps): open it and save from its bar.
 const roomHeading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Modifica stanza' });
 async function openRoomAtLastStep(page: Page) {
-  await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   await page.locator('.quote-room-open', { hasText: 'Soggiorno' }).click();
   await expect(roomHeading(page)).toBeVisible();
 }
@@ -55,14 +54,14 @@ test('offline: the toast separates local save from pending sync', async ({ page 
 
 test('two items added quickly with slow storage are both kept with the right total', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?rows=empty&type=generic&slow=1');
-  await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   for (let i = 1; i <= 2; i++) {
-    await page.getByRole('button', { name: 'Aggiungi voce' }).click();
-    await page.getByRole('textbox', { name: `Descrizione voce ${i}` }).fill(`Voce ${i}`);
-    await page.getByRole('radiogroup', { name: `Unità di addebito voce ${i}` }).getByRole('radio', { name: 'Pezzi' }).click();
-    await page.getByRole('textbox', { name: `Prezzo unitario (€) voce ${i}` }).fill(String(10 * i));
-    await page.getByRole('textbox', { name: `Quantità voce ${i}` }).fill('1');
+    await page.getByRole('button', { name: 'Aggiungi lavorazione' }).click();
+    await page.getByRole('textbox', { name: `Descrizione lavorazione ${i}` }).fill(`Voce ${i}`);
+    await page.getByRole('radiogroup', { name: `Unità di addebito lavorazione ${i}` }).getByRole('radio', { name: 'Pezzi' }).click();
+    await page.getByRole('textbox', { name: `Prezzo (€) lavorazione ${i}` }).fill(String(10 * i));
+    await page.getByRole('textbox', { name: `Quantità lavorazione ${i}` }).fill('1');
   }
+  await page.getByRole('button', { name: 'Prosegui ai prezzi' }).click();
   await page.getByRole('textbox', { name: /Sconto/ }).fill('5');
   await expect(page.locator('.quote-total strong')).toHaveText('25,00 €');
   await expect.poll(async () => (await page.getByTestId('stored-all').evaluate(n => JSON.parse(n.textContent || '{}'))))

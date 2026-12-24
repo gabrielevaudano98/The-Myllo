@@ -15,13 +15,13 @@ export interface HomeStatsProps {
   now?: Date;
 }
 
-type Key = keyof CommercialStats;
+type Key = 'awaiting' | 'accepted';
 
 function Amounts({ amounts }: { amounts: Amount[] | null }) {
   return <>{(amounts ?? []).map(a => <span key={a.basis} className="home-stat__amount"><strong>{money(a.cents / 100)}</strong> {BASIS_LABELS[a.basis]}</span>)}</>;
 }
 
-/** Three tappable numbers (#66): each one opens its short list right under the strip. */
+/** Tappable numbers (#66): each one opens its short list. Who to call today is in «Da fare», not here. */
 export const HomeStats: React.FC<HomeStatsProps> = ({ stats, onOpen, onRemind, now = new Date() }) => {
   const [open, setOpen] = useState<Key | null>(null);
   if (!stats) return <p className="home-muted home-stats-invite">Quando invii un preventivo, qui vedi chi deve ancora rispondere e cosa ti hanno accettato.</p>;
@@ -31,7 +31,6 @@ export const HomeStats: React.FC<HomeStatsProps> = ({ stats, onOpen, onRemind, n
   const tiles: { key: Key; title: string; empty: string; amounts?: Amount[] | null; note?: string | null }[] = [
     { key: 'awaiting', title: 'In attesa di risposta', empty: 'Nessuno in attesa di risposta', amounts: awaiting.amounts, note: oldest },
     { key: 'accepted', title: 'Accettati negli ultimi 30 giorni', empty: 'Nessuno accettato negli ultimi 30 giorni', amounts: accepted.amounts },
-    { key: 'callToday', title: 'Da richiamare oggi', empty: 'Nessuno da richiamare oggi' },
   ];
   const list: CommercialQuote[] = open ? stats[open].quotes : [];
 

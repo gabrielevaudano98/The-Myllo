@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { PaymentPlan, Pricing, VatSetting } from '../../types';
 import { Button, SegmentedControl, Select, TextAreaField } from '../../components/ui';
@@ -13,7 +13,8 @@ import '../styles/pricing.css';
 /**
  * Slot `quote-pricing` (docs/UI-SLOTS-004.md, #59): «Prezzi e IVA» panel and the total bar summary.
  * The component never computes money: `totals` always comes from src/domain/pricing.ts
- * (`pricingTotals(quotePricing(quote), quote.pricing)`). Not mounted yet (P3-A mounts it).
+ * (`pricingTotals(quotePricing(quote), quote.pricing)`). VAT, discount and validity are always in view;
+ * the rest sits behind «Altre opzioni di prezzo» (#134).
  */
 export interface PricingPanelProps {
   value: Pricing;
@@ -23,8 +24,12 @@ export interface PricingPanelProps {
   onChange: (next: Pricing) => void;
   errors?: Partial<Record<PricingField, string>>;
   readOnly?: boolean;
-  /** Start open (e.g. when an error points here). */
+  /** Start with «Altre opzioni di prezzo» open. */
   defaultOpen?: boolean;
+  /** 0.0.3 document: its euro discount field, in place of the panel's own until pricing is used. */
+  euroDiscount?: ReactNode;
+  /** False while an amount is invalid: no total is better than a wrong one. Default true. */
+  showTotals?: boolean;
 }
 
 export interface PricingSummaryProps {
@@ -43,7 +48,7 @@ const euros = (amountCents: number) => money(amountCents / 100);
 const fromEuros = (value: number) => (Number.isFinite(value) ? cents(value) : 0);
 const isPreset = (rate: number | undefined) => VAT_PRESETS.some(preset => preset === rate);
 
-/** One closed line: «IVA 10% inclusa · validità 30 giorni». */
+/** The conditions on one line: «IVA 10% inclusa · validità 30 giorni». */
 export function pricingSummaryLine(value: Pricing, totals: PricingTotals): string {
   const parts = [totals.vatLabel];
   if (totals.discountCents > 0) parts.push(`sconto ${euros(totals.discountCents)}`);
@@ -52,8 +57,23 @@ export function pricingSummaryLine(value: Pricing, totals: PricingTotals): strin
   return parts.join(' · ');
 }
 
-export function PricingPanel({ value, totals, defaults, onChange, errors = {}, readOnly, defaultOpen }: PricingPanelProps) {
-  const [open, setOpen] = useState(Boolean(defaultOpen) || Object.keys(errors).length > 0);
+const MORE_FIELDS: PricingField[] = ['rounding', 'deposit'];
+
+/** What the closed «Altre opzioni di prezzo» already holds. */
+function moreLine(value: Pricing, totals: PricingTotals): string {
+  const parts: string[] = [];
+  if (value.roundTo !== undefined) parts.push(`arrotonda a ${euros(value.roundTo)}`);
+  if (totals.depositCents !== null) parts.push(`acconto ${euros(totals.depositCents)}`);
+  if (value.payment?.instalments?.trim()) parts.push('rate');
+  const text = parts.join(' · ');
+  return text ? text[0].toUpperCase() + text.slice(1) : 'Arrotondamento, acconto, rate';
+}
+
+export function PricingPanel({ value, totals, defaults, onChange, errors = {}, readOnly, defaultOpen, euroDiscount, showTotals = true }: PricingPanelProps) {
+  const moreErrors = MORE_FIELDS.some(field => errors[field]);
+  const [open, setOpen] = useState(Boolean(defaultOpen) || moreErrors);
+  // An error never stays hidden behind the closed options.
+  useEffect(() => { if (moreErrors) setOpen(true); }, [moreErrors]);
   const bodyId = useId();
   const set = (patch: Partial<Pricing>) => onChange({ ...value, ...patch });
   const vat = value.vat;
@@ -81,65 +101,68 @@ export function PricingPanel({ value, totals, defaults, onChange, errors = {}, r
 
   const discountKind = value.discount?.kind ?? 'amount';
   const depositKind: 'percent' | 'amount' = value.payment?.depositCents !== undefined ? 'amount' : 'percent';
-  const summary = pricingSummaryLine(value, totals);
 
   return (
-    <section className="pricing" aria-label="Prezzi e IVA">
-      <button type="button" className="pricing__toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
-        <span className="pricing__toggle-text">
-          <span className="pricing__title">Prezzi e IVA</span>
-          <span className="pricing__summary">{summary}</span>
-        </span>
-        <ChevronDown aria-hidden="true" size={20} className={open ? 'pricing__chevron pricing__chevron--open' : 'pricing__chevron'} />
-      </button>
+    <section className="ui-card pricing" aria-label="Prezzi e IVA">
+      <h3 className="ui-card__title">Prezzi e IVA</h3>
+      <fieldset className="pricing__group" disabled={readOnly}>
+        <legend className="sr-only">IVA</legend>
+        <Select label="IVA" value={vat.mode} error={errors.vat}
+          onChange={event => setRegime(event.target.value as Regime)}
+          options={[
+            { value: 'esclusa', label: 'Esclusa dal totale' },
+            { value: 'rate', label: 'Aggiunta al totale' },
+            { value: 'forfettario', label: 'Senza IVA, regime forfettario' },
+          ]} />
+        {vat.mode === 'rate' && <>
+          <RateControl label="Aliquota" value={rateChoice} onChange={setRate}
+            options={[{ value: '22', label: '22%' }, { value: '10', label: '10%' }, { value: '4', label: '4%' }, { value: 'other', label: 'Altra' }]} />
+          {rateChoice === 'other' && <NumberField label="Altra aliquota" unit="%" unitName="per cento"
+            value={vat.ratePct ?? Number.NaN} onChange={rate => set({ vat: { mode: 'rate', ratePct: rate } })} />}
+          <p className="ui-field__hint">L’aliquota la scegli tu: Myllo non la propone in base al lavoro.</p>
+        </>}
+        {vat.mode === 'forfettario' && <>
+          <TextAreaField label="Dicitura sul preventivo" rows={3} value={vat.note ?? FORFETTARIO_DEFAULT_NOTE}
+            hint={FORFETTARIO_REVIEW_HINT} onChange={event => set({ vat: { mode: 'forfettario', note: event.target.value } })} />
+          {(vat.note ?? FORFETTARIO_DEFAULT_NOTE) !== FORFETTARIO_DEFAULT_NOTE &&
+            <Button variant="ghost" onClick={() => set({ vat: { mode: 'forfettario', note: FORFETTARIO_DEFAULT_NOTE } })}>Ripristina il testo predefinito</Button>}
+        </>}
+      </fieldset>
 
-      <div id={bodyId} hidden={!open} className="pricing__body">
-        <fieldset className="pricing__group" disabled={readOnly}>
-          <legend className="pricing__legend">IVA</legend>
-          <Select label="Come tratti l’IVA" value={vat.mode} error={errors.vat}
-            onChange={event => setRegime(event.target.value as Regime)}
-            options={[
-              { value: 'rate', label: 'IVA applicata (totale IVA inclusa)' },
-              { value: 'esclusa', label: 'IVA esclusa, da aggiungere' },
-              { value: 'forfettario', label: 'Senza IVA — regime forfettario' },
-            ]} />
-          {vat.mode === 'rate' && <>
-            <RateControl label="Aliquota" value={rateChoice} onChange={setRate}
-              options={[{ value: '22', label: '22%' }, { value: '10', label: '10%' }, { value: '4', label: '4%' }, { value: 'other', label: 'Altra' }]} />
-            {rateChoice === 'other' && <NumberField label="Altra aliquota" unit="%" unitName="per cento"
-              value={vat.ratePct ?? Number.NaN} onChange={rate => set({ vat: { mode: 'rate', ratePct: rate } })} />}
-            <p className="ui-field__hint">L’aliquota la scegli tu: Myllo non la propone in base al lavoro.</p>
-          </>}
-          {vat.mode === 'forfettario' && <>
-            <TextAreaField label="Dicitura sul preventivo" rows={3} value={vat.note ?? FORFETTARIO_DEFAULT_NOTE}
-              hint={FORFETTARIO_REVIEW_HINT} onChange={event => set({ vat: { mode: 'forfettario', note: event.target.value } })} />
-            {(vat.note ?? FORFETTARIO_DEFAULT_NOTE) !== FORFETTARIO_DEFAULT_NOTE &&
-              <Button variant="ghost" onClick={() => set({ vat: { mode: 'forfettario', note: FORFETTARIO_DEFAULT_NOTE } })}>Ripristina il testo predefinito</Button>}
-          </>}
-        </fieldset>
+      <fieldset className="pricing__group pricing__group--pair" disabled={readOnly}>
+        <legend className="sr-only">Sconto e validità</legend>
+        <div className="pricing__row">
+          <KindControl label="Sconto in" value={discountKind}
+            onChange={kind => { if (kind !== discountKind) set({ discount: kind === 'amount' ? { kind, cents: 0 } : { kind, pct: 0 } }); }}
+            options={[{ value: 'amount', label: '€' }, { value: 'percent', label: '%' }]} />
+          {discountKind === 'percent'
+            ? <NumberField label="Sconto" unit="%" unitName="per cento" optional emptyValue={0} error={errors.discount}
+              value={value.discount?.kind === 'percent' ? value.discount.pct : 0}
+              onChange={pct => set({ discount: pct ? { kind: 'percent', pct } : undefined })} />
+            : euroDiscount ?? <NumberField label="Sconto" unit="€" unitName="in euro" optional emptyValue={0} error={errors.discount}
+              value={value.discount?.kind === 'amount' ? value.discount.cents / 100 : 0}
+              onChange={amount => set({ discount: amount ? { kind: 'amount', cents: fromEuros(amount) } : undefined })} />}
+        </div>
+        <NumberField id="quote-validity" label="Validità dell’offerta" unit="giorni" unitName="in giorni" optional emptyValue={Number.NaN} error={errors.validity}
+          hint={totals.validUntil ? `Valido fino al ${formatValidUntil(totals.validUntil)}` : undefined}
+          value={value.validityDays ?? Number.NaN}
+          onChange={days => set({ validityDays: Number.isFinite(days) ? Math.round(days) : undefined })} />
+      </fieldset>
 
-        <fieldset className="pricing__group" disabled={readOnly}>
-          <legend className="pricing__legend">Sconto e arrotondamento</legend>
-          <div className="pricing__row">
-            <KindControl label="Sconto in" value={discountKind}
-              onChange={kind => set({ discount: kind === 'amount' ? { kind, cents: 0 } : { kind, pct: 0 } })}
-              options={[{ value: 'amount', label: '€' }, { value: 'percent', label: '%' }]} />
-            {discountKind === 'percent'
-              ? <NumberField label="Sconto" unit="%" unitName="per cento" optional emptyValue={0} error={errors.discount}
-                value={value.discount?.kind === 'percent' ? value.discount.pct : 0}
-                onChange={pct => set({ discount: pct ? { kind: 'percent', pct } : undefined })} />
-              : <NumberField label="Sconto" unit="€" unitName="in euro" optional emptyValue={0} error={errors.discount}
-                value={value.discount?.kind === 'amount' ? value.discount.cents / 100 : 0}
-                onChange={amount => set({ discount: amount ? { kind: 'amount', cents: fromEuros(amount) } : undefined })} />}
-          </div>
+      <div className="pricing__more">
+        <button type="button" className="pricing__toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
+          <span className="pricing__toggle-text">
+            <span className="pricing__title">Altre opzioni di prezzo</span>
+            {!open && <span className="pricing__summary">{moreLine(value, totals)}</span>}
+          </span>
+          <ChevronDown aria-hidden="true" size={20} className={open ? 'pricing__chevron pricing__chevron--open' : 'pricing__chevron'} />
+        </button>
+        <fieldset id={bodyId} hidden={!open} className="pricing__group pricing__body" disabled={readOnly}>
+          <legend className="sr-only">Altre opzioni di prezzo</legend>
           <NumberField label="Arrotonda a" unit="€" unitName="in euro, imponibile" optional emptyValue={Number.NaN} error={errors.rounding}
-            hint="Arrotonda l’imponibile per difetto, ad esempio «facciamo 2.500 tondi»."
+            hint="Abbassa l’imponibile alla cifra che scrivi, ad esempio «facciamo 2.500 tondi»."
             value={value.roundTo !== undefined ? value.roundTo / 100 : Number.NaN}
             onChange={amount => set({ roundTo: Number.isFinite(amount) ? fromEuros(amount) : undefined })} />
-        </fieldset>
-
-        <fieldset className="pricing__group" disabled={readOnly}>
-          <legend className="pricing__legend">Pagamento e validità</legend>
           <div className="pricing__row">
             <KindControl label="Acconto in" value={depositKind}
               onChange={kind => setPayment(kind === 'amount'
@@ -156,14 +179,10 @@ export function PricingPanel({ value, totals, defaults, onChange, errors = {}, r
           </div>
           <TextAreaField label="Rate e SAL" optional rows={2} placeholder="Es. 40% a metà lavori (SAL)"
             value={value.payment?.instalments ?? ''} onChange={event => setPayment({ instalments: event.target.value })} />
-          <NumberField label="Validità dell’offerta" unit="giorni" unitName="in giorni" optional emptyValue={Number.NaN} error={errors.validity}
-            hint={totals.validUntil ? `Valido fino al ${formatValidUntil(totals.validUntil)}` : undefined}
-            value={value.validityDays ?? Number.NaN}
-            onChange={days => set({ validityDays: Number.isFinite(days) ? Math.round(days) : undefined })} />
         </fieldset>
       </div>
 
-      <PricingBreakdownList totals={totals} />
+      {showTotals && <PricingBreakdownList totals={totals} />}
     </section>
   );
 }
@@ -187,7 +206,7 @@ export function PricingBreakdownList({ totals }: { totals: PricingTotals }) {
       </dl>
       {totals.vatNote && <p className="pricing__note">{totals.vatNote}</p>}
       {totals.optionalCents > 0 &&
-        <p className="pricing__optional">Voci facoltative: {euros(totals.optionalCents)} — opzionale: non compreso nel totale</p>}
+        <p className="pricing__optional">Lavorazioni facoltative: {euros(totals.optionalCents)}, non comprese nel totale</p>}
     </div>
   );
 }

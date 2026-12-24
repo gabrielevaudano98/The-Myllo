@@ -1,8 +1,8 @@
 // Slot `quote-share` (docs/UI-SLOTS-004.md, #57, ADR 0013 §9): «WhatsApp · Copia link · Email».
-// Presentation only: data in, callbacks out. Not mounted yet: P3-A puts it at the bottom of the summary
-// step, in place of the current send buttons. Every promise is true: «Inviato» only after the user
-// confirms an external share, «Email inviata» only when the provider accepted it.
-import React, { useState } from 'react';
+// Presentation only: data in, callbacks out. The channel that fits the client's contacts is the primary
+// one (#134), the others are secondary. Every promise is true: «Inviato» only after the user confirms an
+// external share, «Email inviata» only when the provider accepted it.
+import React, { useEffect, useImperativeHandle, useState } from 'react';
 import { Link2, Mail, MessageCircle } from 'lucide-react';
 import { Button, Dialog } from '../../components/ui';
 
@@ -19,7 +19,7 @@ export interface QuoteShareBarProps {
   linkAvailable: boolean;
   online: boolean;
   /** Delivery checks that block sending: the reason is shown, never a silent disabled button. */
-  blocked?: { message: string; onFix?: () => void };
+  blocked?: { message: string; onFix?: () => void; /** A moment's wait (autosave): read by screen readers, no box that comes and goes. */ quiet?: boolean };
   busy?: ShareChannel | null;
   hasClientPhone: boolean;
   hasClientEmail: boolean;
@@ -28,7 +28,18 @@ export interface QuoteShareBarProps {
   onConfirmSent: (channel: ShareChannel) => void | Promise<ShareNotice | void>;
   /** «Ricordami di richiamare» offered after the confirmation (slot home-todo). */
   onRemindLater?: (days: 3 | 7) => void;
+  /** Default: the best one for the contacts (`primaryChannel`). */
+  primary?: ShareChannel;
+  /** On phones the primary channel is the button of the fixed bar: here it shows on desktop only. */
+  primaryInBar?: boolean;
+  /** Asked inside the email channel while the client has no address. Absent: the address is added elsewhere. */
+  emailForm?: React.ReactNode;
 }
+
+export interface QuoteShareBarHandle { share: (channel: ShareChannel) => void }
+
+/** WhatsApp when there is a number, email when there is only an address; WhatsApp also with neither, since it lets choose the contact. */
+export const primaryChannel = (hasClientPhone: boolean, hasClientEmail: boolean): ShareChannel => !hasClientPhone && hasClientEmail ? 'email' : 'whatsapp';
 
 export type ShareNotice = { tone: 'ok' | 'info' | 'error'; text: string };
 type Notice = ShareNotice & { retry?: ShareChannel } | null;
@@ -38,18 +49,26 @@ export function linkNotice(result: { state: 'active' } | { state: 'pending' } | 
   if (result.state === 'active') return { tone: 'ok', text: 'Link attivo: il cliente può aprirlo.' };
   if (result.state === 'pending') return { tone: 'info', text: 'Il link non è ancora attivo: si attiva quando la sincronizzazione è completa.' };
   if (result.code === 'MYLLO_OFFER_EXPIRED') return { tone: 'error', text: 'Il link non funziona: la validità dell’offerta è scaduta.' };
-  return { tone: 'error', text: 'Il link non funziona e il cliente non può aprirlo. Ricarica la pagina, controlla il riepilogo e mandane uno nuovo.' };
+  return { tone: 'error', text: 'Il link non funziona e il cliente non può aprirlo. Ricarica la pagina, controlla il preventivo e manda un link nuovo.' };
 }
 
-const CHANNEL_LABEL: Record<ShareChannel, string> = { whatsapp: 'WhatsApp', copy: 'Copia link', email: 'Email' };
+export const CHANNEL_LABEL: Record<ShareChannel, string> = { whatsapp: 'Invia su WhatsApp', copy: 'Copia link', email: 'Invia per email' };
+export const channelIcon = (channel: ShareChannel) => {
+  const Icon = channel === 'whatsapp' ? MessageCircle : channel === 'copy' ? Link2 : Mail;
+  return <Icon aria-hidden="true" size={18} />;
+};
 
-export const QuoteShareBar: React.FC<QuoteShareBarProps> = ({
-  linkAvailable, online, blocked, busy = null, hasClientPhone, hasClientEmail, onShare, onConfirmSent, onRemindLater,
-}) => {
+export const QuoteShareBar = React.forwardRef<QuoteShareBarHandle, QuoteShareBarProps>(({
+  linkAvailable, online, blocked, busy = null, hasClientPhone, hasClientEmail, onShare, onConfirmSent, onRemindLater, primary, primaryInBar, emailForm,
+}, ref) => {
   const [notice, setNotice] = useState<Notice>(null);
   const [confirming, setConfirming] = useState<ShareChannel | null>(null);
   const [remind, setRemind] = useState(false);
-  const channels: ShareChannel[] = linkAvailable ? ['whatsapp', 'copy', 'email'] : ['whatsapp', 'email'];
+  const main = primary ?? primaryChannel(hasClientPhone, hasClientEmail);
+  const others = (linkAvailable ? ['whatsapp', 'copy', 'email'] as const : ['whatsapp', 'email'] as const).filter(channel => channel !== main);
+  const asksEmail = !hasClientEmail && Boolean(emailForm);
+  const [emailOpen, setEmailOpen] = useState(false);
+  useEffect(() => { if (hasClientEmail) setEmailOpen(false); }, [hasClientEmail]);
   const disabled = !!blocked || busy !== null;
 
   const share = async (channel: ShareChannel) => {
@@ -71,6 +90,8 @@ export const QuoteShareBar: React.FC<QuoteShareBarProps> = ({
     }
   };
 
+  useImperativeHandle(ref, () => ({ share: channel => void share(channel) }));
+
   const confirmed = async (channel: ShareChannel) => {
     if (linkAvailable) setNotice({ tone: 'info', text: 'Attivo il link…' });
     const result = await onConfirmSent(channel);
@@ -90,36 +111,37 @@ export const QuoteShareBar: React.FC<QuoteShareBarProps> = ({
   };
 
   const hints: string[] = [];
-  if (!hasClientPhone) hints.push('Il cliente non ha un telefono: con WhatsApp sceglierai tu il contatto.');
-  if (!hasClientEmail) hints.push('Per l’email aggiungi l’indirizzo del cliente.');
+  if (!hasClientPhone) hints.push('Il cliente non ha un telefono: su WhatsApp scegli tu il contatto.');
+  if (!hasClientEmail && !asksEmail) hints.push('Per l’email aggiungi l’indirizzo nella scheda del cliente.');
   if (!online) hints.push(linkAvailable ? 'Sei offline: puoi copiare il link, il cliente lo vedrà dopo la sincronizzazione.' : 'Sei offline: l’email partirà alla connessione.');
 
   return (
-    <section aria-label="Invia il preventivo al cliente" className="grid gap-2">
+    <section aria-label="Invia il preventivo al cliente" className="grid gap-3">
       {blocked && (
-        <div id="quote-share-blocked" role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-warning bg-warning-surface px-3 py-2 text-sm text-ink">
+        <div id="quote-share-blocked" role="status" className={blocked.quiet ? 'sr-only' : 'flex flex-wrap items-center gap-2 rounded-lg border border-warning bg-warning-surface px-3 py-2 text-sm text-ink'}>
           <span>{blocked.message}</span>
           {blocked.onFix && <Button variant="outline" onClick={blocked.onFix}>Correggi</Button>}
         </div>
       )}
-      <div role="group" aria-label="Canali di invio" className={`grid gap-2 ${channels.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-        {channels.map(channel => (
-          <Button
-            key={channel}
-            variant="secondary"
-            size="lg"
-            fullWidth
-            disabled={disabled}
-            loading={busy === channel}
-            aria-describedby={blocked ? 'quote-share-blocked' : undefined}
-            iconStart={channel === 'whatsapp' ? <MessageCircle aria-hidden="true" size={18} /> : channel === 'copy' ? <Link2 aria-hidden="true" size={18} /> : <Mail aria-hidden="true" size={18} />}
-            onClick={() => void share(channel)}
-            data-channel={channel}
-          >
-            {CHANNEL_LABEL[channel]}
-          </Button>
-        ))}
+      <div role="group" aria-label="Canali di invio" className="quote-channels">
+        {[main, ...others].map(channel => {
+          const isMain = channel === main;
+          const opensForm = channel === 'email' && asksEmail;
+          return (
+            <Button key={channel} variant={isMain ? 'primary' : 'outline'} size="lg"
+              className={isMain ? `quote-channels__main${primaryInBar ? ' quote-only-desktop' : ''}` : ''}
+              // The address can be added while something else still has to be fixed.
+              disabled={opensForm ? busy !== null : disabled} loading={busy === channel}
+              aria-describedby={blocked && !opensForm ? 'quote-share-blocked' : undefined}
+              aria-expanded={opensForm ? emailOpen : undefined} aria-controls={opensForm && emailOpen ? 'quote-share-email' : undefined}
+              iconStart={channelIcon(channel)} data-channel={channel}
+              onClick={() => { if (opensForm) setEmailOpen(value => !value); else void share(channel); }}>
+              {CHANNEL_LABEL[channel]}
+            </Button>
+          );
+        })}
       </div>
+      {asksEmail && emailOpen && <div id="quote-share-email">{emailForm}</div>}
       {hints.length > 0 && <ul className="m-0 grid gap-1 p-0 text-sm text-ink-muted">{hints.map(hint => <li key={hint} className="list-none">{hint}</li>)}</ul>}
       {notice && (
         <div role={notice.tone === 'error' ? 'alert' : 'status'} className={`flex flex-wrap items-center gap-2 text-sm ${notice.tone === 'error' ? 'text-danger' : notice.tone === 'info' ? 'text-ink' : 'text-success'}`}>
@@ -130,11 +152,11 @@ export const QuoteShareBar: React.FC<QuoteShareBarProps> = ({
       <Dialog
         open={confirming !== null}
         onClose={remind ? closeDialog : notYet}
-        title={remind ? 'Vuoi un promemoria?' : linkAvailable ? 'Attivare il link per il cliente?' : 'L’hai mandato al cliente?'}
-        description={remind ? 'Ti ricordiamo di richiamare il cliente se non risponde.' : linkAvailable ? 'Il cliente può aprire il link solo dopo l’attivazione. Il preventivo passa a «Inviato».' : 'Il preventivo passa a «Inviato» solo se l’hai mandato davvero.'}
+        title={remind ? 'Vuoi ricordarti di richiamare?' : linkAvailable ? 'Attivare il link per il cliente?' : 'L’hai mandato al cliente?'}
+        description={remind ? 'Se il cliente non risponde, Myllo te lo ricorda.' : linkAvailable ? 'Il cliente può aprire il link solo dopo l’attivazione. Il preventivo passa a «Inviato».' : 'Il preventivo passa a «Inviato» solo se l’hai mandato davvero.'}
         footer={remind ? (
           <>
-            <Button variant="ghost" onClick={closeDialog}>No, grazie</Button>
+            <Button variant="ghost" onClick={closeDialog}>Non serve</Button>
             <Button variant="secondary" onClick={() => { onRemindLater?.(7); closeDialog(); }}>Tra 7 giorni</Button>
             <Button variant="primary" onClick={() => { onRemindLater?.(3); closeDialog(); }}>Tra 3 giorni</Button>
           </>
@@ -147,6 +169,7 @@ export const QuoteShareBar: React.FC<QuoteShareBarProps> = ({
       />
     </section>
   );
-};
+});
+QuoteShareBar.displayName = 'QuoteShareBar';
 
 export default QuoteShareBar;

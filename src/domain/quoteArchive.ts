@@ -2,6 +2,7 @@ import { QuoteType, type Quote } from '../../types.ts';
 import { getPreference, setPreference } from '../services/preferences.ts';
 import { customerMatches } from './customer.ts';
 import { compareQuotesNewest, dateKey, matchKey, quoteKey } from './quote.ts';
+import type { QuoteStatus } from './quoteLifecycle.ts';
 
 /**
  * Quote archive (#39): search, type/period filters and sort over every client's quotes.
@@ -18,7 +19,7 @@ export const DEFAULT_QUOTE_SORT: QuoteSort = 'newest';
 export const TYPE_LABELS: Record<QuoteType, string> = {
   [QuoteType.INTERNI]: 'Interni',
   [QuoteType.ESTERNI]: 'Esterni',
-  [QuoteType.GENERICA]: 'Generico',
+  [QuoteType.GENERICA]: 'Altri lavori',
 };
 export const PERIOD_LABELS: Record<QuotePeriod, string> = {
   all: 'Tutte le date', '30d': 'Ultimi 30 giorni', '90d': 'Ultimi 3 mesi', year: 'Quest’anno',
@@ -27,9 +28,19 @@ export const SORT_LABELS: Record<QuoteSort, string> = {
   newest: 'Più recenti', oldest: 'Meno recenti', client: 'Cliente A–Z', amount: 'Importo più alto',
 };
 
-export interface QuoteFilters { type: QuoteTypeFilter; period: QuotePeriod }
+export type QuoteStatusFilter = 'all' | QuoteStatus;
+export const STATUS_FILTER_LABELS: Record<QuoteStatusFilter, string> = {
+  all: 'Tutti', draft: 'Da inviare', sent: 'In attesa', accepted: 'Accettati', rejected: 'Rifiutati',
+};
+
+/** `status` absent = every state (the server or the session may not know any). */
+export interface QuoteFilters { type: QuoteTypeFilter; period: QuotePeriod; status?: QuoteStatusFilter }
 export const NO_FILTERS: QuoteFilters = { type: 'all', period: 'all' };
-export const hasFilters = (f: QuoteFilters) => f.type !== 'all' || f.period !== 'all';
+export const hasFilters = (f: QuoteFilters) => f.type !== 'all' || f.period !== 'all' || (f.status ?? 'all') !== 'all';
+/** Filters kept behind «Filtri»: the state is always in sight. */
+export const hiddenFilterCount = (f: QuoteFilters) => Number(f.type !== 'all') + Number(f.period !== 'all');
+/** State of a quote for the filter; null = unknown, never matched by a specific state. */
+export type StatusOf = (quoteId: string) => QuoteStatus | null;
 
 type ArchiveClient = { info: { id: string; name: string; city?: string; phone?: string; email?: string }; quotes: Quote[] };
 export interface ArchiveRow<C extends ArchiveClient = ArchiveClient> { client: C; quote: Quote }
@@ -64,9 +75,11 @@ export function searchRows<C extends ArchiveClient>(clients: readonly C[], query
   });
 }
 
-export function filterRows<R extends ArchiveRow>(rows: readonly R[], filters: QuoteFilters, now: Date = new Date()): R[] {
+export function filterRows<R extends ArchiveRow>(rows: readonly R[], filters: QuoteFilters, now: Date = new Date(), statusOf?: StatusOf): R[] {
   const from = periodStart(filters.period, now);
+  const status = statusOf ? filters.status ?? 'all' : 'all';
   return rows.filter(({ quote }) =>
+    (status === 'all' || statusOf!(quote.id) === status) &&
     (filters.type === 'all' || quote.type === filters.type) &&
     (from === null || quoteDay(quote) >= from));
 }
@@ -87,8 +100,8 @@ export function compareRows(sort: QuoteSort, a: ArchiveRow, b: ArchiveRow): numb
 
 export const sortRows = <R extends ArchiveRow>(rows: readonly R[], sort: QuoteSort): R[] => [...rows].sort((a, b) => compareRows(sort, a, b));
 
-export function archiveRows<C extends ArchiveClient>(clients: readonly C[], query: string, filters: QuoteFilters, sort: QuoteSort, now?: Date): ArchiveRow<C>[] {
-  return sortRows(filterRows(searchRows(clients, query), filters, now), sort);
+export function archiveRows<C extends ArchiveClient>(clients: readonly C[], query: string, filters: QuoteFilters, sort: QuoteSort, now?: Date, statusOf?: StatusOf): ArchiveRow<C>[] {
+  return sortRows(filterRows(searchRows(clients, query), filters, now, statusOf), sort);
 }
 
 /** "18 dic 2026" from the stored document date ("18/12/2026", ISO or legacy); the raw text when unreadable. */
@@ -100,7 +113,7 @@ export function displayDate(q: Pick<Quote, 'date' | 'createdAt'>): string {
 
 /** Short summary of what narrows the list, for the result line ("Esterni · ultimi 30 giorni"). */
 export function filterSummary(f: QuoteFilters): string {
-  return [f.type !== 'all' ? TYPE_LABELS[f.type] : '', f.period !== 'all' ? PERIOD_LABELS[f.period].toLocaleLowerCase('it-IT') : '']
+  return [f.status && f.status !== 'all' ? STATUS_FILTER_LABELS[f.status] : '', f.type !== 'all' ? TYPE_LABELS[f.type] : '', f.period !== 'all' ? PERIOD_LABELS[f.period].toLocaleLowerCase('it-IT') : '']
     .filter(Boolean).join(' · ');
 }
 
@@ -117,13 +130,14 @@ export function readQuoteSort(userId: string | null | undefined): QuoteSort {
 }
 export const persistQuoteSort = (userId: string | null | undefined, sort: QuoteSort) => setPreference(quoteSortKey(userId), sort);
 
-const views = new Map<string, { filters?: QuoteFilters; scroll?: number }>();
+type View = { filters?: QuoteFilters; scroll?: number; clientFilter?: string };
+const views = new Map<string, View>();
 export const readView = (scope: string) => views.get(scope) ?? {};
-export const writeView = (scope: string, patch: { filters?: QuoteFilters; scroll?: number }) =>
+export const writeView = (scope: string, patch: View) =>
   views.set(scope, { ...readView(scope), ...patch });
 export const resetViews = () => views.clear();
 
-/** Customer created from the quote dialog: name only, the rest is completed later in the client form. */
-export const inlineClientInfo = (id: string, name: string) => ({
-  id, name: name.trim(), address: '', city: '', zip: '', province: '', taxId: '', email: '', phone: '', createdAt: '',
+/** Customer created from the quote dialog: name and optional phone, the rest is completed later in the client form. */
+export const inlineClientInfo = (id: string, name: string, phone = '') => ({
+  id, name: name.trim(), address: '', city: '', zip: '', province: '', taxId: '', email: '', phone: phone.trim(), createdAt: '',
 });

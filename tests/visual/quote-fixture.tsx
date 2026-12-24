@@ -92,6 +92,8 @@ function Fixture() {
   // #44 cases: ?subject=empty (step 1 validation), ?noemail=1 (email form in the summary), ?newquote=1 (type dialog).
   const [clientInfo, setClientInfo] = useState<ClientInfo>(() => params.has('noemail') ? { ...client, email: '' } : client);
   const [quote, setQuote] = useState(() => {
+    // A photo whose file cannot be read (#81): the PDF is not created without asking.
+    if (params.get('photos') === 'broken') return { ...initial, renderingPhotos: [{ id: 'foto-rotta', dataUrl: 'data:image/png;base64,AAAA', description: 'Parete nord' }] };
     if (params.get('subject') === 'empty') return { ...initial, subject: '' };
     if (params.get('rooms')) return priced({ ...initial, type: QuoteType.INTERNI, workItems: [], rooms: [room] });
     if (rowsCase) return { ...initial, type: params.get('type') === 'external' ? QuoteType.ESTERNI : QuoteType.GENERICA, externalArea: 10, totalCost: 0, workItems: [] };

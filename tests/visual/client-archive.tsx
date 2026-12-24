@@ -6,11 +6,16 @@ import { readSort, persistSort, sortClients, type SortOption } from '../../src/d
 import { customerMatches } from '../../src/domain/customer';
 import { matchKey, quoteKey } from '../../src/domain/quote';
 import { inlineClientInfo } from '../../src/domain/quoteArchive';
+import { romeDate } from '../../src/domain/quoteLifecycle';
+import type { CommercialRecord } from '../../src/domain/commercialStats';
+import type { CommercialData } from '../../src/hooks/useCommercialData';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 import { QuoteType, type Client, type Quote } from '../../types';
 
 // Synthetic data only (no real customers). Query: ?view=quotes|sheet|empty|quotes-empty, ?theme=dark.
+// ?crm adds synthetic commercial states (without it the screens behave as on a server without them);
+// ?sheet=<id> opens that client.
 const params = new URLSearchParams(location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
 
@@ -33,28 +38,50 @@ const seed: Client[] = params.get('view') === 'empty' ? [] : [
 const many = Math.min(2000, Number(params.get('many')) || 0);
 for (let i = 0; i < many; i++) seed.push(mk(`m${i}`, i === many - 1 ? 'Ultimo Nascosto' : `Prova Sintetica ${i}`, new Date(Date.UTC(2024, 0, 1) - i * 86400000).toISOString()));
 
+const isoAgo = (n: number) => new Date(today.getTime() - n * 86_400_000).toISOString();
+const crm = (): CommercialData | null => params.has('crm') ? {
+  records: new Map<string, CommercialRecord>(([
+    { quoteId: 'q1', status: 'sent', lastSentAt: isoAgo(5), followUpOn: romeDate() },
+    { quoteId: 'q2', status: 'sent', lastSentAt: isoAgo(12) },
+    { quoteId: 'q5', status: 'accepted', lastSentAt: isoAgo(40), statusChangedAt: isoAgo(30) },
+  ] as CommercialRecord[]).map(record => [record.quoteId, record])),
+  deliveries: [], followUpAvailable: true,
+} : null;
+
 function Fixture() {
+  const [commercial, setCommercial] = useState(crm);
+  const patch = (quoteId: string, change: Partial<CommercialRecord>) => setCommercial(data => data && ({
+    ...data, records: new Map(data.records).set(quoteId, { quoteId, status: 'draft', ...data.records.get(quoteId), ...change }),
+  }));
+  const commerce = {
+    commercial,
+    onFollowUp: (quoteId: string, on: string | null) => { patch(quoteId, { followUpOn: on }); setCreated(`followup:${quoteId}:${on ? 'set' : 'done'}`); },
+    onOutcome: (quoteId: string, outcome: 'accept' | 'reject', reason?: string) => {
+      patch(quoteId, { status: outcome === 'accept' ? 'accepted' : 'rejected', statusChangedAt: today.toISOString(), followUpOn: null });
+      setCreated(`outcome:${quoteId}:${outcome}:${reason ?? ''}`);
+    },
+  };
   const [clients, setClients] = useState(seed);
   const [sort, setSort] = useState<SortOption>(() => readSort('fixture'));
   const [deleted, setDeleted] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [documents, setDocuments] = useState(params.get('view')?.startsWith('quotes') ?? false);
-  const [sheet, setSheet] = useState<string | null>(params.get('view') === 'sheet' ? 'c' : null);
+  const [sheet, setSheet] = useState<string | null>(params.get('sheet') ?? (params.get('view') === 'sheet' ? 'c' : null));
   const [created, setCreated] = useState('');
   const live = clients.filter(x => !deleted.includes(x.info.id));
   const filtered = useMemo(() => sortClients(live.filter(({ info, quotes }) => customerMatches(info, search) || quotes.some(q => quoteKey(q).includes(matchKey(search)))), sort), [live, search, sort]);
   const current = live.find(c => c.info.id === sheet);
   return <main id="workspace-main" className="studio workspace workspace-main">
-    {current ? <ClientDetails client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} onEditClient={() => {}}
+    {current ? <ClientDetails {...commerce} client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} onEditClient={() => {}}
       onCreateQuote={(type, subject) => setCreated(`${current.info.id}:${type}:${subject ?? ''}`)} onOpenQuote={id => setCreated('open:' + id)} onDeleteQuote={id => setCreated('delete:' + id)} />
-      : <Dashboard documents={documents} setDocuments={setDocuments} onOpenQuote={(id, client) => setCreated(`open:${id}:${client}`)}
+      : <Dashboard {...commerce} documents={documents} setDocuments={setDocuments} onOpenQuote={(id, client) => setCreated(`open:${id}:${client}`)}
         clients={live} filteredClients={filtered} preferenceScope="fixture"
         searchTerm={search} setSearchTerm={setSearch} sortOption={sort} setSortOption={v => { setSort(v); persistSort('fixture', v); }}
-        onCreateClient={() => setCreated('new-client')} onOpenClient={id => setSheet(id)} onDeleteClient={id => setDeleted(d => [...d, id])}
+        onCreateClient={() => setCreated('new-client')} onImportClients={() => setCreated('import')} onOpenClient={id => setSheet(id)} onDeleteClient={id => setDeleted(d => [...d, id])}
         onDeleteQuote={(client, id) => setCreated(`delete:${client}:${id}`)}
         onCreateQuote={(target, type, subject) => {
-          if (target.kind === 'new') setClients(list => [{ info: inlineClientInfo(target.id, target.name), quotes: [] } as unknown as Client, ...list]);
-          setCreated(`${target.kind === 'new' ? 'new:' + target.name : target.clientId}:${type}:${subject ?? ''}`);
+          if (target.kind === 'new') setClients(list => [{ info: inlineClientInfo(target.id, target.name, target.phone), quotes: [] } as unknown as Client, ...list]);
+          setCreated(`${target.kind === 'new' ? 'new:' + target.name + (target.phone ? ' tel ' + target.phone : '') : target.clientId}:${type}:${subject ?? ''}`);
         }} />}
     {!params.has('shot') && <p><button type="button" className="myllo-button myllo-button--ghost" onClick={() => { setSheet(null); setDocuments(!documents); }}>Clienti / Preventivi</button></p>}
     <p data-testid="deleted" className="sr-only">{deleted.join(',')}</p>

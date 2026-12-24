@@ -32,9 +32,9 @@ test.beforeEach(async ({ page, baseURL }) => {
 
 async function openQuoteModule(page: Page) {
   await page.goto('/tests/visual/quote.html?modules=1');
-  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Condizioni/ }).click();
-  await page.getByRole('button', { name: 'Nuovo modulo' }).click();
-  await page.getByRole('textbox', { name: 'Titolo', exact: true }).fill('Garanzia sintetica');
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Prezzi e testi/ }).click();
+  await page.getByRole('button', { name: 'Scrivi un testo nuovo' }).click();
+  await page.getByRole('textbox', { name: 'Titolo del testo' }).fill('Garanzia sintetica');
 }
 
 for (const theme of ['light', 'dark']) {
@@ -75,7 +75,7 @@ for (const theme of ['light', 'dark']) {
     await expect(bold).toHaveAttribute('aria-pressed', 'true');
 
     // Changing theme doesn't affect the persisted rich text or its selected state.
-    await page.getByRole('button', { name: 'Conferma modulo' }).click();
+    await page.getByRole('button', { name: 'Conferma testo' }).click();
     const stored = page.getByTestId('stored-modules');
     await expect(stored).toContainText('Intervento sintetico');
     expect(JSON.parse((await stored.textContent())!)[0].content).toMatch(/<(b|strong)>Intervento sintetico<\/(b|strong)>/);
