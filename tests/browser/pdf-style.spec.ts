@@ -24,11 +24,12 @@ test('choosing updates the preview, saves only the style and can be undone', asy
   const save = page.getByRole('button', { name: 'Salva aspetto' });
   await expect(save).toBeDisabled();
 
-  await page.getByRole('radio', { name: /Fascia/ }).check();
-  await page.getByRole('radio', { name: 'Blu' }).check();
+  // A template arrives complete, with its own colour and lettering.
+  await page.getByRole('radio', { name: 'Moderno' }).check();
+  await expect(page.getByRole('radio', { name: 'Blu' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Lineare' })).toBeChecked();
   await expect.poll(async () => near(await bandColor(page), '#1f4e8c')).toBe(true);
   await expect(page.getByText('Modifiche non salvate')).toBeVisible();
-  await page.getByRole('radio', { name: 'Moderno' }).click();
   await save.click();
   await expect(page.getByText(/Salvato sul dispositivo/)).toBeVisible();
   await expect(page.getByTestId('stored')).toHaveText('{"template":"fascia","color":"#1f4e8c","font":"moderno","logoSize":"m"}');
@@ -40,12 +41,25 @@ test('choosing updates the preview, saves only the style and can be undone', asy
   await expect(save).toBeDisabled();
 });
 
+test('the gallery shows every template; a colour chosen by hand follows it and can be put back', async ({ page }) => {
+  await page.goto('/tests/visual/regression.html?view=pdf-style');
+  const names = ['Classico', 'Moderno', 'Minimalista', 'Alternativo', 'Elegante', 'Tecnico'];
+  for (const name of names) await expect(page.getByRole('radio', { name })).toBeAttached();
+  await expect(page.locator('.pdf-style__thumb svg')).toHaveCount(names.length, { timeout: 20_000 });
+  await page.getByRole('radio', { name: 'Rosso' }).check();
+  await page.getByRole('radio', { name: 'Alternativo' }).check();
+  await expect(page.getByRole('radio', { name: 'Rosso' })).toBeChecked();
+  await page.getByRole('button', { name: 'Torna a colore e carattere del template' }).click();
+  await expect(page.getByRole('radio', { name: 'Terracotta' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Alternativo' })).toBeChecked();
+});
+
 test('a failed save keeps the choices; the sample PDF downloads', async ({ page }) => {
   await page.goto('/tests/visual/regression.html?view=pdf-style&error=1');
-  await page.getByRole('radio', { name: /Essenziale/ }).check();
+  await page.getByRole('radio', { name: 'Minimalista' }).check();
   await page.getByRole('button', { name: 'Salva aspetto' }).click();
   await expect(page.getByText('Non salvato')).toBeVisible();
-  await expect(page.getByRole('radio', { name: /Essenziale/ })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Minimalista' })).toBeChecked();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Scarica un PDF di prova' }).click();
   expect((await download).suggestedFilename()).toBe('Preventivo_di_prova.pdf');
@@ -80,7 +94,7 @@ test('a preview that cannot be drawn again never passes for the current choices'
     Number.prototype.toFixed = () => { throw new Error('fixture'); };
     (window as unknown as { __repair: () => void }).__repair = () => { Number.prototype.toFixed = original; };
   });
-  await page.getByRole('radio', { name: /Fascia/ }).check();
+  await page.getByRole('radio', { name: 'Moderno' }).check();
   await expect(page.getByText('Anteprima non disponibile')).toBeVisible();
   await expect(sheet).toHaveCount(0);
   await expect(sample).toBeDisabled();

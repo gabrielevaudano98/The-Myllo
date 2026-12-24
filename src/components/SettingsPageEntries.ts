@@ -64,7 +64,7 @@ function pdfStyleSummary(settings: CompanySettings): string {
   const style = normalizePdfStyle(settings.pdfStyle);
   const template = PDF_TEMPLATES.find(item => item.value === style.template)?.label;
   const color = PDF_COLORS.find(item => item.value === style.color)?.label ?? 'Il tuo colore';
-  return `Modello ${template} · ${color}`;
+  return `Template ${template} · ${color}`;
 }
 
 const THEME = { light: 'Tema chiaro', dark: 'Tema scuro', system: 'Tema come il dispositivo' } as const;
@@ -116,7 +116,7 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
           { label: 'Sito web per il QR code', words: 'link internet codice', target: 'settings-website' },
         ],
       }),
-      { id: 'aspetto-pdf', title: 'Aspetto del PDF', summary: pdfStyleSummary(settings), route: { name: 'pdf-style' }, words: 'grafica stile layout modello modelli template fascia classico essenziale colore colori carattere font scrittura grandezza dimensione logo documento stampa', parts: [] },
+      { id: 'aspetto-pdf', title: 'Aspetto del PDF', summary: pdfStyleSummary(settings), route: { name: 'pdf-style' }, words: 'grafica stile layout modello modelli template classico moderno minimalista alternativo elegante tecnico colore colori carattere font scrittura grandezza dimensione logo documento stampa', parts: [] },
       page('email', {
         summary: replyTo ? `Arrivano a ${replyTo}` : 'Scegli dove ti rispondono i clienti', words: 'invio posta mail risposta clienti mittente', parts: [],
       }),

@@ -195,7 +195,7 @@ test('a PDF that cannot be prepared is explained and can be retried', async ({ p
   await expect(page.getByRole('button', { name: 'Scarica PDF' })).toBeEnabled();
 });
 
-for (const scheme of ['light', 'dark'] as const) for (const [template, color] of [['fascia', '#e0a526'], ['essenziale', '#1f4e8c'], ['classico', '#ffee00']]) {
+for (const scheme of ['light', 'dark'] as const) for (const [template, color] of [['fascia', '#e0a526'], ['essenziale', '#1f4e8c'], ['classico', '#ffee00'], ['laterale', '#b4531a'], ['centrato', '#6b3f7c'], ['riquadri', '#2f6f3e']]) {
   test(`the page follows the company's look and stays readable: ${template} ${color}, ${scheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await mockApi(page, () => ({ status: 200, body: { ...payload, company: { ...payload.company, pdfStyle: { template, color, font: 'moderno', logoSize: 'm' } } } }));
