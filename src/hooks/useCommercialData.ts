@@ -70,8 +70,11 @@ async function writeSnapshot(snapshot: CommercialSnapshot, userId: string): Prom
   });
 }
 
-/** `enabled` false (fixtures) reads nothing. null = nothing to show. */
-export function useCommercialData(userId: string | null, workspaceId: string | null, enabled = true) {
+/**
+ * `enabled` false (fixtures) reads nothing. `remote` false (identity not verified yet, #58 C2) shows
+ * the device copy only and asks the server once it turns true. null = nothing to show.
+ */
+export function useCommercialData(userId: string | null, workspaceId: string | null, enabled = true, remote = true) {
   const [data, setData] = useState<CommercialData | null>(null);
   const reload = useCallback(async () => {
     if (userId) setData(await readLocal(userId));
@@ -83,7 +86,7 @@ export function useCommercialData(userId: string | null, workspaceId: string | n
     let timer: ReturnType<typeof setTimeout> | undefined;
     const show = () => readLocal(userId).then(next => { if (active) setData(next); }).catch(() => {});
     const refresh = async () => {
-      if (!navigator.onLine) return;
+      if (!navigator.onLine || !remote) return;
       try {
         const snapshot = await commercialApi.snapshot(workspaceId);
         if (!active || !snapshot) return;
@@ -110,7 +113,7 @@ export function useCommercialData(userId: string | null, workspaceId: string | n
       window.removeEventListener('myllo:queue', onQueue);
       window.removeEventListener('online', onQueue);
     };
-  }, [userId, workspaceId, enabled]);
+  }, [userId, workspaceId, enabled, remote]);
 
   return { data, reload };
 }

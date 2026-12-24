@@ -19,15 +19,16 @@ export interface CommercialOverrides {
   onOutcome?: (quoteId: string, outcome: Outcome, reason?: RejectReason) => void;
 }
 
-// Last data read per account: coming back to a list shows the states at once, so it does not jump.
+// Last data read per account and impresa: coming back to a list shows the states at once, so it does not jump.
 const lastSeen = new Map<string, CommercialData>();
 
 export function useCommercialActions({ commercial, onFollowUp, onOutcome }: CommercialOverrides = {}) {
   const session = useContext(SessionContext);
   const userId = session?.userId ?? null;
-  const own = useCommercialData(userId, session?.workspaceId ?? null, commercial === undefined && !!userId);
-  if (userId && own.data) lastSeen.set(userId, own.data);
-  const data = commercial !== undefined ? commercial : own.data ?? (userId ? lastSeen.get(userId) ?? null : null);
+  const own = useCommercialData(userId, session?.workspaceId ?? null, commercial === undefined && !!userId, !session?.provisional);
+  const seenKey = userId ? `${userId}:${session?.workspaceId ?? ''}` : null;
+  if (seenKey && own.data) lastSeen.set(seenKey, own.data);
+  const data = commercial !== undefined ? commercial : own.data ?? (seenKey ? lastSeen.get(seenKey) ?? null : null);
   const statuses = useMemo((): Map<string, QuoteStatusView> | null =>
     data ? new Map([...data.records].map(([id, record]) => [id, statusView(record)])) : null, [data]);
 

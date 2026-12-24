@@ -335,7 +335,8 @@ test('explicit logout, also from another tab, does not lead the next account to 
   await openAlfaQuote(page, state);
   const other = await context.newPage();
   await other.goto('/#/impostazioni');
-  await other.getByRole('button', { name: 'Esci dall’account' }).click();
+  // The header button: Settings shows a second one once its screen has loaded, sooner now (#58 C2).
+  await other.locator('.workspace-header').getByRole('button', { name: 'Esci dall’account' }).click();
   await expect(email(other)).toBeVisible();
   expect(new URL(other.url()).hash).toBe('');
   await expect(email(page)).toBeVisible();

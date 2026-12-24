@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowRight, Check, ChevronRight, FilePlus2, UserPlus } from 'lucide-react';
-import { Button, Card } from '../../components/ui';
+import { Button, Card, InlineStatus, Skeleton } from '../../components/ui';
 import type { Client, CompanySettings } from '../../types';
 import { customerDescriptor } from '../domain/customer';
 import { missingCompanyProfile } from '../domain/companyContact';
@@ -28,6 +28,11 @@ export interface HomeProps {
   onOpenProfile: () => void;
   onShowQuotes: () => void;
   onShowClients: () => void;
+  /**
+   * The archive is still being opened (#58 C2): greeting, date and actions at once, the lists as
+   * placeholders. Shown on a device with nothing stored yet, until the first server answer.
+   */
+  loading?: boolean;
   /** For fixtures: the moment the greeting refers to. */
   now?: Date;
   /** For fixtures: states and reminders instead of the device and server ones. */
@@ -134,10 +139,29 @@ function useHomeCommercial({ clients, commercial, onFollowUp, now }: Pick<HomePr
   };
 }
 
+/** Lists while the archive opens (#58 C2): placeholders under the same headings, a quiet status line. */
+function OpeningLists() {
+  return <div className="home-grid">
+    <div className="home-main">
+      <section className="home-section" aria-labelledby="home-quotes-title">
+        <h2 id="home-quotes-title" className="home-h2">Preventivi recenti</h2>
+        <InlineStatus quiet>Apertura dell’archivio…</InlineStatus>
+        <Skeleton lines={4} />
+      </section>
+    </div>
+    <aside className="home-side" aria-label="Clienti e primi passi">
+      <section className="home-section" aria-labelledby="home-clients-title">
+        <h2 id="home-clients-title" className="home-h2">Clienti recenti</h2>
+        <Skeleton lines={3} />
+      </section>
+    </aside>
+  </div>;
+}
+
 /** Operational home (#42): what do I do now? Resume, recent work, quick actions, light onboarding. */
 export const Home: React.FC<HomeProps> = ({
   clients, settings, lastQuoteId, onboardingHidden, onHideOnboarding, onNewQuote, onNewClient,
-  onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, now = new Date(), commercial, onFollowUp,
+  onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, now = new Date(), commercial, onFollowUp, loading = false,
 }) => {
   const commercialView = useHomeCommercial({ clients, commercial, onFollowUp, now });
   const resume = pickResume(clients, lastQuoteId);
@@ -146,26 +170,30 @@ export const Home: React.FC<HomeProps> = ({
   const steps = onboardingSteps({ profileComplete: missingCompanyProfile(settings).length === 0, clients });
   const onboarding = showOnboarding(steps, onboardingHidden);
   const onlyProfileLeft = steps.every(step => step.done || step.optional);
-  const firstRun = !resume;
+  // While the archive opens nothing is known about it yet: not a first run.
+  const firstRun = !resume && !loading;
   const run = (id: OnboardingStepId) => (id === 'profile' ? onOpenProfile : id === 'client' ? onNewClient : onNewQuote)();
 
-  const lede = firstRun
+  const lede = loading
+    ? `${capitalise(longToday.format(now))} · apertura dell’archivio in corso, un momento.`
+    : firstRun
     ? 'Per il primo preventivo bastano il nome del cliente e le misure.'
     : capitalise(longToday.format(now));
 
-  return <div className={`home${firstRun ? ' home--first' : ''}`}>
+  // One tree for both states, so the greeting and the date stay the same elements when the lists arrive.
+  return <div className={`home${firstRun ? ' home--first' : ''}`} aria-busy={loading || undefined}>
     <header className="home-hero">
       <h1 className="page-title">{homeHeadline(settings.name, now)}</h1>
       <p className="home-lede">{lede}</p>
       <div className="home-actions">
-        <Button size="lg" iconStart={<FilePlus2 size={20} aria-hidden="true" />} onClick={onNewQuote} id="home-new-quote">
+        <Button size="lg" iconStart={<FilePlus2 size={20} aria-hidden="true" />} onClick={onNewQuote} id="home-new-quote" disabled={loading}>
           {firstRun ? 'Crea il primo preventivo' : 'Nuovo preventivo'}
         </Button>
-        <Button size="lg" variant="outline" iconStart={<UserPlus size={20} aria-hidden="true" />} onClick={onNewClient} id="home-new-client">Nuovo cliente</Button>
+        <Button size="lg" variant="outline" iconStart={<UserPlus size={20} aria-hidden="true" />} onClick={onNewClient} id="home-new-client" disabled={loading}>Nuovo cliente</Button>
       </div>
     </header>
 
-    <div className="home-grid">
+    {loading ? <OpeningLists /> : <div className="home-grid">
       <div className="home-main">
         {commercialView && <TodoList items={commercialView.items} onOpen={onOpenQuote} now={now} phoneOf={commercialView.phoneOf}
           onSnooze={commercialView.onSnooze} onDone={commercialView.onDone} onAddToCalendar={commercialView.onAddToCalendar} />}
@@ -231,7 +259,7 @@ export const Home: React.FC<HomeProps> = ({
           </ul>
         </section>}
       </aside>
-    </div>
+    </div>}
   </div>;
 };
 

@@ -15,6 +15,11 @@ interface SessionContextType {
   workspaceId: string | null;
   /** A workspace this account was removed from, whose local data awaits the warning. */
   lostWorkspaceId: string | null;
+  /**
+   * True while `userId` is only the identity last verified on this device, shown from its local
+   * archive before the first session read answers (#58 C2). Remote work waits until it is false.
+   */
+  provisional: boolean;
   refreshSession: (signal?: AbortSignal) => Promise<boolean>;
   signOut: () => Promise<void>;
   sessionError: boolean;
@@ -31,6 +36,8 @@ const rememberIdentity = (id: string | null) => {
 const knownIdentity = (): string | null => {
   try { return localStorage.getItem(VERIFIED_IDENTITY_KEY) || null; } catch { return null; }
 };
+/** Whether a verified identity is remembered here: the start may open its archive (App waits, no sign-in screen). */
+export const hasKnownIdentity = (): boolean => knownIdentity() !== null;
 /** The known identity, only if this device holds its local archive. */
 async function offlineIdentity(): Promise<string | null> {
   const id = knownIdentity();
@@ -67,6 +74,13 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
   const [isLoading, setIsLoading] = useState(true);
   const [sessionError, setSessionError] = useState(false);
   const [offlineUserId, setOfflineUserId] = useState<string | null>(null);
+  // Fast start (#58 C2): until the first read answers, the last verified identity opens its own
+  // local archive (only if this device holds it), like the offline cold start below. Cleared by
+  // every answer and by sign-out; never used for remote work (`provisional`), which still waits
+  // for a verified session.
+  const [provisionalUserId, setProvisionalState] = useState<string | null>(null);
+  const provisionalRef = useRef(provisionalUserId);
+  const setProvisionalUserId = useCallback((next: string | null) => { provisionalRef.current = next; setProvisionalState(next); }, []);
   const generation = useRef(0);
   const signingOut = useRef(false);
   const interactiveRead = useRef<AbortSignal | null>(null);
@@ -115,7 +129,11 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         history.replaceState(null, '', location.pathname + location.hash);
       }
       rememberIdentity(next?.user.id ?? null);
+      // The archive opened provisionally belongs to someone else than the server says: its open
+      // screens keep their unsaved work, as when a verified account leaves (useSessionDraft).
+      if (provisionalRef.current && provisionalRef.current !== next?.user.id && !signingOut.current) window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
       setSession(next);
+      setProvisionalUserId(null);
       setOfflineUserId(null);
       setSessionError(false);
       return Boolean(next);
@@ -130,7 +148,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       if (interactiveRead.current === signal) interactiveRead.current = null;
       if (current === generation.current) setIsLoading(false);
     }
-  }, [setSession]);
+  }, [setSession, setProvisionalUserId]);
 
   const refreshSession = useCallback((signal?: AbortSignal) => readSession(signal, 'fresh'), [readSession]);
 
@@ -157,6 +175,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       // would otherwise make the browser ask a second time.
       flushSync(() => {
         setOfflineUserId(null);
+        setProvisionalUserId(null);
         setSession(null);
         setSessionError(false);
         setIsLoading(false);
@@ -168,7 +187,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       clearTimeout(timer);
       signingOut.current = false;
     }
-  }, [setSession]);
+  }, [setSession, setProvisionalUserId]);
 
   useEffect(() => {
     let active = true;
@@ -193,7 +212,9 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         setSessionError(true);
         // Session not verifiable: open the local archive of the last verified identity, if any.
         const id = await offlineIdentity();
-        if (active && generation.current === latest && id) setOfflineUserId(id);
+        if (!active || generation.current !== latest) return;
+        if (id) setOfflineUserId(id);
+        setProvisionalUserId(null);
       });
     };
     const { data: { subscription } } = onAuthStateChange(event => {
@@ -202,6 +223,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
         generation.current++;
         rememberIdentity(null);
         setOfflineUserId(null);
+        setProvisionalUserId(null);
         activeRead.current?.controller.abort();
         setSession(null);
         // The SDK sends this only for an explicit sign-out (also from another tab), never for an
@@ -214,7 +236,12 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     const resume = () => {
       if (document.visibilityState === 'visible' && navigator.onLine) restore('resume');
     };
+    const startGeneration = generation.current;
     restore(navigator.onLine ? 'fresh' : 'resume');
+    // Read before the first answer only: any answer or sign-out bumps `generation` first.
+    void offlineIdentity().then(id => {
+      if (active && id && generation.current === startGeneration + 1 && activeRead.current) setProvisionalUserId(id);
+    });
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('online', resume);
     window.addEventListener('pageshow', resume);
@@ -227,7 +254,7 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       window.removeEventListener('pageshow', resume);
       subscription.unsubscribe();
     };
-  }, [readSession, setSession]);
+  }, [readSession, setSession, setProvisionalUserId]);
 
   useEffect(() => {
     if (!session) return;
@@ -241,14 +268,16 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     return () => clearInterval(interval);
   }, [session, readSession]);
 
-  const userId: string | null = session?.user.id ?? (sessionError ? offlineUserId : null);
+  const verifiedId: string | null = session?.user.id ?? (sessionError ? offlineUserId : null);
+  const provisional = !verifiedId && !!provisionalUserId;
+  const userId: string | null = verifiedId ?? provisionalUserId;
   const workspaceId = useSyncExternalStore(subscribeWorkspaces, () => userId ? activeWorkspaceId(userId) : null);
   const lostWorkspaceId = useSyncExternalStore(subscribeWorkspaces, () => userId ? readWorkspaces(userId).lost[0] ?? null : null);
 
   // Membership can change on the server at any time: read it on start, on wake,
   // periodically and after a refused request. Never blocks the screens.
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || provisional) return;
     const check = () => {
       if (document.visibilityState !== 'visible' || !navigator.onLine) return;
       void refreshWorkspaces(userId).catch(error => logger.warn('session.workspaces_failed', { error }));
@@ -263,10 +292,10 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
       events.forEach(name => window.removeEventListener(name, check));
       document.removeEventListener('visibilitychange', check);
     };
-  }, [userId]);
+  }, [userId, provisional]);
 
   return (
-    <SessionContext.Provider value={{ session, isLoading, userId, workspaceId, lostWorkspaceId, refreshSession, signOut, sessionError }}>
+    <SessionContext.Provider value={{ session, isLoading, userId, workspaceId, lostWorkspaceId, provisional, refreshSession, signOut, sessionError }}>
       {children}
     </SessionContext.Provider>
   );

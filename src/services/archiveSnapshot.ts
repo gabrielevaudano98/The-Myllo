@@ -90,24 +90,24 @@ export async function fetchCompleteArchive(userId: string, pageSize = ARCHIVE_PA
       indexProbe = { userId, value: false, at: Date.now() };
     }
   }
-  const scope = await rowScope(userId);
+  const [scope, features] = await Promise.all([rowScope(userId), getServerFeatures(userId)]);
   // Migrated schema (#50): rows in the trash are not part of the archive.
-  const trash = (await getServerFeatures(userId)).trash;
+  const trash = features.trash;
   const live = <Q extends { is: (column: string, value: null) => Q }>(query: Q) => trash ? query.is('deleted_at', null) : query;
-  const clients = await readCompleteList<ClientRow>((from, to) => live(dataApi
+  // Both lists at once (#58 C2); each is still read to its proven end.
+  const [clients, quotes] = await Promise.all([readCompleteList<ClientRow>((from, to) => live(dataApi
     .from('clients')
     .select('id, name, address, city, zip, province, tax_id, email, phone, created_at, pdf_language', { count: 'exact' })
     .eq(...scope))
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .range(from, to) as PromiseLike<ArchivePage<ClientRow>>, pageSize);
-  const quotes = await readCompleteList<QuoteRow>((from, to) => live(dataApi
+    .range(from, to) as PromiseLike<ArchivePage<ClientRow>>, pageSize), readCompleteList<QuoteRow>((from, to) => live(dataApi
     .from('quotes')
     .select('id, client_id, quote_data, quote_number, created_at', { count: 'exact' })
     .eq(...scope))
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .range(from, to) as PromiseLike<ArchivePage<QuoteRow>>, pageSize);
+    .range(from, to) as PromiseLike<ArchivePage<QuoteRow>>, pageSize)]);
   // Another account's workspace: after the access is withdrawn the server
   // answers with empty lists, which must not replace the local copy (and its
   // unsent work) before the user has been warned.
@@ -183,10 +183,15 @@ export function resetQuoteIndexProbe() { indexProbe = null; }
 /** Whether the Data API serves the 0010 columns. A missing column means no; other failures are thrown. */
 export async function quoteIndexAvailable(userId: string): Promise<boolean> {
   if (indexProbe && indexProbe.userId === userId && (indexProbe.value || Date.now() - indexProbe.at < INDEX_RECHECK_MS)) return indexProbe.value;
+  // The two probes go out together (#58 C2); the column probe counts only on the migrated schema.
+  const columns = (async () => {
+    const scope = await rowScope(userId);
+    return await (dataApi.from('quotes').select('id, gross_cents, updated_at, revision').eq(...scope).limit(1) as unknown as PromiseLike<{ error: unknown }>);
+  })();
+  columns.catch(() => undefined);
   if (!(await getServerFeatures(userId)).revision) return false;
-  const scope = await rowScope(userId);
   let result: { error: unknown };
-  try { result = await (dataApi.from('quotes').select('id, gross_cents, updated_at, revision').eq(...scope).limit(1) as unknown as PromiseLike<{ error: unknown }>); }
+  try { result = await columns; }
   catch (error) {
     if (error instanceof TypeError && /is not a function/.test(error.message)) return false;
     throw error;
@@ -298,12 +303,14 @@ async function readClientRows(userId: string, pageSize: number) {
  */
 export async function fetchIndexedArchive(userId: string, local: LocalArchiveState, pageSize = INDEX_PAGE_SIZE): Promise<IndexedArchive> {
   const scope = await rowScope(userId);
-  const clientRows = await readClientRows(userId, pageSize);
-  const entries = await fetchQuoteIndexRows(userId, pageSize);
-  if (insertWorkspace(userId, scope).workspace_id) {
-    const { memberships } = await refreshWorkspaces(userId);
-    if (!memberships.some(m => m.workspaceId === scope[1])) throw new Error('WORKSPACE_ACCESS_LOST');
-  }
+  // Customers, index rows and (in another account's workspace) the membership check at once (#58 C2).
+  const shared = insertWorkspace(userId, scope).workspace_id;
+  const [clientRows, entries, access] = await Promise.all([
+    readClientRows(userId, pageSize),
+    fetchQuoteIndexRows(userId, pageSize),
+    shared ? refreshWorkspaces(userId) : null,
+  ]);
+  if (access && !access.memberships.some(m => m.workspaceId === scope[1])) throw new Error('WORKSPACE_ACCESS_LOST');
   const plan = planIndexSync(entries, local, SUPPORTED_QUOTE_SCHEMA_VERSION);
   const details = await fetchQuoteDetails(userId, plan.fetch);
   const base = mapArchiveRows(clientRows, []);

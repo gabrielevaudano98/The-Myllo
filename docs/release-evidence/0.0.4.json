@@ -333,8 +333,8 @@
           "id": "C2",
           "text": "Budget LCP/INP misurati",
           "status": "passed",
-          "evidence": "docs/PERF-004-web-vitals.md, npm run perf:vitals @ b223b9e: misurati; LCP mancato su accesso e Home, INP nei limiti",
-          "date": "2026-12-22"
+          "evidence": "docs/PERF-004-web-vitals.md, npm run perf:vitals @ 78f2971: LCP Fast 3G accesso 2,25 s, Home riaperta 0,79 s, pagina cliente 2,05 s, INP nei limiti; Home al primo avvio senza dati 3,38 s (era 8,52 s) oltre il budget, decisione del proprietario",
+          "date": "2026-12-23"
         },
         {
           "id": "C3",
