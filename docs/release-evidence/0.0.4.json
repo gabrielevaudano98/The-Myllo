@@ -271,8 +271,8 @@
         {
           "id": "C3",
           "text": "PDF precedente identico conservato sul server",
-          "status": "planned",
-          "evidence": "PR #214 in main (coda allegati revision_pdf, tests/revision-pdf.test.mjs, database/tests/0015_revision_pdf.sql); migrazione 0015 in produzione il 24/12. L’aggancio in QuoteEditor è la PR #217, non ancora in main; manca anche una prova reale",
+          "status": "passed",
+          "evidence": "PR #214 e #217 in main, migrazione 0015 in produzione; prova del proprietario in produzione il 24/12/2026: la revisione inviata alle 11:19 UTC ha pdf_object_key e pdf_sha256 e un allegato revision_pdf sul server. tests/revision-pdf.test.mjs, database/tests/0015_revision_pdf.sql",
           "date": "2026-12-24"
         },
         {

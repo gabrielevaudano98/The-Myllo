@@ -104,7 +104,7 @@ Da sapere prima dell’approvazione:
 |---|---|---|
 | C1 Modifica dopo invio crea una nuova revisione; importi storici conservati | superato | tests/revisions.test.mjs, database/tests/0005_revisions_status.sql @ ffe87f3 |
 | C2 Numero univoco in concorrenza | superato | database/tests/0005_concurrency.sh @ ffe87f3 |
-| C3 PDF precedente identico conservato sul server | da fare | codice in main (PR #214), 0015 in produzione; manca l’aggancio in QuoteEditor (PR #217, non ancora in main) e una prova reale |
+| C3 PDF precedente identico conservato sul server | superato | PR #214 e #217, 0015 in produzione; prova del proprietario del 24/12: revisione inviata con chiave e hash del PDF salvati sul server |
 | C4 Differenze tra revisioni e formato anno/numero | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 
 ### #57 Area cliente
