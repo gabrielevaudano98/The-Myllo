@@ -56,7 +56,7 @@ test('2 · collaboratore: aggiunge una voce da «I miei prezzi» con il prezzo d
   await phase(page, /^2 Lavori/).click();
   // Opening a step moves the focus to its title two frames later: typing before that would close the list.
   await expect(page.locator('#quote-step-title')).toBeFocused();
-  const search = page.getByRole('combobox', { name: 'Aggiungi voce' });
+  const search = page.getByRole('combobox', { name: 'Aggiungi lavorazione' });
   await search.fill('idro');
   await expect(page.getByRole('listbox', { name: 'I miei prezzi' }).getByRole('option').first()).toContainText('Idropittura lavabile');
   await page.getByRole('listbox', { name: 'I miei prezzi' }).getByRole('option').first().click();
@@ -94,8 +94,8 @@ test('3 · 60 righe, IVA 10% e acconto: invio registrato, promemoria e revisione
 
   // A change after the send announces revision 2; the customer still has revision 1.
   await phase(page, /^2 Lavori/).click();
-  await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
-  await page.getByRole('textbox', { name: /Descrizione voce 1/ }).fill('Tinteggiatura soggiorno');
+  await page.getByRole('button', { name: /Modifica lavorazione 1:/ }).click();
+  await page.getByRole('textbox', { name: /Descrizione lavorazione 1/ }).fill('Tinteggiatura soggiorno');
   await expect(page.getByText(/Le modifiche creano la revisione 2/)).toBeVisible();
 });
 
@@ -125,10 +125,11 @@ test('4 · forfettario con una voce facoltativa: fuori dal totale, mostrata a pa
   await page.goto('/tests/visual/mount.html?forfettario=1&rows=2');
   await phase(page, /^2 Lavori/).click();
   await expect(page.locator('.quote-work-item').filter({ hasText: 'Smalto ringhiera' })).toContainText('Facoltativa · fuori totale');
-  await page.getByRole('button', { name: /Modifica voce 2:/ }).click();
-  await page.getByRole('checkbox', { name: /Voce facoltativa voce 2/ }).check();
+  await page.getByRole('button', { name: /Modifica lavorazione 2:/ }).click();
+  await page.locator('.quote-work-item').nth(1).getByText('Altre opzioni').click();
+  await page.getByRole('checkbox', { name: /Facoltativa lavorazione 2/ }).check();
   await expect.poll(async () => (await stored(page)).optional).toBe(2);
-  await page.getByRole('checkbox', { name: /Voce facoltativa voce 2/ }).uncheck();
+  await page.getByRole('checkbox', { name: /Facoltativa lavorazione 2/ }).uncheck();
   await expect.poll(async () => (await stored(page)).optional).toBe(1);
 
   await phase(page, /^4 Riepilogo/).click();
@@ -190,19 +191,20 @@ test('7 · extra di stanza da «I miei prezzi»', async ({ page }) => {
 test('7b · una stanza nuova parte dal prezzo della propria tinteggiatura, senza risultare modificata', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?interni=1&catalog=1&painting=1');
   await phase(page, /^2 Lavori/).click();
-  await page.getByRole('button', { name: 'Aggiungi ambiente' }).click();
-  await page.getByRole('button', { name: /^Tinteggiatura/ }).click();
-  const details = page.getByRole('group', { name: 'Dettagli Tinteggiatura' });
-  await expect(details.getByRole('textbox', { name: /^Prezzo/ })).toHaveValue('9,5');
+  await page.getByRole('button', { name: 'Aggiungi stanza' }).click();
+  // Paint and rate are on the row, without opening it.
+  const quick = page.getByRole('group', { name: 'Pittura e prezzo' });
+  await expect(quick.getByRole('textbox', { name: /^Prezzo/ })).toHaveValue('9,5');
   // The products are the user's own paints.
-  await expect(details.getByLabel('Prodotto').locator('option')).toHaveText([/Idropittura lavabile · 7,00/]);
+  await expect(quick.getByLabel('Pittura').locator('option')).toHaveText([/Idropittura lavabile · 7,00/]);
   expect(await page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; })).toBe(false);
 });
 
 test('8 · «Duplica stanza» dall’elenco e «Salva come modello» dal riepilogo', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?interni=1&catalog=1');
   await phase(page, /^2 Lavori/).click();
-  await page.getByRole('button', { name: 'Duplica stanza Cucina' }).click();
+  await page.getByRole('button', { name: 'Altre azioni per Cucina' }).click();
+  await page.getByRole('menuitem', { name: 'Duplica stanza' }).click();
   await expect.poll(async () => (await storedRooms(page)).map(room => room.name)).toEqual(['Cucina', 'Cucina 2']);
 
   await phase(page, /^4 Riepilogo/).click();

@@ -101,7 +101,7 @@ test('live total and save state stay visible while scrolling; desktop uses the s
     await expect(side.locator('.quote-side__status')).toContainText('Nessuna modifica da salvare');
   }
   // Editing an amount updates the total immediately (shared domain totals).
-  await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
+  await page.getByRole('button', { name: /Modifica lavorazione 1:/ }).click();
   await page.getByRole('textbox', { name: 'Quantità' }).fill('2');
   await expect(page.locator('.quote-total strong')).toHaveText('50,00 €');
   await expect(bar.locator('.quote-stepbar__total strong')).toHaveText('50,00 €');

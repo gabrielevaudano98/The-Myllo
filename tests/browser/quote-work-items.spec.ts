@@ -17,16 +17,16 @@ async function assertNoOverflow(page: Page) {
     expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
 }
-const description = (page: Page, row: number) => page.getByRole('textbox', { name: `Descrizione voce ${row}` });
-const price = (page: Page, row: number) => page.getByRole('textbox', { name: `Prezzo unitario (€) voce ${row}` });
-const qty = (page: Page, row: number) => page.getByRole('textbox', { name: `Quantità voce ${row}` });
+const description = (page: Page, row: number) => page.getByRole('textbox', { name: `Descrizione lavorazione ${row}` });
+const price = (page: Page, row: number) => page.getByRole('textbox', { name: `Prezzo (€) lavorazione ${row}` });
+const qty = (page: Page, row: number) => page.getByRole('textbox', { name: `Quantità lavorazione ${row}` });
 const UNIT_LABEL = { per_sqm: 'm²', fixed: 'Pezzi', per_hour: 'Ore' } as const;
 // The unit is a SegmentedControl (radiogroup) since #43.
 const unit = (page: Page, row: number) => ({
-  selectOption: (value: keyof typeof UNIT_LABEL) => page.getByRole('radiogroup', { name: `Unità di addebito voce ${row}` })
+  selectOption: (value: keyof typeof UNIT_LABEL) => page.getByRole('radiogroup', { name: `Unità di addebito lavorazione ${row}` })
     .getByRole('radio', { name: UNIT_LABEL[value], exact: true }).click(),
 });
-const summary = (page: Page, row: number) => page.getByRole('button', { name: new RegExp(`^(Modifica|Comprimi) voce ${row}:`) });
+const summary = (page: Page, row: number) => page.getByRole('button', { name: new RegExp(`^(Modifica|Comprimi) lavorazione ${row}:`) });
 
 for (const type of ['generic', 'external'] as const) {
   for (const dark of [false, true]) {
@@ -40,12 +40,18 @@ for (const type of ['generic', 'external'] as const) {
         if (dark) await page.getByRole('button', { name: 'Cambia tema' }).click();
         await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
         await expect(page.getByText('Nessuna lavorazione aggiunta.')).toBeVisible();
-        const add = page.getByRole('button', { name: 'Aggiungi voce' });
+        const add = page.getByRole('button', { name: 'Aggiungi lavorazione' });
         for (let i = 1; i <= 3; i++) {
           await add.click();
           await expect(description(page, i)).toBeFocused();
           await description(page, i).fill(names[i - 1]);
-          if (type === 'generic') await page.getByRole('textbox', { name: `Oggetto voce ${i}` }).fill(i === 2 ? 'Scala interna' : 'Parete');
+          // «Dove» is behind «Altre opzioni»: description, quantity, unit and price stay in view.
+          const where = page.getByRole('textbox', { name: `Dove lavorazione ${i}` });
+          await expect(where).toBeHidden();
+          if (type === 'generic') {
+            await page.locator('.quote-work-item').nth(i - 1).getByText('Altre opzioni').click();
+            await where.fill(i === 2 ? 'Scala interna' : 'Parete');
+          }
           await unit(page, i).selectOption('fixed');
           await price(page, i).fill(String(i * 10));
           await qty(page, i).fill('2');
@@ -80,7 +86,7 @@ for (const type of ['generic', 'external'] as const) {
         await expect(summary(page, 2)).toBeFocused();
         await expect(summary(page, 2)).toHaveAttribute('aria-expanded', 'true');
         await page.keyboard.press('Tab');
-        await expect(type === 'generic' ? page.getByRole('textbox', { name: 'Oggetto voce 2' }) : description(page, 2)).toBeFocused();
+        await expect(description(page, 2)).toBeFocused();
         await unit(page, 2).selectOption('per_sqm');
         if (type === 'external') {
           // #43: a priced row asks before its quantity becomes the external surface.
@@ -99,7 +105,7 @@ for (const type of ['generic', 'external'] as const) {
         await page.getByRole('button', { name: 'Chiudi dettagli' }).click();
         await expect(summary(page, 2)).toBeFocused();
         await summary(page, 3).click();
-        const remove = page.getByRole('button', { name: 'Elimina Terza lavorazione, voce 3' });
+        const remove = page.getByRole('button', { name: 'Elimina Terza lavorazione, lavorazione 3' });
         await remove.click();
         const confirmation = page.getByRole('dialog', { name: 'Eliminare la lavorazione?' });
         await expect(confirmation).toBeVisible();

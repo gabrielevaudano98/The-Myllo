@@ -8,6 +8,7 @@ import { NumberField } from '../../components/ui/NumberInput';
 import { money, workLine } from '../domain/quote';
 import { decideItemUpdate, isLinkedToArea, qtyError, UNIT_SHORT, UNIT_WORDS, type Billing } from '../domain/workItemUnit';
 import { formatMeasure } from '../domain/roomMeasurements';
+import { commonWorkRow, findByName, worksToOffer, type CommonWork } from '../domain/commonWorks';
 import '../styles/measure.css';
 
 interface QuoteWorkItemsProps {
@@ -22,6 +23,8 @@ interface QuoteWorkItemsProps {
   catalog?: RowCatalog | null;
   /** Adds a ready row (from the price list or typed as a free entry). */
   onAddRow?: (row: Omit<WorkItem, 'id'>) => void;
+  /** Frequent works of this kind of job, added with one tap (needs `onAddRow`). */
+  suggestions?: readonly CommonWork[];
 }
 
 const quantity = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 3 });
@@ -34,6 +37,10 @@ export const BILLING_OPTIONS: { value: Billing; label: string }[] = [
 ];
 
 /** `3 m² × 12,50 €` — the row formula shown next to each amount. */
+/** Metres and «cadauno» show up only on rows that already use them (price list, frequent works). */
+const billingOptions = (current: Billing) => current === 'per_m' || current === 'per_piece'
+  ? [...BILLING_OPTIONS, { value: current, label: UNIT_SHORT[current] }] : BILLING_OPTIONS;
+
 export const rowFormula = (qty: number | undefined, billing: Billing, price: number | undefined) =>
   `${formatQty(qty ?? 1)} ${UNIT_SHORT[billing]} × ${money(price || 0)}`;
 
@@ -83,7 +90,7 @@ export function UnitChangeDialog({ open, name, from, to, qty, price, lockedQty, 
   );
 }
 
-export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, onRemove, catalog, onAddRow }: QuoteWorkItemsProps) {
+export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, onRemove, catalog, onAddRow, suggestions }: QuoteWorkItemsProps) {
   const panelId = useId();
   const [query, setQuery] = useState('');
   const results = catalog && onAddRow ? catalog.search(query) : null;
@@ -93,6 +100,9 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
   const addButton = useRef<HTMLButtonElement>(null);
   const summaries = useRef(new Map<string, HTMLButtonElement>());
   const descriptions = useRef(new Map<string, HTMLInputElement>());
+  const prices = useRef(new Map<string, HTMLInputElement>());
+  const quantities = useRef(new Map<string, HTMLInputElement>());
+  const keep = (map: typeof descriptions, id: string) => (node: HTMLInputElement | null) => { if (node) map.current.set(id, node); else map.current.delete(id); };
   const addSnapshot = useRef<Set<string> | null>(null);
   const focusNewId = useRef<string | null>(null);
   const focusAfterRemove = useRef<{ id: string; index: number } | null>(null);
@@ -119,10 +129,28 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
 
   useLayoutEffect(() => {
     if (focusNewId.current && focusNewId.current === expandedId) {
-      descriptions.current.get(focusNewId.current)?.focus();
+      // The first thing still missing: what it is, then its price, then how much of it.
+      const id = focusNewId.current;
+      const item = workItems.find(entry => entry.id === id);
+      const target = !item?.name?.trim() ? descriptions : !(item.price > 0) ? prices : quantities;
+      target.current.get(id)?.focus();
       focusNewId.current = null;
     }
-  }, [expandedId]);
+  }, [expandedId, workItems]);
+
+  const addRow = (row: Omit<WorkItem, 'id'>) => {
+    addSnapshot.current = new Set(workItems.map(item => item.id));
+    onAddRow?.(row);
+  };
+  /** A frequent work uses the user's own entry with the same name, price and unit included. */
+  const addCommon = (work: CommonWork) => {
+    const own = catalog && findByName(catalog.entries, work.name);
+    const picked = own && catalog.pick(own, 'new', area && own.billing === 'per_sqm' ? area : 1);
+    if (!picked) { addRow(commonWorkRow(work, area)); return; }
+    const { id: _id, ...rest } = picked;
+    addRow(rest);
+  };
+  const chips = suggestions && onAddRow ? worksToOffer(suggestions, workItems) : [];
 
   const collapse = (id: string) => {
     // Restore focus before hiding fields, including when using the footer action.
@@ -155,11 +183,11 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
     <section className="quote-work-panel measure-ui work-panel" aria-labelledby={`${panelId}-title`}>
       <header className="work-panel__header">
         <h2 id={`${panelId}-title`} className="work-panel__title">Lavorazioni</h2>
-        {workItems.length > 0 && <p className="work-panel__meta">{workItems.length === 1 ? '1 voce' : `${workItems.length} voci`}</p>}
+        {workItems.length > 0 && <p className="work-panel__meta">{workItems.length === 1 ? '1 lavorazione' : `${workItems.length} lavorazioni`}</p>}
       </header>
       {workItems.length === 0 && <div className="work-panel__empty">
         <p className="work-panel__empty-title">Nessuna lavorazione aggiunta.</p>
-        <p className="work-panel__hint">Aggiungi la prima voce con descrizione, unità, quantità e prezzo.</p>
+        <p className="work-panel__hint">{chips.length ? 'Toccane una frequente oppure scrivi la tua.' : 'Aggiungi la prima.'}</p>
       </div>}
       {workItems.length > 0 && <div className="quote-work-columns" aria-hidden="true">
         <span>Lavorazione</span><span>Quantità</span><span>Prezzo</span><span>Importo</span><span />
@@ -170,7 +198,7 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
           const name = item.name?.trim() || 'Nuova lavorazione';
           const context = showContext ? item.title?.trim() : undefined;
           const rowId = `${panelId}-row-${item.id}`;
-          const rowName = `voce ${index + 1}`;
+          const rowName = `lavorazione ${index + 1}`;
           const amount = money(workLine(item).amountCents / 100);
           const error = qtyError(item);
           const missingPrice = !error && !(item.price > 0) && Boolean(item.name?.trim());
@@ -201,33 +229,20 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
             <fieldset className="quote-work-details" id={`${rowId}-details`} hidden={!open}>
               <legend className="sr-only">{rowName}: {name}</legend>
               <div className="quote-work-fields">
-                {showContext && <Field label={<>Oggetto <span className="sr-only">{rowName}</span></>} optional className="quote-work-wide">
-                  <input className="ui-input" value={item.title || ''} placeholder="Dove, ad esempio Soggiorno" onChange={event => onChange(item.id, { title: event.target.value })} />
-                </Field>}
                 <Field label={<>Descrizione <span className="sr-only">{rowName}</span></>} className="quote-work-wide">
                   <input className="ui-input" value={item.name || ''} placeholder="Ad esempio Rasatura pareti"
-                    ref={node => { if (node) descriptions.current.set(item.id, node); else descriptions.current.delete(item.id); }}
-                    onChange={event => onChange(item.id, { name: event.target.value })} />
+                    ref={keep(descriptions, item.id)} onChange={event => onChange(item.id, { name: event.target.value })} />
                 </Field>
                 {/* Visible label without the row number; the group keeps the full accessible name. */}
                 <div className="quote-work-wide quote-work-unit">
-                  <span className="ui-field__label" aria-hidden="true">Unità di addebito</span>
+                  <span className="ui-field__label" aria-hidden="true">Unità</span>
                   <SegmentedControl label={`Unità di addebito ${rowName}`} hideLabel
-                    options={BILLING_OPTIONS} value={item.billing} onChange={billing => change(item, { billing })} />
+                    options={billingOptions(item.billing)} value={item.billing} onChange={billing => change(item, { billing })} />
                 </div>
-                <NumberField label={<>Quantità <span className="sr-only">{rowName}</span></>} unit={unit} unitName={`in ${UNIT_WORDS[item.billing]}`}
+                <NumberField ref={keep(quantities, item.id)} label={<>Quantità <span className="sr-only">{rowName}</span></>} unit={unit} unitName={`in ${UNIT_WORDS[item.billing]}`}
                   value={item.qty ?? 1} showZero onChange={qty => onChange(item.id, { qty })} error={error} />
-                <NumberField label={<>Prezzo unitario (€) <span className="sr-only">{rowName}</span></>} unit={`€/${unit}`}
+                <NumberField ref={keep(prices, item.id)} label={<>Prezzo (€) <span className="sr-only">{rowName}</span></>} unit={`€/${unit}`}
                   value={item.price || 0} onChange={price => onChange(item.id, { price })} placeholder="0,00" />
-                {/* #59: offered to the customer, printed apart and left out of the total. */}
-                <label className="quote-work-wide quote-work-optional">
-                  <input type="checkbox" checked={item.optional === true}
-                    onChange={event => onChange(item.id, { optional: event.target.checked || undefined })} />
-                  <span>
-                    <span className="quote-work-optional__label">Voce facoltativa <span className="sr-only">{rowName}</span></span>
-                    <span className="quote-work-optional__hint">Il cliente la vede a parte; non entra nel totale.</span>
-                  </span>
-                </label>
                 {item.billing === 'per_sqm' && hasArea && <div className="quote-work-wide quote-work-area">
                   {linked
                     ? <p className="quote-work-link"><Link2 size={16} aria-hidden /> Segue la superficie esterna: {formatMeasure(area!, 'm²')}</p>
@@ -238,6 +253,23 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
                       </Button>
                     </>}
                 </div>}
+                <details className="quote-work-wide quote-work-more">
+                  <summary>Altre opzioni</summary>
+                  <div className="quote-work-more__body">
+                    {showContext && <Field label={<>Dove <span className="sr-only">{rowName}</span></>} optional>
+                      <input className="ui-input" value={item.title || ''} placeholder="Ad esempio Soggiorno" onChange={event => onChange(item.id, { title: event.target.value })} />
+                    </Field>}
+                    {/* #59: offered to the customer, printed apart and left out of the total. */}
+                    <label className="quote-work-optional">
+                      <input type="checkbox" checked={item.optional === true}
+                        onChange={event => onChange(item.id, { optional: event.target.checked || undefined })} />
+                      <span>
+                        <span className="quote-work-optional__label">Facoltativa <span className="sr-only">{rowName}</span></span>
+                        <span className="quote-work-optional__hint">Il cliente la vede a parte, fuori dal totale.</span>
+                      </span>
+                    </label>
+                  </div>
+                </details>
               </div>
               <p className="quote-work-result">
                 <span>Importo</span>
@@ -254,6 +286,11 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
           </div>;
         })}
       </div>
+      {chips.length > 0 && <div className="work-chips" role="group" aria-label="Lavorazioni frequenti">
+        {chips.map(work => <button key={work.name} type="button" className="room-chip work-chip" aria-label={`Aggiungi ${work.name}`} onClick={() => addCommon(work)}>
+          <Plus size={16} aria-hidden />{work.name}
+        </button>)}
+      </div>}
       {/* SLOT-004: row-catalog — search in «I miei prezzi» when the list has entries. */}
       {results !== null && catalog && onAddRow ? <div className="work-panel__add">
         <CatalogPicker listId={`${panelId}-catalog`} query={query} onQueryChange={setQuery} results={results}
@@ -261,26 +298,24 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
             const row = catalog.pick(view, 'new', area && view.billing === 'per_sqm' ? area : 1);
             if (!row) return;
             const { id: _id, ...rest } = row;
-            addSnapshot.current = new Set(workItems.map(item => item.id));
-            onAddRow(rest);
+            addRow(rest);
             setQuery('');
           }}
           onAddFree={name => {
-            addSnapshot.current = new Set(workItems.map(item => item.id));
-            onAddRow({ name, price: 0, billing: area ? 'per_sqm' : 'fixed', qty: area && area > 0 ? area : 1 });
+            addRow({ name, price: 0, billing: area ? 'per_sqm' : 'fixed', qty: area && area > 0 ? area : 1 });
             setQuery('');
           }} />
       </div> : <div className="work-panel__add">
-        <Button ref={addButton} variant={workItems.length ? 'outline' : 'primary'} iconStart={<Plus size={18} />} onClick={() => {
+        <Button ref={addButton} variant={workItems.length || chips.length ? 'outline' : 'primary'} iconStart={<Plus size={18} />} onClick={() => {
           addSnapshot.current = new Set(workItems.map(item => item.id));
           onAdd();
-        }}>Aggiungi voce</Button>
+        }}>Aggiungi lavorazione</Button>
       </div>}
       <Dialog open={Boolean(deleting)} onClose={() => setPendingDelete(null)} title="Eliminare la lavorazione?"
-        description={`La voce «${deleting?.name?.trim() || 'Nuova lavorazione'}» sarà rimossa dal preventivo.`}
+        description={`«${deleting?.name?.trim() || 'Nuova lavorazione'}» sarà tolta dal preventivo.`}
         footer={<>
           <Button variant="outline" onClick={() => setPendingDelete(null)} data-autofocus>Annulla</Button>
-          <Button variant="danger-solid" onClick={confirmRemove}>Elimina voce</Button>
+          <Button variant="danger-solid" onClick={confirmRemove}>Elimina lavorazione</Button>
         </>} />
       {pendingUnit && <UnitChangeDialog open name={pendingUnit.name} from={pendingUnit.from} to={pendingUnit.to}
         qty={pendingUnit.qty} price={pendingUnit.price} onCancel={() => setPendingUnit(null)}

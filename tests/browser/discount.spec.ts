@@ -24,7 +24,7 @@ async function openWork(page: Page) {
   await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   await expect(page.getByRole('heading', { name: 'Lavorazioni' })).toBeVisible();
   await expect(page.locator('.quote-summary')).toContainText('100,00 €');
-  await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
+  await page.getByRole('button', { name: /Modifica lavorazione 1:/ }).click();
 }
 
 async function expectInvalid(page: Page, text: string) {
@@ -96,9 +96,9 @@ test('reducing subtotal or removing a line revalidates the existing discount wit
   await expect(page.getByRole('heading', { name: 'Voci di lavoro' })).toBeVisible();
   await expect(field).toBeFocused();
   await expectInvalid(page, '60');
-  await page.getByRole('button', { name: /Modifica voce 1:/ }).click();
+  await page.getByRole('button', { name: /Modifica lavorazione 1:/ }).click();
   await page.getByRole('button', { name: /Elimina Rasatura parete/ }).click();
-  await page.getByRole('dialog', { name: 'Eliminare la lavorazione?' }).getByRole('button', { name: 'Elimina voce' }).click();
+  await page.getByRole('dialog', { name: 'Eliminare la lavorazione?' }).getByRole('button', { name: 'Elimina lavorazione' }).click();
   await expect(page.getByText('Nessuna lavorazione aggiunta.')).toBeVisible();
   await expectInvalid(page, '60');
   await expect(stored(page)).toContainText('"discount":60');
