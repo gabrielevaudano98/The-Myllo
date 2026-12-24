@@ -10,6 +10,7 @@ import { scheduleSync } from '../services/offline';
 import { REVISION_KIND, stageFinalizeQuote, stageTransition, STATUS_KIND, type LocalRevision } from '../services/outbox/revisionOps';
 import { releaseBlockedShares, stageShare, waitForShare, type ShareActivation } from '../services/outbox/shareOps';
 import { stageFollowUp } from '../services/outbox/followUpOps';
+import { keepRevisionPdf } from '../services/revisionPdf';
 import { getRevision, listRevisions, type RevisionSummary } from '../services/remote/revisions';
 import { isSharesUnavailable, sharesApi } from '../services/remote/shares';
 import { publicPageReady } from '../services/remote/publicPage';
@@ -196,8 +197,11 @@ export function useQuoteCommerce({ quote, client, company, userId, workspaceId, 
     } finally { changing.current = false; }
   }, [userId, quote.id, record, reload]);
 
-  /** Record that the document left the device («Sì, l'ho mandato»). Optional link token queued with it. */
-  const finalize = useCallback(async (channel: SendChannel, link?: { shareId: string; token: string }) => {
+  /**
+   * Record that the document left the device («Sì, l'ho mandato»). Optional link token queued with it.
+   * `pdf`: the exact file that was shared or downloaded, kept with the revision (#56, works offline).
+   */
+  const finalize = useCallback(async (channel: SendChannel, link?: { shareId: string; token: string }, pdf?: Blob) => {
     if (!userId) throw new Error('Sessione non disponibile.');
     const breakdown = quotePricing(quote);
     const vat = breakdown.explicit && breakdown.vatCents !== null ? { vatCents: breakdown.vatCents, grossCents: breakdown.grossCents } : null;
@@ -207,6 +211,7 @@ export function useQuoteCommerce({ quote, client, company, userId, workspaceId, 
     }, userId);
     await cacheEntities(SENT_KEY_KIND, [{ id: quote.id, value: { revisionId: payload.id, key: quoteContentKey(payload.quoteSnapshot) }, parent: quote.id }], userId).catch(() => false);
     if (link) await stageShare({ shareId: link.shareId, quoteId: quote.id, revisionId: payload.id, tokenHash: await shareTokenHash(link.token) }, userId);
+    if (pdf) await keepRevisionPdf({ revisionId: payload.id, quoteId: quote.id, pdf, userId });
     if (navigator.onLine) scheduleSync(userId);
     await Promise.all([reload(), readLocal()]);
     return payload;

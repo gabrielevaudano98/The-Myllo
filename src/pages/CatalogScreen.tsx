@@ -4,6 +4,8 @@ import { Button, Dialog, EmptyState, InlineStatus, Select, TextAreaField, TextFi
 import { BackLink } from '../components/BackLink';
 import { CatalogImport } from '../components/CatalogImport';
 import { CatalogStarter } from '../components/CatalogStarter';
+import { TemplateManager } from '../components/TemplateManager';
+import { useQuoteTemplates } from '../hooks/useQuoteTemplates';
 import { useSession } from '../contexts/SessionContext';
 import {
   buildItem, CATALOG_CATEGORIES, CATALOG_UNITS, exportCatalogCsv, findExisting, isUsed, MAX_NAME, priceLabel, searchCatalog, validateDraft,
@@ -28,6 +30,8 @@ export interface CatalogViewProps {
   onSave: (item: CatalogItem, isNew: boolean) => Promise<void>;
   onRemove: (item: CatalogItem) => Promise<void>;
   onBack: () => void;
+  /** Rendered after the price list: the «Modelli» section (#54). */
+  footer?: React.ReactNode;
 }
 
 const euroText = (cents: number | undefined) => cents === undefined ? '' : (cents / 100).toFixed(2).replace('.', ',');
@@ -91,7 +95,7 @@ function ItemForm({ item, canDelete, onSave, onRemove, onClose }: {
 }
 
 /** The screen without data access (used by the component page of the browser tests). */
-export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, canDelete, canEdit, onSave, onRemove, onBack }) => {
+export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, canDelete, canEdit, onSave, onRemove, onBack, footer }) => {
   const [query, setQuery] = useState('');
   const [showInactive, setShowInactive] = useState(false);
   /** undefined: closed; null: new entry. */
@@ -163,6 +167,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, c
           </div>
         </>
       )}
+      {footer}
       <Dialog open={editing !== undefined} onClose={() => setEditing(undefined)} title={editing ? 'Modifica voce' : 'Nuova voce'} variant="sheet">
         {editing !== undefined && <ItemForm key={editing?.id ?? 'new'} item={editing} canDelete={canDelete} onSave={onSave} onRemove={onRemove} onClose={() => setEditing(undefined)} />}
       </Dialog>
@@ -204,8 +209,11 @@ export const CatalogScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   // The device copy already holds the change: show it without waiting for the server.
   const apply = (change: (items: CatalogItem[]) => CatalogItem[]) => setData(previous => ({ ...previous, items: change(previous.items) }));
   const role = userId ? activeRole(userId) : 'viewer';
+  const templates = useQuoteTemplates(true);
 
   return <CatalogView {...data} onBack={onBack} canEdit={role !== 'viewer'} canDelete={role === 'owner'}
+    footer={<TemplateManager templates={templates.all} state={templates.state} fresh={templates.fresh} onRename={templates.rename} onRemove={templates.remove}
+      onAddStarter={role !== 'viewer' ? templates.save : undefined} />}
     onSave={async (item, isNew) => {
       if (!userId) return;
       await stageCatalogItem(item, userId, { isNew });

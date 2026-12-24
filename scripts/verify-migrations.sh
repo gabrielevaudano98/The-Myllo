@@ -56,6 +56,8 @@ let sql="INSERT INTO clients(id,user_id,name) VALUES(\x27c1\x27,\x27userA\x27,\x
 for(const k of cases) sql+=`INSERT INTO quotes(id,client_id,user_id,quote_data) VALUES(\x27${k.id}\x27,\x27c1\x27,\x27userA\x27,${q(k.payload)}::jsonb);\n`;
 sql+="INSERT INTO quotes(id,client_id,user_id,quote_data) VALUES(\x27qB\x27,\x27c2\x27,\x27userB\x27,\x27{}\x27);\n";
 process.stdout.write(sql)' "$ROOT/tests/fixtures/quote-payloads.json" | P >/dev/null
+# 0016 backfill input: a quote whose work address differs from the customer's (two for one place).
+P -c "INSERT INTO quotes(id,client_id,user_id,quote_data) VALUES('q-site1','c1','userA','{\"workSite\":{\"address\":\"Via del Mare 2\",\"city\":\"Genova\"}}'),('q-site2','c1','userA','{\"workSite\":{\"address\":\" via del mare 2 \",\"city\":\"genova\"}}'),('q-site3','c1','userA','{\"workSite\":{\"address\":\"Via Altrove 1\",\"sameAsClient\":true}}')" >/dev/null
 SNAP() { P -c "SELECT id, quote_data::text, quote_number FROM quotes ORDER BY id"; }
 BEFORE="$(SNAP)"; N="$(P -c 'SELECT count(*) FROM quotes')"
 ok "fixture loaded ($N quotes, 2 accounts)"
@@ -68,6 +70,8 @@ done
 for f in $(ls "$ROOT"/database/migrations/*.sql | grep -v '\.down\.sql$' | sort); do P -f "$f" >/dev/null; P -f "$f" >/dev/null; ok "applied twice: $(basename "$f")"; done
 [ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: migration changed existing quote data"; exit 1; }
 ok "existing quote data unchanged after migrations"
+[ "$(P -c "SELECT count(*) FROM work_sites WHERE client_id='c1' AND workspace_id IS NOT NULL")" = 1 ] || { echo "FAIL: 0016 backfill"; exit 1; }
+ok "0016 backfill: one work site per customer and address, quote data untouched"
 
 # 3b. Security gates on the migrated schema.
 # SECURITY DEFINER functions callable by PUBLIC/anonymous (the default for new functions), tables
@@ -108,7 +112,7 @@ DEFINER_RPC="myllo_my_workspaces myllo_ensure_workspace myllo_list_my_workspaces
 myllo_invite_preview myllo_accept_invite myllo_revoke_invite myllo_remove_member myllo_leave_workspace myllo_change_role
 myllo_rename_workspace myllo_record_export myllo_record_revision myllo_transition_quote myllo_purge_quote myllo_purge_client
 myllo_purge_expired_trash myllo_create_share myllo_revoke_share
-myllo_take_send_slot myllo_set_follow_up myllo_delete_workspace myllo_uid myllo_accept_agreement"
+myllo_take_send_slot myllo_set_follow_up myllo_delete_workspace myllo_uid myllo_accept_agreement myllo_attach_revision_pdf"
 EXTRA="$(P -c "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE p.prosecdef AND n.nspname = 'public' AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
     AND NOT p.proname = ANY (string_to_array(regexp_replace('$(echo $DEFINER_RPC)', '\\s+', ' ', 'g'), ' '))")"

@@ -1,6 +1,6 @@
 // Data API adapter for sent revisions and commercial state (#52, #56; migration 0005).
 // Writes go only through the SECURITY DEFINER RPCs (the tables have no write grants):
-//   myllo_record_revision, myllo_transition_quote. Reads are plain selects under RLS.
+//   myllo_record_revision, myllo_transition_quote, myllo_attach_revision_pdf (0015). Reads are plain selects under RLS.
 // Errors are thrown unchanged (with the HTTP status) so offline.ts can classify them
 // (domain/syncRetry); the helpers below recognise the 0005-specific codes.
 import { dataApi } from '../../integrations/neon/client';
@@ -152,6 +152,16 @@ export function createRevisionsApi(client: RevisionsClient) {
       };
     },
 
+    /**
+     * #56: link the uploaded PDF (attachment id = revision id) to its revision, once (0015).
+     * Throws unchanged; isRevisionsUnavailable(error) = the server has no 0015 yet.
+     */
+    async attachRevisionPdf(revisionId: string): Promise<{ pdfObjectKey: string; replayed: boolean }> {
+      const result = await client.rpc('myllo_attach_revision_pdf', { p_revision_id: revisionId });
+      if (result.error) throw failure(result);
+      return { pdfObjectKey: String(result.data?.pdf_object_key ?? ''), replayed: !!result.data?.replayed };
+    },
+
     async transitionQuote(input: { quoteId: string; action: TransitionAction; revisionId?: string | null; reason?: RejectReason | null; eventId?: string | null }): Promise<TransitionResult> {
       const result = await client.rpc('myllo_transition_quote', {
         p_quote_id: input.quoteId,
@@ -213,4 +223,4 @@ export type RevisionsApi = ReturnType<typeof createRevisionsApi>;
 
 /** Adapter bound to the Neon Data API. */
 export const revisionsApi: RevisionsApi = createRevisionsApi(dataApi as unknown as RevisionsClient);
-export const { recordRevision, transitionQuote, listRevisions, getRevision, getStatuses, revisionsAvailable } = revisionsApi;
+export const { recordRevision, attachRevisionPdf, transitionQuote, listRevisions, getRevision, getStatuses, revisionsAvailable } = revisionsApi;

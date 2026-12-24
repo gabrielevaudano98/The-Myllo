@@ -136,3 +136,28 @@ test('templates: what will be copied is shown before anything is created', async
   await page.getByRole('button', { name: 'Salva il modello' }).click();
   await expect(page.getByText('Dai un nome al modello.')).toBeVisible();
 });
+
+test('#54 «Modelli»: the Titolare renames and deletes a template; a Collaboratore only sees the list', async ({ page }) => {
+  await page.goto(`${fixture}?view=templates`);
+  await expect(page.getByRole('heading', { name: 'Modelli', exact: true })).toBeVisible();
+  await clean(page);
+  await page.getByRole('button', { name: /^Bagno completo Lavori/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Modello', exact: true });
+  await sheet.getByLabel('Nome del modello').fill('Cucina');
+  await sheet.getByRole('button', { name: 'Salva' }).click();
+  await expect(sheet).toContainText('Hai già un modello con questo nome.');
+  await sheet.getByLabel('Nome del modello').fill('Bagno piccolo');
+  await clean(page);
+  await sheet.getByRole('button', { name: 'Salva' }).click();
+  await expect(page.getByRole('button', { name: /^Bagno piccolo Lavori/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Cucina Lavori/ }).click();
+  await sheet.getByRole('button', { name: 'Elimina modello' }).click();
+  await sheet.getByRole('button', { name: 'Sì, elimina' }).click();
+  await expect(page.getByRole('button', { name: /Cucina/ })).toHaveCount(0);
+
+  await page.goto(`${fixture}?view=templates&member=1`);
+  await expect(page.getByText('Bagno completo')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Lavori/ })).toHaveCount(0);
+  await expect(page.getByText('Solo il titolare può rinominare o eliminare i modelli.')).toBeVisible();
+  await clean(page);
+});

@@ -74,10 +74,12 @@ annullare le migrazioni: la 0.0.3.1 lavora sullo schema migrato.
 - **Roll-forward** (regola): dopo che la funzione ha scritto dati, o se il down è `-- DISTRUTTIVO`, si corregge con
   una nuova migrazione provata su branch.
 - **Down** (eccezione): solo nella finestra di verifica, con OK del proprietario, in ordine inverso
-  (0014 → 0004), fermandosi al primo errore. Documenti, numeri, clienti e impostazioni restano identici.
+  (0016 → 0004), fermandosi al primo errore. Documenti, numeri, clienti e impostazioni restano identici.
 
 | Down | Distruttivo | Si perde |
 | --- | --- | --- |
+| 0016 `work_sites` | sì | cantieri (nome, indirizzo, note, stato); i preventivi restano uguali, `workSite.siteId` diventa un campo ignorato |
+| 0015 `revision_pdf` | no | solo la RPC che collega il PDF inviato; chiavi già scritte e file restano |
 | 0014 `client_pdf_style` | no | la pagina del cliente e il suo PDF tornano all'aspetto Myllo; la scelta dell'impresa resta salvata |
 | 0013 `client_link_requirements` | sì | accordi sui dati accettati dalle imprese (chi, quando, quale testo) |
 | 0012 `export_delete` | sì | coda dei file da cancellare (restano orfani nello storage), righe di registro «impresa eliminata» |

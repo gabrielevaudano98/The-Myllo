@@ -1,4 +1,6 @@
-import { useEffect, useState, useRef } from 'react';
+import { useContext, useEffect, useState, useRef } from 'react';
+import { SessionContext } from '../contexts/SessionContext';
+import { keepRevisionPdf } from '../services/revisionPdf';
 import type { jsPDF } from 'jspdf';
 import type { Quote, ClientInfo } from '../../types';
 import { getAccessToken } from '../services/auth';
@@ -30,6 +32,7 @@ export interface EmailRevision { revisionId: string; shareUrl?: string }
 export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, clientInfo: ClientInfo, quote?: Quote | null,
   light?: { originalImageCount: number; build: LightCopyBuilder },
   revision?: { prepare: () => Promise<EmailRevision>; onAccepted?: (revisionId: string) => void }) {
+  const userId = useContext(SessionContext)?.userId ?? null;
   const [offer, setOffer] = useState<LightCopyOffer | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
@@ -165,6 +168,8 @@ export function useQuoteEmail(pdfDocument: jsPDF | null, pdfFileName: string, cl
         toast.success(outcome.message, { id: 'quote-email' });
         const id = prepared.current?.value.revisionId;
         if (id) revision?.onAccepted?.(id);
+        // #56: keep the exact PDF that was sent (the light copy when that one went), uploaded in the background.
+        if (id && userId) void keepRevisionPdf({ revisionId: id, quoteId: quote.id, pdf: (override?.doc ?? pdfDocument).output('blob'), userId });
       }
       else if (outcome.kind === 'unknown') toast(outcome.message, { id: 'quote-email' });
       else {

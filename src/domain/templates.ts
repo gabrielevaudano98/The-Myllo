@@ -317,3 +317,19 @@ export function summarizeContent(content: TemplateContent): TemplateSummary {
     modules: (content.customModules ?? []).map(module => module.title || 'Modulo senza titolo'),
   };
 }
+
+export const TEMPLATE_NAME_MAX = 120;
+
+/** Error of a template name, or null when it can be saved (same limit as the database, 0007). */
+export function templateNameError(name: string, others: readonly Pick<QuoteTemplate, 'name'>[] = []): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return 'Scrivi un nome.';
+  if (trimmed.length > TEMPLATE_NAME_MAX) return `Al massimo ${TEMPLATE_NAME_MAX} caratteri.`;
+  if (others.some(other => normalizeText(other.name) === normalizeText(trimmed))) return 'Hai già un modello con questo nome.';
+  return null;
+}
+
+/** Same template with a new name; the content is never touched. */
+export function renamedTemplate(template: QuoteTemplate, name: string, now: Date = new Date()): QuoteTemplate {
+  return { ...template, name: name.trim().slice(0, TEMPLATE_NAME_MAX), updatedAt: now.toISOString() };
+}

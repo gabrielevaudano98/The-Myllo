@@ -434,3 +434,16 @@ Ogni componente fornisce gli stati per le prove visive del montaggio (P3-A rigen
 8. Parole del mestiere: sopralluogo, luogo dei lavori, a corpo, m², ml, cad., ora, IVA 10%/22%, acconto alla conferma, saldo a fine lavori, validità dell'offerta, revisione. Mai workspace, snapshot, draft/final, pipeline, webhook, bounce, PWA.
 9. Il marchio dell'artigiano viene prima di quello di Myllo.
 10. Ogni promessa è vera e verificabile: «Consegnato» dal provider, «Aperto» dal link, «Accettato online» con l'avviso che non è firma digitale.
+
+## Rientri del 24/12/2026 (#62, #61, #66, #54)
+
+Componenti pronti e schermate già raggiungibili per indirizzo; il montaggio nei file degli altri thread è una riga ciascuno.
+
+| Id slot | Componente / schermata | Dove si monta | Montaggio |
+|---|---|---|---|
+| `client-sites` | `CantiereList` (`src/components/CantiereList.tsx`), schermata `#/clienti/:id/cantieri` | `ClientDetails`, sotto i dati del cliente | `const sites = useWorkSites()` e `<CantiereList sites={sites.sites.filter(s => s.clientId === client.info.id)} state={sites.state} fresh={sites.fresh} quoteCounts={…quotesOfSite} onOpen={s => navigate({ name: 'site', clientId, siteId: s.id })} onAdd={sites.canWrite ? () => navigate({ name: 'client-sites', clientId }) : undefined} />`; `null` senza 0016 |
+| `quote-site` | `linkQuoteToSite(quote, site)` (`src/domain/workSites.ts`) | `QuoteDetailsStep`, sopra `WorkSiteFields` | un `Select` «Cantiere» con i cantieri attivi del cliente; alla scelta `onChange(linkQuoteToSite(quote, site))`, «Nessuno» = `linkQuoteToSite(quote, null)` |
+| `photo-phase` | `PhotoPhaseToggle` (`src/components/BeforeAfterGallery.tsx`) | riga della foto in `room-form` e `RenderingPhotosSection` | `<PhotoPhaseToggle label={caption} value={photo.phase} onChange={phase => update(setPhotoPhase(quote, key, phase))} />` |
+| `quote-photos` | schermata `#/preventivi/:id/foto` | editor, sezione foto o menu del preventivo | `navigate({ name: 'quote-photos', quoteId })`, testo «Prima e dopo» |
+| `pdf-before-after` | `beforeAfterPdfPage(quote)` (`src/domain/beforeAfter.ts`) | `pdfService`, dopo gli allegati | se non `null`: titolo tradotto come gli altri, una riga per coppia (prima a sinistra, dopo a destra, nome della stanza sopra); byte come `resolvePdfImages` (dataUrl, altrimenti `attachmentId`) |
+| `home-andamento` | schermata `#/andamento` (solo Titolare) | `HomeStats`, sotto i tre numeri | link «Vedi andamento» → `navigate({ name: 'stats' })`, visibile se `useRole().isOwner` |

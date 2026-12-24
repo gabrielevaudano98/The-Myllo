@@ -34,6 +34,8 @@ export interface WorkspaceDump {
   quotes: { id: string; clientId: string; quoteNumber: string | null; status: string | null; createdAt: string; deletedAt?: string; data: unknown }[];
   catalog: Row[];
   templates: Row[];
+  /** Cantieri (#62, 0016); absent when the server does not have them or there are none. */
+  workSites?: Row[];
 }
 
 const code = (error: unknown) => String((error as { code?: unknown } | null)?.code);
@@ -72,6 +74,7 @@ export function createExportApi(client: ExportClient, pageSize = 500) {
       const statuses = shared ? await optional(readAll('quote_status', 'id:quote_id, status', scope, 'quote_id')) : [];
       const catalog = shared ? await optional(readAll('catalog_items', 'id, name, category, unit, price_cents, cost_cents, notes, active, used_count, last_used_at, created_at, updated_at', scope)) : [];
       const templates = shared ? await optional(readAll('quote_templates', 'id, name, quote_type, payload, created_at, updated_at', scope)) : [];
+      const workSites = shared ? await optional(readAll('work_sites', 'id, client_id, name, address, zip, city, province, notes, status, created_at, updated_at', scope)) : [];
       const status = new Map(statuses.map(row => [row.id, text(row.status)]));
       return withoutSecrets({
         app: 'Myllo',
@@ -87,7 +90,7 @@ export function createExportApi(client: ExportClient, pageSize = 500) {
           id: q.id, clientId: text(q.client_id), quoteNumber: q.quote_number == null ? null : text(q.quote_number), status: status.get(q.id) ?? null,
           createdAt: text(q.created_at), ...(q.deleted_at ? { deletedAt: text(q.deleted_at) } : {}), data: q.quote_data,
         })),
-        catalog, templates,
+        catalog, templates, ...(workSites.length ? { workSites } : {}),
       }) as WorkspaceDump;
     },
 

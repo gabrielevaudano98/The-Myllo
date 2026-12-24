@@ -6,7 +6,7 @@ import type { Client, Quote } from '../../types';
 import * as remoteDb from './db';
 import { classifyBlobs, cleanupPlan, isQuotaError, QUOTA_MESSAGE, type CleanupCategory, type StorageClassification } from '../domain/storageUsage';
 import { isCompleteArchive, type CompleteArchive } from './archiveContract';
-import { backoffDelay, classifyRemoteError, CREATE_CONTENT_CONFLICT, REVISION_CONFLICT, validRetryDeadline, withDeadline, type BlockReason, type RemoteFailure } from '../domain/syncRetry';
+import { backoffDelay, classifyRemoteError, CREATE_CONTENT_CONFLICT, isPermissionRefusal, permissionNotice, REVISION_CONFLICT, validRetryDeadline, withDeadline, type BlockReason, type RemoteFailure } from '../domain/syncRetry';
 import { checkRevision, checkRevisionWith, clientRevision, quoteRevision, settingsRevision as settingsContentRevision } from '../domain/quoteRevision';
 export { classifyRemoteError, backoffDelay } from '../domain/syncRetry';
 import { userScope } from './workspaceScope';
@@ -1551,6 +1551,55 @@ export async function queueStatus(userId?: string | null) {
   return { count: entries.length, quarantined, held, blocked: rejected.length, waiting, blockedOperations, hasUnsupportedOperation: quarantined > 0, manualSendable, serverWaiting, serverRetryAt };
 }
 
+/** Window event carrying `{ message, type }` when the replay dropped an operation refused for permission (#55). */
+export const SYNC_DROPPED_EVENT = 'myllo:sync-dropped';
+export interface SyncDroppedNotice { message: string; type: string }
+
+const entryLabel = (entry: QueueEntry): string | undefined => {
+  const label = CORE_OPERATION_TYPES.has(entry.type) ? entry.payload?.client?.name ?? entry.payload?.quote?.subject : safeLabel(entry.type, entry.payload);
+  return typeof label === 'string' && label ? label : undefined;
+};
+
+/**
+ * #55: remove an operation the server refused for permission, with the later
+ * operations of the same record (they would be refused too), only if the very
+ * same entry is still queued. The local copy is replaced by the next refresh
+ * once the queue is empty. Announces it with an Italian notice.
+ */
+async function dropRefusedEntry(key: IDBValidKey, original: QueueEntry, userId: string): Promise<boolean> {
+  const db = await openDb(userId);
+  const dropped = await new Promise<boolean>((resolve, reject) => {
+    const tx = db.transaction(['queue', 'settings'], 'readwrite');
+    let changed = false;
+    tx.oncomplete = () => { if (changed) notifyQueue(); resolve(changed); };
+    tx.onabort = () => reject(saveError(tx.error));
+    const store = tx.objectStore('queue');
+    const read = store.get(key);
+    read.onsuccess = () => {
+      const current = read.result as QueueEntry | undefined;
+      if (!interpretable(current) || current.ts !== original.ts || current.type !== original.type) return;
+      advanceToken(tx);
+      changed = true;
+      store.delete(key);
+      const record = conflictRecordOf(current.type, current.payload);
+      if (!record) return;
+      const later = store.openCursor(IDBKeyRange.lowerBound(key, true));
+      later.onsuccess = () => {
+        const cursor = later.result;
+        if (!cursor) return;
+        const entry = cursor.value as QueueEntry;
+        if (interpretable(entry) && sameRecord(conflictRecordOf(entry.type, entry.payload), record)) cursor.delete();
+        cursor.continue();
+      };
+    };
+  });
+  if (dropped && typeof window !== 'undefined') {
+    const detail: SyncDroppedNotice = { message: permissionNotice(entryLabel(original)), type: original.type };
+    window.dispatchEvent(new CustomEvent(SYNC_DROPPED_EVENT, { detail }));
+  }
+  return dropped;
+}
+
 /** Persist the outcome of a failed attempt, only if the very same entry is still queued. */
 async function recordFailure(key: IDBValidKey, original: QueueEntry, failure: Exclude<RemoteFailure, { kind: 'auth' }>, userId: string) {
   const db = await openDb(userId);
@@ -2023,6 +2072,14 @@ async function replay(userId: string, generation: number, manual = false): Promi
     catch { return interruption(userId, generation) ?? { outcome: 'error', reason: 'queue-read' }; }
     stopped = interruption(userId, generation);
     if (stopped) return stopped;
+    // #55: entries an older build blocked as refused for permission are dropped with a notice.
+    const refused = entries.filter(({ value }) => interpretable(value) && value.blocked?.reason === 'forbidden');
+    if (refused.length) {
+      try { for (const { key, value } of refused) await dropRefusedEntry(key, value, userId); }
+      catch { return interruption(userId, generation) ?? { outcome: 'error', reason: 'queue-read' }; }
+      try { entries = await peekQueue(userId); }
+      catch { return interruption(userId, generation) ?? { outcome: 'error', reason: 'queue-read' }; }
+    }
     if (entries.length === 0) return { outcome: 'confirmed' };
     // Quarantined, rejected and backing-off entries (and their dependants)
     // stay durable and in order; independent work is still replayed.
@@ -2078,6 +2135,15 @@ async function replay(userId: string, generation: number, manual = false): Promi
         if (stopped && !(failure.kind === 'transient' && failure.retryAfterAt !== undefined)) return stopped;
         // An expired session stops the whole replay; nothing is marked.
         if (failure.kind === 'auth') return { outcome: 'unauthorized', reason: 'unauthorized' };
+        // #55: refused for permission: dropped with a notice, the rest of the queue goes on.
+        if (isPermissionRefusal(error, failure)) {
+          try { await dropRefusedEntry(key, value as QueueEntry, userId); }
+          catch { return interruption(userId, generation) ?? { outcome: 'error', reason: 'remote' }; }
+          if (stopped) return stopped;
+          // Later work of the same record was dropped with it; anything else sharing a key waits for the next pass.
+          keys.forEach(k => failedKeys.add(k));
+          continue;
+        }
         try { await recordFailure(key, value as QueueEntry, failure, userId); }
         catch { return interruption(userId, generation) ?? { outcome: 'error', reason: 'remote' }; }
         if (stopped) return stopped;
