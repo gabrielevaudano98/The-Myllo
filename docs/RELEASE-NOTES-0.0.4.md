@@ -1,6 +1,6 @@
 # Myllo 0.0.4 - Note di rilascio
 
-**Stato: bozza, non ancora rilasciata** (24 dicembre 2026). La versione dell'app è ancora 0.0.3. In produzione: migrazioni 0004–0013 applicate, foto sul server accese, inviti accesi (provati con due account il 23/12), pagina cliente di sola lettura accesa per prove interne. Le altre funzioni si accendono dopo le attività del proprietario elencate in fondo. Stato dei controlli: [RELEASE-004-GATE.md](RELEASE-004-GATE.md).
+**Stato: bozza, non ancora rilasciata** (24 dicembre 2026). La versione dell'app è la 0.0.4. In produzione: migrazioni 0004–0016 applicate, foto sul server accese, inviti accesi (provati con due account il 23/12), pagina cliente di sola lettura accesa per prove interne. Le altre funzioni si accendono dopo le attività del proprietario elencate in fondo. Stato dei controlli: [RELEASE-004-GATE.md](RELEASE-004-GATE.md).
 
 Chi lavora da solo non trova passaggi in più: le funzioni per più persone stanno in una pagina a parte.
 
@@ -15,11 +15,11 @@ Chi lavora da solo non trova passaggi in più: le funzioni per più persone stan
 ### Stato del preventivo e revisioni
 - Ogni preventivo è Bozza, Inviato, Accettato o Rifiutato; «Scaduto» compare da solo a validità passata. Puoi toglierlo dalla lista senza cancellarlo.
 - Ogni invio resta registrato come revisione: se poi modifichi, il cliente continua a risultare destinatario di quello che gli hai mandato e il nuovo invio diventa la revisione 2.
-- Il PDF che parte (email, WhatsApp, scaricato) viene conservato sul server, anche se lo mandi senza rete: «Apri PDF» su una revisione mostra quel file. Per le revisioni più vecchie il PDF viene ricostruito dai dati inviati, e lo dice (serve la migrazione 0015).
+- Il PDF che parte (email, WhatsApp, scaricato) viene conservato sul server, anche se lo mandi senza rete: «Apri PDF» su una revisione mostra quel file. Per le revisioni più vecchie il PDF viene ricostruito dai dati inviati, e lo dice.
 
 ### Mandarlo al cliente
 - Tre pulsanti: **WhatsApp**, **Copia link**, **Email**.
-- Il link apre una pagina di sola lettura, leggibile sul telefono e senza registrazione: il cliente legge il preventivo, scarica il PDF e risponde all'impresa con WhatsApp, telefono o email. Per ora la pagina è accesa solo per prove interne. Per creare il link servono il profilo completo, l'accordo sui dati accettato dal Titolare e la scelta fra privato e azienda; per i privati il PDF contiene il diritto di recesso. L'accettazione online arriverà in una fase successiva.
+- Il link apre una pagina di sola lettura, leggibile sul telefono e senza registrazione: il cliente legge il preventivo, scarica il PDF e risponde all'impresa con WhatsApp, telefono o email. Per ora la pagina è accesa solo per prove interne. Per creare il link servono il profilo completo, l'accordo sui dati accettato dal Titolare e la scelta fra privato e azienda; per i privati il PDF contiene il diritto di recesso. L'accettazione online arriverà con la 1.0.0.
 - Dalla pagina il cliente può scaricare il PDF: non contiene il suo indirizzo, il luogo dei lavori né le foto, e i tuoi testi non vengono tradotti.
 - «Aspetto del PDF» nelle Impostazioni: sei template pronti (Classico, Moderno, Minimalista, Alternativo, Elegante, Tecnico), ognuno con il suo colore e il suo carattere, da usare così o da cambiare; anche la grandezza del logo si sceglie. La prima pagina si vede in anteprima. Lo stesso aspetto vale per la pagina del cliente. Chi non sceglie nulla continua ad avere il PDF di prima.
 - Le email partono con il nome della tua impresa e le risposte arrivano a te. Vedi se l'email è stata consegnata o no, e puoi correggere l'indirizzo e reinviare.
@@ -28,7 +28,7 @@ Chi lavora da solo non trova passaggi in più: le funzioni per più persone stan
 - La prima volta spunti le lavorazioni che fai e correggi i prezzi in un'unica schermata. Nelle stanze trovi solo il tuo elenco, e una stanza nuova parte dal tuo prezzo della tinteggiatura.
 - Salvi una voce dalla riga e la ritrovi mentre scrivi. Unità: m², metro, ora, pezzo, a corpo. Puoi importare ed esportare il listino in CSV (anche da Excel italiano).
 - Duplica un preventivo o una stanza; salva un preventivo come modello. I dati del cliente non vengono copiati.
-- In fondo a «I miei prezzi» c'è l'elenco dei modelli: il Titolare li rinomina o li elimina.
+- In fondo a «I miei prezzi» c'è l'elenco dei modelli: il Titolare li rinomina o li elimina. Se non ne hai ancora, ci sono quattro modelli pronti per mestiere (imbianchino interni, esterni e facciate, cartongesso, decorazioni) con prezzi indicativi.
 
 ### Impostazioni più semplici
 - Le impostazioni si aprono con un indice: La tua impresa, Preventivi, Account e app. Ogni voce dice cosa è impostato ora e apre una pagina con un solo argomento.
@@ -51,6 +51,15 @@ Chi lavora da solo non trova passaggi in più: le funzioni per più persone stan
 ### Luogo dei lavori
 - Indirizzo del cantiere e note pratiche dentro il preventivo, «Luogo dei lavori» nel PDF, «Apri in Mappe».
 
+### Cantieri
+- Ogni cliente può avere più cantieri, con indirizzo e note, e un cantiere concluso si archivia. Dalla scheda cliente vedi i suoi cantieri e i preventivi collegati; nel preventivo scegli il cantiere. Gli indirizzi dei preventivi esistenti sono già diventati cantieri, senza cambiare i preventivi.
+
+### Andamento
+- Dalla Home, «Vedi andamento»: preventivi inviati e accettati per periodo, conversione e importi (non è il fatturato). Lo vede solo il Titolare.
+
+### Prima e dopo
+- Segni le foto come «Prima» o «Dopo», le confronti in una galleria e, se vuoi, aggiungi la pagina «Prima e dopo» al PDF con le sole foto visibili al cliente.
+
 ### Portare dentro e fuori i dati
 - Importi i clienti da CSV con anteprima, errori riga per riga e controllo dei doppioni. Sui telefoni che lo consentono (di solito Android) c'è anche «Scegli dalla rubrica».
 - In «I tuoi dati» esporti clienti, riepilogo preventivi (CSV) e tutto (JSON); puoi chiudere l'account.
@@ -62,9 +71,9 @@ Chi lavora da solo non trova passaggi in più: le funzioni per più persone stan
 ## Cosa non c'è ancora
 
 - Le domande del cliente ti arrivano su WhatsApp, telefono o email e nell'app le vedi nel riepilogo del preventivo; non c'è un avviso automatico delle risposte.
-- Accettare o rifiutare il preventivo dalla pagina cliente: arriva dopo i testi legali (fase 2).
+- Accettare o rifiutare il preventivo dalla pagina cliente: arriva con la 1.0.0, insieme ai testi approvati dall'avvocato.
 - La cancellazione automatica dei file eliminati dal server parte solo con `CRON_SECRET` e `MAINTENANCE_DATABASE_URL` impostate; non è ancora stata verificata in produzione ([RETENTION.md](RETENTION.md) §3).
-- Rimandato: passkey (#184), scheda cantiere, sola lettura, conversione e andamento, notifiche push, traduzione dell'interfaccia, prova di carico.
+- Rimandato: passkey (#184, alla 0.0.5), sola lettura, notifiche push, traduzione dell'interfaccia, prova di carico.
 
 ## Sezione tecnica
 
@@ -82,9 +91,11 @@ Chi lavora da solo non trova passaggi in più: le funzioni per più persone stan
 | 0011 | promemoria di richiamo | applicata il 22/12 |
 | 0012 | export e chiusura account; pulizia giornaliera dei file eliminati | applicata il 22/12 |
 | 0013 | accordo sui dati del Titolare e condizioni per creare un link del cliente | applicata |
-| 0015 | PDF davvero inviato collegato alla revisione (RPC `myllo_attach_revision_pdf`) | **da applicare** |
+| 0014 | aspetto del PDF anche sulla pagina del cliente | applicata il 24/12 |
+| 0015 | PDF davvero inviato collegato alla revisione (RPC `myllo_attach_revision_pdf`) | applicata il 24/12 |
+| 0016 | cantieri (`work_sites`), ricavati anche dagli indirizzi dei preventivi esistenti | applicata il 24/12 |
 
-Procedura: [MIGRATION-RUNBOOK-004.md](MIGRATION-RUNBOOK-004.md), una alla volta, con branch di protezione. Ordine: migrazioni, poi web. La 0014 è riservata a un altro ramo. Senza la 0015 il PDF inviato si salva lo stesso fra gli allegati, ma la revisione non ne registra la chiave.
+Procedura: [MIGRATION-RUNBOOK-004.md](MIGRATION-RUNBOOK-004.md), una alla volta, con branch di protezione. Ordine: migrazioni, poi web.
 
 ### Interruttori e kill switch
 
@@ -105,10 +116,9 @@ Dettagli e rollback: [ROLLBACK.md](ROLLBACK.md).
 
 ## Cosa serve dal proprietario prima di attivare
 
-1. **Decidere la 0.0.3.1**: raccomandata prima della 0.0.4, perché dopo il database locale v3 non si può tornare alla 0.0.3 ([ROLLBACK.md](ROLLBACK.md) §1). Poi decidere il passaggio di `package.json` a 0.0.4.
-2. **Testi**: «Accetto il preventivo», informativa privacy (pagina cliente e «I tuoi dati»), DPA, durata di conservazione, diciture IVA e forfettario (consulente e commercialista).
-3. **Neon**: prova su branch con Data API, OK a ogni migrazione, bucket privato con CORS, ruoli `myllo_public` e `myllo_maintenance`, origini CORS del Data API, snapshot e piano. Dopo la 0008 controllare che il webhook email funzioni ancora.
-4. **Vercel**: piano (Hobby è per uso non commerciale), variabili, regola di rate limit su `/api/public-quote`.
-5. **Resend**: mittente, tracciamento disattivato, eventi webhook.
-6. **Ordine**: le variabili della pagina cliente vanno impostate **prima** della 0008, perché dopo la migrazione l'app propone subito i link.
-7. **Prove**: Android, iPhone, ripristino di un backup (i due account sono stati provati il 23/12).
+1. **Testi**: informativa privacy (pagina cliente e «I tuoi dati»), DPA, durata di conservazione, diciture IVA e forfettario (consulente e commercialista).
+2. **Neon**: prova su branch con Data API, OK a ogni migrazione, bucket privato con CORS, ruoli `myllo_public` e `myllo_maintenance`, origini CORS del Data API, snapshot e piano. Dopo la 0008 controllare che il webhook email funzioni ancora.
+3. **Vercel**: piano (Hobby è per uso non commerciale), variabili, regola di rate limit su `/api/public-quote`.
+4. **Resend**: mittente, tracciamento disattivato, eventi webhook.
+5. **Ordine**: le variabili della pagina cliente vanno impostate **prima** della 0008, perché dopo la migrazione l'app propone subito i link.
+6. **Prove**: Android, iPhone, ripristino di un backup (i due account sono stati provati il 23/12).

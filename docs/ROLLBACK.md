@@ -29,6 +29,8 @@ git apply /tmp/rollback-0.0.3.1.patch
 Poi: CI, anteprima con un account di test, deploy in produzione, e almeno un giorno di uso prima della 0.0.4.
 Non parte da `main`, quindi non porta il redesign né le funzioni 0.0.4.
 
+**Decisione del 22/12/2026 (rilascio della PR 196 con le migrazioni 0004–0012): la 0.0.3.1 non viene rilasciata. La soglia del rollback web è la 0.0.4.**
+
 Senza 0.0.3.1 la soglia è **la 0.0.4 stessa**: nessun deployment precedente è utilizzabile e si può solo
 correggere in avanti (o usare i kill switch del §5). È accettabile solo come scelta esplicita.
 

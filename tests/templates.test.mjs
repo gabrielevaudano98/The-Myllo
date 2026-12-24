@@ -31,7 +31,8 @@ const quote = () => ({
 });
 const forbidden = ['PII', 'Zeffira', 'zeffira', 'Quaglierini', 'Fringuelli', '333 1234567', '3331234567', 'QGLZFF80A41F205X', '2001-02-03', '03/02/2001', '98765', '87654', '55555', '44444', '33333', 'data:'];
 const assertClean = (value, extraAllowed = []) => {
-  const text = JSON.stringify(value);
+  // Freshly generated ids are random hex: blank them so a marker like 87654 cannot match inside one by chance.
+  const text = JSON.stringify(value).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<uuid>');
   for (const word of forbidden) if (!extraAllowed.includes(word)) assert.ok(!text.includes(word), `${word} copied: ${text.slice(Math.max(0, text.indexOf(word) - 60), text.indexOf(word) + 40)}`);
 };
 
