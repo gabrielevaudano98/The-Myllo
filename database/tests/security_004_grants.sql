@@ -30,7 +30,7 @@ DECLARE
   bad text := '';
   -- Tabelle in cui authenticated può scrivere direttamente (RLS + trigger decidono le righe).
   writable text[] := ARRAY['clients', 'quotes', 'company_settings', 'quote_deliveries', 'attachments',
-                           'catalog_items', 'quote_templates'];
+                           'catalog_items', 'quote_templates', 'work_sites'];
 BEGIN
   -- S-02: TRUNCATE ignora la RLS (svuota le tabelle di tutte le imprese); REFERENCES e TRIGGER non servono
   -- a nessun ruolo applicativo. Nessun ruolo diverso dal proprietario li possiede, PUBLIC compreso.

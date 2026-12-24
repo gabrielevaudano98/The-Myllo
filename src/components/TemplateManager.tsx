@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button, Dialog, InlineStatus, TextField } from '../../components/ui';
 import { summarizeContent, templateNameError, TEMPLATE_NAME_MAX } from '../domain/templates';
 import { logger } from '../services/logger';
+import { TemplateStarters } from './TemplateStarters';
 import { QuoteType, type QuoteTemplate } from '../../types';
 import '../styles/catalog.css';
 
@@ -14,6 +15,8 @@ export interface TemplateManagerProps {
   /** Absent: the role does not allow it (only the Titolare renames and deletes). */
   onRename?: (template: QuoteTemplate, name: string) => Promise<unknown>;
   onRemove?: (template: QuoteTemplate) => Promise<void>;
+  /** «Modelli pronti per mestiere» (#54 C2), offered while there are no templates. Absent: not offered. */
+  onAddStarter?: (template: QuoteTemplate) => Promise<void>;
 }
 
 const TYPE_LABEL: Record<QuoteType, string> = { [QuoteType.INTERNI]: 'Interni', [QuoteType.ESTERNI]: 'Esterni', [QuoteType.GENERICA]: 'Lavori' };
@@ -55,8 +58,11 @@ function TemplateForm({ template, others, onRename, onRemove, onClose }: {
   );
 }
 
-export function TemplateManager({ templates, state, fresh, onRename, onRemove }: TemplateManagerProps) {
+export function TemplateManager({ templates, state, fresh, onRename, onRemove, onAddStarter }: TemplateManagerProps) {
   const [editing, setEditing] = useState<QuoteTemplate | null>(null);
+  // Once offered (no templates yet), the starters stay until the screen is left: several can be added.
+  const [showStarters, setShowStarters] = useState(false);
+  if (state === 'ready' && !templates.length && !showStarters) setShowStarters(true);
   if (state === 'unavailable') return null;
   const manage = !!onRename;
   const sorted = [...templates].sort((a, b) => a.name.localeCompare(b.name, 'it'));
@@ -70,6 +76,7 @@ export function TemplateManager({ templates, state, fresh, onRename, onRemove }:
       {state === 'ready' && !templates.length && (
         <p className="catalog__muted">Non hai ancora modelli. Nel riepilogo di un preventivo tocca «Salva come modello».</p>
       )}
+      {showStarters && onAddStarter && <TemplateStarters taken={templates.map(t => t.name)} onAdd={onAddStarter} />}
       {state === 'ready' && templates.length > 0 && (
         <>
           <ul className="catalog__list">

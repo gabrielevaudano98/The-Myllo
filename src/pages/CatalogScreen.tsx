@@ -212,7 +212,8 @@ export const CatalogScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const templates = useQuoteTemplates(true);
 
   return <CatalogView {...data} onBack={onBack} canEdit={role !== 'viewer'} canDelete={role === 'owner'}
-    footer={<TemplateManager templates={templates.all} state={templates.state} fresh={templates.fresh} onRename={templates.rename} onRemove={templates.remove} />}
+    footer={<TemplateManager templates={templates.all} state={templates.state} fresh={templates.fresh} onRename={templates.rename} onRemove={templates.remove}
+      onAddStarter={role !== 'viewer' ? templates.save : undefined} />}
     onSave={async (item, isNew) => {
       if (!userId) return;
       await stageCatalogItem(item, userId, { isNew });

@@ -6,6 +6,7 @@ import './services/outbox/revisionOps';
 import './services/outbox/catalogOps';
 import './services/outbox/followUpOps';
 import './services/outbox/shareOps';
+import './services/outbox/workSiteOps';
 import { customerMatches } from './domain/customer';
 import { useSession } from './contexts/SessionContext';
 import { deleteClientConfirmation, deleteQuoteConfirmation } from './domain/deleteConfirmation';
@@ -15,7 +16,7 @@ import { inlineClientInfo } from './domain/quoteArchive';
 import type { NewQuoteTarget } from './components/NewQuoteDialog';
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, type QuoteTemplate } from '../types';
+import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, type Cantiere, type QuoteTemplate } from '../types';
 import AppLayout from './components/AppLayout';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { InlineStatus, Skeleton, Button } from '../components/ui';
@@ -50,6 +51,9 @@ const ModulesSettings = React.lazy(() => importWithRetry(() => import('./pages/M
 const TrashScreen = React.lazy(() => importWithRetry(() => import('./pages/TrashScreen')).then(m => ({ default: m.TrashScreen })));
 const CatalogScreen = React.lazy(() => importWithRetry(() => import('./pages/CatalogScreen')).then(m => ({ default: m.CatalogScreen })));
 const InviteScreen = React.lazy(() => importWithRetry(() => import('./pages/InviteScreen')).then(m => ({ default: m.InviteScreen })));
+const WorkSitesScreen = React.lazy(() => importWithRetry(() => import('./pages/WorkSitesScreen')).then(m => ({ default: m.WorkSitesScreen })));
+const QuotePhotosScreen = React.lazy(() => importWithRetry(() => import('./pages/QuotePhotosScreen')).then(m => ({ default: m.QuotePhotosScreen })));
+const AndamentoScreen = React.lazy(() => importWithRetry(() => import('./pages/AndamentoScreen')).then(m => ({ default: m.AndamentoScreen })));
 const ImportExportScreen = React.lazy(() => importWithRetry(() => import('./pages/ImportExportScreen')).then(m => ({ default: m.ImportExportScreen })));
 
 /** Shell-level loading: navigation stays usable, content shows a skeleton (#42). */
@@ -66,11 +70,12 @@ const FEATURE_LABELS: Partial<Record<Route['name'], string>> = {
   home: 'Home', clients: 'Clienti', quotes: 'Preventivi', quote: 'Preventivo', room: 'Preventivo',
   client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Moduli', trash: 'Eliminati',
   catalog: 'I miei prezzi', 'import-export': 'Importa ed esporta', invite: 'Invito',
+  'client-sites': 'Cantieri', site: 'Cantiere', 'quote-photos': 'Prima e dopo', stats: 'Andamento',
 };
 const featureLabel = (name: Route['name']) => FEATURE_LABELS[name] ?? 'Questa schermata';
 
 const linkGoogle = () => new URLSearchParams(location.search).get('auth') === 'link-google';
-const ARCHIVE_ROUTES = new Set<Route['name']>(['home', 'clients', 'quotes']);
+const ARCHIVE_ROUTES = new Set<Route['name']>(['home', 'clients', 'quotes', 'stats']);
 
 const Workspace: React.FC = () => {
   useMobileEnhancements();
@@ -137,8 +142,8 @@ const Workspace: React.FC = () => {
   }, [theme]);
 
   // The URL names the resource; the client of a quote is found from the archive.
-  const routeClientId = route.name === 'client' || route.name === 'client-edit' ? route.clientId : null;
-  const routeQuoteId = route.name === 'quote' || route.name === 'room' ? route.quoteId : null;
+  const routeClientId = route.name === 'client' || route.name === 'client-edit' || route.name === 'client-sites' || route.name === 'site' ? route.clientId : null;
+  const routeQuoteId = route.name === 'quote' || route.name === 'room' || route.name === 'quote-photos' ? route.quoteId : null;
   const selectedClient = useMemo(() => routeClientId
     ? clients.find(c => c.info.id === routeClientId) ?? null
     : routeQuoteId ? clients.find(c => c.quotes.some(q => q.id === routeQuoteId)) ?? null : null,
@@ -297,6 +302,15 @@ const Workspace: React.FC = () => {
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
 
+  // «Nuovo preventivo qui» from a cantiere (#62): the quote starts linked to it (address copied).
+  const handleCreateQuoteAtSite = async (site: Cantiere, type: QuoteType) => {
+    const { linkQuoteToSite } = await importWithRetry(() => import('./domain/workSites'));
+    const content = await startingContent();
+    const workSite = linkQuoteToSite({ workSite: undefined } as unknown as Quote, site).workSite;
+    const created = await createQuote(site.clientId, type, undefined, undefined, { ...content, workSite });
+    navigate({ name: 'quote', quoteId: created.id }, { force: true });
+  };
+
   const requestDeleteQuoteOf = (clientId: string, quoteId: string) => {
     const owner = clients.find(c => c.info.id === clientId);
     const quoteToDelete = owner?.quotes.find(q => q.id === quoteId);
@@ -425,6 +439,17 @@ const Workspace: React.FC = () => {
           onDeleteQuote={requestDeleteQuote}
           onDuplicateQuote={selectedClient ? quote => handleDuplicateQuote(selectedClient.info.id, quote) : undefined}
         />;
+      case 'client-sites':
+      case 'site':
+        if (!selectedClient) return missing('client');
+        return <WorkSitesScreen client={selectedClient} siteId={route.name === 'site' ? route.siteId : undefined}
+          backLabel={backLabel ?? selectedClient.info.name} onBack={() => back({ force: true })}
+          onOpenSite={site => navigate({ name: 'site', clientId: site.clientId, siteId: site.id })}
+          onOpenQuote={openQuote} onOpenPhotos={quoteId => navigate({ name: 'quote-photos', quoteId })}
+          onNewQuote={handleCreateQuoteAtSite} />;
+      case 'stats':
+        return <AndamentoScreen clients={clients} backLabel={rootBackLabel ?? backLabel} onBack={() => back({ force: true, fallback: { name: 'home' } })} onOpenQuote={openQuote} />;
+      case 'quote-photos':
       case 'quote':
       case 'room':
         if (!selectedQuote || !selectedClient) return missing('quote');
@@ -436,6 +461,8 @@ const Workspace: React.FC = () => {
           </InlineStatus>
           {quoteDetail.state === 'loading' && <Skeleton lines={3} />}
         </div>;
+        if (route.name === 'quote-photos') return <QuotePhotosScreen key={selectedQuote.id} quote={selectedQuote} clientName={selectedClient.info.name}
+          backLabel={backLabel ?? 'Preventivo'} onBack={() => back({ force: true })} onUpdateQuote={handleUpdateQuote} />;
         return <QuoteEditor key={selectedQuote.id}
           selectedQuote={selectedQuote}
           selectedClientInfo={selectedClient.info}

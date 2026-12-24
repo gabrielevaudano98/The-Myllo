@@ -13,8 +13,12 @@ export type Route =
   | { name: 'client-new' }
   | { name: 'client'; clientId: string }
   | { name: 'client-edit'; clientId: string }
+  | { name: 'client-sites'; clientId: string }
+  | { name: 'site'; clientId: string; siteId: string }
   | { name: 'quote'; quoteId: string }
   | { name: 'room'; quoteId: string; roomId: string | null }
+  | { name: 'quote-photos'; quoteId: string }
+  | { name: 'stats' }
   | { name: 'settings' }
   | { name: 'modules' }
   | { name: 'trash' }
@@ -49,10 +53,12 @@ export function parseHash(hash: string): Route | null {
     if (b === 'nuovo' && !c) return { name: 'client-new' };
     if (!c) return { name: 'client', clientId: b };
     if (c === 'modifica' && !d) return { name: 'client-edit', clientId: b };
+    if (c === 'cantieri') return d ? { name: 'site', clientId: b, siteId: d } : { name: 'client-sites', clientId: b };
   }
   if (a === 'preventivi') {
     if (!b) return { name: 'quotes' };
     if (!c) return { name: 'quote', quoteId: b };
+    if (c === 'foto' && !d) return { name: 'quote-photos', quoteId: b };
     if (c === 'stanze' && d) return { name: 'room', quoteId: b, roomId: d === 'nuova' ? null : d };
   }
   if (a === 'impostazioni') {
@@ -62,6 +68,7 @@ export function parseHash(hash: string): Route | null {
     if (b === 'catalogo' && !c) return { name: 'catalog' };
     if (b === 'importa-esporta' && !c) return { name: 'import-export' };
   }
+  if (a === 'andamento' && !b) return { name: 'stats' };
   // An empty token is the address after the app has put the secret aside (services/inviteToken).
   if (a === 'invito' && !c) return { name: 'invite', token: b ?? '' };
   return { name: 'not-found' };
@@ -76,6 +83,10 @@ export function formatRoute(route: Route): string {
     case 'client-new': return '#/clienti/nuovo';
     case 'client': return `#/clienti/${enc(route.clientId)}`;
     case 'client-edit': return `#/clienti/${enc(route.clientId)}/modifica`;
+    case 'client-sites': return `#/clienti/${enc(route.clientId)}/cantieri`;
+    case 'site': return `#/clienti/${enc(route.clientId)}/cantieri/${enc(route.siteId)}`;
+    case 'quote-photos': return `#/preventivi/${enc(route.quoteId)}/foto`;
+    case 'stats': return '#/andamento';
     case 'quotes': return '#/preventivi';
     case 'quote': return `#/preventivi/${enc(route.quoteId)}`;
     case 'room': return `#/preventivi/${enc(route.quoteId)}/stanze/${route.roomId ? enc(route.roomId) : 'nuova'}`;
@@ -102,9 +113,9 @@ export const sectionRoot: Record<Section, Route> = {
 /** Section a route belongs to when nothing else is known (deep link, reload without state). */
 export function defaultSection(route: Route): Section {
   switch (route.name) {
-    case 'home': case 'invite': case 'not-found': return 'home';
-    case 'clients': case 'client-new': case 'client': case 'client-edit': return 'clients';
-    case 'quotes': case 'quote': case 'room': return 'quotes';
+    case 'home': case 'invite': case 'not-found': case 'stats': return 'home';
+    case 'clients': case 'client-new': case 'client': case 'client-edit': case 'client-sites': case 'site': return 'clients';
+    case 'quotes': case 'quote': case 'room': case 'quote-photos': return 'quotes';
     case 'settings': case 'modules': case 'trash': case 'catalog': case 'import-export': return 'settings';
   }
 }
@@ -131,6 +142,10 @@ export function parentRoute(route: Route): Route | null {
     case 'client-new': return { name: 'clients' };
     case 'client': return { name: 'clients' };
     case 'client-edit': return { name: 'client', clientId: route.clientId };
+    case 'client-sites': return { name: 'client', clientId: route.clientId };
+    case 'site': return { name: 'client-sites', clientId: route.clientId };
+    case 'quote-photos': return { name: 'quote', quoteId: route.quoteId };
+    case 'stats': return HOME;
     case 'quote': return { name: 'quotes' };
     case 'room': return { name: 'quote', quoteId: route.quoteId };
     case 'modules': return { name: 'settings' };
@@ -171,6 +186,10 @@ export function destinationLabel(route: Route, lookup: LabelLookup = {}): string
     case 'modules': return 'Moduli';
     case 'trash': return 'Eliminati';
     case 'catalog': return 'I miei prezzi';
+    case 'stats': return 'Andamento';
+    case 'client-sites': return 'Cantieri';
+    case 'site': return 'Cantiere';
+    case 'quote-photos': return 'Prima e dopo';
     case 'import-export': return 'Importa ed esporta';
     case 'invite': return 'Invito';
     case 'client': case 'client-edit': return lookup.clientName?.(route.clientId) || 'Cliente';

@@ -55,6 +55,8 @@ export interface PhotoAttachmentRef {
   attachmentId?: string;
   /** Absent = 'client' (printed in the PDF, as before 0.0.4). */
   visibility?: 'client' | 'internal';
+  /** «Prima» or «dopo» the work (#61 galleria); absent = not marked. See src/domain/beforeAfter.ts. */
+  phase?: 'before' | 'after';
 }
 
 export interface ReferencePhoto extends PhotoAttachmentRef {
@@ -166,6 +168,8 @@ export interface Quote {
   pricing?: Pricing;
   /** Where the work takes place, when it differs from the customer's address (#62). */
   workSite?: WorkSite;
+  /** Print the «Prima e dopo» page in the PDF (#61). Absent = no. See src/domain/beforeAfter.ts. */
+  beforeAfterInPdf?: boolean;
   /** Private customer or company/professional: a private one gets the withdrawal page in the PDF. Absent = not chosen yet. */
   clientKind?: ClientKind;
 }
@@ -398,4 +402,21 @@ export interface WorkSite {
   sameAsClient?: boolean;
   /** The notes are printed in the PDF only when true. */
   notesInPdf?: boolean;
+  /** Cantiere this quote belongs to (#62 C2, migration 0016); the address above stays a snapshot. */
+  siteId?: string;
+}
+
+/** «Cantiere» of a customer (#62 C2, table work_sites). */
+export interface Cantiere {
+  id: string;
+  clientId: string;
+  name: string;
+  address: string;
+  zip?: string;
+  city?: string;
+  province?: string;
+  notes?: string;
+  status: 'active' | 'archived';
+  createdAt: string;
+  updatedAt: string;
 }
