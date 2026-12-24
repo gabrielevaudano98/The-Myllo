@@ -36,7 +36,7 @@ Il gate 0.0.4 si apre solo se:
 | Pannelli Neon, Vercel, Resend (`provider-settings`) | attende il proprietario | Neon, Vercel, Resend |
 | Testi legali e fiscali (`legal-fiscal-texts`) | rinviato | a #206 (1.0.0): decisione di Gabriele del 24/12/2026 |
 | Dispositivi reali e staging (`devices-staging`) | attende il proprietario | Android, iPhone, due account |
-| Prova di ripristino (`restore-drill`) | attende il proprietario | OK del proprietario (docs/BACKUP-RESTORE.md §5) |
+| Prova di ripristino (`restore-drill`) | superato | point-in-time su branch isolato `restore-drill-20261224`, 24/12: pronto in ~15 s, dati e RLS identici alla produzione |
 | Versione 0.0.4 (`version-bump`) | superato | package.json 0.0.4; 0.0.3.1 non rilasciata (soglia di rollback 0.0.4, IndexedDB v3) |
 | Approvazione finale (`owner-approval`) | attende il proprietario | Gabriele |
 
@@ -49,8 +49,8 @@ Lavoro da chiudere:
 
 In attesa del proprietario:
 
-- controlli: `provider-settings`, `devices-staging`, `restore-drill`, `owner-approval`;
-- criteri: #60 C2, #61 C2, #63 C2, #65 C4, #68 C3 e C4, #70 C2, #185 C1, #186 C1.
+- controlli: `provider-settings`, `devices-staging`, `owner-approval`;
+- criteri: #60 C2, #61 C2, #65 C4, #68 C3 e C4, #70 C2, #185 C1, #186 C1.
 - rinviati alla 1.0.0 (decisione del 24/12): `legal-fiscal-texts`, #57 C5, #59 C4, #63 C3, #69 C2.
 
 Da sapere prima dell’approvazione:
@@ -166,7 +166,7 @@ Da sapere prima dell’approvazione:
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 Inventario dei flussi, export e chiusura account | superato | tests/import-export.test.mjs, database/tests/0012_export_delete.sql @ ffe87f3 |
-| C2 Restore provato su ambiente isolato con RPO/RTO reali | attende il proprietario | OK del proprietario e branch Neon |
+| C2 Restore provato su ambiente isolato con RPO/RTO reali | superato | branch Neon `restore-drill-20261224` dalla produzione a 10:13:42 UTC del 24/12: RTO ~15 s, RPO = istante scelto; conteggi, hash e RLS identici |
 | C3 Informativa, DPA, retention | rinviato | alla 1.0.0: decisione di Gabriele del 24/12/2026 (verifiche legali, fiscali e a pagamento nella prima versione pubblica) |
 | C4 Cancellazione di allegati e dati derivati | superato | tests/maintenance-purge.test.mjs, database/tests/0012_attachment_purge.sql @ 87f701e (storage simulato; in produzione servono le variabili; migrazione 0012 applicata) |
 

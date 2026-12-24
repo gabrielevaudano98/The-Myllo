@@ -83,8 +83,10 @@
     {
       "id": "restore-drill",
       "kind": "staging",
-      "status": "pending-owner",
-      "owner": "OK del proprietario (docs/BACKUP-RESTORE.md §5)"
+      "status": "passed",
+      "owner": "OK del proprietario (docs/BACKUP-RESTORE.md §5)",
+      "evidence": "Ripristino point-in-time di Neon provato il 24/12/2026 su branch isolato restore-drill-20261224 (br-super-moon-bgw8eha4) da produzione a 10:13:42 UTC: branch pronto e interrogabile in circa 15 s (RTO), stato fino al punto scelto (RPO = istante richiesto, finestra di restore di Neon); conteggi (3 clienti, 5 preventivi, 1 cantiere), hash dei preventivi e RLS identici alla produzione. Nessun dato copiato fuori da Neon.",
+      "date": "2026-12-24"
     },
     {
       "id": "version-bump",
@@ -503,8 +505,10 @@
         {
           "id": "C2",
           "text": "Restore provato su ambiente isolato con RPO/RTO reali",
-          "status": "pending-owner",
-          "owner": "OK del proprietario e branch Neon"
+          "status": "passed",
+          "owner": "OK del proprietario e branch Neon",
+          "evidence": "Ripristino point-in-time di Neon provato il 24/12/2026 su branch isolato restore-drill-20261224 (br-super-moon-bgw8eha4) da produzione a 10:13:42 UTC: branch pronto e interrogabile in circa 15 s (RTO), stato fino al punto scelto (RPO = istante richiesto, finestra di restore di Neon); conteggi (3 clienti, 5 preventivi, 1 cantiere), hash dei preventivi e RLS identici alla produzione. Nessun dato copiato fuori da Neon.",
+          "date": "2026-12-24"
         },
         {
           "id": "C3",
