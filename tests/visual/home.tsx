@@ -20,6 +20,7 @@ import { useWorkspaceRouter } from '../../src/navigation/useWorkspaceRouter';
 import { backTarget, destinationLabel, documentTitle, isSectionRoot, sectionRoot, type Section } from '../../src/navigation/routes';
 import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
 import type { SortOption } from '../../src/domain/clientSort';
+import { writeWorkspaces } from '../../src/services/workspaceScope';
 import { setUserScope } from '../../src/services/offline';
 import { QuoteType, type Client, type CompanySettings, type Quote } from '../../types';
 
@@ -109,7 +110,7 @@ function Fixture() {
         onboardingHidden={hidden} onHideOnboarding={() => setHidden(true)}
         onNewQuote={() => setDialog(true)} onNewClient={() => navigate({ name: 'client-new' })}
         onOpenQuote={id => navigate({ name: 'quote', quoteId: id })} onOpenClient={id => navigate({ name: 'client', clientId: id })}
-        onOpenProfile={() => navigate({ name: 'settings' })} onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })} />}
+        onOpenProfile={() => navigate({ name: 'settings' })} onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })} onOpenStats={() => navigate({ name: 'stats' })} />}
       {(route.name === 'clients' || route.name === 'quotes') && <Dashboard documents={route.name === 'quotes'} setDocuments={v => navigate({ name: v ? 'quotes' : 'clients' })}
         clients={clients} onCreateQuote={create}
         commercial={commercial} onFollowUp={followUp}
@@ -128,6 +129,7 @@ function Fixture() {
         : <NotFound kind="quote" onRecover={() => navigate({ name: 'quotes' }, { replace: true, force: true })} />)}
       {route.name === 'client-new' && <Placeholder title="Nuovo cliente" back={{ label: backLabel, go: () => back({ force: true }) }} />}
       {route.name === 'settings' && <Placeholder title="Impostazioni" />}
+      {route.name === 'stats' && <Placeholder title="Andamento" />}
       {(route.name === 'not-found' || route.name === 'room' || route.name === 'client-edit' || route.name === 'modules') && <NotFound kind="page" onRecover={() => navigate({ name: 'home' }, { replace: true, force: true })} />}
     </main>
     <NewQuoteDialog open={dialog} clients={clients} onClose={() => setDialog(false)} onCreate={create} />
@@ -149,6 +151,10 @@ function DirtyField() {
     <input className="ui-input" value={value} onChange={event => setValue(event.target.value)} /></label>;
 }
 
+// ?member: working in someone else's impresa as collaboratore.
+if (params.has('member')) {
+  writeWorkspaces(session.userId, { active: 'impresa', memberships: [{ workspaceId: 'impresa', role: 'member', name: 'Impresa' }], lost: [] } as never);
+}
 // The header's sync strip reads this account's (empty, synthetic) local queue.
 void setUserScope(session.userId);
 createRoot(document.getElementById('root')!).render(<SessionContext.Provider value={session}><Fixture /></SessionContext.Provider>);

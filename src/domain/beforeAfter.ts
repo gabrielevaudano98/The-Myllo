@@ -48,13 +48,16 @@ export function galleryPhotos(quote: Pick<Quote, 'id' | 'type' | 'rooms' | 'rend
   return out;
 }
 
+/** Copy of one photo marked (null = unmarked: the field is removed). */
+export function withPhase<P extends { phase?: PhotoPhase }>(photo: P, phase: PhotoPhase | null): P {
+  if (phase) return { ...photo, phase };
+  const { phase: _drop, ...rest } = photo;
+  return rest as P;
+}
+
 /** Copy of the quote with one photo marked (null = unmarked). Unknown key: the same quote. */
 export function setPhotoPhase<Q extends Quote>(quote: Q, key: string, phase: PhotoPhase | null): Q {
-  const apply = <P extends { id: string; phase?: PhotoPhase }>(photo: P): P => {
-    if (phase) return { ...photo, phase };
-    const { phase: _drop, ...rest } = photo;
-    return rest as P;
-  };
+  const apply = <P extends { phase?: PhotoPhase }>(photo: P): P => withPhase(photo, phase);
   if (key.startsWith('render:')) {
     const id = key.slice('render:'.length);
     if (!(quote.renderingPhotos ?? []).some(photo => photo.id === id)) return quote;

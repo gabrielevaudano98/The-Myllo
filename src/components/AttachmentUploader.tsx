@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Camera, Trash2 } from 'lucide-react';
 import { Button, IconButton, InlineStatus, SegmentedControl, TextField } from '../../components/ui';
 import { formatBytes } from '../domain/storageUsage';
@@ -23,6 +23,8 @@ export interface AttachmentUploaderProps {
   onOpen?: (id: string) => void;
   onReorder?: (ids: string[]) => void;
   disabled?: boolean;
+  /** One more control per photo, under «chi la vede». */
+  renderExtra?: (item: AttachmentView) => ReactNode;
 }
 
 /** «3 foto in caricamento», also for the existing sync indicator. Empty when nothing is pending. */
@@ -39,7 +41,7 @@ export function uploadQueueSummary(items: Pick<AttachmentView, 'state'>[]): stri
 }
 
 export function AttachmentUploader({
-  kind, items, storageAvailable, quota, onAdd, onCaptionChange, onVisibilityChange, onRemove, onRetry, onOpen, onReorder, disabled,
+  kind, items, storageAvailable, quota, onAdd, onCaptionChange, onVisibilityChange, onRemove, onRetry, onOpen, onReorder, disabled, renderExtra,
 }: AttachmentUploaderProps) {
   const input = useRef<HTMLInputElement>(null);
   const move = (index: number, delta: -1 | 1) => {
@@ -71,6 +73,7 @@ export function AttachmentUploader({
                         { value: 'client', label: 'Visibile al cliente', disabled },
                         { value: 'internal', label: 'Solo per te', disabled },
                       ]} />
+                    {renderExtra?.(item)}
                     <div className="attachments__actions">
                       {onReorder && <>
                         <IconButton label={`Sposta su ${item.name}`} icon={<ArrowUp size={18} />} disabled={disabled || index === 0} onClick={() => move(index, -1)} />

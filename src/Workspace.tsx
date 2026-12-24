@@ -402,7 +402,8 @@ const Workspace: React.FC = () => {
           onNewQuote={() => openNewQuote()} onNewClient={() => navigate({ name: 'client-new' })}
           onOpenQuote={openQuote} onOpenClient={openClient}
           onOpenProfile={() => navigate({ name: 'settings', page: 'azienda' })}
-          onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })} />;
+          onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })}
+          onOpenStats={() => navigate({ name: 'stats' })} />;
       case 'clients':
       case 'quotes':
         return <Dashboard documents={route.name === 'quotes'}
@@ -448,6 +449,7 @@ const Workspace: React.FC = () => {
           onOpenQuote={openQuote}
           onDeleteQuote={requestDeleteQuote}
           onDuplicateQuote={selectedClient ? quote => handleDuplicateQuote(selectedClient.info.id, quote) : undefined}
+          onOpenSites={site => navigate(site ? { name: 'site', clientId: site.clientId, siteId: site.id } : { name: 'client-sites', clientId: selectedClient.info.id })}
         />;
       case 'client-sites':
       case 'site':
@@ -488,6 +490,7 @@ const Workspace: React.FC = () => {
           onUpdateQuote={handleUpdateQuote}
           onUpdateClient={updateClient}
           onOpenClient={() => navigate({ name: 'client', clientId: selectedClient.info.id }, { force: true })}
+          onOpenPhotos={() => navigate({ name: 'quote-photos', quoteId: selectedQuote.id }, { force: true })}
           onCompleteProfile={() => navigate({ name: 'settings', page: 'azienda' }, { force: true })}
           onChangeAppearance={isOwner ? () => navigate({ name: 'pdf-style' }, { force: true }) : undefined}
         />;

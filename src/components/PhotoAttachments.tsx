@@ -6,8 +6,10 @@ import { AttachmentUploader, type AttachmentView } from './AttachmentUploader';
 import { usePhotoStates } from '../hooks/usePhotoStates';
 import { preparePhotos } from '../services/attachments/migrator';
 import { uploadSummary } from '../domain/photoCommands';
+import { withPhase, type PhotoPhase } from '../domain/beforeAfter';
+import { PhotoPhaseToggle } from './BeforeAfterGallery';
 
-export interface SlotPhoto { id: string; dataUrl: string; attachmentId?: string; visibility?: 'client' | 'internal' }
+export interface SlotPhoto { id: string; dataUrl: string; attachmentId?: string; visibility?: 'client' | 'internal'; phase?: PhotoPhase }
 
 interface PhotoAttachmentsProps<T extends SlotPhoto> {
   kind: 'reference' | 'rendering';
@@ -63,7 +65,11 @@ export default function PhotoAttachments<T extends SlotPhoto>({ kind, photos, qu
         onRemove={id => update.current(list => list.filter(photo => photo.id !== id))}
         onReorder={ids => update.current(list => ids.map(id => list.find(photo => photo.id === id)).filter((photo): photo is T => !!photo))}
         onRetry={retry}
-        onOpen={setOpen} />
+        onOpen={setOpen}
+        renderExtra={item => <div className="photo-phase">
+          <PhotoPhaseToggle label={item.name} value={photos.find(photo => photo.id === item.id)?.phase}
+            onChange={phase => update.current(list => list.map(photo => photo.id === item.id ? withPhase(photo, phase) : photo))} />
+        </div>} />
       <Dialog open={!!current} onClose={() => setOpen(null)} title={current?.name ?? 'Foto'}>
         {current?.thumbUrl && <img src={current.thumbUrl} alt={current.caption || current.name} style={{ display: 'block', maxWidth: '100%', margin: '0 auto' }} />}
       </Dialog>
