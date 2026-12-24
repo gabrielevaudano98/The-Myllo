@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CatalogPicker, SaveToCatalogButton } from '../../src/components/CatalogPicker';
 import { TemplatePicker } from '../../src/components/TemplatePicker';
+import { TemplateManager } from '../../src/components/TemplateManager';
 import { TemplatePreview } from '../../src/components/TemplatePreview';
 import { CatalogView } from '../../src/pages/CatalogScreen';
 import { buildItem, searchCatalog, toView, toWorkItem } from '../../src/domain/catalog';
@@ -11,7 +12,7 @@ import '../../src/index.css';
 import '../../src/styles/workspace.css';
 
 // Price list and template components with synthetic data and no network (#53, #54).
-// ?view=picker (default) | screen | template ; &theme=dark
+// ?view=picker (default) | screen | template | templates (&member=1) ; &theme=dark
 const params = new URLSearchParams(location.search);
 document.documentElement.classList.toggle('dark', params.get('theme') === 'dark');
 const view = params.get('view') ?? 'picker';
@@ -55,9 +56,20 @@ function Templates() {
   </>;
 }
 
+function Manager() {
+  const [list, setList] = useState([
+    buildTemplate(source, 'Bagno completo', {}, undefined, { id: 't1' }),
+    buildTemplate(source, 'Cucina', {}, undefined, { id: 't2' }),
+  ]);
+  const owner = !params.has('member');
+  return <TemplateManager templates={list} state="ready" fresh
+    onRename={owner ? async (t, name) => setList(l => l.map(x => x.id === t.id ? { ...x, name: name.trim() } : x)) : undefined}
+    onRemove={owner ? async t => setList(l => l.filter(x => x.id !== t.id)) : undefined} />;
+}
+
 createRoot(document.getElementById('root')!).render(
   <main className="studio workspace" style={{ padding: 16 }}>
     {view !== 'screen' && <h1>Listino e modelli</h1>}
-    {view === 'screen' ? <Screen /> : view === 'template' ? <Templates /> : <Picker />}
+    {view === 'screen' ? <Screen /> : view === 'template' ? <Templates /> : view === 'templates' ? <Manager /> : <Picker />}
   </main>,
 );

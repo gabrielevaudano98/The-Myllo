@@ -16,7 +16,7 @@
     },
     "catalog": {
       "owner": "Terra (UX)",
-      "files": ["^src/components/ModulesSettingsSection", "^src/pages/ModulesSettings\\.tsx$", "^src/domain/(modules|moduleEditor)\\.ts$", "^src/pages/CatalogScreen\\.tsx$", "^src/components/(CatalogPicker|CatalogImport|CatalogStarter|TemplatePicker|TemplatePreview|SaveAsTemplate)\\.tsx$", "^src/domain/(catalog|catalogStarter|templates|csv)\\.ts$", "^src/services/remote/(catalog|templates)\\.ts$"]
+      "files": ["^src/components/ModulesSettingsSection", "^src/pages/ModulesSettings\\.tsx$", "^src/domain/(modules|moduleEditor)\\.ts$", "^src/pages/CatalogScreen\\.tsx$", "^src/components/(CatalogPicker|CatalogImport|CatalogStarter|TemplatePicker|TemplatePreview|TemplateManager|SaveAsTemplate)\\.tsx$", "^src/domain/(catalog|catalogStarter|templates|csv)\\.ts$", "^src/services/remote/(catalog|templates)\\.ts$"]
     },
     "settings": {
       "owner": "Terra (UX) + Sol",

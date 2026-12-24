@@ -124,3 +124,16 @@ test('duplicate a room: new ids, a name that says it is a copy, photos stay', ()
   assert.equal(original.referencePhotos.length, 1);
   assert.equal(copyName('Cucina (copia)', []), 'Cucina (copia)');
 });
+
+test('#54 rename keeps the content; names are checked like the database', async () => {
+  const { renamedTemplate, templateNameError } = await import('../src/domain/templates.ts');
+  const template = { id: 't', name: 'Bagno', quoteType: 'GENERICA', content: { rooms: [] }, createdAt: 'x', updatedAt: 'x' };
+  const next = renamedTemplate(template, '  Bagno grande ', new Date('2026-12-24T10:00:00Z'));
+  assert.equal(next.name, 'Bagno grande');
+  assert.equal(next.updatedAt, '2026-12-24T10:00:00.000Z');
+  assert.equal(next.content, template.content);
+  assert.equal(templateNameError('  '), 'Scrivi un nome.');
+  assert.match(templateNameError('x'.repeat(121)), /120/);
+  assert.equal(templateNameError('cucina', [{ name: 'Cucina' }]), 'Hai già un modello con questo nome.');
+  assert.equal(templateNameError('Bagno'), null);
+});
