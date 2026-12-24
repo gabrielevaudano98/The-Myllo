@@ -63,3 +63,8 @@ test('look of the PDF: tells the current choices and is found by everyday words'
   assert.equal(titles('grafica')[0], 'Aspetto del PDF');
   assert.equal(searchSettings(index(), 'font')[0].entry.id, 'aspetto-pdf');
 });
+
+test('every field reached by the search has its own target', () => {
+  assert.equal(searchSettings(index(), 'caparra')[0].target, 'settings-depositPct');
+  assert.equal(searchSettings(index(), 'scadenza')[0].target, 'settings-validityDays');
+});

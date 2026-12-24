@@ -104,8 +104,8 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
         summary: termsSummary(settings.pricingDefaults), words: 'iva pagamento commerciali documento',
         parts: [
           { label: 'IVA dei nuovi preventivi', words: 'aliquota forfettario 22 10 4', target: 'settings-pricingDefaults' },
-          { label: 'Validità dell’offerta', words: 'scadenza giorni', target: 'settings-pricingDefaults' },
-          { label: 'Acconto alla conferma', words: 'anticipo caparra pagamento', target: 'settings-pricingDefaults' },
+          { label: 'Validità dell’offerta', words: 'scadenza giorni', target: 'settings-validityDays' },
+          { label: 'Acconto alla conferma', words: 'anticipo caparra pagamento', target: 'settings-depositPct' },
         ],
       }),
       page('pdf', {

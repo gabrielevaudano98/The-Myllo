@@ -101,7 +101,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
     setPhase({ kind: 'idle' });
     setShown({});
     setQuery('');
-    const part = target.current ? document.getElementById(target.current) : null;
+    // Validity and deposit appear once the VAT is chosen: until then, the choice that shows them.
+    const part = target.current ? document.getElementById(target.current) ?? document.querySelector<HTMLElement>('.settings-form select') : null;
     target.current = null;
     // A panel takes the focus on its title, or on the button that opens it.
     const element = part?.matches('input, select, textarea, button') ? part : part?.querySelector<HTMLElement>('h2, button') ?? title.current;
