@@ -7,6 +7,7 @@ import { Dashboard } from '../../src/pages/Dashboard';
 import { ClientDetails } from '../../src/pages/ClientDetails';
 import { QuoteEditor } from '../../src/pages/QuoteEditor';
 import { SettingsScreen } from '../../src/pages/SettingsScreen';
+import { PdfStyleScreen } from '../../src/pages/PdfStyleScreen';
 import { RoomForm } from '../../src/components/RoomForm';
 import { NewQuoteDialog } from '../../src/components/NewQuoteDialog';
 import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
@@ -83,6 +84,17 @@ function SettingsFixture() {
     }} /></main>;
 }
 
+/** ?view=pdf-style: «Aspetto del PDF» with the real settings command; the saved style is in the output. */
+function PdfStyleFixture() {
+  const [stored, setStored] = useState(settings);
+  return <main className="workspace-main"><output className="sr-only" data-testid="stored">{JSON.stringify(stored.pdfStyle ?? null)}</output>
+    <PdfStyleScreen settings={stored} onBack={noop} onOpenCompany={noop} onSaveSettings={async command => {
+      const outcome = await executeSettingsCommand({ userId: 'fixture-user', online: true, stage: async () => { if (params.has('error')) throw new Error('fixture'); }, scheduleSync: noop }, stored, command);
+      if (outcome.kind === 'saved') setStored(outcome.settings as typeof settings);
+      return outcome;
+    }} /></main>;
+}
+
 /** ?view=settings-router#/impostazioni/<page>: Settings inside the workspace router and its leave dialog (functional specs only). */
 function SettingsRouter() {
   const router = useWorkspaceRouter();
@@ -123,6 +135,7 @@ function Screen() {
   if (view === 'client') return <ClientFixture />;
   switch (view) {
     case 'settings-router': return <SettingsRouter />;
+    case 'pdf-style': return <PdfStyleFixture />;
     case 'login': return <Login />;
     case 'room': return params.has('late') ? <LateRoom /> : <main className="workspace-main"><RoomForm onSave={savedRoom} onCancel={noop} quoteId="fx-quote" /></main>;
     case 'quote': return <main className="workspace-main"><QuoteEditor selectedQuote={quote} selectedClientInfo={info} companySettings={settings}

@@ -4,6 +4,7 @@
 // Loaded on demand: nothing of this module or of jsPDF is in the page's initial JavaScript.
 import type { ClientInfo, CompanyLogo, CompanySettings, Quote } from '../../types.ts';
 import { loadPdfService } from '../services/pdfLoader.ts';
+import { normalizePdfStyle } from '../domain/pdfStyle.ts';
 import { buildQuoteView, type PublicQuotePayload } from './document.ts';
 
 export function pdfInput(payload: PublicQuotePayload, logo: CompanyLogo | null = null) {
@@ -16,7 +17,7 @@ export function pdfInput(payload: PublicQuotePayload, logo: CompanyLogo | null =
   const client = { id: '', name: view.clientName } as ClientInfo;
   const settings = {
     name: '', address: '', city: '', vat: '', cf: '', email: '', phone: '', website: '', disclaimer: '',
-    ...company, logo,
+    ...company, logo, pdfStyle: normalizePdfStyle(company.pdfStyle),
   } as CompanySettings;
   const prefix = view.lang === 'it' ? 'Preventivo' : 'Quote';
   const ref = view.ref.replace(/[^\w.-]+/g, '-');

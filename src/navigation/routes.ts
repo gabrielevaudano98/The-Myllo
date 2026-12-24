@@ -32,6 +32,7 @@ export type Route =
   | { name: 'modules' }
   | { name: 'trash' }
   | { name: 'catalog' }
+  | { name: 'pdf-style' }
   | { name: 'import-export' }
   // The only route carrying a secret instead of an id: kept in the fragment, never sent to a server.
   | { name: 'invite'; token: string }
@@ -73,6 +74,7 @@ export function parseHash(hash: string): Route | null {
     if (b === 'moduli' && !c) return { name: 'modules' };
     if (b === 'eliminati' && !c) return { name: 'trash' };
     if (b === 'catalogo' && !c) return { name: 'catalog' };
+    if (b === 'aspetto-pdf' && !c) return { name: 'pdf-style' };
     if (b === 'importa-esporta' && !c) return { name: 'import-export' };
     if (Object.keys(SETTINGS_PAGE_TITLES).includes(b) && !c) return { name: 'settings', page: b as SettingsPageId };
   }
@@ -97,6 +99,7 @@ export function formatRoute(route: Route): string {
     case 'modules': return '#/impostazioni/moduli';
     case 'trash': return '#/impostazioni/eliminati';
     case 'catalog': return '#/impostazioni/catalogo';
+    case 'pdf-style': return '#/impostazioni/aspetto-pdf';
     case 'import-export': return '#/impostazioni/importa-esporta';
     case 'invite': return route.token ? `#/invito/${enc(route.token)}` : '#/invito';
     case 'not-found': return '#/non-trovata';
@@ -119,7 +122,7 @@ export function defaultSection(route: Route): Section {
     case 'home': case 'invite': case 'not-found': return 'home';
     case 'clients': case 'client-new': case 'client': case 'client-edit': return 'clients';
     case 'quotes': case 'quote': case 'room': return 'quotes';
-    case 'settings': case 'modules': case 'trash': case 'catalog': case 'import-export': return 'settings';
+    case 'settings': case 'modules': case 'trash': case 'catalog': case 'pdf-style': case 'import-export': return 'settings';
   }
 }
 
@@ -151,6 +154,7 @@ export function parentRoute(route: Route): Route | null {
     case 'modules': return { name: 'settings' };
     case 'trash': return { name: 'settings' };
     case 'catalog': return { name: 'settings' };
+    case 'pdf-style': return { name: 'settings' };
     case 'import-export': return { name: 'settings' };
     case 'invite': return HOME;
     case 'not-found': return HOME;
@@ -186,6 +190,7 @@ export function destinationLabel(route: Route, lookup: LabelLookup = {}): string
     case 'modules': return 'Testi pronti';
     case 'trash': return 'Eliminati';
     case 'catalog': return 'I miei prezzi';
+    case 'pdf-style': return 'Aspetto del PDF';
     case 'import-export': return 'Importa, esporta e privacy';
     case 'invite': return 'Invito';
     case 'client': case 'client-edit': return lookup.clientName?.(route.clientId) || 'Cliente';

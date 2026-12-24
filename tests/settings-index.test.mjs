@@ -56,6 +56,14 @@ test('search: accents, everyday words, several words; names before synonyms', ()
   assert.equal(titles('iva')[0], 'IVA, validità e acconto');
 });
 
+test('look of the PDF: tells the current choices and is found by everyday words', () => {
+  const summary = pdfStyle => entry(index({ ...company, pdfStyle }), 'aspetto-pdf').summary;
+  assert.equal(summary(undefined), 'Modello Classico · Petrolio');
+  assert.equal(summary({ template: 'fascia', color: '#123456', font: 'moderno', logoSize: 'm' }), 'Modello Fascia · Il tuo colore');
+  assert.equal(titles('grafica')[0], 'Aspetto del PDF');
+  assert.equal(searchSettings(index(), 'font')[0].entry.id, 'aspetto-pdf');
+});
+
 test('every field reached by the search has its own target', () => {
   assert.equal(searchSettings(index(), 'caparra')[0].target, 'settings-depositPct');
   assert.equal(searchSettings(index(), 'scadenza')[0].target, 'settings-validityDays');

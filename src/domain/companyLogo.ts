@@ -77,8 +77,8 @@ export function logoPixelSize(width: number, height: number, scale = 1): { width
 }
 
 /** Size in millimetres for the PDF header. */
-export function logoPdfSize(logo: Pick<CompanyLogo, 'width' | 'height'>): { width: number; height: number } {
-  return fitWithin(logo.width, logo.height, LOGO_PDF_BOX.width, LOGO_PDF_BOX.height, true);
+export function logoPdfSize(logo: Pick<CompanyLogo, 'width' | 'height'>, box: { width: number; height: number } = LOGO_PDF_BOX): { width: number; height: number } {
+  return fitWithin(logo.width, logo.height, box.width, box.height, true);
 }
 
 const readAsDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
