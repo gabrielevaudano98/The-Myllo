@@ -249,7 +249,7 @@ Un solo albero per livello, nessun alias di re-export, nessun modulo senza impor
 
 | Percorso | Contenuto |
 |---|---|
-| `index.html` → `index.tsx` | unico entrypoint (provider, tema, toaster) → `src/App.tsx` |
+| `index.html` → `index.tsx` | unico entrypoint (provider, tema, toaster) → `src/App.tsx` (sessione e accesso; primo download piccolo, #58 C2) → `src/Workspace.tsx` (area di lavoro, chunk caricato dopo il primo disegno; registra le operazioni dell'outbox) |
 | `src/pages/` | schermate (Home, archivi, editor, impostazioni, login) |
 | `src/components/` (+ `room-form/`) | componenti di funzionalità: form cliente, stanza, editor esterni/generici, PDF, impostazioni, sicurezza account |
 | `components/ui/` | primitivi del design system (ADR 0003), barrel `components/ui/index.ts`; resta alla radice in questa tranche per non spezzare #36 e i rami aperti, poi confluisce in `src/components/ui` |

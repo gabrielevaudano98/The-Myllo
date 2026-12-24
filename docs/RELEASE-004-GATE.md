@@ -44,7 +44,7 @@ Il gate 0.0.4 si apre solo se:
 
 Nessun criterio resta «da fare». Da sapere prima dell’approvazione:
 
-- #58 C2 — i budget sono misurati ma l’LCP non è rispettato su accesso (4,1 s) e Home al primo caricamento (8,5 s) in Fast 3G ([PERF-004-web-vitals.md](PERF-004-web-vitals.md)). Correggerlo o accettarlo è una decisione del proprietario.
+- #58 C2 — in Fast 3G l’accesso è sceso a 2,25 s (era 4,1) e la Home riaperta con i dati sul dispositivo si mostra in 0,79 s, nei budget; la Home al primo avvio senza nulla sul dispositivo è scesa a 3,38 s (era 8,5) ma resta oltre i 2,5 s ([PERF-004-web-vitals.md](PERF-004-web-vitals.md)). Accettare questo residuo o chiedere il passo successivo è una decisione del proprietario.
 - I commit dopo 5db83b2 vanno verificati in CI.
 
 ## Criteri per issue
@@ -111,7 +111,7 @@ Nessun criterio resta «da fare». Da sapere prima dell’approvazione:
 | Criterio | Stato | Evidenza, motivo o destinazione |
 |---|---|---|
 | C1 1.000 clienti / 10.000 preventivi senza caricare tutti i JSON; ricerca e offline | superato | tests/quote-index.test.mjs, database/tests/0010_quote_index.sql @ ffe87f3 |
-| C2 Budget LCP/INP misurati | superato | [PERF-004-web-vitals.md](PERF-004-web-vitals.md) @ b223b9e: misurati; **LCP oltre il budget su accesso e Home**, INP nei limiti |
+| C2 Budget LCP/INP misurati | superato | [PERF-004-web-vitals.md](PERF-004-web-vitals.md) @ 78f2971: accesso 2,25 s, Home riaperta 0,79 s, pagina cliente 2,05 s, INP nei limiti; **Home al primo avvio senza dati 3,38 s, oltre il budget** |
 | C3 QuoteSummary nelle liste (58b) e cache con sfratto | rinviato | alla 0.0.5: decisione di Gabriele del 21/12/2026: perimetro ridotto |
 | C4 Indice attivo in produzione (migrazione 0010) | superato | produzione, 22/12 20:06–20:12 UTC ([NEON-BRANCH-TEST-004.md](NEON-BRANCH-TEST-004.md) «Produzione») |
 
@@ -241,7 +241,7 @@ Nessun criterio resta «da fare». Da sapere prima dell’approvazione:
 ## Ordine per aprire il gate
 
 1. CI verde sul commit pubblicato.
-2. Decisioni del proprietario su 0.0.3.1 e sull’LCP di accesso e Home.
+2. Decisioni del proprietario su 0.0.3.1 e sull’LCP della Home al primo avvio senza dati.
 3. Testi, variabili e pannelli (le migrazioni 0004–0012 sono in produzione).
 4. Scenari su dispositivi e prova di ripristino.
 5. `package.json` a 0.0.4, chiusura delle issue verificate, approvazione finale.
