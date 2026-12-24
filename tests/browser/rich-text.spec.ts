@@ -92,23 +92,23 @@ test('reusable settings templates: shared confirmations restore focus and preser
   await page.waitForFunction(() => !!window.offlineRecovery);
   await page.evaluate(scope => window.offlineRecovery.seed(scope), scope);
   await page.goto('/#/impostazioni/moduli');
-  await expect(page.getByRole('heading', { name: 'Moduli riutilizzabili', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Testi pronti', exact: true })).toBeVisible();
 
   const first = page.getByRole('button', { name: 'Elimina Protezione degli ambienti' });
   await first.click();
-  const confirmation = page.getByRole('alertdialog', { name: 'Eliminare il modello “Protezione degli ambienti”?' });
+  const confirmation = page.getByRole('alertdialog', { name: 'Eliminare il testo “Protezione degli ambienti”?' });
   await expect(confirmation.getByRole('button', { name: 'Annulla' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(first).toBeFocused();
   await first.click();
-  await confirmation.getByRole('button', { name: 'Elimina modello' }).click();
+  await confirmation.getByRole('button', { name: 'Elimina testo' }).click();
   await expect(first).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Modifica Ripristino e rasatura' })).toBeFocused();
 
-  await page.getByRole('button', { name: 'Nuovo modulo' }).click();
+  await page.getByRole('button', { name: 'Nuovo testo' }).click();
   const title = page.getByRole('textbox', { name: 'Titolo', exact: true });
   await title.fill('Bozza sintetica');
-  await page.getByRole('textbox', { name: 'Contenuto del modulo' }).fill('Clausola non salvata');
+  await page.getByRole('textbox', { name: 'Contenuto del testo' }).fill('Clausola non salvata');
   const back = page.getByRole('button', { name: 'Impostazioni', exact: true });
   await back.click();
   const leave = page.getByRole('alertdialog', { name: 'Uscire senza salvare?' });
@@ -116,7 +116,7 @@ test('reusable settings templates: shared confirmations restore focus and preser
   await leave.getByRole('button', { name: 'Annulla' }).click();
   await expect(back).toBeFocused();
   await expect(title).toHaveValue('Bozza sintetica');
-  await expect(page.getByRole('textbox', { name: 'Contenuto del modulo' })).toHaveText('Clausola non salvata');
+  await expect(page.getByRole('textbox', { name: 'Contenuto del testo' })).toHaveText('Clausola non salvata');
   await back.click();
   await leave.getByRole('button', { name: 'Esci senza salvare' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Impostazioni' })).toBeVisible();

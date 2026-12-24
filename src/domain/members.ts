@@ -22,8 +22,14 @@ export const ROLE_LABEL: Record<MemberRole, string> = { owner: 'Titolare', membe
 /** `viewer` is reserved and never offered: shown, and limited, like a Collaboratore. */
 export const visibleRole = (role: WorkspaceRole | string | null | undefined): MemberRole => role === 'owner' ? 'owner' : 'member';
 
-export const memberName = (member: Pick<MemberView, 'displayName' | 'isMe' | 'role'>) =>
-  member.displayName || (member.isMe ? 'Tu' : `${ROLE_LABEL[member.role]} senza nome`);
+export const memberName = (member: Pick<MemberView, 'displayName' | 'isMe' | 'role'> & { isCreator?: boolean }) =>
+  member.displayName || (member.isMe ? 'Tu' : member.isCreator ? 'Chi ha creato l’impresa' : `${ROLE_LABEL[member.role]} senza nome`);
+
+/** What each role can do, as the server enforces it (RLS and RPCs of 0004). */
+export const ROLE_ABILITIES: Record<MemberRole, string> = {
+  owner: 'Fa tutto: impostazioni, collaboratori, esportazione dei dati ed eliminazioni definitive.',
+  member: 'Crea, modifica e invia preventivi, gestisce i clienti e usa i tuoi prezzi. Non cambia le impostazioni e non invita altre persone.',
+};
 
 export interface MemberActions { remove: boolean; makeOwner: boolean; makeMember: boolean }
 
@@ -41,23 +47,10 @@ export function canLeave(members: readonly Pick<MemberView, 'role' | 'isMe' | 'i
   return me.role !== 'owner' || members.filter(m => m.role === 'owner').length > 1;
 }
 
-export type SectionMode =
-  /** Nothing is rendered. */
-  | 'hidden'
-  /** One discreet entry: «Invita un collaboratore». */
-  | 'entry'
-  | 'list';
+/** `loading` and `failed` only describe the first read: afterwards the list stays on screen. */
+export type MembersStatus = 'loading' | 'ready' | 'failed' | 'unavailable';
 
-/** `available`: invitations are switched on for this build. */
-export function sectionMode(input: { available: boolean; myRole: WorkspaceRole; members: readonly unknown[] | null; invites: readonly unknown[] }): SectionMode {
-  const { available, myRole, members, invites } = input;
-  if (!members) return 'hidden';
-  if (members.length >= 2) return 'list';
-  if (!available || myRole !== 'owner') return 'hidden';
-  return invites.length ? 'list' : 'entry';
-}
-
-export const canInvite = (available: boolean, myRole: WorkspaceRole) => available && myRole === 'owner';
+export const canInvite = (invites: InviteAvailability, myRole: WorkspaceRole) => invites === 'on' && myRole === 'owner';
 
 export interface InviteFlag { enabled: boolean; minClientVersion: string | null }
 

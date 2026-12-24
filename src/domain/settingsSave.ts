@@ -10,7 +10,7 @@ export type SettingsCommand =
   | { type: 'replace-modules'; modules: CustomModule[] }
   | { type: 'upsert-template'; template: CustomModule };
 
-export type SaveFailure = 'no-session' | 'storage-full' | 'busy' | 'local-failed';
+export type SaveFailure = 'no-session' | 'not-allowed' | 'storage-full' | 'busy' | 'local-failed';
 export type SaveOutcome =
   | { kind: 'saved'; settings: CompanySettings; sync: 'scheduled' | 'offline' }
   | { kind: 'failed'; reason: SaveFailure; message: string };
@@ -34,6 +34,8 @@ export function applyCommand(current: CompanySettings, command: SettingsCommand)
 export interface SaveDeps {
   userId: string | null | undefined;
   online: boolean;
+  /** false: a Collaboratore. The server refuses the write, so it must not be kept as saved (#55). */
+  allowed?: boolean;
   /** Atomic local write (settings + outbox). Must reject when the write did not complete. */
   stage: (settings: CompanySettings, userId: string) => Promise<void>;
   scheduleSync: (userId: string) => void;
@@ -46,6 +48,7 @@ const isQuota = (error: unknown) => {
 
 export async function executeSettingsCommand(deps: SaveDeps, current: CompanySettings, command: SettingsCommand): Promise<SaveOutcome> {
   if (!deps.userId) return { kind: 'failed', reason: 'no-session', message: 'Sessione non disponibile. Riprova dopo aver effettuato l’accesso.' };
+  if (deps.allowed === false) return { kind: 'failed', reason: 'not-allowed', message: 'Solo il Titolare può cambiare le impostazioni dell’impresa.' };
   const next = applyCommand(current, command);
   try {
     await deps.stage(next, deps.userId);

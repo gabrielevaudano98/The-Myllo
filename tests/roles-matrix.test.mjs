@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  canInvite, canLeave, inviteAvailability, inviteUrl, memberActions, memberName, ROLE_LABEL, sectionMode, versionAtLeast, visibleRole,
+  canInvite, canLeave, inviteAvailability, inviteUrl, memberActions, memberName, ROLE_LABEL, versionAtLeast, visibleRole,
 } from '../src/domain/members.ts';
 
 const person = (userId, role, extra = {}) => ({ userId, role, displayName: '', isMe: false, isCreator: false, joinedAt: '', ...extra });
@@ -38,23 +38,9 @@ test('who can leave', () => {
   assert.equal(canLeave([{ ...creator, isMe: true }]), false);
 });
 
-test('a solo user sees at most one discreet entry, and nothing with invitations off', () => {
-  const solo = [{ ...creator, isMe: true }];
-  const mode = (over) => sectionMode({ available: true, myRole: 'owner', members: solo, invites: [], ...over });
-  assert.equal(mode({}), 'entry');
-  assert.equal(mode({ available: false }), 'hidden');
-  assert.equal(mode({ available: false, invites: [invite] }), 'hidden');
-  assert.equal(mode({ invites: [invite] }), 'list');
-  assert.equal(mode({ members: null }), 'hidden');
-  assert.equal(mode({ members: [] }), 'entry');
-  for (const myRole of ['member', 'viewer']) assert.equal(mode({ myRole }), 'hidden');
-});
-
-test('with two or more people the list stays, also with invitations off; only the Titolare invites', () => {
-  const members = [creator, { ...laura, isMe: true }];
-  for (const available of [true, false]) for (const myRole of ['owner', 'member']) {
-    assert.equal(sectionMode({ available, myRole, members, invites: [] }), 'list');
-    assert.equal(canInvite(available, myRole), available && myRole === 'owner');
+test('only the Titolare invites, and only with invitations on', () => {
+  for (const inviting of ['on', 'off', 'update-required']) for (const myRole of ['owner', 'member', 'viewer']) {
+    assert.equal(canInvite(inviting, myRole), inviting === 'on' && myRole === 'owner');
   }
 });
 
@@ -72,7 +58,7 @@ test('invitations need the server flag and the minimum client version', () => {
 test('names and links', () => {
   assert.equal(memberName({ ...laura, displayName: 'Laura' }), 'Laura');
   assert.equal(memberName({ ...creator, isMe: true }), 'Tu');
-  assert.equal(memberName(creator), 'Titolare senza nome');
+  assert.equal(memberName(creator), 'Chi ha creato l’impresa');
   assert.equal(inviteUrl('https://myllo.tyave.com', 'abc'), 'https://myllo.tyave.com/#/invito/abc');
   for (const origin of ['capacitor://localhost', 'https://localhost', 'http://127.0.0.1:4179']) {
     assert.equal(inviteUrl(origin, 'abc'), 'https://myllo.tyave.com/#/invito/abc');

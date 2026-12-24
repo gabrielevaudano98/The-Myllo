@@ -33,6 +33,7 @@ import { ClientForm } from './components/ClientForm';
 import { useMobileEnhancements } from './hooks/useMobileEnhancements';
 import * as offline from './services/offline';
 import { createSaveGuard, executeSettingsCommand, saveFeedback, type SettingsCommand, type SaveOutcome as SettingsSaveOutcome } from './domain/settingsSave';
+import { activeRole } from './services/workspace';
 import { FeatureErrorBoundary } from './components/ErrorBoundary';
 import { errorMessage } from './services/errors';
 import { importWithRetry } from './services/chunkRecovery';
@@ -65,8 +66,8 @@ function ArchiveLoading() {
 
 const FEATURE_LABELS: Partial<Record<Route['name'], string>> = {
   home: 'Home', clients: 'Clienti', quotes: 'Preventivi', quote: 'Preventivo', room: 'Preventivo',
-  client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Moduli', trash: 'Eliminati',
-  catalog: 'I miei prezzi', 'import-export': 'Importa ed esporta', invite: 'Invito',
+  client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Testi pronti', trash: 'Eliminati',
+  catalog: 'I miei prezzi', 'import-export': 'Importa, esporta e privacy', invite: 'Invito',
 };
 const featureLabel = (name: Route['name']) => FEATURE_LABELS[name] ?? 'Questa schermata';
 
@@ -80,7 +81,7 @@ const Workspace: React.FC = () => {
   const { isAuthenticated, userId } = useAuth();
   // Mounted only with an identity; a provisional one (#58 C2) already opens the local archive.
   const { provisional } = useSession();
-  const router = useWorkspaceRouter(linkGoogle() ? { name: 'settings' } : undefined);
+  const router = useWorkspaceRouter(linkGoogle() ? { name: 'settings', page: 'account' } : undefined);
   const { route, navigate, back } = router;
 
   const [companySettings, setCompanySettings] = useState<CompanySettings>(() => ({ ...DEFAULT_SETTINGS }));
@@ -330,7 +331,7 @@ const Workspace: React.FC = () => {
   const saveGuard = useRef(createSaveGuard()).current;
   const handleSaveSettings = useCallback((command: SettingsCommand): Promise<SettingsSaveOutcome> => saveGuard(async () => {
     const outcome = await executeSettingsCommand(
-      { userId: isAuthenticated ? userId : null, online: navigator.onLine, stage: offline.stageSettings, scheduleSync: offline.scheduleSync },
+      { userId: isAuthenticated ? userId : null, online: navigator.onLine, allowed: !userId || activeRole(userId) === 'owner', stage: offline.stageSettings, scheduleSync: offline.scheduleSync },
       settingsRef.current, command);
     // Side effects run after the awaited write, never inside a state setter.
     if (outcome.kind === 'saved') { settingsRef.current = outcome.settings; setCompanySettings(outcome.settings); }
@@ -375,7 +376,7 @@ const Workspace: React.FC = () => {
           onboardingHidden={onboardingHidden} onHideOnboarding={hideOnboarding}
           onNewQuote={() => openNewQuote()} onNewClient={() => navigate({ name: 'client-new' })}
           onOpenQuote={openQuote} onOpenClient={openClient}
-          onOpenProfile={() => navigate({ name: 'settings' })}
+          onOpenProfile={() => navigate({ name: 'settings', page: 'azienda' })}
           onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })} />;
       case 'clients':
       case 'quotes':
@@ -449,20 +450,18 @@ const Workspace: React.FC = () => {
           onUpdateQuote={handleUpdateQuote}
           onUpdateClient={updateClient}
           onOpenClient={() => navigate({ name: 'client', clientId: selectedClient.info.id }, { force: true })}
-          onCompleteProfile={() => navigate({ name: 'settings' }, { force: true })}
+          onCompleteProfile={() => navigate({ name: 'settings', page: 'azienda' }, { force: true })}
         />;
       case 'settings':
         return <SettingsScreen
           theme={theme}
           setTheme={setTheme}
-          backLabel={rootBackLabel}
-          onBack={() => back({ force: true, fallback: { name: 'home' } })}
+          page={route.page}
+          backLabel={route.page ? backLabel : rootBackLabel}
+          onBack={() => back({ fallback: { name: 'home' } })}
+          onOpen={navigate}
           settings={companySettings}
           onSaveSettings={handleSaveSettings}
-          onOpenModules={() => navigate({ name: 'modules' }, { force: true })}
-          onOpenTrash={() => navigate({ name: 'trash' }, { force: true })}
-          onOpenCatalog={() => navigate({ name: 'catalog' }, { force: true })}
-          onOpenYourData={() => navigate({ name: 'import-export' }, { force: true })}
         />;
       case 'modules':
         return <ModulesSettings

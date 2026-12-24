@@ -49,6 +49,7 @@ const cases: { name: string; query: string; prepare?: (page: Page) => Promise<vo
   { name: 'dialog-light', query: 'view=dialog' },
   { name: 'settings-dark', query: 'view=settings&theme=dark' },
   { name: 'settings-light', query: 'view=settings' },
+  { name: 'settings-company-light', query: 'view=settings&page=azienda' },
 ];
 
 for (const item of cases) {
