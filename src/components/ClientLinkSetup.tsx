@@ -22,7 +22,7 @@ export const ClientLinkSetup: React.FC<ClientLinkSetupProps> = ({ missing, compa
   // The agreement names the company: the profile comes first.
   const canAccept = isOwner && online && !!workspaceId && missing.profile.length === 0;
   return (
-    <InlineStatus tone="info" live="off" title="Per mandare il link al cliente">
+    <InlineStatus tone="info" live="off" title="Per mandare anche un link">
       <ul className="m-0 list-disc pl-5">
         {missing.profile.length > 0 && <li className="mb-2">
           Completa il profilo dell’impresa. Manca: {missing.profile.join(', ')}.
@@ -33,7 +33,7 @@ export const ClientLinkSetup: React.FC<ClientLinkSetupProps> = ({ missing, compa
           {canAccept && <div className="pt-1"><Button variant="outline" onClick={() => setReading(true)}>Leggi l’accordo</Button></div>}
           {isOwner && !online && ' Serve la connessione.'}
         </li>}
-        {missing.clientKind && <li className="mb-2">Scegli se il cliente è un privato o un’azienda.</li>}
+        {missing.clientKind && <li className="mb-2">Indica se il cliente è un privato o un’azienda.</li>}
       </ul>
       {reading && workspaceId && <React.Suspense fallback={null}>
         <AgreementDialog open onClose={() => setReading(false)} workspaceId={workspaceId} company={company}

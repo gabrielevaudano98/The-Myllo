@@ -10,7 +10,7 @@ const pdf = '/tests/visual/pdf.html';
 interface Case { name: string; url: string; opener: string; title: RegExp | string; role?: 'dialog' | 'alertdialog'; closeName?: string; escLog?: string }
 const cases: Case[] = [
   { name: 'eliminazione', url: local, opener: 'Apri eliminazione', title: 'Eliminare “Cucina”?', role: 'alertdialog', escLog: 'cancel' },
-  { name: 'modulo non confermato', url: local, opener: 'Apri modulo', title: 'Modifiche al modulo non confermate', role: 'alertdialog', escLog: 'continue' },
+  { name: 'modulo non confermato', url: local, opener: 'Apri modulo', title: 'Testo non confermato', role: 'alertdialog', escLog: 'continue' },
   { name: 'copia leggera', url: local, opener: 'Apri copia leggera', title: 'Copia leggera per email', closeName: 'Chiudi', escLog: 'cancel' },
   { name: 'nuovo preventivo', url: local, opener: 'Apri nuovo preventivo', title: /Nuovo preventivo/, closeName: 'Chiudi', escLog: 'close' },
   { name: 'lingua PDF', url: pdf, opener: 'Apri opzioni PDF', title: /.+/, closeName: 'Chiudi' },

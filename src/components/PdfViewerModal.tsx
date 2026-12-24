@@ -1,6 +1,6 @@
 import '../styles/pdf-dialogs.css';
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Download, Mail, Printer, Share2 } from 'lucide-react';
+import { AlertCircle, Download, Mail, Palette, Printer, Share2, SlidersHorizontal } from 'lucide-react';
 import { Button, Dialog, InlineStatus, Skeleton, TextField } from '../../components/ui';
 import { isValidEmail, normalizeEmail } from '../domain/deliveryChecks';
 
@@ -26,6 +26,14 @@ interface PdfViewerModalProps {
   /** Generation failed: shown with a retry action when `onRetry` is set. */
   generationError?: string;
   onRetry?: () => void;
+  /** Opened from the email channel: sending is the main action, downloading the second one. */
+  sendFirst?: boolean;
+  /** The PDF was saved or handed to another app: the caller may ask whether it was sent. */
+  onExported?: () => void;
+  /** «Opzioni PDF»: language, details and photos of this document. */
+  onChangeOptions?: () => void;
+  /** «Cambia aspetto»: look of the PDF, in Settings. Hidden until the caller provides the route. */
+  onChangeAppearance?: () => void;
 }
 
 type ShareNavigator = Navigator & { canShare?: (data: { files: File[] }) => boolean };
@@ -59,6 +67,10 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   loading = false,
   generationError,
   onRetry,
+  sendFirst = false,
+  onExported,
+  onChangeOptions,
+  onChangeAppearance,
 }) => {
   const [error, setError] = useState('');
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
@@ -144,7 +156,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
 
   const handleDownload = () => {
     if (!pdfDoc) return;
-    try { pdfDoc.save(fileName); setError(''); } catch { setError('Impossibile scaricare il PDF. Riprova.'); }
+    try { pdfDoc.save(fileName); setError(''); onExported?.(); } catch { setError('Impossibile scaricare il PDF. Riprova.'); }
   };
 
   // Opens the PDF in a new tab. A blocked popup (null) is reported, never silent.
@@ -164,6 +176,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
       const file = new File([blob], fileName, { type: 'application/pdf' });
       await (navigator as ShareNavigator).share({ files: [file], title: fileName.replace(/\.pdf$/i, '') } as ShareData);
       setNotice('');
+      onExported?.();
     } catch (cause) {
       // Closing the share sheet is a choice, not an error.
       if (!(cause instanceof DOMException && cause.name === 'AbortError')) setNotice('Non riesco ad aprire la condivisione. Usa Scarica PDF e allega il file.');
@@ -182,11 +195,11 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
     <Dialog open={isOpen} onClose={requestClose} title="Anteprima preventivo" description={description}
       size="wide" closeLabel="Chiudi anteprima" className={`pdf-preview-dialog${suspended ? ' is-suspended' : ''}`}>
       <div className="pdf-preview">
-        <div className="pdf-preview__actions" role="group" aria-label="Consegna preventivo">
-          <Button onClick={handleDownload} disabled={!ready} iconStart={<Download size={18} aria-hidden="true" />} className="pdf-preview__primary">
+        <div className="pdf-preview__actions" role="group" aria-label="Azioni sul PDF">
+          <Button variant={sendFirst && onSendEmail ? 'secondary' : 'primary'} onClick={handleDownload} disabled={!ready} iconStart={<Download size={18} aria-hidden="true" />} className="pdf-preview__primary">
             <span>Scarica PDF</span>
           </Button>
-          {onSendEmail && <Button variant="secondary" onClick={() => void onSendEmail()} loading={isSending}
+          {onSendEmail && <Button variant={sendFirst ? 'primary' : 'secondary'} onClick={() => void onSendEmail()} loading={isSending}
             aria-describedby="pdf-delivery-recipient" disabled={!ready || !clientEmail}
             iconStart={isSending ? undefined : <Mail size={18} aria-hidden="true" />}>
             <span>{isSending ? 'Invio…' : 'Invia email'}</span>
@@ -199,6 +212,10 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
             iconStart={<Printer size={18} aria-hidden="true" />}>
             <span>Stampa</span>
           </Button>
+          {onChangeOptions && <Button variant="ghost" onClick={onChangeOptions} disabled={!ready || isSending}
+            iconStart={<SlidersHorizontal size={18} aria-hidden="true" />}><span>Opzioni PDF</span></Button>}
+          {onChangeAppearance && <Button variant="ghost" onClick={onChangeAppearance} disabled={!ready || isSending}
+            iconStart={<Palette size={18} aria-hidden="true" />}><span>Cambia aspetto</span></Button>}
         </div>
         <p id="pdf-print-hint" className="sr-only">«Stampa» apre il PDF in una nuova scheda: poi usa Stampa del visualizzatore. Non avvia la stampa e non invia nulla.</p>
 
@@ -208,8 +225,8 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
               ? <Button ref={addEmailRef} variant="outline" onClick={() => { setAddingEmail(true); setEmailSaved(''); }}>Aggiungi email</Button>
               : undefined}>
             {clientEmail
-              ? (isSending ? 'Invio in corso…' : <>Destinatario · {clientEmail} (confermato). Nulla viene inviato finché non premi «Invia email».</>)
-              : 'Per inviare il PDF, aggiungi un indirizzo email nella scheda cliente.'}
+              ? (isSending ? 'Invio in corso…' : <>Destinatario: {clientEmail}. L’email parte quando premi «Invia email».</>)
+              : 'Per inviare il PDF, aggiungi un indirizzo email del cliente.'}
           </InlineStatus>}
           {emailSaved && <div ref={savedStatusRef} tabIndex={-1} className="pdf-preview__focus-target">
             <InlineStatus tone={navigator.onLine ? 'success' : 'offline'}>{emailSaved}</InlineStatus>
@@ -228,7 +245,7 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
           </form>}
           {onCompleteProfile && profileMissing.length > 0 && <InlineStatus tone="warning" live="off"
             action={<Button variant="outline" onClick={onCompleteProfile}>Completa profilo</Button>}>
-            Profilo aziendale incompleto: manca {profileMissing.join(', ')}. Il PDF esce senza questi dati.
+            Sul PDF mancano dati della tua impresa: {profileMissing.join(', ')}.
           </InlineStatus>}
           {qrNote && <p data-testid="pdf-qr-note" className="pdf-preview__meta">{qrNote}</p>}
           {generationError && <InlineStatus tone="danger" title="Il PDF non è stato creato"

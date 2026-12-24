@@ -253,12 +253,15 @@ export function useQuoteCommerce({ quote, client, company, userId, workspaceId, 
     }
   }, [linkAvailable, quote, client, company, newLink]);
 
-  const remindLater = useCallback((days: 3 | 7) => {
-    if (userId) void stageFollowUp(quote.id, followUpIn(days), userId).then(reload);
+  const remindOn = useCallback(async (on: string) => {
+    if (!userId) return;
+    await stageFollowUp(quote.id, on, userId);
+    await reload();
   }, [userId, quote.id, reload]);
+  const remindLater = useCallback((days: 3 | 7) => void remindOn(followUpIn(days)), [remindOn]);
 
   return {
     available: data !== null, followUpAvailable: !!data?.followUpAvailable, view, record, online, linkAvailable, linkSetup, agreementAccepted, revisions, revisionCount, loadRevisions, deliveries,
-    transition, finalize, linkActivation, markEmailSent, newLink, prepareEmail, remindLater, reload,
+    transition, finalize, linkActivation, markEmailSent, newLink, prepareEmail, remindLater, remindOn, reload,
   };
 }

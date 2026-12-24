@@ -6,7 +6,7 @@ import { money, quoteLabel } from '../domain/quote';
 import { displayDate, TYPE_LABELS } from '../domain/quoteArchive';
 import type { Quote } from '../../types';
 import { QuoteStatusChip } from './QuoteStatusChip';
-import type { QuoteStatusView } from '../domain/quoteLifecycle';
+import { statusView, type QuoteStatusView } from '../domain/quoteLifecycle';
 import '../styles/registry.css';
 
 /**
@@ -29,10 +29,12 @@ export interface ArchiveRowProps {
   openLabel?: string;
   menuLabel?: string;
   menuItems?: MenuItem[];
+  /** One direct action beside the menu (the phone button of a client). */
+  action?: React.ReactNode;
   data?: Record<`data-${string}`, string>;
 }
 
-export const ArchiveRow: React.FC<ArchiveRowProps> = ({ title, meta, detail, aside, asideMeta, leading, onOpen, openLabel, menuLabel, menuItems, data }) => {
+export const ArchiveRow: React.FC<ArchiveRowProps> = ({ title, meta, detail, aside, asideMeta, leading, onOpen, openLabel, menuLabel, menuItems, action, data }) => {
   const hasMenu = !!menuItems?.length && !!menuLabel;
   return (
     <li className="arch-row" {...data}>
@@ -50,6 +52,7 @@ export const ArchiveRow: React.FC<ArchiveRowProps> = ({ title, meta, detail, asi
         </span>}
         {!hasMenu && <ChevronRight aria-hidden="true" size={18} className="arch-row__chevron" />}
       </button>
+      {action}
       {hasMenu && <Menu label={menuLabel!} items={menuItems!} className="arch-row__menu" />}
     </li>
   );
@@ -95,6 +98,18 @@ export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(subscribe(query), () => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches, () => false);
 }
 
+/** Filter chips with counts: one tap, one filter. Empty ones are not shown (the chosen one stays). */
+export function FilterChips<T extends string>({ label, value, options, onChange }: {
+  label: string; value: T; options: { value: T; label: string; count: number }[]; onChange: (value: T) => void;
+}) {
+  const shown = options.filter((option, index) => index === 0 || option.count > 0 || option.value === value);
+  if (shown.length < 2) return null;
+  return <div role="group" aria-label={label} className="filter-chips archive__chips">
+    {shown.map(option => <button key={option.value} type="button" className="filter-chip" aria-pressed={value === option.value}
+      onClick={() => onChange(option.value)}>{option.label} <span className="filter-chip__count">{option.count}</span></button>)}
+  </div>;
+}
+
 export const quoteTitle = (q: Quote) => q.subject?.trim() || 'Preventivo ' + quoteLabel(q);
 
 export interface QuoteEntry { quote: Quote; clientId: string; clientName: string }
@@ -116,15 +131,20 @@ export const QuoteCollection: React.FC<{
   onDuplicate?: (entry: QuoteEntry) => void;
   /** Slot quote-status (read only). Drafts show no chip: the list stays as in 0.0.3 until something is sent. */
   statuses?: Map<string, QuoteStatusView> | null;
-}> = ({ entries, showClient, label, sortColumn, sortDirection = 'descending', onOpen, onOpenClient, onDelete, onDuplicate, statuses }) => {
+  /** The client sheet names drafts too (no record = draft). */
+  showDraft?: boolean;
+  /** «Segna l’esito», «Ricordami di richiamare»: first in the menu. */
+  extraItems?: (entry: QuoteEntry) => MenuItem[];
+}> = ({ entries, showClient, label, sortColumn, sortDirection = 'descending', onOpen, onOpenClient, onDelete, onDuplicate, statuses, showDraft, extraItems }) => {
   const chip = (q: Quote) => {
-    const view = statuses?.get(q.id);
-    return view && (view.status !== 'draft' || view.archived) ? <> <QuoteStatusChip view={view} size="sm" /></> : null;
+    const view = statuses?.get(q.id) ?? (showDraft && statuses ? statusView(null) : undefined);
+    return view && (showDraft || view.status !== 'draft' || view.archived) ? <> <QuoteStatusChip view={view} size="sm" /></> : null;
   };
   const wide = useMediaQuery('(min-width: 980px)');
   const items = (entry: QuoteEntry): MenuItem[] => [
-    ...(showClient && onOpenClient ? [{ id: 'client', label: 'Apri cliente', onSelect: () => onOpenClient(entry) }] : []),
+    ...(extraItems?.(entry) ?? []),
     ...(onDuplicate && !isQuoteShell(entry.quote) ? [{ id: 'duplicate', label: 'Duplica preventivo', onSelect: () => onDuplicate(entry) }] : []),
+    ...(showClient && onOpenClient ? [{ id: 'client', label: 'Apri cliente', onSelect: () => onOpenClient(entry) }] : []),
     ...(onDelete ? [{ id: 'delete', label: 'Elimina preventivo', tone: 'danger' as const, separated: true, onSelect: () => onDelete(entry) }] : []),
   ];
   const sortOf = (column: 'date' | 'client' | 'amount') => sortColumn === column ? sortDirection : undefined;

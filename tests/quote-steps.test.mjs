@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  blockingIssue, nextStep, resumeStep, parseStoredStep, previousStep, reviewLines, stepCopy, stepIssue, stepProgress, stepStorageKey, SUBJECT_REQUIRED,
+  blockingIssue, hasWork, nextStep, resumeStep, parseStoredStep, previousStep, QUOTE_STEPS, reviewLines, sendIssues, stepCopy, stepIssue, stepProgress, stepStorageKey, SUBJECT_REQUIRED,
 } from '../src/domain/quoteSteps.ts';
 import { totals } from '../src/domain/quote.ts';
 
@@ -12,54 +12,67 @@ const room = (id, price = 8, patch = {}) => ({
 });
 const quote = (patch = {}) => ({ id: 'q', type: 'GENERICA', date: '01/01/2026', rooms: [], workItems: [], totalCost: 0, discount: 0, ...patch });
 
-test('same four steps and labels for every quote type', () => {
+test('same three steps and labels for every quote type', () => {
   for (const type of ['INTERNI', 'ESTERNI', 'GENERICA']) {
-    assert.deepEqual([1, 2, 3, 4].map(step => stepCopy(step, type).label), ['Dati', 'Lavori', 'Condizioni', 'Riepilogo']);
+    assert.deepEqual(QUOTE_STEPS.map(step => stepCopy(step, type).label), ['Lavori', 'Prezzi e testi', 'Invia']);
   }
-  assert.equal(stepCopy(2, 'INTERNI').title, 'Ambienti e misure');
-  assert.equal(stepCopy(2, 'GENERICA').title, 'Voci di lavoro');
-  assert.equal(stepCopy(2, 'ESTERNI').enter, 'Prosegui ai lavori');
+  assert.equal(stepCopy(1, 'INTERNI').title, 'Stanze e misure');
+  assert.equal(stepCopy(1, 'GENERICA').title, 'Lavori da fare');
+  assert.equal(stepCopy(2, 'ESTERNI').enter, 'Prosegui ai prezzi');
 });
 
-test('forward moves validate every left step; backward moves never block', () => {
-  assert.deepEqual(stepIssue(1, { subject: '   ' }), { step: 1, field: 'quote-subject', message: SUBJECT_REQUIRED });
-  assert.equal(stepIssue(1, { subject: 'Tinteggiatura' }), null);
-  assert.equal(stepIssue(2, { subject: 'x', discountError: 'Sconto troppo alto' }).field, 'quote-discount');
-  assert.equal(stepIssue(3, {}), null);
-  // Jumping from 1 to 4 stops at the first failing step.
-  assert.equal(blockingIssue(1, 4, { subject: '', discountError: 'x' }).step, 1);
-  assert.equal(blockingIssue(1, 4, { subject: 'Ok', discountError: 'x' }).step, 2);
-  assert.equal(blockingIssue(1, 4, { subject: 'Ok', discountError: null }), null);
-  assert.equal(blockingIssue(4, 1, { subject: '', discountError: 'x' }), null);
-  assert.equal(nextStep(4), null);
+test('only a wrong discount stops a forward move; backward moves never block', () => {
+  assert.equal(stepIssue(1, { discountError: 'x' }), null);
+  assert.deepEqual(stepIssue(2, { discountError: 'Sconto troppo alto' }), { step: 2, field: 'quote-discount', message: 'Sconto troppo alto' });
+  assert.equal(stepIssue(3, { discountError: 'x' }), null);
+  assert.equal(blockingIssue(1, 2, { discountError: 'x' }), null);
+  // Jumping from 1 to 3 stops at the failing step.
+  assert.equal(blockingIssue(1, 3, { discountError: 'x' }).step, 2);
+  assert.equal(blockingIssue(1, 3, { discountError: null }), null);
+  assert.equal(blockingIssue(3, 1, { discountError: 'x' }), null);
+  assert.equal(nextStep(3), null);
   assert.equal(previousStep(1), null);
   assert.equal(nextStep(2), 3);
 });
 
-test('resume: only valid stored steps, key holds no document data', () => {
+test('resume: only valid stored steps, new key without document data, no work opens on Lavori', () => {
   assert.equal(parseStoredStep('3'), 3);
   assert.equal(parseStoredStep(null), 1);
-  assert.equal(parseStoredStep('7'), 1);
+  assert.equal(parseStoredStep('4'), 1);
   assert.equal(parseStoredStep('abc'), 1);
-  assert.equal(stepStorageKey('uuid-1'), 'myllo:quote-step:uuid-1');
-  assert.equal(resumeStep(4, { subject: 'Ok' }), 4);
-  assert.equal(resumeStep(4, { subject: '' }), 1);
-  assert.equal(resumeStep(3, { subject: 'Ok', discountError: 'x' }), 2);
-  assert.equal(resumeStep(1, { subject: '' }), 1);
+  // Not «myllo:quote-step:»: its values belong to the old four steps.
+  assert.equal(stepStorageKey('uuid-1'), 'myllo:quote-passo:uuid-1');
+  assert.equal(resumeStep(3, { hasWork: true }), 3);
+  assert.equal(resumeStep(3, { hasWork: false }), 1);
+  assert.equal(resumeStep(3, { hasWork: true, discountError: 'x' }), 2);
+  assert.equal(hasWork(quote()), false);
+  assert.equal(hasWork(quote({ workItems: [{ id: 'a' }] })), true);
+  assert.equal(hasWork(quote({ type: 'INTERNI', workItems: [{ id: 'a' }] })), false);
+  assert.equal(hasWork(quote({ type: 'INTERNI', rooms: [room('a')] })), true);
+});
+
+test('before sending: a missing title is the first error; the email is asked in its channel', () => {
+  const checks = {
+    errors: [{ id: 'empty', severity: 'error', target: 'items', message: 'Vuoto' }],
+    warnings: [{ id: 'mail', severity: 'warning', target: 'client-email', message: 'Email' }, { id: 'company', severity: 'warning', target: 'company', message: 'Impresa' }],
+  };
+  const missing = sendIssues(checks, '  ');
+  assert.deepEqual(missing.errors.map(issue => issue.id), ['subject', 'empty']);
+  assert.equal(missing.errors[0].message, SUBJECT_REQUIRED);
+  assert.deepEqual(missing.warnings.map(issue => issue.id), ['company']);
+  assert.deepEqual(sendIssues({ errors: [], warnings: [] }, 'Facciata'), { errors: [], warnings: [] });
+  assert.equal(checks.errors.length, 1, 'the checks are not changed');
 });
 
 test('progress summaries per type', () => {
-  const generic = stepProgress(quote({ subject: 'Ripristino', workItems: [{ id: 'a', name: 'A', price: 10, qty: 2, billing: 'fixed' }], customModules: [{ id: 'm', title: 'G', content: '' }] }));
-  assert.deepEqual(generic[1], { done: true, summary: 'Ripristino' });
-  assert.deepEqual(generic[2], { done: true, summary: '1 voce' });
-  assert.deepEqual(generic[3], { done: true, summary: '1 modulo' });
+  const generic = stepProgress(quote({ workItems: [{ id: 'a', name: 'A', price: 10, qty: 2, billing: 'fixed' }], customModules: [{ id: 'm', title: 'G', content: '' }], notes: 'Chiavi' }));
+  assert.deepEqual(generic[1], { done: true, summary: '1 lavorazione' });
+  assert.deepEqual(generic[2], { done: true, summary: '1 testo pronto e note' });
   const empty = stepProgress(quote({ type: 'INTERNI' }));
-  assert.equal(empty[1].done, false);
-  assert.equal(empty[2].summary, 'Nessun ambiente');
-  assert.equal(empty[3].summary, 'Facoltative');
+  assert.deepEqual(empty[1], { done: false, summary: 'Nessuna stanza' });
+  assert.deepEqual(empty[2], { done: false, summary: 'Facoltativi' });
   const incomplete = stepProgress(quote({ type: 'INTERNI', rooms: [room('a'), room('b', Number.NaN)] }));
-  assert.equal(incomplete[2].done, false);
-  assert.equal(incomplete[2].summary, '2 ambienti');
+  assert.deepEqual(incomplete[1], { done: false, summary: '2 stanze' });
 });
 
 test('review lines add up to the shared domain subtotal', () => {
@@ -68,7 +81,7 @@ test('review lines add up to the shared domain subtotal', () => {
     { id: 'b', name: '', price: 40, billing: 'fixed' },
   ] });
   const lines = reviewLines(generic);
-  assert.equal(lines[1].name, 'Voce senza descrizione');
+  assert.equal(lines[1].name, 'Lavorazione senza descrizione');
   assert.equal(lines.reduce((sum, line) => sum + line.amountCents, 0) / 100, totals(generic).subtotal);
   const rooms = quote({ type: 'INTERNI', rooms: [room('a'), room('b', 10)] });
   const roomLines = reviewLines(rooms);

@@ -13,8 +13,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 
 async function openNewRoom(page: Page) {
   await page.goto('/tests/visual/quote.html?rooms=1');
-  await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
-  await page.getByRole('button', { name: 'Aggiungi ambiente' }).click();
+  await page.getByRole('button', { name: 'Aggiungi stanza' }).click();
   await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toBeVisible();
 }
 const field = (page: Page, name: RegExp) => page.getByRole('textbox', { name });
@@ -36,6 +35,7 @@ test('measures recalculate live with the formula, openings are deducted from the
   await expect(calc(page).getByRole('status')).toContainText('56,28 m²');
 
   await page.getByRole('button', { name: 'Aggiungi finestra' }).click();
+  await page.getByRole('button', { name: 'Misure particolari' }).click();
   await field(page, /^Quante Finestra 1/).fill('2');
   await expect(calc(page)).toContainText('−3,36 m²');
   await expect(calc(page).getByRole('status')).toContainText('52,92 m²');
@@ -91,8 +91,7 @@ const routed = '/tests/visual/quote.html?rooms=1&router=1#/preventivi/fixture-qu
 const mainNav = (page: Page) => page.getByRole('navigation', { name: 'Navigazione principale' });
 async function openRoutedRoom(page: Page) {
   await page.goto(routed);
-  await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
-  await page.getByRole('button', { name: 'Aggiungi ambiente' }).click();
+  await page.getByRole('button', { name: 'Aggiungi stanza' }).click();
   await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toBeVisible();
   await expect(page).toHaveURL(/#\/preventivi\/fixture-quote\/stanze\/nuova$/);
 }
@@ -107,7 +106,7 @@ test('duplicating a room closes the form once: the quote editor stays open with 
   await page.getByRole('dialog', { name: 'Duplicare la stanza?' }).getByRole('button', { name: 'Duplica stanza' }).click();
   await expect(page.getByTestId('stored-rooms')).toContainText('"Soggiorno","Cucina","Cucina 2"');
   await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toBeHidden();
-  await expect(page.getByRole('heading', { level: 1, name: 'Preventivo 42' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
   await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
   const editor = page.locator('.quote-editor');
   await expect(editor.getByText('Cucina', { exact: true })).toBeVisible();
@@ -115,7 +114,7 @@ test('duplicating a room closes the form once: the quote editor stays open with 
   // Still the editor after a moment: no second Back queued behind the first.
   await page.waitForTimeout(300);
   await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Preventivo 42' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
 });
 
 test('leaving a room with unsaved measures asks first', async ({ page }) => {
@@ -133,7 +132,7 @@ test('leaving a room with unsaved measures asks first', async ({ page }) => {
   await page.goBack();
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: 'Esci senza salvare' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Preventivo 42' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
   await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
 });
 
@@ -147,12 +146,12 @@ test('an unchanged room form leaves without asking', async ({ page }) => {
 test('a room URL the quote cannot show opens the quote instead of a blank or new-room screen', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?rooms=1&router=1#/preventivi/fixture-quote/stanze/non-esiste');
   await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Preventivo 42' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toHaveCount(0);
 
   await page.goto('/tests/visual/quote.html?rows=1&router=1#/preventivi/fixture-quote/stanze/nuova');
   await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Preventivo 42' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
 
   // An existing room id still opens that room.
   await page.goto('/tests/visual/quote.html?rooms=1&router=1#/preventivi/fixture-quote/stanze/room-1');
@@ -166,8 +165,7 @@ test('signed in, editing a room keeps the form open and its draft can be resumed
   page.on('pageerror', error => errors.push(error.message));
   const openRoom = async () => {
     await page.goto('/tests/visual/quote.html?rooms=1&account=1');
-    await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
-    await page.getByRole('button', { name: 'Aggiungi ambiente' }).click();
+    await page.getByRole('button', { name: 'Aggiungi stanza' }).click();
     await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toBeVisible();
   };
   await openRoom();
@@ -198,8 +196,7 @@ test('signed in, editing a room keeps the form open and its draft can be resumed
 test('a draft without all its measures resumes in measured mode with what was typed', async ({ page }) => {
   const openRoom = async () => {
     await page.goto('/tests/visual/quote.html?rooms=1&account=1');
-    await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
-    await page.getByRole('button', { name: 'Aggiungi ambiente' }).click();
+    await page.getByRole('button', { name: 'Aggiungi stanza' }).click();
   };
   await openRoom();
   await page.getByRole('button', { name: 'Seleziona stanza Salotto' }).click();
@@ -208,8 +205,60 @@ test('a draft without all its measures resumes in measured mode with what was ty
   await page.getByRole('button', { name: 'Chiudi', exact: true }).click();
   await openRoom();
   await page.getByRole('region', { name: 'Bozza stanza' }).getByRole('button', { name: 'Riprendi' }).click();
-  await expect(page.getByRole('radio', { name: 'Misure stanza' })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Ho già i m²' })).toBeVisible();
   await expect(field(page, /^Lunghezza/)).toHaveValue('');
   await expect(field(page, /^Larghezza in metri/).first()).toHaveValue('3,5');
+  await page.getByRole('button', { name: 'Misure particolari' }).click();
   await expect(page.getByRole('button', { name: 'Rimuovi finestra 1' })).toBeVisible();
+});
+
+test('«Salva e aggiungi un’altra» stores the room and starts an empty one with height, paint and rate', async ({ page }) => {
+  await page.goto('/tests/visual/quote.html?rooms=1&account=1&router=1#/preventivi/fixture-quote/stanze/nuova');
+  const name = page.getByRole('textbox', { name: 'Nome stanza' });
+  const next = page.getByRole('button', { name: 'Salva e aggiungi un’altra' });
+  const paint = page.getByRole('group', { name: 'Pittura e prezzo' });
+  await page.getByRole('button', { name: 'Seleziona stanza Cucina' }).click();
+  await field(page, /^Lunghezza/).fill('4');
+  await field(page, /^Larghezza in metri/).first().fill('3');
+  await field(page, /^Altezza in metri/).fill('3,1');
+  await paint.getByRole('textbox', { name: /^Prezzo/ }).fill('11');
+  const product = await paint.getByLabel('Pittura').locator('option').nth(1).getAttribute('value');
+  await paint.getByLabel('Pittura').selectOption(product!);
+  await paint.getByRole('textbox', { name: /^Prezzo/ }).fill('11');
+  await next.click();
+
+  // The form stays open on the same route, empty, and nothing is offered as a draft.
+  await expect(page.getByTestId('stored-rooms')).toContainText('"Soggiorno","Cucina"');
+  await expect(page).toHaveURL(/stanze\/nuova$/);
+  await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toBeFocused();
+  await expect(name).toHaveValue('');
+  await expect(field(page, /^Lunghezza/)).toHaveValue('');
+  await expect(field(page, /^Altezza in metri/)).toHaveValue('3,1');
+  await expect(paint.getByRole('textbox', { name: /^Prezzo/ })).toHaveValue('11');
+  await expect(paint.getByLabel('Pittura')).toHaveValue(product!);
+  await expect(page.getByRole('region', { name: 'Bozza stanza' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Seleziona stanza Bagno' }).click();
+  await field(page, /^Lunghezza/).fill('2');
+  await field(page, /^Larghezza in metri/).first().fill('2');
+  await page.getByRole('button', { name: 'Salva stanza' }).click();
+  // Both rooms are kept, once each: a reused id would have replaced the first.
+  await expect(page.getByTestId('stored-rooms')).toContainText('"rooms":["Soggiorno","Cucina","Bagno"]');
+  await expect(page.getByTestId('stored-rooms')).toContainText('"writes":2');
+  await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
+});
+
+test('an existing room has no «Salva e aggiungi un’altra»', async ({ page }) => {
+  await page.goto('/tests/visual/quote.html?rooms=1&router=1#/preventivi/fixture-quote/stanze/room-1');
+  await expect(page.getByRole('heading', { name: 'Modifica stanza' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Salva e aggiungi un’altra' })).toHaveCount(0);
+});
+
+test('at 320 px the three measures sit side by side without horizontal scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await openNewRoom(page);
+  const boxes = await Promise.all([/^Lunghezza/, /^Larghezza in metri/, /^Altezza in metri/].map(label => field(page, label).first().boundingBox()));
+  expect(new Set(boxes.map(box => Math.round(box!.y))).size).toBe(1);
+  for (const box of boxes) expect(box!.width).toBeGreaterThanOrEqual(70);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

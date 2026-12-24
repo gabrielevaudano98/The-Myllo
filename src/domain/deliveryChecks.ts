@@ -46,7 +46,7 @@ export function deliveryChecks({ quote, client, company, discountTextError }: De
   if (!hasWork(quote)) {
     errors.push({
       id: 'empty', severity: 'error', target: 'works',
-      message: quote.type === QuoteType.INTERNI ? 'Il preventivo non contiene ambienti.' : 'Il preventivo non contiene lavorazioni.',
+      message: quote.type === QuoteType.INTERNI ? 'Il preventivo è vuoto: aggiungi almeno una stanza.' : 'Il preventivo è vuoto: aggiungi almeno una lavorazione.',
     });
   }
   if (quote.type === QuoteType.INTERNI) {
@@ -63,15 +63,15 @@ export function deliveryChecks({ quote, client, company, discountTextError }: De
   const email = normalizeEmail(client.email);
   if (!email) {
     warnings.push({ id: 'client-email', severity: 'warning', target: 'client-email',
-      message: 'Il cliente non ha un’email: puoi salvare e scaricare il PDF, ma non inviarlo.' });
+      message: 'Il cliente non ha un’email: aggiungila per inviare il PDF da Myllo.' });
   } else if (!isValidEmail(email)) {
     warnings.push({ id: 'client-email', severity: 'warning', target: 'client-email',
-      message: `L’indirizzo email del cliente non sembra valido (${email}): correggilo per poter inviare il PDF.` });
+      message: `L’email del cliente non sembra valida (${email}): correggila per inviare il PDF da Myllo.` });
   }
   const profile = missingCompanyProfile({ ...company });
   if (profile.length) {
     warnings.push({ id: 'company-profile', severity: 'warning', target: 'company-profile',
-      message: `Profilo aziendale incompleto (${profile.join(', ')}): il PDF avrà contatti mancanti.` });
+      message: `Sul PDF mancano dati della tua impresa: ${profile.join(', ')}.` });
   }
 
   const canDownload = errors.length === 0;

@@ -1,8 +1,9 @@
 import { getPreference, setPreference } from '../services/preferences.ts';
 import { matchKey } from './quote.ts';
 
-export type SortOption = 'newest' | 'oldest' | 'alphabetical' | 'alphabetical_reverse';
-export const SORT_OPTIONS: readonly SortOption[] = ['newest', 'oldest', 'alphabetical', 'alphabetical_reverse'];
+/** 'follow' = «Da seguire prima»: needs the commercial state, applied by clientPipeline on top of 'newest'. */
+export type SortOption = 'newest' | 'oldest' | 'alphabetical' | 'alphabetical_reverse' | 'follow';
+export const SORT_OPTIONS: readonly SortOption[] = ['newest', 'oldest', 'alphabetical', 'alphabetical_reverse', 'follow'];
 export const DEFAULT_SORT: SortOption = 'newest';
 
 type SortableClient = { info: { id: string; name: string; createdAt?: string } };
@@ -26,6 +27,7 @@ export function compareClients(option: SortOption, a: SortableClient, b: Sortabl
   const byDate = stamp(a) - stamp(b);
   const byId = cmp(a.info.id, b.info.id);
   switch (option) {
+    case 'follow':
     case 'newest': return -byDate || byName || byId;
     case 'oldest': return byDate || byName || byId;
     case 'alphabetical': return byName || byDate || byId;

@@ -53,8 +53,8 @@ const ClientLinkPanel: React.FC<ClientLinkPanelProps> = ({ quoteId, userId, last
   const hasCurrentLink = summary.link.kind === 'active' || summary.link.kind === 'revoked' || summary.link.kind === 'expired';
 
   return (
-    <section aria-labelledby="client-link-title" className="grid gap-2 border-t border-line pt-2 text-sm text-ink">
-      <h3 id="client-link-title" className="m-0 text-sm font-semibold">Link per il cliente</h3>
+    <section aria-labelledby="client-link-title" className="grid gap-2 text-sm text-ink">
+      <h3 id="client-link-title" className="m-0 text-base font-semibold">Link per il cliente</h3>
       {summary.link.kind !== 'none' && <p className="m-0">{stateLine(summary.link)}</p>}
       {/* The read-only page records no openings: only what older links had already recorded is shown. */}
       {hasCurrentLink && summary.firstOpenedAt && <p className="m-0 text-ink-muted">

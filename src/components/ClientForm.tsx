@@ -13,6 +13,8 @@ interface ClientFormProps {
   initialData?: ClientInfo;
   existingClients?: readonly ClientInfo[];
   onSave: (info: ClientInfo) => void | Promise<void>;
+  /** Creation only: saves and goes straight to the new-quote sheet for this client. */
+  onSaveAndQuote?: (info: ClientInfo) => void | Promise<void>;
   onCancel: () => void;
   /** Opens a possible duplicate. Offered only when provided; unsaved changes are confirmed first. */
   onOpenExisting?: (client: ClientInfo) => void;
@@ -47,7 +49,7 @@ const REASON_COPY: Record<DuplicateReason, string> = {
 };
 const joinReasons = (reasons: DuplicateReason[]) => reasons.map(reason => REASON_COPY[reason]).join(' e ');
 
-export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingClients = [], onSave, onCancel, onOpenExisting }) => {
+export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingClients = [], onSave, onSaveAndQuote, onCancel, onOpenExisting }) => {
   const isEditing = !!initialData;
   const [initialFields, setInitialFields] = useState(() => readFields(initialData));
   const [info, setInfo] = useState(() => readFields(initialData));
@@ -121,8 +123,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
     if (!dirty) action(); else setPendingLeave(() => action);
   };
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const save = async (persist: ClientFormProps['onSave']) => {
     if (submitting.current) return;
     setSubmitted(true);
     if (Object.keys(errors).length) {
@@ -142,7 +143,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
       email: info.email.trim(),
     };
     try {
-      await onSave(clientData);
+      await persist(clientData);
       setInitialFields(info);
       // An older copy left aside must not come back over what was just saved for this customer.
       if (initialData?.id) void discardRecovery();
@@ -152,6 +153,11 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
       submitting.current = false;
       setIsSaving(false);
     }
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    void save(onSave);
   };
 
   const focusField = (field: ValidatedField) => (event: React.MouseEvent) => {
@@ -164,16 +170,13 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
   const duplicates = findCustomerDuplicates(existingClients, info, [initialData?.id, identity.current?.id]);
   const unknownLanguage = !LANG_OPTIONS.some(option => option.value === info.pdfLanguage);
   const filled = DETAIL_FIELDS.filter(key => info[key].trim()).length + (info.pdfLanguage !== 'it' ? 1 : 0);
-  const detailsSummary = filled
-    ? `${filled} ${filled === 1 ? 'dato inserito' : 'dati inseriti'}`
-    : 'Indirizzo, partita IVA, lingua del preventivo';
   const shownDuplicates = duplicates.slice(0, 3);
 
   return <div className="customer-form">
     <header className="customer-form__header">
       <div>
         <h1>{isEditing ? 'Modifica cliente' : 'Nuovo cliente'}</h1>
-        <p>{isEditing ? 'Aggiorna i dati da usare nei preventivi.' : 'Basta un nome. Il resto puoi aggiungerlo dopo.'}</p>
+        {!isEditing && <p>Basta il nome.</p>}
       </div>
       <IconButton label="Chiudi" variant="outline" icon={<X size={20} />}
         onClick={() => leave(onCancel)} disabled={isSaving} />
@@ -196,7 +199,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
 
         {recovered && dirty && <InlineStatus tone="info">Abbiamo recuperato quello che stavi scrivendo.</InlineStatus>}
 
-        <SegmentedControl label="Tipo di cliente" options={[
+        <SegmentedControl label="Tipo di cliente" hideLabel className="customer-form__kind" options={[
           { value: 'person', label: 'Persona', icon: <User size={18} /> },
           { value: 'company', label: 'Azienda', icon: <Building2 size={18} /> },
         ]} value={kind} onChange={setKind} />
@@ -235,8 +238,8 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
             <button type="button" className="customer-form__disclosure" aria-expanded={detailsOpen}
               aria-controls={detailsId} onClick={() => setDetailsOpen(open => !open)}>
               <span className="customer-form__disclosure-copy">
-                <span className="customer-form__disclosure-title">Indirizzo e dati fiscali (facoltativi)</span>
-                <span className="customer-form__meta">{detailsSummary}</span>
+                <span className="customer-form__disclosure-title">{filled ? 'Indirizzo e dati fiscali' : 'Aggiungi indirizzo e dati fiscali'}</span>
+                {filled > 0 && <span className="customer-form__meta">{filled} {filled === 1 ? 'dato inserito' : 'dati inseriti'}</span>}
               </span>
               <ChevronDown size={20} aria-hidden="true" />
             </button>
@@ -250,12 +253,12 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
               <TextField id={fieldId('province')} label="Provincia / Regione" {...bind('province')}
                 autoComplete="address-level1" autoCapitalize="words" />
             </div>
-            <TextField id={fieldId('taxId')} label={isCompany ? 'Partita IVA o identificativo fiscale' : 'Codice fiscale o identificativo fiscale'}
+            <TextField id={fieldId('taxId')} label={isCompany ? 'Partita IVA' : 'Codice fiscale'}
               {...bind('taxId')} autoComplete="off" autoCapitalize="characters" spellCheck={false}
-              hint="Serve solo se il cliente vuole la fattura" />
+              hint="Per la fattura. Va bene anche un identificativo estero." />
             <Select id="client-language" label="Lingua del preventivo" value={info.pdfLanguage}
               onChange={event => handleChange('pdfLanguage', event.target.value)}
-              hint="Sarà la lingua iniziale dei prossimi preventivi del cliente"
+              hint="Vale per i prossimi preventivi di questo cliente"
               options={[...(unknownLanguage ? [{ value: info.pdfLanguage, label: info.pdfLanguage }] : []), ...LANG_OPTIONS]} />
           </div>
         </section>
@@ -267,7 +270,9 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
         {saveError && <InlineStatus tone="danger" className="customer-form__save-error">{saveError}</InlineStatus>}
         <div className="customer-form__actions">
           {dirty && !isSaving && <span className="customer-form__dirty">Modifiche non salvate</span>}
-          <Button variant="ghost" onClick={() => leave(onCancel)} disabled={isSaving}>Annulla</Button>
+          {onSaveAndQuote && !isEditing && <Button variant="outline" size="lg" className="customer-form__quote" disabled={isSaving}
+            onClick={() => void save(onSaveAndQuote)}>Salva e fai il preventivo</Button>}
+          <Button variant="ghost" className="customer-form__cancel" onClick={() => leave(onCancel)} disabled={isSaving}>Annulla</Button>
           <Button type="submit" size="lg" loading={isSaving}>
             {isSaving ? 'Salvataggio…' : isEditing ? 'Salva modifiche' : 'Salva cliente'}
           </Button>

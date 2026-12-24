@@ -418,24 +418,24 @@ test('QuoteRevisions: never an empty title; rows in trade words; offline and err
     { id: 'r1', revisionNo: 1, sentAt: '2026-12-01T09:00:00Z', channel: 'pdf', printedRef: 'A1B2C3', numberPending: true, netCents: 200000, grossCents: null, vatLabel: 'IVA esclusa', hasStoredPdf: false },
   ];
   const closed = html(ui.QuoteRevisions, { revisions: items, showAuthor: false, onOpenPdf: () => {}, now });
-  assert.match(closed, /Revisioni \(2\)/);
+  assert.match(closed, /Versioni inviate \(2\)/);
   assert.match(closed, /aria-expanded="false"/);
   const open = html(ui.QuoteRevisions, { revisions: items, showAuthor: true, onOpenPdf: () => {}, defaultOpen: true, now });
-  assert.match(open, /rev\. 2/);
+  assert.match(open, /Versione 2/);
   assert.match(open, /Inviata il 12 dic · WhatsApp/);
   assert.match(open, /2\.540,00\s€ IVA esclusa/);
   assert.match(open, /inviata senza numero \(offline\)/);
   assert.match(open, /da Laura/);
   assert.match(open, /Apri PDF/);
-  assert.doesNotMatch(open, /snapshot|versione|draft/i);
+  assert.doesNotMatch(open, /snapshot|revisione|rev\.|draft/i);
   assert.match(html(ui.QuoteRevisions, { revisions: 'offline', showAuthor: false, onOpenPdf: () => {}, count: 2, defaultOpen: true }), /quando torni online/);
   assert.match(html(ui.QuoteRevisions, { revisions: 'error', showAuthor: false, onOpenPdf: () => {}, onRetry: () => {}, count: 1, defaultOpen: true }), /Riprova/);
-  assert.match(html(ui.QuoteRevisions, { revisions: null, count: 3, showAuthor: false, onOpenPdf: () => {} }), /Revisioni \(3\)/);
+  assert.match(html(ui.QuoteRevisions, { revisions: null, count: 3, showAuthor: false, onOpenPdf: () => {} }), /Versioni inviate \(3\)/);
 
   assert.equal(html(ui.RevisionEditNotice, { view: null }), '');
   assert.equal(html(ui.RevisionEditNotice, { view: { status: 'sent', unsentChanges: false } }), '');
   assert.match(html(ui.RevisionEditNotice, { view: { status: 'sent', sentAt: '2026-12-12T09:00:00Z', lastSentRevisionNo: 1, unsentChanges: true }, now }),
-    /inviato il 12 dic\. Le modifiche creano la revisione 2; il cliente ha ancora la revisione 1 finché non invii di nuovo\./);
+    /Già inviato il 12 dic\. Il cliente ha ancora la versione 1: per fargli avere le modifiche invia di nuovo\./);
   assert.match(html(ui.RevisionEditNotice, { view: { status: 'accepted', lastSentRevisionNo: 1, unsentChanges: true } }),
-    /Il cliente ha accettato la rev\. 1: le modifiche in corso non sono state accettate\./);
+    /Il cliente ha accettato la versione 1\. Le modifiche che fai adesso sono da mandargli di nuovo\./);
 });

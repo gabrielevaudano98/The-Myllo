@@ -14,10 +14,14 @@ const withoutEmptyOpenings = ({ openings, ...rest }: Dimensions): Dimensions =>
 
 const COMMON_PAINT = paintDefault();
 
+export interface RoomCarry { height: number; paintType: string; price: number }
+
 export const useRoomFormLogic = (
   initialData: CalculatedRoom | undefined,
   /** Paint and rate of a new room, from «I miei prezzi»; the common ones without a price list. */
   startPaint: { type: string; price: number } = COMMON_PAINT,
+  /** «Salva e aggiungi un'altra»: ceiling height, paint and rate of the room just saved. */
+  carry?: RoomCarry,
 ) => {
   const isEditing = !!initialData;
   const initialIsPreset = initialData ? ROOM_PRESETS.includes(initialData.name) : true;
@@ -40,7 +44,7 @@ export const useRoomFormLogic = (
   const [dims, setDims] = useState<Dimensions>(
     initialData && savedAuto
       ? (initialData.dimensions as Dimensions)
-      : { length: NaN, width: NaN, height: initialData?.dimensions?.height || DEFAULT_HEIGHT }
+      : { length: NaN, width: NaN, height: initialData?.dimensions?.height || carry?.height || DEFAULT_HEIGHT }
   );
 
   const [manualWalls, setManualWalls] = useState<number>(initialData ? initialData.areaWalls : 0);
@@ -52,7 +56,7 @@ export const useRoomFormLogic = (
   // Paint State Setup
   const initialWallPaint = initialData
     ? { ...parsePaintState(initialData.paintType), price: initialData.paintCostPerSqm }
-    : { ...startPaint, customColor: '' };
+    : { ...(carry ? { type: carry.paintType, price: carry.price } : startPaint), customColor: '' };
 
   // #90: keep the saved ceiling product and rate (explicit zero included). Without a saved
   // rate the ceiling inherits the wall rate; no catalogue product is applied automatically.
@@ -70,7 +74,7 @@ export const useRoomFormLogic = (
 
   // A new room starts with the painting row at the default paint rate: the most common work.
   const [selectedExtras, setSelectedExtras] = useState<ExtraItem[]>(() => withWorkKinds(initialData?.extras ?? [
-    { id: Math.random().toString(36).slice(2, 11), name: PAINTING_NAME, kind: 'painting', price: startPaint.price, type: 'per_sqm', appliedSurface: 'all', quantity: 1, manualArea: 0 },
+    { id: Math.random().toString(36).slice(2, 11), name: PAINTING_NAME, kind: 'painting', price: initialWallPaint.price, type: 'per_sqm', appliedSurface: 'all', quantity: 1, manualArea: 0 },
   ]));
   const [internalNotes, setInternalNotes] = useState(initialData?.internalNotes || '');
   const [clientNotes, setClientNotes] = useState(initialData?.clientNotes || '');
@@ -87,7 +91,8 @@ export const useRoomFormLogic = (
   const started = useRef(startPaint);
   useEffect(() => {
     const from = started.current;
-    if (initialData || (from.type === startPaint.type && from.price === startPaint.price)) return;
+    // Values carried from the previous room are the user's, not a starting suggestion.
+    if (initialData || carry || (from.type === startPaint.type && from.price === startPaint.price)) return;
     started.current = startPaint;
     if (paintType !== from.type || basePrice !== from.price) return;
     setPaintType(startPaint.type);
