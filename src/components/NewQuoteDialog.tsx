@@ -78,6 +78,9 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
   const [ownTitle, setOwnTitle] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
+  // On a short screen the message is below the fold, next to a button that seems to do nothing.
+  const failureRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (failure) failureRef.current?.scrollIntoView({ block: 'nearest' }); }, [failure]);
   const [clientError, setClientError] = useState('');
   const [phoneError, setPhoneError] = useState('');
   // «Da modello» (#54): only once the impresa has saved a template.
@@ -220,7 +223,7 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
           <Button variant="ghost" className="new-quote__template" iconStart={<LayoutTemplate aria-hidden="true" size={18} />}
             onClick={() => setPickingTemplate(true)}>Da modello</Button>
         ))}
-        {failure && <InlineStatus tone="danger">{failure}</InlineStatus>}
+        {failure && <div ref={failureRef}><InlineStatus tone="danger">{failure}</InlineStatus></div>}
       </form>
     </Dialog>
   );

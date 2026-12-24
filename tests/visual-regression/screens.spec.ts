@@ -44,7 +44,7 @@ const cases: { name: string; query: string; prepare?: (page: Page) => Promise<vo
     await dialog.getByRole('option', { name: /come nuovo cliente/ }).click();
     await dialog.getByRole('textbox', { name: 'Titolo del preventivo' }).fill('Restauro completo di pareti, soffitti e serramenti');
     await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
-    await expect(dialog.getByText(/Non riesco a creare il preventivo/)).toBeVisible();
+    await expect(dialog.getByText(/Non riesco a creare il preventivo/)).toBeInViewport({ ratio: 1 });
   } },
   { name: 'dialog-light', query: 'view=dialog' },
   { name: 'settings-dark', query: 'view=settings&theme=dark' },
