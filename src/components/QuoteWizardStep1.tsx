@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { Trash2, Pencil, Check, X, Plus, Copy, ArrowUp, ArrowDown } from 'lucide-react';
 import { Button, Card, IconButton, InlineStatus, TextField } from '../../components/ui';
 import { QuoteModuleInstance, CustomModule, Quote } from '../../types';
+import { useRole } from '../hooks/useRole';
 import { canMoveInstance, duplicateInstance, moveInstance, planTemplateToggle, removeInstance as withoutInstance, templateInstances, toggleTemplate as toggledTemplate, type MoveDirection } from '../domain/modules';
 import { canConfirmDraft, initialModuleEditor, isDraftDirty, moduleEditorReducer, type ModuleDraft, type ModuleEditorAction, type ModuleEditorState } from '../domain/moduleEditor';
 import { RichTextEditor } from './RichTextEditor';
@@ -29,6 +30,7 @@ interface Props {
 const createModuleId = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2, 11);
 
 const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, templates, resumeDraft, onChange, onEditingChange }, ref) => {
+  const { role } = useRole();
   const [editor, setEditor] = useState<ModuleEditorState>(() => {
     const initial = initialModuleEditor(quote.customModules || []);
     return resumeDraft ? moduleEditorReducer(initial, { type: 'resume', draft: resumeDraft }) : initial;
@@ -199,7 +201,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
             ))}
           </ol>
         )}
-        {templates.length === 0 ? <p className="quote-muted">Non hai testi salvati per questo tipo di lavoro. Puoi crearli in Impostazioni.</p> : (
+        {templates.length === 0 ? <p className="quote-muted">Non hai testi salvati per questo tipo di lavoro. {role === 'member' ? 'Li prepara il Titolare in Impostazioni.' : 'Puoi crearli in Impostazioni, alla voce «Testi pronti».'}</p> : (
           <ul className="quote-template-list">
             {templates.map(t => {
               const copies = templateInstances(selected, t.id).length;
