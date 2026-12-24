@@ -101,7 +101,8 @@ function Fixture() {
         onSaveRoom={(updated, options) => { setQuote(updated); if (options?.close !== false) setEditing(null); return true; }} rememberStep={false}
         onUpdateQuote={async updated => { setQuote(updated); return true; }} />
     </main>
-    <Toaster />
+    {/* Same place as in index.tsx: at the top it would cover the quote header. */}
+    <Toaster position="bottom-center" containerStyle={{ bottom: 'calc(16px + var(--app-toast-bottom, env(safe-area-inset-bottom, 0px)))' }} />
   </div>;
 }
 
