@@ -154,13 +154,21 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
         const isCurrent = () => mounted && navigator.onLine && version === revision.current &&
           (initial || (epoch === suspensionEpoch && document.visibilityState === 'visible' && gate.allowed && gate === refreshGate.current));
         if (!isCurrent()) return null;
+        // #58 C2: once the session is verified, the schema probe and the company settings go out
+        // together with the archive read. Settings are applied after the archive, as before: the
+        // revision is taken before the read, so a local edit meanwhile still wins.
+        const indexProbe = quoteIndexAvailable(userId);
+        indexProbe.catch(() => undefined);
+        const settingsRevision = offline.getSettingsRevision();
+        const settingsRead = remoteDb.getCompanySettings(userId);
+        settingsRead.catch(() => undefined);
         let token = await offline.getSnapshotToken(userId);
         if (token === null || !isCurrent()) return null;
         // Every page must be read and the end of each list proven (#110).
         // A failed or missing page throws here: the local archive is kept.
         // #58a: with migration 0010 the lists come from the index; the device
         // state says which stored documents are still current.
-        const local = await quoteIndexAvailable(userId)
+        const local = await indexProbe.catch(() => quoteIndexAvailable(userId))
           ? await readLocalArchiveState(userId, await offline.getAllClientsWithQuotes(userId))
           : undefined;
         if (!isCurrent()) return null;
@@ -180,8 +188,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
         // Also ensure company settings persisted. Recheck the screen and
         // settings revision after the read so an editor is never reset.
         try {
-          const settingsRevision = offline.getSettingsRevision();
-          let remoteSettings = await remoteDb.getCompanySettings(userId);
+          let remoteSettings = await settingsRead;
           if (!remoteSettings) {
             remoteSettings = { ...DEFAULT_SETTINGS, savedModules: [...DEFAULT_SAVED_MODULES] };
           }
@@ -206,24 +213,54 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       await ownership.ready;
       if (!mounted) return;
       await offline.initDB(userId);
-
       if (!mounted) return;
-      const snapshot = await fetchRemoteAndPersist(true);
+      const readLocal = async () => {
+        const [cached, settings, pending] = await Promise.all([
+          loadLocalArchive(userId), offline.getSettings(userId), offline.pendingCount(userId),
+        ]);
+        return { cached, settings, pending, local: cached.length > 0 || !!settings || pending > 0 };
+      };
+      const show = ({ cached, settings }: Awaited<ReturnType<typeof readLocal>>) => {
+        resetBaselines(cached);
+        setClients(cached);
+        if (settings) onSettingsLoaded(settings);
+      };
+
+      // #58 C2: on the archive screens (Home, customers, quotes) what this device already holds is
+      // shown at once and the server copy follows. Only this identity's own archive (per-user
+      // database); a provisional identity's remote read is still verified first (processQueue).
+      // An empty device waits for the server, so a failed first fetch is never shown as an empty
+      // customer archive. An editor or form opened by its address still waits for the server
+      // copy first, so a change made elsewhere is caught before editing (#30).
+      const early = refreshGate.current.allowed ? await readLocal() : null;
+      if (!mounted) return;
+      if (early?.local) {
+        show(early);
+        clearTimeout(timeout);
+        opening.current = false;
+        setIsDataLoading(false);
+      }
+
+      // With the archive on screen, the refresh obeys the same gate as a resume: it never
+      // replaces the list under an open editor or form, nor after a local write meanwhile.
+      const snapshot = await fetchRemoteAndPersist(!early?.local);
       if (!mounted) return;
       if (snapshot?.isCurrent()) {
         resetBaselines(snapshot.clients);
         setClients(snapshot.clients);
+      } else if (early?.local) {
+        // Skipped because an editor opened meanwhile: refresh once the screen is released.
+        if (!refreshGate.current.allowed) staleArchive.current = true;
+        else if (navigator.onLine && !early.pending && document.visibilityState === 'visible') {
+          toast('Archivio locale aperto. Sincronizzazione non disponibile.', { id: 'local-archive' });
+        }
       } else {
-        const [cached, settings, pending] = await Promise.all([
-          loadLocalArchive(userId), offline.getSettings(userId), offline.pendingCount(userId)
-        ]);
+        const fallback = await readLocal();
         if (!mounted) return;
         // Never present a failed first fetch as an empty customer archive.
-        if (!cached.length && !settings && !pending) return fail();
-        resetBaselines(cached);
-        setClients(cached);
-        if (settings) onSettingsLoaded(settings);
-        if (navigator.onLine && !pending) toast('Archivio locale aperto. Sincronizzazione non disponibile.', { id: 'local-archive' });
+        if (!fallback.local) return fail();
+        show(fallback);
+        if (navigator.onLine && !fallback.pending) toast('Archivio locale aperto. Sincronizzazione non disponibile.', { id: 'local-archive' });
       }
       clearTimeout(timeout);
       opening.current = false;

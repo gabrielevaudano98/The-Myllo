@@ -321,8 +321,10 @@ test('empty outbox still checks identity and freshness; a refresh started before
   const subject = page.getByRole('textbox', { name: 'Oggetto del preventivo' });
   await expect(subject).toHaveValue('Bozza non sincronizzata');
   remote.quotes.get(draftId)!.quote_data.subject = 'Snapshot che non deve sostituire la bozza';
+  // The held customer list is the last part of the archive read to answer: the quote list is read
+  // alongside it (#58 C2), so wait for the customers.
   const responseFinished = page.waitForEvent('requestfinished', request =>
-    new URL(request.url()).hostname === 'data.example.invalid' && new URL(request.url()).pathname.endsWith('/quotes'));
+    new URL(request.url()).hostname === 'data.example.invalid' && new URL(request.url()).pathname.endsWith('/clients'));
   release();
   remote.archiveGate = null;
   await responseFinished;
@@ -361,8 +363,10 @@ test('a stale response in one tab cannot erase a second tab’s committed edit a
   await expect.poll(async () => (await localSnapshot(other)).queue.length).toBe(0);
   expect(remote.customerUpdates).toBe(1);
   expect(remote.customers.get(customerId)?.name).toBe(newName);
+  // The held customer list is the last part of the archive read to answer: the quote list is read
+  // alongside it (#58 C2), so wait for the customers.
   const responseFinished = page.waitForEvent('requestfinished', request =>
-    new URL(request.url()).hostname === 'data.example.invalid' && new URL(request.url()).pathname.endsWith('/quotes'));
+    new URL(request.url()).hostname === 'data.example.invalid' && new URL(request.url()).pathname.endsWith('/clients'));
   release();
   remote.staleArchiveGate = null;
   await responseFinished;

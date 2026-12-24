@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { collectPrecache, renderKillWorker, renderWorker } from '../scripts/build-sw.mjs';
+import { collectPrecache, cssAssetUrls, renderKillWorker, renderWorker } from '../scripts/build-sw.mjs';
 import { isIos, isNativeShell } from '../src/services/pwa.ts';
 
 const manifest = {
@@ -16,6 +16,11 @@ test('precache holds the app shell and its assets, lazy chunks included, never t
   assert.deepEqual(collectPrecache(manifest, html), [
     '/assets/editor-b.js', '/assets/fonts/W.woff2', '/assets/index-a.css', '/assets/index-a.js', '/assets/m.webmanifest', '/assets/x.woff2', '/index.html',
   ]);
+});
+
+test('fonts loaded by the precached CSS are precached too (#58 C2: no font preload in index.html)', () => {
+  const css = '@font-face{src:url("/assets/fonts/A.woff2") format("woff2")}@font-face{src:url(/assets/fonts/B.woff2)}.x{background:url(data:image/png;base64,AA)}.y{background:url(//cdn.example/z.png)}';
+  assert.deepEqual(cssAssetUrls(css), ['/assets/fonts/A.woff2', '/assets/fonts/B.woff2']);
 });
 
 /** Run a generated worker against fake browser objects and collect what it does. */

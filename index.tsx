@@ -1,17 +1,9 @@
 import { Toaster } from 'react-hot-toast';
 import ReactDOM from 'react-dom/client';
 import './src/index.css';
-import { App } from './src/App';
+import { App, preloadWorkspace } from './src/App';
 import { SessionProvider } from './src/contexts/SessionContext';
 import { readTheme, applyTheme } from './src/utils/theme';
-// 0.0.4 outbox operations (P1-C): finalizeQuote / transitionQuote, registered before any replay.
-import './src/services/outbox/revisionOps';
-// Price list and template operations (#53, #54), also needed before any replay.
-import './src/services/outbox/catalogOps';
-// «Ricordami di richiamare» (#64).
-import './src/services/outbox/followUpOps';
-// Customer links queued from «Copia link» / WhatsApp (#57).
-import './src/services/outbox/shareOps';
 import { registerPwa } from './src/services/pwa';
 import { installInviteCapture } from './src/services/inviteToken';
 
@@ -37,3 +29,6 @@ root.render(
     />
   </SessionProvider>
 );
+// The workspace chunk (#58 C2) comes after the first paint: the sign-in screen does not wait for it,
+// a signed-in start finds it already loading while the session is verified.
+requestAnimationFrame(() => setTimeout(preloadWorkspace, 0));

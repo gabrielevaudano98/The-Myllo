@@ -55,14 +55,18 @@ test('reads every page of 50 and returns a verified complete archive', async () 
   assert.equal(result.clients.length, 101);
   assert.equal(result.clients[0].quotes.length, 20);
   assert.ok(archive.isCompleteArchive(result));
-  assert.deepEqual(log, [['clients', 0, 49], ['clients', 50, 99], ['clients', 100, 149], ['quotes', 0, 49], ['quotes', 50, 99]]);
+  // #58 C2: the two lists are read at the same time, each page after page to its proven end.
+  assert.deepEqual(log.filter(([table]) => table === 'clients'), [['clients', 0, 49], ['clients', 50, 99], ['clients', 100, 149]]);
+  assert.deepEqual(log.filter(([table]) => table === 'quotes'), [['quotes', 0, 49], ['quotes', 50, 99]]);
+  assert.equal(log.length, 5);
 });
 
 test('an interrupted second page is a missing page, not an absence', async () => {
   const log = [];
   globalThis.__fakeDataApi = fakeDataApi({ clients, quotes }, log, { failRequest: (table, from) => table === 'clients' && from === 50 });
   await assert.rejects(archive.fetchCompleteArchive('synthetic-owner'), error => error.message === 'synthetic interruption');
-  assert.deepEqual(log, [['clients', 0, 49], ['clients', 50, 99]], 'no later read after a missing page');
+  // The quotes list runs alongside (#58 C2) and is discarded; the customers stop at the missing page.
+  assert.deepEqual(log.filter(([table]) => table === 'clients'), [['clients', 0, 49], ['clients', 50, 99]], 'no later page after a missing page');
 });
 
 test('a partial structure is never accepted as complete', () => {

@@ -1,7 +1,7 @@
 import type { jsPDF } from 'jspdf';
 import type { CompanySettings, PdfStyle, Quote } from '../../types';
 import { QuoteType } from '../../types';
-import { generatePDF } from './pdfService';
+import { loadPdfService } from './pdfLoader';
 
 /**
  * Live preview of the first page (settings «Aspetto del PDF»). It runs the real generator and records what
@@ -77,6 +77,7 @@ export function sampleQuote(): Quote {
 
 export async function buildPreview(settings: CompanySettings, style: PdfStyle, signal?: AbortSignal): Promise<{ doc: jsPDF; shapes: PreviewShape[] }> {
   let shapes: PreviewShape[] = [];
+  const { generatePDF } = await loadPdfService();
   const doc = await generatePDF(sampleQuote(), { name: 'Maria Rossi', address: 'Via Garibaldi 10', zip: '10122', city: 'Torino', province: 'TO' } as never,
     { ...settings, name: settings.name?.trim() || 'La tua impresa', pdfStyle: style }, { signal, translate: false, onDocument: created => { shapes = recordFirstPage(created); } });
   return { doc, shapes };
