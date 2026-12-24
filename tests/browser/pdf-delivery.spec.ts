@@ -167,6 +167,18 @@ test('embedded viewer failure keeps Apri PDF and Scarica available', async ({ pa
   await expect(dialog.getByRole('button', { name: 'Scarica PDF', exact: true })).toBeEnabled();
 });
 
+test('«Opzioni PDF» and «Cambia aspetto» appear in the preview only when the screen offers them', async ({ page }) => {
+  const plain = await openPreview(page, 'present', false, 100);
+  for (const name of ['Opzioni PDF', 'Cambia aspetto']) await expect(plain.getByRole('button', { name })).toHaveCount(0);
+  await page.goto(`${fixture}?extras=1`);
+  await page.getByRole('button', { name: triggerName }).click();
+  const dialog = page.getByRole('dialog', { name: previewName });
+  await dialog.getByRole('button', { name: 'Opzioni PDF' }).click();
+  await dialog.getByRole('button', { name: 'Cambia aspetto' }).click();
+  await expect(page.getByTestId('pdf-extras')).toHaveText('options appearance');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 // #93: add a missing email from the preview without leaving it or sending anything.
 test('missing email can be added in the preview: invalid, cancel, offline and success never send', async ({ page, context }) => {
   await page.goto(`${fixture}?email=missing&addEmail=1`);
@@ -199,7 +211,7 @@ test('missing email can be added in the preview: invalid, cancel, offline and su
   await page.evaluate(() => Object.defineProperty(navigator, 'onLine', { value: false, configurable: true }));
   await dialog.getByRole('button', { name: 'Salva email' }).click();
   await expect(dialog).toContainText('salvata sul dispositivo');
-  await expect(dialog).toContainText('Destinatario · nuovo@example.com (confermato)');
+  await expect(dialog).toContainText('Destinatario: nuovo@example.com.');
   await context.setOffline(false);
 
   // Same preview, same PDF, send only on explicit action.
@@ -238,7 +250,7 @@ test('photos can be excluded and reordered; the PDF has exactly the chosen photo
   // Invert the two remaining photos (Foto tre moves above Foto uno).
   await dialog.getByRole('button', { name: 'Sposta su Foto tre' }).click();
   await dialog.getByRole('button', { name: 'Sposta su Foto tre' }).click();
-  await dialog.getByRole('button', { name: 'Conferma' }).click();
+  await dialog.getByRole('button', { name: 'Crea il PDF' }).click();
   const out = await generated(page);
   expect(out.widths).toEqual([33, 31]);
 });
@@ -249,15 +261,15 @@ test('missing and unreadable photos are counted and need an explicit choice; no 
   await expect(dialog.getByTestId('pdf-images-problems')).toContainText('2 foto non sono disponibili');
   await expect(dialog.getByTestId('pdf-images-summary-room:A')).toContainText('2 mancanti o illeggibili');
   await expect(dialog.getByTestId('pdf-images-count')).toContainText('1 foto verrà inclusa su 3');
-  await expect(dialog.getByRole('button', { name: 'Conferma' })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Crea il PDF' })).toBeDisabled();
   await dialog.getByRole('checkbox', { name: 'Genera il PDF senza queste foto' }).check();
-  await dialog.getByRole('button', { name: 'Conferma' }).click();
+  await dialog.getByRole('button', { name: 'Crea il PDF' }).click();
   const withPhotos = await generated(page);
   expect(withPhotos.widths).toEqual([31]);
 
   await page.goto(`${imagesFixture}?scenario=none`);
   await expect(page.getByTestId('pdf-images-empty')).toContainText('non avrà la pagina degli allegati');
-  await page.getByRole('button', { name: 'Conferma' }).click();
+  await page.getByRole('button', { name: 'Crea il PDF' }).click();
   const none = await generated(page);
   expect(none.widths).toEqual([]);
   expect(none.pages).toBeLessThan(withPhotos.pages);

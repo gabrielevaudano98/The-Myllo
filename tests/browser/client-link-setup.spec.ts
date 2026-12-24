@@ -46,7 +46,7 @@ for (const theme of ['light', 'dark']) {
     const accepted = await mockNetwork(page, baseURL!);
     await page.goto(`/tests/visual/client-link-setup.html?theme=${theme}`);
     await expect(page.getByRole('radio', { checked: true })).toHaveCount(0);
-    await expect(page.getByText('Scegli se il cliente è un privato o un’azienda.')).toBeVisible();
+    await expect(page.getByText('Indica se il cliente è un privato o un’azienda.')).toBeVisible();
     await audit(page);
 
     await page.getByRole('button', { name: 'Leggi l’accordo' }).click();

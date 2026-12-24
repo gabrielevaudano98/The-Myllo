@@ -25,7 +25,6 @@ async function openExternal(page: Page) {
 test.describe('NumberInput and external editor', () => {
   test('invalid text shows an inline error and keeps the last valid value', async ({ page }) => {
     await openExternal(page);
-    await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
     const field = page.getByLabel('Superficie totale (m²)');
     await field.fill('12,5');
     await field.fill('12abc');
@@ -39,7 +38,6 @@ test.describe('NumberInput and external editor', () => {
 
   test('switching unit asks for confirmation before overwriting quantity', async ({ page }) => {
     await openExternal(page);
-    await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
     await page.getByLabel('Superficie totale (m²)').fill('20');
     await page.getByRole('button', { name: 'Aggiungi lavorazione' }).click();
     await unit(page, 1).selectOption('fixed');
@@ -53,7 +51,6 @@ test.describe('NumberInput and external editor', () => {
 
   test('negative quantity shows an error instead of becoming 1', async ({ page }) => {
     await openExternal(page);
-    await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
     await page.getByRole('button', { name: 'Aggiungi lavorazione' }).click();
     await unit(page, 1).selectOption('fixed');
     await qty(page, 1).fill('-2');

@@ -13,7 +13,6 @@ test.beforeEach(async ({ page, baseURL }) => {
 
 async function openNewRoom(page: Page) {
   await page.goto('/tests/visual/quote.html?rooms=1');
-  await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   await page.getByRole('button', { name: 'Aggiungi stanza' }).click();
   await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toBeVisible();
 }
@@ -92,7 +91,6 @@ const routed = '/tests/visual/quote.html?rooms=1&router=1#/preventivi/fixture-qu
 const mainNav = (page: Page) => page.getByRole('navigation', { name: 'Navigazione principale' });
 async function openRoutedRoom(page: Page) {
   await page.goto(routed);
-  await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
   await page.getByRole('button', { name: 'Aggiungi stanza' }).click();
   await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toBeVisible();
   await expect(page).toHaveURL(/#\/preventivi\/fixture-quote\/stanze\/nuova$/);
@@ -108,7 +106,7 @@ test('duplicating a room closes the form once: the quote editor stays open with 
   await page.getByRole('dialog', { name: 'Duplicare la stanza?' }).getByRole('button', { name: 'Duplica stanza' }).click();
   await expect(page.getByTestId('stored-rooms')).toContainText('"Soggiorno","Cucina","Cucina 2"');
   await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toBeHidden();
-  await expect(page.getByRole('heading', { level: 1, name: 'Preventivo 42' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
   await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
   const editor = page.locator('.quote-editor');
   await expect(editor.getByText('Cucina', { exact: true })).toBeVisible();
@@ -116,7 +114,7 @@ test('duplicating a room closes the form once: the quote editor stays open with 
   // Still the editor after a moment: no second Back queued behind the first.
   await page.waitForTimeout(300);
   await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Preventivo 42' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
 });
 
 test('leaving a room with unsaved measures asks first', async ({ page }) => {
@@ -134,7 +132,7 @@ test('leaving a room with unsaved measures asks first', async ({ page }) => {
   await page.goBack();
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: 'Esci senza salvare' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Preventivo 42' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
   await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
 });
 
@@ -148,12 +146,12 @@ test('an unchanged room form leaves without asking', async ({ page }) => {
 test('a room URL the quote cannot show opens the quote instead of a blank or new-room screen', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?rooms=1&router=1#/preventivi/fixture-quote/stanze/non-esiste');
   await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Preventivo 42' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toHaveCount(0);
 
   await page.goto('/tests/visual/quote.html?rows=1&router=1#/preventivi/fixture-quote/stanze/nuova');
   await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Preventivo 42' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
 
   // An existing room id still opens that room.
   await page.goto('/tests/visual/quote.html?rooms=1&router=1#/preventivi/fixture-quote/stanze/room-1');
@@ -167,7 +165,6 @@ test('signed in, editing a room keeps the form open and its draft can be resumed
   page.on('pageerror', error => errors.push(error.message));
   const openRoom = async () => {
     await page.goto('/tests/visual/quote.html?rooms=1&account=1');
-    await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
     await page.getByRole('button', { name: 'Aggiungi stanza' }).click();
     await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toBeVisible();
   };
@@ -199,7 +196,6 @@ test('signed in, editing a room keeps the form open and its draft can be resumed
 test('a draft without all its measures resumes in measured mode with what was typed', async ({ page }) => {
   const openRoom = async () => {
     await page.goto('/tests/visual/quote.html?rooms=1&account=1');
-    await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
     await page.getByRole('button', { name: 'Aggiungi stanza' }).click();
   };
   await openRoom();

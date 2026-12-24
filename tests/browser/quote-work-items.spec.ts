@@ -38,7 +38,6 @@ for (const type of ['generic', 'external'] as const) {
         await page.setViewportSize({ width, height: width <= 390 ? 844 : 900 });
         await page.goto(`/tests/visual/quote.html?rows=empty&type=${type}`);
         if (dark) await page.getByRole('button', { name: 'Cambia tema' }).click();
-        await page.getByRole('button', { name: 'Prosegui ai lavori' }).click();
         await expect(page.getByText('Nessuna lavorazione aggiunta.')).toBeVisible();
         const add = page.getByRole('button', { name: 'Aggiungi lavorazione' });
         for (let i = 1; i <= 3; i++) {
