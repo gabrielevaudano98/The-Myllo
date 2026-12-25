@@ -1,22 +1,27 @@
 /* Home sections, «Da fare» and first steps (#64, #66, #220). Base home styles stay in workspace.css. */
 /* Sections side by side: tabs above, one panel in view, the next one a swipe away. */
-.home-sections { display: grid; gap: var(--space-3); min-width: 0; }
-.home-tabs { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; border-block-end: 1px solid var(--color-line-strong); }
+.home-sections { --edge: 16px; display: grid; gap: var(--space-4); min-width: 0; margin-block-start: var(--space-3); }
+/* Same look as the selected place in the main navigation. The row runs to the screen edges: a cut tab says there is more. */
+.home-tabs {
+  position: relative; display: flex; gap: var(--space-2); margin-inline: calc(var(--edge) * -1); padding-inline: var(--edge);
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+}
 .home-tabs::-webkit-scrollbar { display: none; }
 .home-tab {
-  flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 48px; padding: var(--space-2) var(--space-3);
-  border: 0; border-block-end: 3px solid transparent; background: transparent; color: var(--color-ink-muted);
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-line-control); border-radius: 22px; background: var(--color-surface); color: var(--color-ink-muted);
   font: inherit; font-size: var(--text-small); font-weight: var(--weight-semibold); white-space: nowrap; cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
 }
-.home-tab:hover { color: var(--color-ink); }
-.home-tab[aria-selected="true"] { color: var(--color-ink); border-block-end-color: var(--color-primary); }
+.home-tab:hover { border-color: var(--color-line-strong); color: var(--color-ink); }
+.home-tab[aria-selected="true"] { border-color: var(--color-primary); background: var(--color-selected); color: var(--color-ink); }
 .home-tab:focus-visible { outline-offset: -3px; }
-.home-tab__count { min-width: 22px; padding: 1px 6px; border-radius: 11px; background: var(--color-sunken); color: var(--color-ink); font-variant-numeric: tabular-nums; text-align: center; }
-.home-tab__count[data-late] { background: var(--color-danger-surface); color: var(--color-danger); }
-@media (max-width: 599px) { .home-tab { padding-inline: 6px; } }
+.home-tab__count { min-width: 24px; margin-inline-end: calc(var(--space-1) * -1); padding: 2px 7px; border-radius: 12px; background: var(--color-sunken); color: var(--color-ink); line-height: 20px; font-variant-numeric: tabular-nums; text-align: center; }
+.home-tab[aria-selected="true"] .home-tab__count { background: var(--color-surface); }
+.home-tab .home-tab__count[data-late] { background: var(--color-danger-surface); color: var(--color-danger); }
 /* The track reaches the edges of a phone, so a panel leaves the screen and not a column. */
 .home-track {
-  --edge: 16px; display: flex; align-items: flex-start; margin-inline: calc(var(--edge) * -1); overflow: auto hidden;
+  display: flex; align-items: flex-start; margin-inline: calc(var(--edge) * -1); overflow: auto hidden;
   scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; transition: height var(--duration-slow) var(--ease-out);
 }
 .home-track::-webkit-scrollbar { display: none; }
@@ -37,6 +42,14 @@
 .home-resume__title { font: 400 var(--text-title)/var(--leading-snug) var(--font-display); overflow-wrap: anywhere; }
 
 /* Suggestions say they are suggestions; the first steps open and close. */
+.home .home-nudge { border-color: transparent; background: var(--color-warning-surface); }
+.home-nudge .home-steps > li + li { border-top-color: color-mix(in srgb, var(--color-accent) 28%, transparent); }
+.home-nudge .home-step--go:hover { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+/* In one column the advice comes after the work: a line and more air close the part above. */
+@media (max-width: 979px) {
+  .home-main + .home-side { margin-block-start: var(--space-3); padding-block-start: var(--space-8); border-block-start: 1px solid var(--color-line-strong); }
+}
+@media (min-width: 980px) { .home-sections { margin-block-start: 0; } }
 .home-tip { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-small); font-weight: var(--weight-semibold); line-height: 1.4; color: var(--color-accent); }
 .home-first__toggle {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; padding: 0;
@@ -72,5 +85,5 @@
   .home-todo__actions { flex: none; padding-block-end: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-track, .home-first__chevron { transition: none; }
+  .home-track, .home-tab, .home-first__chevron { transition: none; }
 }

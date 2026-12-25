@@ -84,7 +84,7 @@ export const HomeSections: React.FC<{ label: string; sections: HomeSection[] }> 
       // An open menu may reach below the last row: make room for it instead of cutting it.
       const menu = panel.querySelector('.ui-menu__list');
       const below = menu ? menu.getBoundingClientRect().bottom - panel.getBoundingClientRect().top + 12 : 0;
-      box.style.height = `${Math.ceil(Math.max(panel.offsetHeight, below))}px`;
+      box.style.height = `${Math.ceil(Math.max(panel.getBoundingClientRect().height, below))}px`;
       if (box.clientWidth !== width.current) align();
     };
     fit();

@@ -73,7 +73,7 @@ function ProfileNudge({ onOpen, onHide }: { onOpen: () => void; onHide: () => vo
     <h2 id="home-nudge-title" className="home-h2">Metti il tuo nome sui PDF</h2>
     <p className="home-muted">Nome, contatti e P.IVA compaiono in testa a ogni preventivo.</p>
     <div className="home-nudge__actions">
-      <Button variant="secondary" onClick={onOpen}>Completa profilo</Button>
+      <Button variant="outline" onClick={onOpen}>Completa profilo</Button>
       <Button variant="ghost" onClick={onHide} aria-label="Non ora, nascondi il consiglio">Non ora</Button>
     </div>
   </Card>;

@@ -181,7 +181,9 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 
 /* ---------- Home (#42) ---------- */
 .home { display: grid; gap: var(--space-8); }
-.home-hero, .home-hero__text { display: grid; gap: var(--space-3); min-width: 0; }
+.home-hero, .home-hero__text { display: grid; min-width: 0; }
+/* Greeting, date and the two actions are one welcome panel. */
+.home-hero { gap: var(--space-6); padding: var(--space-6); border-radius: var(--radius-lg); background: var(--color-info-surface); }
 .home-hero__text { gap: var(--space-1); }
 .home .page-title {
   font: 400 var(--text-headline)/var(--leading-tight) var(--font-display); letter-spacing: -.025em;
@@ -236,11 +238,12 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
   .home-grid, .home-main, .home-side { gap: var(--space-6); }
   /* Thumb zone: both actions on one line, the primary wider; they stack only when they do not fit. */
   .home-actions { gap: var(--space-2); }
-  .home-actions > .myllo-button { flex: 1 1 auto; padding-inline: var(--space-3); }
+  .home-hero { padding: var(--space-5) var(--space-4) var(--space-4); }
+  .home-actions > .myllo-button { flex: 1 1 auto; padding-inline: 10px; }
   .home-actions > .myllo-button--primary { flex-grow: 3; }
 }
 @media (min-width: 768px) {
-  .home-hero { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-6); }
+  .home-hero { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 }
 @media (min-width: 980px) {
   .home-grid { grid-template-columns: minmax(0, 1.65fr) minmax(18rem, 1fr); gap: var(--space-10); }
