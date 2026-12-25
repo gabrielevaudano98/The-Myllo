@@ -357,6 +357,8 @@ test('a stale response in one tab cannot erase a second tab’s committed edit a
   await resume(page);
   await expect.poll(() => remote.archiveReads).toBe(1);
   await expect.poll(async () => (await localSnapshot(page)).queue.length).toBe(0);
+  // The Home rows open quotes (#220): the customer is opened from Clienti.
+  await other.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('link', { name: 'Clienti' }).click();
   await other.getByText(customerName, { exact: true }).click();
   await other.getByRole('button', { name: 'Modifica contatti' }).click();
   const newName = 'Cliente modificato nella seconda scheda';

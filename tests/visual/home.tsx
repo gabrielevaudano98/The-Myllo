@@ -111,6 +111,7 @@ function Fixture() {
         onboardingHidden={hidden} onHideOnboarding={() => setHidden(true)}
         onNewQuote={() => setDialog(true)} onNewClient={() => navigate({ name: 'client-new' })}
         onOpenQuote={id => navigate({ name: 'quote', quoteId: id })}
+        onOpenClient={id => navigate({ name: 'client', clientId: id })} onShowClients={() => navigate({ name: 'clients' })}
         onOpenProfile={() => navigate({ name: 'settings' })} onShowQuotes={() => navigate({ name: 'quotes' })} onOpenStats={() => navigate({ name: 'stats' })} />}
       {(route.name === 'clients' || route.name === 'quotes') && <Dashboard documents={route.name === 'quotes'} setDocuments={v => navigate({ name: v ? 'quotes' : 'clients' })}
         clients={clients} onCreateQuote={create}

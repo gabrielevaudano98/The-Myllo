@@ -2,8 +2,9 @@ import React from 'react';
 import { ArrowRight, ChevronRight, FilePlus2 } from 'lucide-react';
 import { Button, Card, InlineStatus, Skeleton } from '../../components/ui';
 import type { Client, CompanySettings } from '../../types';
+import { customerDescriptor } from '../domain/customer';
 import { missingCompanyProfile } from '../domain/companyContact';
-import { homeHeadline, pickResume, recentQuotes, type QuoteEntry } from '../domain/home';
+import { homeHeadline, pickResume, recentClients, recentQuotes, type QuoteEntry } from '../domain/home';
 import { dateKey, money, quoteLabel } from '../domain/quote';
 import { formatRoute } from '../navigation/routes';
 import { HomeStats } from '../components/HomeStats';
@@ -25,8 +26,10 @@ export interface HomeProps {
   onNewQuote: () => void;
   onNewClient: () => void;
   onOpenQuote: (quoteId: string) => void;
+  onOpenClient: (clientId: string) => void;
   onOpenProfile: () => void;
   onShowQuotes: () => void;
+  onShowClients: () => void;
   /** «Vedi andamento» under the numbers (Titolare only). */
   onOpenStats?: () => void;
   /**
@@ -145,7 +148,7 @@ function OpeningLists() {
 /** Operational home (#42, #220): start a quote, do what is due, resume the draft, check the rest. */
 export const Home: React.FC<HomeProps> = ({
   clients, settings, lastQuoteId, onboardingHidden, onHideOnboarding, onNewQuote, onNewClient,
-  onOpenQuote, onOpenProfile, onShowQuotes, onOpenStats, now = new Date(), commercial, onFollowUp, loading = false,
+  onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, onOpenStats, now = new Date(), commercial, onFollowUp, loading = false,
 }) => {
   const view = useHomeCommercial({ clients, commercial, onFollowUp, now });
   const last = pickResume(clients, lastQuoteId);
@@ -155,6 +158,7 @@ export const Home: React.FC<HomeProps> = ({
   const quotes = recentQuotes(clients, 5).filter(entry => entry.quote.id !== resume?.quote.id).slice(0, 4);
   // While the archive opens nothing is known about it yet: not a first run.
   const firstRun = !last && !loading;
+  const people = firstRun ? recentClients(clients, 3) : [];
   const nudge = !onboardingHidden && !loading && missingCompanyProfile(settings).length > 0;
 
   const lede = loading
@@ -182,6 +186,24 @@ export const Home: React.FC<HomeProps> = ({
       <div className="home-main">
         {loading && <OpeningLists />}
         {firstRun && <HowItWorks />}
+        {/* Clients saved but no quote yet: they must not look lost. With quotes, their names are in the rows below. */}
+        {firstRun && people.length > 0 && <section aria-labelledby="home-clients-title" className="home-section">
+          <div className="home-section-head">
+            <h2 id="home-clients-title" className="home-h2">I tuoi clienti</h2>
+            <Button variant="ghost" onClick={onShowClients} iconEnd={<ChevronRight size={18} aria-hidden="true" />}>Vedi tutti</Button>
+          </div>
+          <ul className="home-list">
+            {people.map(({ info }) => <li key={info.id}>
+              <RowLink href={formatRoute({ name: 'client', clientId: info.id })} onOpen={() => onOpenClient(info.id)}>
+                <span className="home-row__text">
+                  <span className="home-row__title">{info.name}</span>
+                  <span className="home-row__meta">{customerDescriptor(info) || 'Nessun contatto'}</span>
+                </span>
+                <ChevronRight size={18} aria-hidden="true" className="home-row__chevron" />
+              </RowLink>
+            </li>)}
+          </ul>
+        </section>}
         {view && <TodoList items={view.items} onOpen={onOpenQuote} now={now} phoneOf={view.phoneOf}
           onSnooze={view.onSnooze} onDone={view.onDone} onAddToCalendar={view.onAddToCalendar} />}
 
@@ -190,7 +212,7 @@ export const Home: React.FC<HomeProps> = ({
           <RowLink className="home-resume" href={formatRoute({ name: 'quote', quoteId: resume.quote.id })} onOpen={() => onOpenQuote(resume.quote.id)}>
             <span className="home-row__text">
               <span className="home-resume__title">{quoteTitle(resume)}</span>
-              <span className="home-row__meta">{resume.client.name} · {displayDate(resume.quote.date, now)}</span>
+              <span className="home-row__meta"><span>{resume.client.name}</span> · {displayDate(resume.quote.date, now)}</span>
             </span>
             <span className="home-row__amount">{money(resume.quote.totalCost)}</span>
             <ArrowRight size={20} aria-hidden="true" className="home-row__chevron" />
@@ -207,7 +229,7 @@ export const Home: React.FC<HomeProps> = ({
               <RowLink href={formatRoute({ name: 'quote', quoteId: entry.quote.id })} onOpen={() => onOpenQuote(entry.quote.id)}>
                 <span className="home-row__text">
                   <span className="home-row__title">{quoteTitle(entry)}</span>
-                  <span className="home-row__meta">{entry.client.name} · {displayDate(entry.quote.date, now)}</span>
+                  <span className="home-row__meta"><span>{entry.client.name}</span> · {displayDate(entry.quote.date, now)}</span>
                 </span>
                 <span className="home-row__end">
                   <span className="home-row__amount">{money(entry.quote.totalCost)}</span>

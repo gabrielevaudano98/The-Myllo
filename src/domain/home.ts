@@ -28,6 +28,16 @@ export function recentQuotes(clients: readonly Client[], limit = 5): QuoteEntry[
   return allQuotes(clients).sort((a, b) => compareQuotesNewest(a.quote, b.quote)).slice(0, limit);
 }
 
+const clientActivity = ({ info, quotes }: Client) => Math.max(
+  Date.parse(info.createdAt || '') || 0,
+  ...quotes.map(quote => Date.parse(quote.createdAt || '') || 0),
+);
+
+/** Clients with the most recent activity (creation or latest quote). */
+export function recentClients(clients: readonly Client[], limit = 4): Client[] {
+  return [...clients].sort((a, b) => clientActivity(b) - clientActivity(a) || (a.info.id < b.info.id ? -1 : 1)).slice(0, limit);
+}
+
 /**
  * The quote to resume: the last one opened on this device for this account,
  * if it still exists, otherwise the newest one.

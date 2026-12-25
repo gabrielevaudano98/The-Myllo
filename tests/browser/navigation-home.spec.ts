@@ -176,6 +176,8 @@ test('hiding the profile nudge keeps the quick actions', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Metti il tuo nome sui PDF' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Crea il primo preventivo' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Nuovo cliente' })).toBeVisible();
+  // A client without quotes is still in sight.
+  await expect(page.getByRole('region', { name: 'I tuoi clienti' }).getByRole('link', { name: /Anna Esempio/ })).toBeVisible();
 });
 
 test('home in dark theme has no overflow', async ({ page }) => {
