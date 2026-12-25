@@ -5,8 +5,8 @@ import {
   readEntryState, findFocusIndex, isSectionRoot, roomRouteFallback,
 } from '../src/navigation/routes.ts';
 import {
-  greeting, homeHeadline, recentQuotes, recentClients, pickResume, onboardingSteps, showOnboarding,
-  readLastQuote, rememberLastQuote, readOnboardingHidden, persistOnboardingHidden,
+  greeting, homeHeadline, recentQuotes, recentClients, pickResume,
+  readLastQuote, rememberLastQuote, readOnboardingHidden, firstSteps, persistOnboardingHidden,
 } from '../src/domain/home.ts';
 
 const routes = [
@@ -101,13 +101,15 @@ test('recent quotes and clients, resume prefers the last opened quote', () => {
   assert.equal(pickResume([client('x', 'X', '')], null), null);
 });
 
-test('onboarding is light: visible until done or hidden', () => {
-  const empty = onboardingSteps({ profileComplete: false, clients: [] });
-  assert.deepEqual(empty.map(s => [s.id, s.done, s.optional]), [['profile', false, true], ['client', false, false], ['quote', false, false]]);
-  assert.equal(showOnboarding(empty, false), true);
-  assert.equal(showOnboarding(empty, true), false);
-  const done = onboardingSteps({ profileComplete: true, clients: [client('a', 'A', '', [quote('q', '', '')])] });
-  assert.equal(showOnboarding(done, false), false);
+test('first steps are ticked from the account data and leave when learned (#220)', () => {
+  const done = (clients, state) => firstSteps(clients, state)?.map(step => step.done) ?? null;
+  const q = (id, totalCost = 0) => ({ id, totalCost, rooms: [] });
+  const none = { profileDone: false, sent: false };
+  assert.deepEqual(done([], none), [false, false, false, false]);
+  assert.deepEqual(done([{ info: {}, quotes: [q('a')] }], none), [true, false, false, false]);
+  assert.deepEqual(done([{ info: {}, quotes: [q('a', 120)] }], { profileDone: true, sent: false }), [true, true, true, false]);
+  assert.equal(done([{ info: {}, quotes: [q('a', 120)] }], { profileDone: true, sent: true }), null);
+  assert.equal(done([{ info: {}, quotes: [q('a'), q('b'), q('c')] }], none), null);
 });
 
 test('device preferences are per account and hold only ids/flags', () => {

@@ -42,7 +42,7 @@ for (const withEstimate of [true, false]) {
       Object.defineProperty(navigator, 'storage', { configurable: true, value: withEstimate ? { estimate: async () => ({ usage: 90 * 1024 * 1024, quota: 100 * 1024 * 1024 }) } : undefined });
     }, { withEstimate });
     await page.goto('/');
-    await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
+    await expect(page.getByText('Cliente sintetico archivio', { exact: true }).first()).toBeVisible();
     await page.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('link', { name: 'Impostazioni' }).click();
     await page.getByRole('link', { name: 'Aspetto e spazio' }).click();
 

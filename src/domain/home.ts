@@ -52,21 +52,23 @@ export function pickResume(clients: readonly Client[], lastOpenedId: string | nu
   return entries.sort((a, b) => compareQuotesNewest(a.quote, b.quote))[0];
 }
 
-export type OnboardingStepId = 'profile' | 'client' | 'quote';
-export interface OnboardingStep { id: OnboardingStepId; done: boolean; optional: boolean }
+export type FirstStepId = 'quote' | 'work' | 'profile' | 'send';
+export interface FirstStep { id: FirstStepId; done: boolean }
 
-export function onboardingSteps(input: { profileComplete: boolean; clients: readonly Client[] }): OnboardingStep[] {
-  const hasQuote = input.clients.some(client => client.quotes.length > 0);
-  return [
-    { id: 'profile', done: input.profileComplete, optional: true },
-    { id: 'client', done: input.clients.length > 0, optional: false },
-    { id: 'quote', done: hasQuote, optional: false },
+/** Quotes after which a person no longer needs the first steps. */
+const LEARNING_QUOTES = 3;
+
+/** First steps for a new account, ticked from its own data. null = not a beginner any more, or all done. */
+export function firstSteps(clients: readonly Client[], { profileDone, sent }: { profileDone: boolean; sent: boolean }): FirstStep[] | null {
+  const quotes = allQuotes(clients);
+  const steps: FirstStep[] = [
+    { id: 'quote', done: quotes.length > 0 },
+    { id: 'work', done: quotes.some(({ quote }) => quote.totalCost > 0 || quote.rooms.length > 0) },
+    { id: 'profile', done: profileDone },
+    { id: 'send', done: sent },
   ];
+  return quotes.length >= LEARNING_QUOTES || steps.every(step => step.done) ? null : steps;
 }
-
-/** The light checklist shows until every step is done or the user hides it. Never blocking. */
-export const showOnboarding = (steps: readonly OnboardingStep[], dismissed: boolean) =>
-  !dismissed && steps.some(step => !step.done);
 
 // Device-local preferences, scoped by account. Only opaque IDs and flags:
 // no document data is kept in localStorage.

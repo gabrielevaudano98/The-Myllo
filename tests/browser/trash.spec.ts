@@ -152,7 +152,7 @@ test('migrated: delete a customer, restore it offline from Eliminati, then delet
 
 test('migrated: Svuota Eliminati asks with the impact and empties the trash', async ({ context, page }) => {
   const fake = await install(context, true);
-  await page.goto('/');
+  await page.goto('/#/clienti');
   await expect(page.getByText(other).first()).toBeVisible();
   await deleteCustomer(page, other, /Andrà negli Eliminati/);
   await expect.poll(() => Boolean(row(fake, 'clients', 'c2')?.deleted_at)).toBe(true);
@@ -170,7 +170,7 @@ test('migrated: Svuota Eliminati asks with the impact and empties the trash', as
 
 test('baseline (migration not applied): deletion stays final after the undo window, the trash says so', async ({ context, page }) => {
   const fake = await install(context, false);
-  await page.goto('/');
+  await page.goto('/#/clienti');
   await expect(page.getByText(other).first()).toBeVisible();
   await deleteCustomer(page, other, /poi l’eliminazione sarà definitiva/);
   await expect.poll(() => row(fake, 'clients', 'c2') ?? null).toBeNull();

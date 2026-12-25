@@ -187,6 +187,12 @@ export function statusLabel(view: QuoteStatusView, now: Date | number = Date.now
   }
 }
 
+/** The state in one word, for narrow rows. */
+export function statusWord(view: QuoteStatusView): string {
+  if (view.expired) return 'Scaduto';
+  return ({ draft: 'Bozza', sent: 'Inviato', accepted: 'Accettato', rejected: 'Rifiutato' } as const)[view.status];
+}
+
 /** Semantic tone for the chip: never the only carrier of meaning (the label always says it). */
 export function statusTone(view: QuoteStatusView): 'neutral' | 'primary' | 'success' | 'attention' {
   if (view.expired) return 'attention';

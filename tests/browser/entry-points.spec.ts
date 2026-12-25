@@ -70,9 +70,11 @@ for (const storage of ['', '&storage=1']) {
 
 test('Home: «Vedi andamento» solo per il Titolare', async ({ page }) => {
   await page.goto('/tests/visual/home.html?todo=full');
-  await page.getByRole('button', { name: 'Vedi andamento' }).click();
+  await page.getByRole('tab', { name: /^In attesa/ }).click();
+  await page.getByRole('tabpanel', { name: /^In attesa/ }).getByRole('button', { name: 'Vedi andamento' }).click();
   await expect(page.getByRole('heading', { name: 'Andamento' })).toBeVisible();
   await page.goto('/tests/visual/home.html?todo=full&member=1');
-  await expect(page.getByRole('region', { name: 'I tuoi preventivi in numeri' })).toBeVisible();
+  await page.getByRole('tab', { name: /^In attesa/ }).click();
+  await expect(page.getByRole('heading', { name: 'In attesa di risposta' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Vedi andamento' })).toHaveCount(0);
 });

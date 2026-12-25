@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Archive, ArchiveRestore, BellRing, CalendarClock, Check, ChevronDown, Send, X } from 'lucide-react';
 import { Button, Dialog, Menu, type MenuItem } from '../../components/ui';
-import { availableActions, REJECT_REASONS, statusLabel, statusTone, type QuoteStatusView, type RejectReason } from '../domain/quoteLifecycle';
+import { availableActions, REJECT_REASONS, statusLabel, statusTone, statusWord, type QuoteStatusView, type RejectReason } from '../domain/quoteLifecycle';
 
 export type { QuoteStatusView, RejectReason };
 
@@ -11,6 +11,8 @@ export interface QuoteStatusChipProps {
   /** null = server without migration 0005: renders nothing. */
   view: QuoteStatusView | null;
   size?: 'sm' | 'md';
+  /** One word, for narrow rows: «Inviato» instead of «Inviato · 5 giorni fa». */
+  short?: boolean;
   /** Absent = read only (list rows, reserved viewer role). */
   onMark?: (to: 'accepted' | 'rejected', reason?: RejectReason) => void;
   /** «Segna come inviato»: the quote left the device some other way (printed, handed over). */
@@ -38,12 +40,12 @@ function chipClass(view: QuoteStatusView, size: 'sm' | 'md') {
   return `${base} ${dims} ${TONES[statusTone(view)]}`;
 }
 
-export const QuoteStatusChip: React.FC<QuoteStatusChipProps> = ({ view, size = 'md', onMark, onMarkSent, onRemind, onRenew, onArchive, disabled, now }) => {
+export const QuoteStatusChip: React.FC<QuoteStatusChipProps> = ({ view, size = 'md', short = false, onMark, onMarkSent, onRemind, onRenew, onArchive, disabled, now }) => {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState<RejectReason | null>(null);
   if (!view) return null;
 
-  const label = statusLabel(view, now);
+  const label = short ? statusWord(view) : statusLabel(view, now);
   const archivedNote = view.archived ? <span className="font-normal text-ink-muted">· fuori lista</span> : null;
   const interactive = !!(onMark || onMarkSent || onRemind || onRenew || onArchive) && !disabled;
 
