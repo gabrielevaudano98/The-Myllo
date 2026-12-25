@@ -448,6 +448,7 @@ const Workspace: React.FC = () => {
           onCreateQuote={(type, subject, template) => handleCreateQuote(type, subject, template)}
           onOpenQuote={openQuote}
           onDeleteQuote={requestDeleteQuote}
+          onDeleteClient={() => requestDeleteClient(selectedClient.info.id)}
           onDuplicateQuote={selectedClient ? quote => handleDuplicateQuote(selectedClient.info.id, quote) : undefined}
           onOpenSites={site => navigate(site ? { name: 'site', clientId: site.clientId, siteId: site.id } : { name: 'client-sites', clientId: selectedClient.info.id })}
         />;

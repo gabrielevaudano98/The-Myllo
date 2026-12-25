@@ -15,7 +15,7 @@ import { QuoteType, type Client, type Quote } from '../../types';
 
 // Synthetic data only (no real customers). Query: ?view=quotes|sheet|empty|quotes-empty, ?theme=dark.
 // ?crm adds synthetic commercial states (without it the screens behave as on a server without them);
-// ?sheet=<id> opens that client.
+// ?sheet=<id> opens that client; ?demo is a realistic invented archive, with states.
 const params = new URLSearchParams(location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
 
@@ -27,7 +27,17 @@ const quote = (id: string, subject: string, type: QuoteType, totalCost: number, 
 const mk = (id: string, name: string, createdAt: string, extra: Partial<Client['info']> = {}, quotes: Quote[] = []) =>
   ({ info: { id, name, city: 'Torino', phone: '', email: '', address: '', zip: '', province: '', taxId: '', createdAt, ...extra }, quotes }) as unknown as Client;
 
-const seed: Client[] = params.get('view') === 'empty' ? [] : [
+const contact = (phone: string, email = '', address = '', city = 'Torino') => ({ phone, email, address, city, zip: address ? '10100' : '', province: address ? 'TO' : '' });
+const demo = (): Client[] => [
+  mk('d1', 'Anna Esempio', '2026-12-01', contact('+39 011 000 0001', 'anna@example.com', 'Via Prova 12'), [quote('d1a', 'Tinteggiatura appartamento', QuoteType.INTERNI, 1840.5, 9, '2026/12-12'), quote('d1b', 'Rasatura corridoio', QuoteType.INTERNI, 620, 200, '2026/06-3')]),
+  mk('d2', 'Condominio Le Betulle', '2026-11-20', contact('+39 011 000 0002', 'betulle@example.com', 'Corso Finto 40', 'Moncalieri'), [quote('d2a', 'Facciata e balconi', QuoteType.ESTERNI, 12650, 12, '2026/12-9')]),
+  mk('d3', 'Bruno Campione', '2026-11-10', contact('+39 011 000 0003', '', '', 'Rivoli'), [quote('d3a', 'Ripristino soffitto bagno', QuoteType.INTERNI, 420, 1, '2026/12-15')]),
+  mk('d4', 'Elena Modello', '2026-10-05', contact('', 'elena@example.com', 'Via Prova 3', 'Chieri'), [quote('d4a', 'Verniciatura ringhiere', QuoteType.GENERICA, 980, 40, '2026/11-3')]),
+  mk('d5', 'Studio Fittizio', '2026-09-01', contact('+39 011 000 0005'), [quote('d5a', 'Uffici piano terra', QuoteType.INTERNI, 3400, 60, '2026/10-8')]),
+  mk('d6', 'Carla Prova', '2026-08-15', contact('+39 011 000 0006')),
+];
+
+const seed: Client[] = params.has('demo') ? demo() : params.get('view') === 'empty' ? [] : [
   mk('a', long, '2025-01-01', { city: 'Montefiascone' }, params.get('view') === 'quotes-empty' ? [] : [quote('q1', 'Ristrutturazione uffici piano terra e vano scala condominiale', QuoteType.INTERNI, 18450.5, 3, '2026/12-14')]),
   mk('b', 'Zeta', '2025-02-01', {}, params.get('view') === 'quotes-empty' ? [] : [quote('q2', 'Facciata e balconi', QuoteType.ESTERNI, 7320, 12, '2026/12-9'), quote('q3', '', QuoteType.GENERICA, 640, 140, '2026/07-2')]),
   mk('c', 'Álvaro', '2025-03-01', { city: 'Asti', phone: '+39 0141 000 000', email: 'alvaro@example.com', address: 'Via Esempio 1', zip: '14100', province: 'AT', taxId: 'IT00000000000' },
@@ -39,11 +49,16 @@ const many = Math.min(2000, Number(params.get('many')) || 0);
 for (let i = 0; i < many; i++) seed.push(mk(`m${i}`, i === many - 1 ? 'Ultimo Nascosto' : `Prova Sintetica ${i}`, new Date(Date.UTC(2024, 0, 1) - i * 86400000).toISOString()));
 
 const isoAgo = (n: number) => new Date(today.getTime() - n * 86_400_000).toISOString();
-const crm = (): CommercialData | null => params.has('crm') ? {
+const crm = (): CommercialData | null => params.has('crm') || params.has('demo') ? {
   records: new Map<string, CommercialRecord>(([
     { quoteId: 'q1', status: 'sent', lastSentAt: isoAgo(5), followUpOn: romeDate() },
     { quoteId: 'q2', status: 'sent', lastSentAt: isoAgo(12) },
     { quoteId: 'q5', status: 'accepted', lastSentAt: isoAgo(40), statusChangedAt: isoAgo(30) },
+    { quoteId: 'd1a', status: 'sent', lastSentAt: isoAgo(8), followUpOn: romeDate() },
+    { quoteId: 'd1b', status: 'accepted', lastSentAt: isoAgo(195), statusChangedAt: isoAgo(190) },
+    { quoteId: 'd2a', status: 'sent', lastSentAt: isoAgo(12) },
+    { quoteId: 'd4a', status: 'accepted', lastSentAt: isoAgo(38), statusChangedAt: isoAgo(30) },
+    { quoteId: 'd5a', status: 'rejected', lastSentAt: isoAgo(58), statusChangedAt: isoAgo(50), rejectReason: 'price' },
   ] as CommercialRecord[]).map(record => [record.quoteId, record])),
   deliveries: [], followUpAvailable: true,
 } : null;
@@ -71,9 +86,11 @@ function Fixture() {
   const live = clients.filter(x => !deleted.includes(x.info.id));
   const filtered = useMemo(() => sortClients(live.filter(({ info, quotes }) => customerMatches(info, search) || quotes.some(q => quoteKey(q).includes(matchKey(search)))), sort), [live, search, sort]);
   const current = live.find(c => c.info.id === sheet);
-  return <main id="workspace-main" className="studio workspace workspace-main">
+  // Nested as in the app: the page margins depend on it.
+  return <div className="studio workspace"><main id="workspace-main" className="workspace-main">
     {current ? <ClientDetails {...commerce} client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} onEditClient={() => {}}
-      onCreateQuote={(type, subject) => setCreated(`${current.info.id}:${type}:${subject ?? ''}`)} onOpenQuote={id => setCreated('open:' + id)} onDeleteQuote={id => setCreated('delete:' + id)} />
+      onCreateQuote={(type, subject) => setCreated(`${current.info.id}:${type}:${subject ?? ''}`)} onOpenQuote={id => setCreated('open:' + id)} onDeleteQuote={id => setCreated('delete:' + id)}
+      onDeleteClient={() => { setDeleted(d => [...d, current.info.id]); setSheet(null); }} />
       : <Dashboard {...commerce} documents={documents} setDocuments={setDocuments} onOpenQuote={(id, client) => setCreated(`open:${id}:${client}`)}
         clients={live} filteredClients={filtered} preferenceScope="fixture"
         searchTerm={search} setSearchTerm={setSearch} sortOption={sort} setSortOption={v => { setSort(v); persistSort('fixture', v); }}
@@ -86,6 +103,6 @@ function Fixture() {
     {!params.has('shot') && <p><button type="button" className="myllo-button myllo-button--ghost" onClick={() => { setSheet(null); setDocuments(!documents); }}>Clienti / Preventivi</button></p>}
     <p data-testid="deleted" className="sr-only">{deleted.join(',')}</p>
     <p data-testid="created" className="sr-only">{created}</p>
-  </main>;
+  </main></div>;
 }
 createRoot(document.getElementById('root')!).render(<Fixture />);

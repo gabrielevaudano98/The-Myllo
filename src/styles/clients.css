@@ -1,0 +1,145 @@
+/* Client list and client sheet: separate panels with air, in the language of the home (#220). Tokens only. */
+
+/* ---------- List ---------- */
+.clients .archive__head { flex-direction: row; align-items: center; gap: var(--space-3); }
+.clients .archive__title { flex: 1 1 auto; }
+.clients .archive__actions > .archive__cta { flex: 0 1 auto; }
+@media (max-width: 599px) { .clients .archive__actions { margin-inline-end: calc(var(--space-3) * -1); } }
+@media (max-width: 359px) { .clients .archive__actions { flex: 1 1 100%; } .clients .archive__actions > .archive__cta { flex: 1; } }
+
+.clients .archive__chips { margin-block-start: var(--space-4); }
+.clients .filter-chip { flex: none; white-space: nowrap; color: var(--color-ink-muted); }
+.clients .filter-chip[aria-pressed="true"] { color: var(--color-ink); }
+.clients .filter-chip__count { min-width: 24px; margin-inline-end: calc(var(--space-1) * -1); padding: 2px 7px; border-radius: 12px; background: var(--color-sunken); color: var(--color-ink); font-weight: var(--weight-semibold); line-height: 20px; text-align: center; }
+.clients .filter-chip[aria-pressed="true"] .filter-chip__count { background: var(--color-surface); }
+.clients .filter-chip[data-filter="call"] .filter-chip__count { background: var(--color-warning-surface); color: var(--color-warning); }
+/* One line that runs to the screen edges (the 16px page margin of workspace.css), as on the home: a cut chip says there is more. */
+@media (max-width: 599px) {
+  .clients .archive__chips { flex-wrap: nowrap; margin-inline: -16px; padding-inline: 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .clients .archive__chips::-webkit-scrollbar { display: none; }
+  .clients .filter-chip:focus-visible { outline-offset: -3px; }
+}
+
+/* How many and in which order: read once, so quiet. */
+.clients .archive__status { margin-block: var(--space-4) var(--space-1); }
+.clients .archive__status > .arch-select { border-color: transparent; background: transparent; margin-inline-end: calc(var(--space-3) * -1); }
+.clients .archive__status > .arch-select:hover { background: var(--color-sunken); }
+.clients .archive__status .arch-select__prefix { display: inline; padding-inline-start: var(--space-3); }
+.archive.clients .arch-select > select.arch-select__control:not([multiple]) { padding-inline: var(--space-2) 36px; font-size: var(--text-small); field-sizing: content; }
+
+.clients .arch-list { border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); }
+.client-row:first-child { border-start-start-radius: var(--radius-lg); border-start-end-radius: var(--radius-lg); }
+.client-row:last-child { border-end-start-radius: var(--radius-lg); border-end-end-radius: var(--radius-lg); }
+.client-row .arch-row__main { min-height: 80px; padding-inline-start: var(--space-4); }
+.client-row .arch-row__mark { display: grid; }
+.client-row .arch-row__meta { color: var(--color-ink-muted); }
+.client-state { color: var(--color-ink); font-weight: var(--weight-semibold); }
+.client-state[data-state="call"] { color: var(--color-warning); }
+.client-state[data-state="accepted"] { color: var(--color-success); }
+.client-state[data-state="rejected"], .client-state[data-state="none"] { color: var(--color-ink-muted); font-weight: var(--weight-regular); }
+/* On a phone the name has the whole line and the amount goes below; the other actions are in the client sheet. */
+@media (max-width: 599px) {
+  .client-row { padding-inline-end: var(--space-2); }
+  .client-row .arch-row__main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--space-3); }
+  .client-row .arch-row__mark { align-self: start; margin-block-start: 2px; grid-row: span 2; }
+  .client-row .arch-row__aside { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-1); justify-content: flex-start; max-inline-size: none; }
+  .client-row .arch-row__amount { font-size: var(--text-small); }
+  .client-row .arch-row__menu { display: none; }
+}
+@media (max-width: 359px) {
+  .client-row .arch-row__main { grid-template-columns: minmax(0, 1fr); }
+  .client-row .arch-row__mark { display: none; }
+  .client-row .arch-row__aside { grid-column: 1; }
+}
+
+/* ---------- Sheet: who and how to reach them ---------- */
+.client-sheet__back { margin-block-end: var(--space-2); }
+.client-hero {
+  --color-focus: var(--color-accent-fill);
+  position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-5) var(--space-2);
+  padding: var(--space-5) var(--space-4) var(--space-4); border-radius: 16px; background: var(--color-brand-surface); color: var(--color-on-brand);
+}
+/* Its own clipped layer: the menu must be able to leave the panel. */
+.client-hero__art { position: absolute; z-index: -1; inset: 0; overflow: hidden; border-radius: inherit; }
+.client-hero__art svg { position: absolute; inset-block: 0; inset-inline-end: 0; height: 100%; width: 190px; overflow: visible; fill: none; stroke: var(--color-on-brand); stroke-opacity: .07; }
+.client-hero__art .client-hero__accent { stroke: var(--color-accent-fill); stroke-opacity: .26; }
+.client-hero__who { display: grid; gap: var(--space-1); align-content: center; min-width: 0; }
+.client-hero .client-sheet__name { color: var(--color-on-brand); }
+.client-hero .client-sheet__name[data-long] { font-size: var(--text-title); letter-spacing: 0; }
+html.dark .client-hero { outline: 1px solid var(--color-line); outline-offset: -1px; }
+.client-hero__about { color: color-mix(in srgb, var(--color-on-brand) 82%, transparent); overflow-wrap: anywhere; }
+.client-hero__menu { align-self: start; }
+.client-hero__menu > .myllo-button { color: var(--color-on-brand); }
+.client-hero__menu > .myllo-button:hover:not(:disabled) { background: color-mix(in srgb, var(--color-on-brand) 14%, transparent); color: var(--color-on-brand); }
+.client-hero__menu > .ui-menu__list { --color-focus: var(--color-primary); }
+.client-sheet__actions { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(5.25rem, 1fr)); gap: var(--space-2); }
+.client-sheet__actions > * { min-inline-size: 0; justify-content: center; text-decoration: none; }
+.client-sheet__actions > .myllo-button { flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-1); min-block-size: 64px; }
+.client-hero .client-sheet__actions > .myllo-button { border-color: color-mix(in srgb, var(--color-on-brand) 55%, transparent); background: var(--color-brand-surface); color: var(--color-on-brand); }
+.client-hero .client-sheet__actions > .myllo-button:hover:not(:disabled) { border-color: var(--color-on-brand); background: color-mix(in srgb, var(--color-on-brand) 12%, var(--color-brand-surface)); }
+@media (max-width: 359px) { .client-sheet__actions { grid-template-columns: repeat(auto-fit, minmax(4.75rem, 1fr)); gap: var(--space-1); } .client-sheet__actions > .myllo-button { padding-inline: 0; font-size: var(--text-small); } }
+@media (min-width: 768px) {
+  .client-hero { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; padding: var(--space-8); }
+  .client-hero__art svg { inset-inline-end: 24rem; width: auto; }
+  .client-sheet__actions { grid-column: 2; grid-row: 1; display: flex; }
+  .client-sheet__actions > .myllo-button { min-inline-size: 6.5rem; }
+  .client-hero__menu { grid-column: 3; align-self: center; }
+}
+
+/* ---------- Sheet: panels ---------- */
+.client-sheet__body, .client-sheet__main { display: grid; gap: var(--space-5); align-content: start; min-width: 0; }
+.client-sheet__body { margin-block-start: var(--space-5); }
+.client-card, .client-sheet .catalog__group { --pad: var(--space-4); min-width: 0; padding: var(--space-5) var(--pad); border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); }
+@media (min-width: 768px) {
+  .client-sheet__body, .client-sheet__main { gap: var(--space-6); }
+  .client-sheet__body { margin-block-start: var(--space-6); }
+  .client-card, .client-sheet .catalog__group { --pad: var(--space-6); padding: var(--space-6); }
+}
+@media (min-width: 1100px) { .client-sheet__body { grid-template-columns: minmax(0, 1fr) 22rem; align-items: start; } }
+
+.client-next { display: grid; gap: var(--space-1); }
+.client-next__label { font-size: var(--text-small); font-weight: var(--weight-semibold); line-height: 1.4; color: var(--color-ink-muted); }
+.client-next[data-state="call"] { border-color: transparent; background: var(--color-warning-surface); }
+.client-next[data-state="call"] .client-next__label { color: var(--color-warning); }
+.client-next__title { font: 400 var(--text-title)/var(--leading-snug) var(--font-display); color: var(--color-ink); }
+.client-next__since { color: var(--color-ink-muted); }
+.client-next__quote {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--size-target); min-width: 0;
+  padding: var(--space-2) 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-ink); font: inherit; text-align: start; cursor: pointer;
+}
+.client-next__quote:hover { text-decoration: underline; text-underline-offset: 3px; }
+.client-next__quote > svg { flex: none; color: var(--color-ink-muted); }
+.client-next[data-state="call"] .client-next__quote > svg, .client-next[data-state="call"] .client-next__amount { color: var(--color-ink); }
+.client-next__quote-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.client-next__amount { font-size: var(--text-small); color: var(--color-ink-muted); }
+.client-next__amount strong { color: var(--color-ink); font-weight: var(--weight-semibold); }
+.client-next__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
+.client-next__actions > .myllo-button { flex: 1 1 auto; justify-content: center; padding-inline: var(--space-3); }
+.client-next__actions > .myllo-button--primary { flex-basis: 100%; }
+@media (min-width: 600px) { .client-next__actions > .myllo-button, .client-next__actions > .myllo-button--primary { flex: 0 0 auto; padding-inline: var(--space-5); } }
+
+.client-sheet__section-head, .client-sheet__info-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+.client-sheet__h2, .client-sheet__info-title { font-size: var(--text-lead); font-weight: var(--weight-semibold); line-height: var(--leading-snug); color: var(--color-ink); }
+.client-sheet__total { display: block; }
+.client-sheet__section-head { margin-block-end: var(--space-2); }
+.client-sheet__quotes:has(> .arch-list) { padding-block-end: var(--space-2); }
+@media (max-width: 599px) { .client-sheet__type { display: none; } }
+.client-sheet__quotes .arch-list { border: 0; border-radius: 0; background: transparent; }
+.client-sheet__quotes .arch-row { margin-inline: calc(var(--pad) * -1); padding-inline: var(--pad) calc(var(--pad) - var(--space-3)); }
+.client-sheet__quotes .arch-row:first-child, .client-sheet__quotes .arch-row:last-child { border-radius: 0; }
+.client-sheet__quotes .arch-row__main { padding-inline-start: 0; }
+.client-sheet__quotes .arch-row__menu { margin-inline-end: 0; }
+.client-sheet__quotes .ui-empty { padding-block: var(--space-6); }
+.client-sheet__unreadable { margin-block-start: var(--space-3); }
+
+.client-sheet .catalog__group .catalog__list { border: 0; border-radius: 0; margin-inline: calc(var(--pad) * -1); background: transparent; }
+.client-sheet .catalog__group .catalog-row { padding-inline: var(--pad); }
+.client-sheet .catalog-row__text svg { display: inline; vertical-align: -2px; }
+
+.client-sheet__edit.myllo-button { flex: none; margin-inline-end: calc(var(--space-2) * -1); padding-inline: var(--space-2); }
+.client-sheet__none { margin-block-start: var(--space-2); font-size: var(--text-small); line-height: var(--leading-body); color: var(--color-ink-muted); }
+.client-sheet__details { display: grid; gap: var(--space-4); margin: var(--space-3) 0 0; }
+.client-sheet__details dt { font-size: var(--text-small); color: var(--color-ink-muted); }
+.client-sheet__details dd { margin: 2px 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.client-sheet__maps { display: flex; align-items: center; gap: var(--space-1); inline-size: fit-content; min-height: var(--size-target); color: var(--color-primary); font-weight: var(--weight-semibold); text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width: 600px) and (max-width: 1099px) { .client-sheet__details { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

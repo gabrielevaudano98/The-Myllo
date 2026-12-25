@@ -1,13 +1,13 @@
 import '../styles/registry.css';
+import '../styles/clients.css';
 import React, { useState } from 'react';
-import { BellPlus, CheckCheck, FilePlus2, FileText, Mail, MessageCircle, Pencil, Phone, Plus, Send } from 'lucide-react';
-import { Button, buttonClass, EmptyState, type MenuItem } from '../../components/ui';
+import { BellPlus, Check, CheckCheck, ChevronRight, FilePlus2, FileText, Mail, MapPin, MessageCircle, Pencil, Phone, Plus, Send, Trash2 } from 'lucide-react';
+import { Button, buttonClass, EmptyState, Menu, type MenuItem } from '../../components/ui';
 import type { Cantiere, Client, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { compareQuotesNewest, money } from '../domain/quote';
-import { clientSituation, STATE_LABELS } from '../domain/clientPipeline';
+import { clientSituation, situationText } from '../domain/clientPipeline';
 import { BASIS_LABELS, commercialQuotes, sumByBasis, type Amount } from '../domain/commercialStats';
 import { canTransition } from '../domain/quoteLifecycle';
-import { plural } from '../domain/quoteArchive';
 import { QuoteCollection, quoteTitle, type QuoteEntry } from '../components/ArchiveRow';
 import { FollowUpDialog, OutcomeDialog, type CommercialTarget } from '../components/CommercialDialogs';
 import { NewQuoteDialog } from '../components/NewQuoteDialog';
@@ -16,6 +16,7 @@ import { BackLink } from '../components/BackLink';
 import { CantiereList } from '../components/CantiereList';
 import { useWorkSites } from '../hooks/useWorkSites';
 import { quotesOfSite } from '../domain/workSites';
+import { mapsPlatform, mapsUrl } from '../domain/workSite';
 import { useCommercialActions, type CommercialOverrides } from '../hooks/useCommercialActions';
 import { whatsappUrl } from '../services/shareLinks';
 
@@ -28,6 +29,8 @@ interface ClientDetailsProps extends CommercialOverrides {
   onCreateQuote: (type: QuoteType, subject?: string, template?: QuoteTemplate) => void | Promise<void>;
   onOpenQuote: (quoteId: string) => void;
   onDeleteQuote: (quoteId: string) => void;
+  /** «Elimina cliente» in the menu of the header; the caller asks for confirmation. */
+  onDeleteClient?: () => void;
   onDuplicateQuote?: (quote: Quote) => void;
   /** A cantiere of this client, or the list where one is added. Absent: no «Cantieri» section. */
   onOpenSites?: (site?: Cantiere) => void;
@@ -37,8 +40,15 @@ const telHref = (phone: string) => 'tel:' + phone.replace(/[^\d+]/g, '');
 
 const sumText = (amounts: Amount[] | null) => (amounts ?? []).map(a => `${money(a.cents / 100)} ${BASIS_LABELS[a.basis]}`).join(' + ');
 
-/** Client sheet (#38): who, how to reach them, the one next step, the quotes, then the registry data. */
-export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDuplicateQuote, onOpenSites, commercial, onFollowUp, onOutcome }) => {
+/** The brush strokes of the brand mark, as on the home. */
+const Strokes = () => <span className="client-hero__art" aria-hidden="true">
+  <svg viewBox="0 0 150 120" preserveAspectRatio="xMaxYMid slice" focusable="false">
+    <path d="M12 120 58 0" strokeWidth="24" /><path d="M58 120 92 32" strokeWidth="13" /><path className="client-hero__accent" d="M92 120 138 0" strokeWidth="24" />
+  </svg>
+</span>;
+
+/** Client sheet (#38): who and how to reach them, the one next step, the quotes, then the registry data. */
+export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDeleteClient, onDuplicateQuote, onOpenSites, commercial, onFollowUp, onOutcome }) => {
   const [creating, setCreating] = useState(false);
   const [outcomeFor, setOutcomeFor] = useState<CommercialTarget | null>(null);
   const [remindFor, setRemindFor] = useState<CommercialTarget | null>(null);
@@ -50,10 +60,13 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
   const quotes = [...client.quotes].sort(compareQuotesNewest);
   const unreadable = client.unreadableQuotes || [];
   const address = [info.address?.trim(), [info.zip?.trim(), info.city?.trim(), info.province?.trim() ? `(${info.province.trim()})` : ''].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-  const details = [
+  // A town alone is not a place to drive to.
+  const platform = typeof navigator === 'undefined' ? 'web' : mapsPlatform(navigator.userAgent, navigator.maxTouchPoints);
+  const maps = info.address?.trim() ? mapsUrl(address, platform) : null;
+  const details: { label: string; value?: string; maps?: string | null }[] = [
     { label: 'Telefono', value: phone },
     { label: 'Email', value: email },
-    { label: 'Indirizzo', value: address },
+    { label: 'Indirizzo', value: address, maps },
     { label: 'Partita IVA o codice fiscale', value: info.taxId?.trim() },
   ].filter(item => item.value);
   const empty = !quotes.length && !unreadable.length;
@@ -64,10 +77,20 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
   const targetOf = (quote: Quote): CommercialTarget => ({ quoteId: quote.id, clientName: info.name, title: quoteTitle(quote) });
   // Accepted and awaiting apart, and never one figure across different VAT bases.
   const sent = data ? commercialQuotes([client], data.records).filter(q => !q.record.archivedAt) : [];
-  const totals = [
-    { label: 'Accettati', value: sumText(sumByBasis(sent.filter(q => q.record.status === 'accepted'))) },
-    { label: 'In attesa', value: sumText(sumByBasis(sent.filter(q => q.record.status === 'sent'))) },
-  ].filter(total => total.value);
+  const totals = ([['Accettati', 'accepted'], ['In attesa', 'sent']] as const).map(([label, status]) => {
+    const own = sent.filter(q => q.record.status === status);
+    return { label, count: own.length, value: sumText(sumByBasis(own)) };
+  }).filter(total => total.value);
+  // With a next step the situation is said there, once.
+  const about = [info.city?.trim(), situation && !step && situation.state !== 'none' ? situationText(situation) : ''].filter(Boolean).join(' · ');
+  const clientItems: MenuItem[] = onDeleteClient ? [
+    { id: 'edit', label: 'Modifica contatti', icon: <Pencil size={18} />, onSelect: onEditClient },
+    { id: 'delete', label: 'Elimina cliente', icon: <Trash2 size={18} />, tone: 'danger', separated: true, onSelect: onDeleteClient },
+  ] : [];
+  // A sum of one quote only repeats the row below it.
+  const summed = totals.length > 0 && totals.some(total => total.count > 1);
+  const next = situation ? situationText(situation) : '';
+  const waitingOnly = step === 'waiting' && next.startsWith('Inviato');
   const extraItems = (entry: QuoteEntry): MenuItem[] => {
     const view = statuses?.get(entry.quote.id);
     if (!view || !canTransition(view.status, 'accepted')) return [];
@@ -81,58 +104,59 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
     <div className="archive client-sheet">
       <BackLink className="client-sheet__back" label={backLabel} onClick={onBack} />
 
-      <h1 className="archive__title client-sheet__name">{info.name}</h1>
-      {situation && <p className="client-state client-sheet__state">
-        <span className="client-state__label" data-state={situation.state}>{STATE_LABELS[situation.state]}</span>
-        {situation.next && <>{' '}<span>{situation.next}</span></>}
-      </p>}
-
-      <div className="client-sheet__actions">
-        {phone ? <>
-          <a className={buttonClass('outline', 'lg')} href={telHref(phone)}><Phone aria-hidden="true" size={20} />Chiama</a>
-          <a className={buttonClass('outline', 'lg')} href={whatsappUrl(phone, '')} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden="true" size={20} />WhatsApp</a>
-        </> : <Button variant="outline" size="lg" iconStart={<Phone aria-hidden="true" size={20} />} onClick={onEditClient}>Aggiungi telefono</Button>}
-        {email && <a className={buttonClass('outline', 'lg')} href={'mailto:' + email}><Mail aria-hidden="true" size={20} />Email</a>}
-      </div>
+      <header className="client-hero">
+        <Strokes />
+        <div className="client-hero__who">
+          <h1 className="archive__title client-sheet__name" data-long={info.name.length > 40 || undefined}>{info.name}</h1>
+          {about && <p className="client-hero__about">{about}</p>}
+        </div>
+        {clientItems.length > 0 && <Menu className="client-hero__menu" label={'Altre azioni per ' + info.name} items={clientItems} />}
+        <div className="client-sheet__actions">
+          {phone ? <>
+            <a className={buttonClass('outline', 'lg')} href={telHref(phone)}><Phone aria-hidden="true" size={20} />Chiama</a>
+            <a className={buttonClass('outline', 'lg')} href={whatsappUrl(phone, '')} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden="true" size={20} />WhatsApp</a>
+          </> : <Button variant="outline" size="lg" iconStart={<Phone aria-hidden="true" size={20} />} onClick={onEditClient}>Aggiungi telefono</Button>}
+          {email && <a className={buttonClass('outline', 'lg')} href={'mailto:' + email}><Mail aria-hidden="true" size={20} />Email</a>}
+        </div>
+      </header>
 
       <div className="client-sheet__body">
         <div className="client-sheet__main">
-          {step && current && <section className="client-sheet__next" aria-labelledby="client-next-title">
-            <h2 id="client-next-title" className="client-sheet__info-title">Prossimo passo</h2>
-            <p className="client-sheet__next-quote">{quoteTitle(current)}{situation!.amount?.cents ? <> · <span className="tabular">{money(situation!.amount.cents / 100)}</span> {BASIS_LABELS[situation!.amount.basis]}</> : null}</p>
-            <div className="client-sheet__next-actions">
-              {step === 'draft' && <Button size="lg" iconStart={<Send aria-hidden="true" size={20} />} onClick={() => onOpenQuote(current.id)}>Completa e invia</Button>}
-              {step === 'waiting' && <>
-                <Button size="lg" iconStart={<CheckCheck aria-hidden="true" size={20} />} onClick={() => setOutcomeFor(targetOf(current))}>Segna l’esito</Button>
-                {canRemind && <Button size="lg" variant="outline" iconStart={<BellPlus aria-hidden="true" size={20} />} onClick={() => setRemindFor(targetOf(current))}>Ricordami di richiamare</Button>}
-              </>}
-              {step === 'call' && <>
-                {/* Without a number «Aggiungi telefono» is already above: here the outcome is the step. */}
-                {phone ? <a className={buttonClass('primary', 'lg')} href={telHref(phone)}><Phone aria-hidden="true" size={20} />Chiama</a>
-                  : <Button size="lg" iconStart={<CheckCheck aria-hidden="true" size={20} />} onClick={() => setOutcomeFor(targetOf(current))}>Segna l’esito</Button>}
-                {canRemind && <>
-                  <Button size="lg" variant="outline" onClick={() => remind(current.id, null)}>Fatto</Button>
-                  <Button size="lg" variant="outline" onClick={() => setRemindFor(targetOf(current))}>Rimanda</Button>
-                </>}
+          {step && current && <section className="client-card client-next" data-state={step} aria-labelledby="client-next-title">
+            <h2 id="client-next-title" className="client-next__label">Prossimo passo</h2>
+            <p className="client-next__title">{waitingOnly ? 'Aspetta la risposta' : next}</p>
+            {waitingOnly && <p className="client-next__since">{next}</p>}
+            <button type="button" className="client-next__quote" onClick={() => onOpenQuote(current.id)}>
+              <span className="client-next__quote-text">
+                <span>{quoteTitle(current)}</span>
+                {situation!.amount?.cents ? <span className="client-next__amount"><strong className="tabular">{money(situation!.amount.cents / 100)}</strong> {BASIS_LABELS[situation!.amount.basis]}</span> : null}
+              </span>
+              <ChevronRight aria-hidden="true" size={18} />
+            </button>
+            {/* The call is made from the header: here is what comes after it, the outcome first. */}
+            <div className="client-next__actions">
+              {step === 'draft' ? <Button size="lg" iconStart={<Send aria-hidden="true" size={20} />} onClick={() => onOpenQuote(current.id)}>Completa e invia</Button>
+                : <Button size="lg" iconStart={<CheckCheck aria-hidden="true" size={20} />} onClick={() => setOutcomeFor(targetOf(current))}>Segna l’esito</Button>}
+              {step === 'waiting' && canRemind && <Button size="lg" variant="outline" iconStart={<BellPlus aria-hidden="true" size={20} />} onClick={() => setRemindFor(targetOf(current))}>Ricordami di richiamare</Button>}
+              {step === 'call' && canRemind && <>
+                <Button size="lg" variant="outline" iconStart={<BellPlus aria-hidden="true" size={20} />} onClick={() => setRemindFor(targetOf(current))}>Rimanda</Button>
+                <Button size="lg" variant="outline" iconStart={<Check aria-hidden="true" size={20} />} onClick={() => remind(current.id, null)}>Già richiamato</Button>
               </>}
             </div>
           </section>}
 
-          <section className="client-sheet__quotes" aria-labelledby="client-quotes-title">
+          <section className="client-card client-sheet__quotes" aria-labelledby="client-quotes-title">
             <div className="client-sheet__section-head">
-              <div>
-                <h2 id="client-quotes-title" className="client-sheet__h2">Preventivi</h2>
-                {totals.length > 0 ? <p className="archive__count">{totals.map(total => <span key={total.label} className="client-sheet__total">{total.label}: <span className="tabular">{total.value}</span></span>)}</p>
-                  : quotes.length > 0 && <p className="archive__count">{plural(quotes.length, 'preventivo', 'preventivi')}</p>}
-              </div>
+              <h2 id="client-quotes-title" className="client-sheet__h2">Preventivi</h2>
               {!empty && <Button variant={step ? 'outline' : 'primary'} iconStart={<Plus aria-hidden="true" size={20} />} onClick={() => setCreating(true)}>Nuovo preventivo</Button>}
             </div>
+            {summed && <p className="archive__count">{totals.map(total => <span key={total.label} className="client-sheet__total">{total.label}: <span className="tabular">{total.value}</span></span>)}</p>}
             {empty ? (
               <EmptyState headingLevel={3} icon={<FileText size={28} />} title={`Nessun preventivo per ${info.name}`}
                 description="Scegli il tipo di lavoro e inserisci misure e lavorazioni. Il preventivo resta salvato anche senza rete."
                 action={<Button iconStart={<FilePlus2 aria-hidden="true" size={18} />} onClick={() => setCreating(true)}>Crea preventivo</Button>} />
             ) : <>
-              {quotes.length > 0 && <QuoteCollection label={'Preventivi di ' + info.name} showDraft extraItems={extraItems}
+              {quotes.length > 0 && <QuoteCollection label={'Preventivi di ' + info.name} showDraft compact extraItems={extraItems}
                 entries={quotes.map(quote => ({ quote, clientId: info.id, clientName: info.name }))} statuses={statuses}
                 onOpen={entry => onOpenQuote(entry.quote.id)} onDelete={entry => onDeleteQuote(entry.quote.id)}
                 onDuplicate={onDuplicateQuote ? entry => onDuplicateQuote(entry.quote) : undefined} />}
@@ -143,13 +167,14 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
           {onOpenSites && <ClientSites client={client} onOpen={onOpenSites} />}
         </div>
 
-        <section className="client-sheet__info" aria-labelledby="client-info-title">
+        <section className="client-card client-sheet__info" aria-labelledby="client-info-title">
           <div className="client-sheet__info-head">
             <h2 id="client-info-title" className="client-sheet__info-title">Dati del cliente</h2>
             <Button id="edit-client-action" className="client-sheet__edit" variant="ghost" iconStart={<Pencil aria-hidden="true" size={18} />} onClick={onEditClient}>Modifica contatti</Button>
           </div>
           {details.length > 0 ? <dl className="client-sheet__details">
-            {details.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}
+            {details.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}{item.maps && <a className="client-sheet__maps" href={item.maps}
+              {...(platform === 'android' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}><MapPin aria-hidden="true" size={18} />Apri in Mappe</a>}</dd></div>)}
           </dl> : <p className="client-sheet__none">Nessun telefono o email. Aggiungili per chiamare il cliente e inviargli i preventivi.</p>}
         </section>
       </div>

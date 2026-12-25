@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clientSituation, clientSituations, countByFilter, filterByState, sortByFollow } from '../src/domain/clientPipeline.ts';
+import { clientSituation, clientSituations, countByFilter, filterByState, situationText, sortByFollow } from '../src/domain/clientPipeline.ts';
 import { archiveRows, NO_FILTERS } from '../src/domain/quoteArchive.ts';
 
 const now = new Date('2026-12-14T10:00:00Z');
@@ -31,6 +31,16 @@ test('next step in words, on Italian calendar days', () => {
   // 23:30 UTC is already the next day in Italy.
   const late = new Date('2026-12-13T23:30:00Z');
   assert.equal(clientSituation(client('c', [quote('a')]), data([sent('a', { followUpOn: '2026-12-14' })]), late).next, 'Richiama oggi');
+});
+
+test('state and next step read as one sentence', () => {
+  const text = (quotes, records) => situationText(of(quotes, records));
+  assert.equal(text([quote('a')], [sent('a')]), 'Inviato 5 giorni fa');
+  assert.equal(text([quote('a')], [{ quoteId: 'a', status: 'accepted', statusChangedAt: '2026-12-05T10:00:00Z' }]), 'Accettato il 5 dic');
+  assert.equal(text([quote('a')], [{ quoteId: 'a', status: 'accepted', statusBy: 'client', statusChangedAt: '2026-12-05T10:00:00Z' }]), 'Accettato dal cliente il 5 dic');
+  assert.equal(text([quote('a')], [{ quoteId: 'a', status: 'accepted' }]), 'Accettato');
+  assert.equal(text([quote('a')], [{ quoteId: 'a', status: 'rejected', rejectReason: 'price' }]), 'Rifiutato: prezzo');
+  assert.equal(text([], []), 'Nessun preventivo');
 });
 
 test('nothing is made up without commercial data', () => {

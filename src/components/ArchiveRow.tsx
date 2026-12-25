@@ -1,5 +1,5 @@
 import { isQuoteShell } from '../domain/quoteIndex';
-import React, { useSyncExternalStore } from 'react';
+import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { Menu, type MenuItem } from '../../components/ui';
 import { money, quoteLabel } from '../domain/quote';
@@ -32,12 +32,13 @@ export interface ArchiveRowProps {
   /** One direct action beside the menu (the phone button of a client). */
   action?: React.ReactNode;
   data?: Record<`data-${string}`, string>;
+  className?: string;
 }
 
-export const ArchiveRow: React.FC<ArchiveRowProps> = ({ title, meta, detail, aside, asideMeta, leading, onOpen, openLabel, menuLabel, menuItems, action, data }) => {
+export const ArchiveRow: React.FC<ArchiveRowProps> = ({ title, meta, detail, aside, asideMeta, leading, onOpen, openLabel, menuLabel, menuItems, action, data, className = '' }) => {
   const hasMenu = !!menuItems?.length && !!menuLabel;
   return (
-    <li className="arch-row" {...data}>
+    <li className={`arch-row ${className}`} {...data}>
       <button type="button" className="arch-row__main" onClick={onOpen} aria-label={openLabel}>
         {leading && <span className="arch-row__mark" aria-hidden="true">{leading.slice(0, 1)}</span>}
         <span className="arch-row__text">
@@ -102,10 +103,17 @@ export function useMediaQuery(query: string): boolean {
 export function FilterChips<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: { value: T; label: string; count: number }[]; onChange: (value: T) => void;
 }) {
+  const row = useRef<HTMLDivElement>(null);
+  // Where the chips run off the screen, the chosen one is brought in (sideways only: the page keeps its place).
+  useLayoutEffect(() => {
+    const chip = row.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!chip || !row.current || row.current.scrollWidth <= row.current.clientWidth) return;
+    row.current.scrollLeft += chip.getBoundingClientRect().left - row.current.getBoundingClientRect().left - (row.current.clientWidth - chip.offsetWidth) / 2;
+  }, [value]);
   const shown = options.filter((option, index) => index === 0 || option.count > 0 || option.value === value);
   if (shown.length < 2) return null;
-  return <div role="group" aria-label={label} className="filter-chips archive__chips">
-    {shown.map(option => <button key={option.value} type="button" className="filter-chip" aria-pressed={value === option.value}
+  return <div ref={row} role="group" aria-label={label} className="filter-chips archive__chips">
+    {shown.map(option => <button key={option.value} type="button" className="filter-chip" data-filter={option.value} aria-pressed={value === option.value}
       onClick={() => onChange(option.value)}>{option.label} <span className="filter-chip__count">{option.count}</span></button>)}
   </div>;
 }
@@ -135,10 +143,12 @@ export const QuoteCollection: React.FC<{
   showDraft?: boolean;
   /** «Segna l’esito», «Ricordami di richiamare»: first in the menu. */
   extraItems?: (entry: QuoteEntry) => MenuItem[];
-}> = ({ entries, showClient, label, sortColumn, sortDirection = 'descending', onOpen, onOpenClient, onDelete, onDuplicate, statuses, showDraft, extraItems }) => {
+  /** Rows at every width, with the state under the amount: for a panel beside another one (client sheet). */
+  compact?: boolean;
+}> = ({ entries, showClient, label, sortColumn, sortDirection = 'descending', onOpen, onOpenClient, onDelete, onDuplicate, statuses, showDraft, extraItems, compact }) => {
   const chip = (q: Quote) => {
     const view = statuses?.get(q.id) ?? (showDraft && statuses ? statusView(null) : undefined);
-    return view && (showDraft || view.status !== 'draft' || view.archived) ? <> <QuoteStatusChip view={view} size="sm" /></> : null;
+    return view && (showDraft || view.status !== 'draft' || view.archived) ? <> <QuoteStatusChip view={view} size="sm" short={compact} /></> : null;
   };
   const wide = useMediaQuery('(min-width: 980px)');
   const items = (entry: QuoteEntry): MenuItem[] => [
@@ -148,7 +158,7 @@ export const QuoteCollection: React.FC<{
     ...(onDelete ? [{ id: 'delete', label: 'Elimina preventivo', tone: 'danger' as const, separated: true, onSelect: () => onDelete(entry) }] : []),
   ];
   const sortOf = (column: 'date' | 'client' | 'amount') => sortColumn === column ? sortDirection : undefined;
-  if (wide) return (
+  if (wide && !compact) return (
     <table className="arch-table">
       <caption className="sr-only">{label}</caption>
       <thead><tr>
@@ -181,6 +191,9 @@ export const QuoteCollection: React.FC<{
         const when = [q.subject?.trim() ? quoteLabel(q) : '', displayDate(q)].filter(Boolean).join(' · ');
         // The client gets its own single line (ellipsis for very long names) so number and date stay readable.
         const status = chip(q);
+        if (compact) return <ArchiveRow key={q.id} data={{ 'data-quote-id': q.id }} title={quoteTitle(q)}
+          meta={<>{when}{TYPE_LABELS[q.type] && <span className="client-sheet__type"> · {TYPE_LABELS[q.type]}</span>}</>} aside={money(q.totalCost)} asideMeta={status ?? undefined}
+          onOpen={() => onOpen(entry)} menuLabel={'Altre azioni per ' + quoteTitle(q)} menuItems={items(entry)} />;
         return <ArchiveRow key={q.id} data={{ 'data-quote-id': q.id }} title={quoteTitle(q)}
           meta={showClient ? <span className="arch-row__client" title={entry.clientName}>{entry.clientName}</span> : status ? <>{when}{status}</> : when}
           detail={showClient ? (status ? <>{when}{status}</> : when) : undefined}

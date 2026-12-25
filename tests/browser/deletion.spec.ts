@@ -2,6 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 // #50: confirmation with impact, undo window, no deletion by accident. Synthetic data only.
 const fixture = (window = 8000) => `/tests/visual/deletion.html?window=${window}`;
+const phone = (page: Page) => page.viewportSize()!.width < 600;
+const rowOf = (page: Page, name: string) => page.locator('[data-client-id] .arch-row__main', { hasText: name });
+/** Where focus lands and what proves the client is listed: the row menu, or the row itself on a phone. */
+const handle = (page: Page, name: string) => phone(page) ? rowOf(page, name) : page.getByRole('button', { name: `Altre azioni per ${name}` });
 const outbox = (page: Page) => page.getByTestId('outbox');
 
 test.beforeEach(async ({ page }) => {
@@ -12,6 +16,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function askDelete(page: Page, name: string) {
+  // On a phone the row has no menu: «Elimina cliente» is in the client sheet.
+  if (phone(page)) await rowOf(page, name).click();
   await page.getByRole('button', { name: `Altre azioni per ${name}` }).click();
   await page.getByRole('menuitem', { name: 'Elimina cliente' }).click();
 }
@@ -49,7 +55,7 @@ test('undo inside the window restores the customer and stages nothing', async ({
   await expect(page.getByRole('status').filter({ hasText: 'eliminato' })).toBeVisible();
   await expect(outbox(page)).toHaveText('');
   await page.getByRole('button', { name: 'Annulla' }).click();
-  await expect(page.getByRole('button', { name: 'Altre azioni per Rossi Costruzioni' })).toBeVisible();
+  await expect(handle(page, 'Rossi Costruzioni')).toBeVisible();
   await page.waitForTimeout(1800);
   await expect(outbox(page)).toHaveText('');
 });
@@ -59,7 +65,7 @@ test('when the window ends the deletion is staged exactly once', async ({ page }
   await askDelete(page, 'Verdi');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Elimina cliente' }).click();
   await expect(outbox(page)).toHaveText('deleteClient:b');
-  await expect(page.getByRole('button', { name: 'Altre azioni per Verdi' })).toHaveCount(0);
+  await expect(handle(page, 'Verdi')).toHaveCount(0);
 });
 
 test('closing the page inside the window commits the confirmed deletion immediately', async ({ page }) => {
@@ -83,7 +89,8 @@ test('a swipe over a customer row never deletes or even asks', async ({ page }) 
   await page.waitForTimeout(150);
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await expect(outbox(page)).toHaveText('');
-  await expect(page.getByRole('button', { name: 'Altre azioni per Rossi Costruzioni' })).toBeVisible();
+  // At most the drag counted as a tap and opened the client.
+  await expect(page.getByText('Rossi Costruzioni').first()).toBeVisible();
 });
 
 test('keyboard: focus moves to Annulla after deleting and returns to the page when the toast ends (#51)', async ({ page }) => {
@@ -95,8 +102,8 @@ test('keyboard: focus moves to Annulla after deleting and returns to the page wh
   const undo = page.getByRole('status').getByRole('button', { name: 'Annulla' });
   await expect(undo).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Altre azioni per Rossi Costruzioni' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Altre azioni per Rossi Costruzioni' })).toBeFocused();
+  await expect(handle(page, 'Rossi Costruzioni')).toBeVisible();
+  await expect(handle(page, 'Rossi Costruzioni')).toBeFocused();
 });
 
 test('keyboard: when the window ends unattended focus falls back to the page, not to <body>', async ({ page }) => {
@@ -114,7 +121,7 @@ test('pointer: deleting with the mouse leaves focus alone, and a focus moved els
   await askDelete(page, 'Verdi'); // mouse clicks
   await page.getByRole('alertdialog').getByRole('button', { name: 'Elimina cliente' }).click();
   await expect(page.getByRole('status').getByRole('button', { name: 'Annulla' })).not.toBeFocused();
-  const other = page.getByRole('button', { name: 'Altre azioni per Rossi Costruzioni' });
+  const other = handle(page, 'Rossi Costruzioni');
   await other.focus();
   await expect(outbox(page)).toHaveText('deleteClient:b');
   await expect(other).toBeFocused();

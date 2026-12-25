@@ -130,7 +130,7 @@ export function readQuoteSort(userId: string | null | undefined): QuoteSort {
 }
 export const persistQuoteSort = (userId: string | null | undefined, sort: QuoteSort) => setPreference(quoteSortKey(userId), sort);
 
-type View = { filters?: QuoteFilters; scroll?: number; clientFilter?: string };
+type View = { filters?: QuoteFilters; scroll?: number; clientFilter?: string; shown?: number };
 const views = new Map<string, View>();
 export const readView = (scope: string) => views.get(scope) ?? {};
 export const writeView = (scope: string, patch: View) =>

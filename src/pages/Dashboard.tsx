@@ -5,10 +5,10 @@ import type { Client, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { ArchiveList, ArchiveRow, ArchiveSearch, CompactSelect, FilterChips } from '../components/ArchiveRow';
 import { NewQuoteDialog, type NewQuoteTarget } from '../components/NewQuoteDialog';
 import { SORT_OPTIONS, type SortOption as Sort } from '../domain/clientSort';
-import { customerDescriptor } from '../domain/customer';
+import { customerDescriptor, homonymIds } from '../domain/customer';
 import { displayDate, plural, quoteDay, readView, writeView } from '../domain/quoteArchive';
 import {
-  CLIENT_FILTERS, clientSituations, countByFilter, filterByState, FILTER_LABELS, isClientFilter, sortByFollow, STATE_LABELS,
+  CLIENT_FILTERS, clientSituations, countByFilter, filterByState, FILTER_LABELS, isClientFilter, situationText, sortByFollow,
   type ClientFilter, type ClientSituation,
 } from '../domain/clientPipeline';
 import { BASIS_LABELS } from '../domain/commercialStats';
@@ -17,6 +17,7 @@ import { useCommercialActions, type CommercialOverrides } from '../hooks/useComm
 import { whatsappUrl } from '../services/shareLinks';
 import { QuotesArchive } from './QuotesArchive';
 import '../styles/registry.css';
+import '../styles/clients.css';
 
 interface DashboardProps extends CommercialOverrides {
   documents: boolean;
@@ -55,13 +56,15 @@ interface ClientRowProps {
   client: Client;
   /** Absent = state unknown: the row says what it knows without it. */
   situation?: ClientSituation;
+  /** Another client has the same name: the row adds town and contact to tell them apart. */
+  homonym?: boolean;
   onQuote?: (id: string, name: string) => void;
   onOpenClient: (clientId: string) => void;
   onDeleteClient: (clientId: string) => void;
 }
 
 /** Memoized: typing in the search keeps the rows that stay visible untouched. */
-const ClientRow = memo<ClientRowProps>(({ client, situation, onQuote, onOpenClient, onDeleteClient }) => {
+const ClientRow = memo<ClientRowProps>(({ client, situation, homonym, onQuote, onOpenClient, onDeleteClient }) => {
   const { info, quotes } = client;
   const phone = info.phone?.trim();
   const tel = phone ? 'tel:' + phone.replace(/[^\d+]/g, '') : '';
@@ -72,15 +75,15 @@ const ClientRow = memo<ClientRowProps>(({ client, situation, onQuote, onOpenClie
     { id: 'delete', label: 'Elimina cliente', icon: <Trash2 size={18} />, tone: 'danger' as const, separated: true, onSelect: () => onDeleteClient(info.id) },
   ];
   const last = situation ? null : latest(client);
-  const meta = situation
-    ? <span className="client-state"><span className="client-state__label" data-state={situation.state}>{STATE_LABELS[situation.state]}</span>
-      {situation.next && <>{' '}<span className="client-state__next">{situation.next}</span></>}</span>
-    : customerDescriptor(info);
-  // The number is one tap away on the phone button: the row only adds the town (or what is missing).
-  const detail = situation ? (phone ? info.city?.trim() : customerDescriptor(info))
-    : quotes.length ? plural(quotes.length, 'preventivo', 'preventivi') + (last ? ' · ultimo ' + displayDate(last) : '') : 'Nessun preventivo';
+  // One line for where things stand, in words; the town after it. The phone is the button beside the row.
+  const place = homonym ? customerDescriptor(info) : info.city?.trim();
+  const history = quotes.length ? plural(quotes.length, 'preventivo', 'preventivi') + (last ? ' · ultimo ' + displayDate(last) : '') : 'Nessun preventivo';
+  const meta = <>
+    {situation ? <span className="client-state" data-state={situation.state}>{situationText(situation)}</span> : history}
+    {place && <span> · {place}</span>}
+  </>;
   const amount = situation?.amount?.cents ? situation.amount : null;
-  return <ArchiveRow data={{ 'data-client-id': info.id }} leading={info.name} title={info.name} meta={meta} detail={detail}
+  return <ArchiveRow className="client-row" data={{ 'data-client-id': info.id }} leading={info.name} title={info.name} meta={meta}
     aside={amount ? money(amount.cents / 100) : undefined} asideMeta={amount ? BASIS_LABELS[amount.basis] : undefined}
     onOpen={() => onOpenClient(info.id)} menuLabel={'Altre azioni per ' + info.name} menuItems={items}
     action={tel ? <a className="arch-row__call" href={tel} aria-label={'Chiama ' + info.name}><Phone aria-hidden="true" size={20} /></a> : undefined} />;
@@ -134,10 +137,19 @@ const ClientArchive: React.FC<DashboardProps> = ({
   const status = term || filter !== 'all' ? `${count} di ${plural(total, 'cliente', 'clienti')}` : plural(count, 'cliente', 'clienti');
 
   // Only the first PAGE matching rows are mounted (#49); search still filters every client.
-  const [shown, setShown] = useState(CLIENT_PAGE);
+  // Coming back from a client finds as many rows as before, or the saved scroll would point past the end.
+  const [shown, setShown] = useState(() => readView(viewKey).shown ?? CLIENT_PAGE);
   const [focusFrom, setFocusFrom] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { setShown(CLIENT_PAGE); setFocusFrom(null); }, [term, sortOption, filter]);
+  const listKey = JSON.stringify([term, sortOption, filter]);
+  const lastKey = useRef(listKey);
+  useEffect(() => {
+    if (lastKey.current === listKey) return;
+    lastKey.current = listKey;
+    setShown(CLIENT_PAGE);
+    setFocusFrom(null);
+  }, [listKey]);
+  useEffect(() => { writeView(viewKey, { shown }); }, [viewKey, shown]);
   useEffect(() => {
     if (focusFrom === null) return;
     listRef.current?.querySelectorAll<HTMLElement>('.arch-row__main')[focusFrom]?.focus();
@@ -147,12 +159,13 @@ const ClientArchive: React.FC<DashboardProps> = ({
   const hidden = Math.max(0, count - visible.length);
   const showMore = () => { setFocusFrom(visible.length); setShown(n => n + CLIENT_PAGE); };
   const onCreateQuoteFor = useMemo(() => onCreateQuote ? (id: string, name: string) => setQuoteFor({ id, name }) : undefined, [onCreateQuote]);
-  const rows = visible.map(client => <ClientRow key={client.info.id} client={client} situation={situations.get(client.info.id)} onQuote={onCreateQuoteFor}
+  const homonyms = useMemo(() => homonymIds(everyone.map(client => client.info)), [everyone]);
+  const rows = visible.map(client => <ClientRow key={client.info.id} client={client} situation={situations.get(client.info.id)} homonym={homonyms.has(client.info.id)} onQuote={onCreateQuoteFor}
     onOpenClient={onOpenClient} onDeleteClient={onDeleteClient} />);
   const announce = hidden ? `Mostrati ${visible.length} di ${plural(count, 'cliente', 'clienti')}` : '';
 
   return (
-    <section className="archive" aria-labelledby="clients-archive-title">
+    <section className="archive clients" aria-labelledby="clients-archive-title">
       <header className="archive__head">
         <h1 id="clients-archive-title" className="archive__title">Clienti</h1>
         {!empty && <div className="archive__actions">
