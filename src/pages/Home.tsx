@@ -241,7 +241,7 @@ export const Home: React.FC<HomeProps> = ({
         </section>}
       </div>
 
-      {(view || nudge) && <aside className="home-side" aria-label="Preventivi inviati e profilo">
+      {(view || nudge) && <aside className="home-side" aria-label="In breve">
         {view && <HomeStats stats={view.stats} onOpen={onOpenQuote} now={now} onRemind={view.onRemind} onOpenStats={onOpenStats} />}
         {nudge && <ProfileNudge onOpen={onOpenProfile} onHide={onHideOnboarding} />}
       </aside>}

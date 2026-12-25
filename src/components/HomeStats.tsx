@@ -58,10 +58,10 @@ export const HomeStats: React.FC<HomeStatsProps> = ({ stats, onOpen, onRemind, o
     </ul>
     <div id="home-stat-list">
       {open && list.length > 0 && <>
-      <p className="home-stat-sum">
+      {(!!stats[open].amounts?.length || (open === 'awaiting' && oldest > 0)) && <p className="home-stat-sum">
         <Amounts amounts={stats[open].amounts} />
         {open === 'awaiting' && oldest > 0 && <span className="home-muted">Il più vecchio da {oldest === 1 ? '1 giorno' : `${oldest} giorni`}</span>}
-      </p>
+      </p>}
       <ul className="home-list">
         {list.map(q => <li key={q.quoteId} className="home-todo">
           <button type="button" className="home-row home-todo__open" onClick={() => onOpen(q.quoteId)}>

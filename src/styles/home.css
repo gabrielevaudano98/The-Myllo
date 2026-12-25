@@ -38,8 +38,7 @@
 @media (min-width: 768px) {
   /* Room for one line per row: the actions sit beside the name. */
   .home-todo { display: flex; }
-  .home-todo__actions { order: 1; flex: none; padding-block-end: 0; }
-  .home-todo > .ui-menu { order: 2; }
+  .home-todo__actions { flex: none; padding-block-end: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .home-stat__chevron { transition: none; }

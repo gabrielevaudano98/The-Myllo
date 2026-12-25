@@ -34,6 +34,7 @@ for (const theme of ['light', 'dark']) {
     await expect(rows).toHaveText([/Email non arrivata/, /in ritardo di 2 giorni/, /Da richiamare oggi/]);
     await page.getByRole('button', { name: 'Mostra un altro' }).click();
     await expect(rows).toHaveCount(4);
+    await expect(rows.last()).toBeFocused();
     await expect(rows.last()).toContainText('Scade tra 2 giorni');
     await audit(page);
     await stats.getByRole('button', { name: /In attesa di risposta/ }).click();
@@ -113,5 +114,7 @@ test('no horizontal scroll at 320px, with every list open', async ({ page }) => 
   await page.goto(`${fixture}?todo=full&last=q6`);
   await page.getByRole('button', { name: 'Mostra un altro' }).click();
   await page.getByRole('button', { name: /In attesa di risposta/ }).click();
+  await audit(page);
+  await page.getByRole('button', { name: /Accettati negli ultimi/ }).click();
   await audit(page);
 });
