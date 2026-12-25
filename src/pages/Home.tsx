@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, ChevronRight, FilePlus2 } from 'lucide-react';
+import { ArrowRight, ChevronRight, FilePlus2, PencilLine } from 'lucide-react';
 import { Button, Card, InlineStatus, Skeleton } from '../../components/ui';
 import type { Client, CompanySettings } from '../../types';
 import { customerDescriptor } from '../domain/customer';
@@ -14,7 +14,7 @@ import { QuoteStatusChip } from '../components/QuoteStatusChip';
 import { TodoList } from '../components/TodoList';
 import type { CommercialData } from '../hooks/useCommercialData';
 import { useCommercialActions } from '../hooks/useCommercialActions';
-import { commercialQuotes, commercialStats, todoItems, type TodoItem } from '../domain/commercialStats';
+import { commercialQuotes, commercialStats, todoItems, todoRows, upcomingDays, type TodoItem } from '../domain/commercialStats';
 import { followUpIcs, followUpIn, snoozeDate, type SnoozeUntil } from '../domain/followUp';
 import { statusView, type QuoteStatusView } from '../domain/quoteLifecycle';
 import '../styles/home.css';
@@ -113,6 +113,7 @@ function useHomeCommercial({ clients, commercial, onFollowUp, now }: Pick<HomePr
     sent: [...data.records.values()].some(record => !!record.lastSentAt),
     // Nothing sent yet, or the server not heard yet: «niente da fare» would be a guess.
     items: ((items: TodoItem[]) => items.length || (stats && !data.partial) ? items : null)(todoItems(quotes, data.deliveries, now)),
+    upcoming: upcomingDays(quotes, now),
     statusOf: (quoteId: string): QuoteStatusView | null => {
       const record = data.records.get(quoteId);
       return record || !data.partial ? statusView(record, { now }) : null;
@@ -161,6 +162,9 @@ export const Home: React.FC<HomeProps> = ({
     ? 'Per il primo preventivo bastano il nome del cliente e le misure.'
     : capitalise(longToday.format(now));
 
+  // Same reasons as «Da fare»: the number on the tab counts the rows that carry one.
+  const due = new Map(todoRows(view?.items ?? [], now).map(row => [row.quoteId, row]));
+  const attention = quotes.flatMap(entry => due.get(entry.quote.id) ?? []);
   const recent = quotes.length > 0 && <>
     <div className="home-section-head">
       <h2 id="home-quotes-title" className="home-h2">Preventivi recenti</h2>
@@ -172,6 +176,7 @@ export const Home: React.FC<HomeProps> = ({
           <span className="home-row__text">
             <span className="home-row__title">{quoteTitle(entry)}</span>
             <span className="home-row__meta"><span>{entry.client.name}</span> · {displayDate(entry.quote.date, now)}</span>
+            {due.has(entry.quote.id) && <span className="home-todo__label" data-overdue={due.get(entry.quote.id)!.overdue || undefined}>{due.get(entry.quote.id)!.reason}</span>}
           </span>
           <span className="home-row__end">
             <span className="home-row__amount">{money(entry.quote.totalCost)}</span>
@@ -185,10 +190,10 @@ export const Home: React.FC<HomeProps> = ({
   const sections: HomeSection[] = [];
   if (view?.items) sections.push({
     id: 'todo', label: 'Da fare', count: new Set(view.items.map(item => item.quoteId)).size, late: view.items.some(item => item.overdue),
-    content: <TodoList items={view.items} onOpen={onOpenQuote} now={now} phoneOf={view.phoneOf}
+    content: <TodoList items={view.items} upcoming={view.upcoming} onOpen={onOpenQuote} now={now} phoneOf={view.phoneOf}
       onSnooze={view.onSnooze} onDone={view.onDone} onAddToCalendar={view.onAddToCalendar} />,
   });
-  if (recent) sections.push({ id: 'recent', label: 'Recenti', content: recent });
+  if (recent) sections.push({ id: 'recent', label: 'Recenti', count: attention.length, late: attention.some(row => row.overdue), content: recent });
   if (view?.stats) for (const [kind, label] of [['awaiting', 'In attesa'], ['accepted', 'Accettati']] as const) sections.push({
     id: kind, label, count: view.stats[kind].quotes.length,
     content: <HomeStats kind={kind} stats={view.stats} onOpen={onOpenQuote} now={now} onRemind={view.onRemind} onOpenStats={onOpenStats} />,
@@ -241,19 +246,20 @@ export const Home: React.FC<HomeProps> = ({
             </li>)}
           </ul>
         </section>}
-        {tabbed && <HomeSections label="Preventivi e cose da fare" sections={sections} />}
-
-        {resume && <section aria-labelledby="home-resume-title" className="home-section">
-          <h2 id="home-resume-title" className="home-h2">Riprendi</h2>
-          <RowLink className="home-resume" href={formatRoute({ name: 'quote', quoteId: resume.quote.id })} onOpen={() => onOpenQuote(resume.quote.id)}>
+        {/* The draft left half way comes first: one card, all of it the link. */}
+        {resume && <section aria-labelledby="home-resume-title" className="home-resume">
+          <span className="home-resume__mark" aria-hidden="true"><PencilLine size={22} /></span>
+          <h2 id="home-resume-title" className="home-resume__label">Riprendi</h2>
+          <RowLink className="home-resume__link" href={formatRoute({ name: 'quote', quoteId: resume.quote.id })} onOpen={() => onOpenQuote(resume.quote.id)}>
             <span className="home-row__text">
               <span className="home-resume__title">{quoteTitle(resume)}</span>
               <span className="home-row__meta"><span>{resume.client.name}</span> · {displayDate(resume.quote.date, now)}</span>
             </span>
             <span className="home-row__amount">{money(resume.quote.totalCost)}</span>
-            <ArrowRight size={20} aria-hidden="true" className="home-row__chevron" />
           </RowLink>
+          <span className="home-resume__go" aria-hidden="true"><ArrowRight size={20} /></span>
         </section>}
+        {tabbed && <HomeSections label="Preventivi e cose da fare" sections={sections} />}
 
         {!tabbed && recent && <section aria-labelledby="home-quotes-title" className="home-section">{recent}</section>}
       </div>
