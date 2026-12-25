@@ -68,7 +68,7 @@ function RowLink({ href, onOpen, children, className = '' }: { className?: strin
 
 /** The brush strokes of the brand mark, large and quiet, behind the greeting. */
 function HeroStrokes() {
-  return <svg className="home-hero__strokes" viewBox="0 0 150 120" aria-hidden="true" focusable="false">
+  return <svg className="home-hero__strokes" viewBox="0 0 150 120" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false">
     <path d="M12 120 58 0" strokeWidth="24" /><path d="M58 120 92 32" strokeWidth="13" /><path className="home-hero__stroke--accent" d="M92 120 138 0" strokeWidth="24" />
   </svg>;
 }
