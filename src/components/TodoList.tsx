@@ -1,13 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Check, CircleCheck, Phone } from 'lucide-react';
 import { Button, buttonClass, Dialog, Menu, TextField } from '../../components/ui';
 import { todoRows, type TodoItem } from '../domain/commercialStats';
 import { followUpIn, type SnoozeUntil } from '../domain/followUp';
+import { HomeRows } from './HomeRows';
 import '../styles/home.css';
 
 export interface TodoListProps {
-  /** null = not available: renders nothing. [] = nothing to do: says so. */
-  items: TodoItem[] | null;
+  /** [] = nothing to do: says so. */
+  items: TodoItem[];
   onOpen: (quoteId: string) => void;
   /** The three follow-up actions are absent when the server cannot keep reminders. */
   onSnooze?: (quoteId: string, until: SnoozeUntil) => void;
@@ -24,20 +25,14 @@ const VISIBLE = 3;
 /** «Da fare» (#64, #220): one row per quote, most urgent first. Call and «Fatto» are in sight, the rest in the menu. */
 export const TodoList: React.FC<TodoListProps> = ({ items, onOpen, onSnooze, onDone, onAddToCalendar, phoneOf, now = new Date() }) => {
   const [picking, setPicking] = useState<{ quoteId: string; date: string } | null>(null);
-  const [all, setAll] = useState(false);
-  const list = useRef<HTMLUListElement>(null);
-  // The new rows open above the button: move there, so keyboard and screen reader reach them.
-  useEffect(() => { if (all) list.current?.querySelectorAll<HTMLElement>('.home-todo__open')[VISIBLE]?.focus(); }, [all]);
-  if (!items) return null;
   const rows = todoRows(items, now);
   const tomorrow = followUpIn(1, now);
-  const hidden = rows.length - VISIBLE;
 
-  return <section className="home-section" aria-labelledby="home-todo-title">
-    <h2 id="home-todo-title" className="home-h2">Da fare</h2>
+  return <>
+    <h2 className="sr-only">Da fare</h2>
     {!rows.length && <p className="home-todo-none"><CircleCheck size={20} aria-hidden="true" />Niente da fare oggi.</p>}
-    {rows.length > 0 && <ul className="home-list" id="home-todo-list" ref={list}>
-      {(all ? rows : rows.slice(0, VISIBLE)).map(row => {
+    {rows.length > 0 && <HomeRows id="home-todo-list" items={rows} visible={VISIBLE}>
+      {row => {
         const phone = phoneOf?.(row.quoteId);
         const done = row.followUp ? onDone : undefined;
         return <li key={row.quoteId} className="home-todo" data-overdue={row.overdue || undefined}>
@@ -61,10 +56,8 @@ export const TodoList: React.FC<TodoListProps> = ({ items, onOpen, onSnooze, onD
               aria-label={`Fatto: richiamo di ${row.clientName}`} onClick={() => done(row.quoteId)}>Fatto</Button>}
           </div>}
         </li>;
-      })}
-    </ul>}
-    {hidden > 0 && <Button variant="ghost" className="home-more" aria-expanded={all} aria-controls="home-todo-list" onClick={() => setAll(!all)}>
-      {all ? 'Mostra meno' : hidden === 1 ? 'Mostra un altro' : `Mostra altri ${hidden}`}</Button>}
+      }}
+    </HomeRows>}
     <Dialog open={!!picking} onClose={() => setPicking(null)} title="Quando lo richiami?" variant="sheet"
       footer={<>
         <Button variant="ghost" onClick={() => setPicking(null)}>Annulla</Button>
@@ -73,7 +66,7 @@ export const TodoList: React.FC<TodoListProps> = ({ items, onOpen, onSnooze, onD
       {picking && <TextField label="Data" type="date" min={tomorrow} value={picking.date}
         onChange={event => setPicking({ ...picking, date: event.target.value })} />}
     </Dialog>
-  </section>;
+  </>;
 };
 
 export default TodoList;

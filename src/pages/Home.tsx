@@ -4,9 +4,11 @@ import { Button, Card, InlineStatus, Skeleton } from '../../components/ui';
 import type { Client, CompanySettings } from '../../types';
 import { customerDescriptor } from '../domain/customer';
 import { missingCompanyProfile } from '../domain/companyContact';
-import { homeHeadline, pickResume, recentClients, recentQuotes, type QuoteEntry } from '../domain/home';
+import { firstSteps, homeHeadline, pickResume, recentClients, recentQuotes, type QuoteEntry } from '../domain/home';
 import { dateKey, money, quoteLabel } from '../domain/quote';
 import { formatRoute } from '../navigation/routes';
+import { FirstSteps, TipLabel } from '../components/FirstSteps';
+import { HomeSections, type HomeSection } from '../components/HomeSections';
 import { HomeStats } from '../components/HomeStats';
 import { QuoteStatusChip } from '../components/QuoteStatusChip';
 import { TodoList } from '../components/TodoList';
@@ -30,7 +32,7 @@ export interface HomeProps {
   onOpenProfile: () => void;
   onShowQuotes: () => void;
   onShowClients: () => void;
-  /** «Vedi andamento» under the numbers (Titolare only). */
+  /** «Vedi andamento» beside the sent quotes (Titolare only). */
   onOpenStats?: () => void;
   /**
    * The archive is still being opened (#58 C2): greeting, date and actions at once, the lists as
@@ -64,36 +66,15 @@ function RowLink({ href, onOpen, children, className = '' }: { className?: strin
     onClick={event => { if (modified(event)) return; event.preventDefault(); onOpen(); }}>{children}</a>;
 }
 
-const FIRST_QUOTE: { title: string; hint: string }[] = [
-  { title: 'Scrivi per chi è il lavoro', hint: 'Basta il nome: il cliente si crea da solo' },
-  { title: 'Aggiungi stanze e lavorazioni', hint: 'Metti le misure, Myllo calcola il totale' },
-  { title: 'Manda il PDF al cliente', hint: 'Lo controlli prima di inviarlo' },
-];
-
-/** First run: what is going to happen, not another set of buttons. It goes away with the first quote. */
-function HowItWorks() {
-  return <section className="home-section" aria-labelledby="home-how-title">
-    <h2 id="home-how-title" className="home-h2">Come funziona</h2>
-    <ol className="home-steps">
-      {FIRST_QUOTE.map((step, index) => <li key={step.title} className="home-step">
-        <span className="home-step__mark" aria-hidden="true">{index + 1}</span>
-        <div className="home-step__text">
-          <p className="home-step__title">{step.title}</p>
-          <p className="home-muted">{step.hint}</p>
-        </div>
-      </li>)}
-    </ol>
-  </section>;
-}
-
-/** No company profile yet: one quiet, optional nudge. */
+/** No company profile yet: one quiet, optional suggestion, and it says it is one. */
 function ProfileNudge({ onOpen, onHide }: { onOpen: () => void; onHide: () => void }) {
   return <Card className="home-nudge" aria-labelledby="home-nudge-title">
+    <TipLabel />
     <h2 id="home-nudge-title" className="home-h2">Metti il tuo nome sui PDF</h2>
     <p className="home-muted">Nome, contatti e P.IVA compaiono in testa a ogni preventivo.</p>
     <div className="home-nudge__actions">
       <Button variant="secondary" onClick={onOpen}>Completa profilo</Button>
-      <Button variant="ghost" onClick={onHide} aria-label="Non ora, nascondi il promemoria del profilo">Non ora</Button>
+      <Button variant="ghost" onClick={onHide} aria-label="Non ora, nascondi il consiglio">Non ora</Button>
     </div>
   </Card>;
 }
@@ -122,6 +103,7 @@ function useHomeCommercial({ clients, commercial, onFollowUp, now }: Pick<HomePr
   const stats = commercialStats(quotes, now);
   return {
     stats,
+    sent: [...data.records.values()].some(record => !!record.lastSentAt),
     // Nothing sent yet, or the server not heard yet: «niente da fare» would be a guess.
     items: ((items: TodoItem[]) => items.length || (stats && !data.partial) ? items : null)(todoItems(quotes, data.deliveries, now)),
     statusOf: (quoteId: string): QuoteStatusView | null => {
@@ -159,13 +141,56 @@ export const Home: React.FC<HomeProps> = ({
   // While the archive opens nothing is known about it yet: not a first run.
   const firstRun = !last && !loading;
   const people = firstRun ? recentClients(clients, 3) : [];
-  const nudge = !onboardingHidden && !loading && missingCompanyProfile(settings).length > 0;
+  const profileDone = missingCompanyProfile(settings).length === 0;
+  const steps = onboardingHidden || loading ? null : firstSteps(clients, { profileDone, sent: !!view?.sent });
+  const nudge = !steps && !onboardingHidden && !loading && !profileDone;
+  const newest = recentQuotes(clients, 1)[0]?.quote.id;
+  const openNewest = newest ? () => onOpenQuote(newest) : undefined;
 
   const lede = loading
     ? `${capitalise(longToday.format(now))} · apertura dell’archivio in corso, un momento.`
     : firstRun
     ? 'Per il primo preventivo bastano il nome del cliente e le misure.'
     : capitalise(longToday.format(now));
+
+  const recent = quotes.length > 0 && <>
+    <div className="home-section-head">
+      <h2 id="home-quotes-title" className="home-h2">Preventivi recenti</h2>
+      <Button variant="ghost" onClick={onShowQuotes} iconEnd={<ChevronRight size={18} aria-hidden="true" />}>Vedi tutti</Button>
+    </div>
+    <ul className="home-list">
+      {quotes.map(entry => <li key={entry.quote.id}>
+        <RowLink href={formatRoute({ name: 'quote', quoteId: entry.quote.id })} onOpen={() => onOpenQuote(entry.quote.id)}>
+          <span className="home-row__text">
+            <span className="home-row__title">{quoteTitle(entry)}</span>
+            <span className="home-row__meta"><span>{entry.client.name}</span> · {displayDate(entry.quote.date, now)}</span>
+          </span>
+          <span className="home-row__end">
+            <span className="home-row__amount">{money(entry.quote.totalCost)}</span>
+            {view && <QuoteStatusChip view={view.statusOf(entry.quote.id)} size="sm" short />}
+          </span>
+        </RowLink>
+      </li>)}
+    </ul>
+  </>;
+
+  const sections: HomeSection[] = [];
+  if (view?.items) sections.push({
+    id: 'todo', label: 'Da fare', count: new Set(view.items.map(item => item.quoteId)).size, late: view.items.some(item => item.overdue),
+    content: <TodoList items={view.items} onOpen={onOpenQuote} now={now} phoneOf={view.phoneOf}
+      onSnooze={view.onSnooze} onDone={view.onDone} onAddToCalendar={view.onAddToCalendar} />,
+  });
+  if (recent) sections.push({ id: 'recent', label: 'Recenti', content: recent });
+  if (view?.stats) for (const [kind, label] of [['awaiting', 'In attesa'], ['accepted', 'Accettati']] as const) sections.push({
+    id: kind, label, count: view.stats[kind].quotes.length,
+    content: <HomeStats kind={kind} stats={view.stats} onOpen={onOpenQuote} now={now} onRemind={view.onRemind} onOpenStats={onOpenStats} />,
+  });
+  const callout = steps && <FirstSteps steps={steps} open={firstRun} onHide={onHideOnboarding}
+    actions={{ quote: onNewQuote, work: openNewest, profile: onOpenProfile, send: openNewest }} />;
+  // One list alone needs no tabs.
+  const tabbed = sections.length > 1;
+  const invite = !!view && !view.stats;
+  const aside = invite || nudge || (!!steps && !firstRun);
 
   // One tree for both states, so the greeting and the date stay the same elements when the lists arrive.
   return <div className="home" aria-busy={loading || undefined}>
@@ -182,10 +207,10 @@ export const Home: React.FC<HomeProps> = ({
       </div>
     </header>
 
-    <div className={`home-grid${view || nudge ? '' : ' home-grid--single'}`}>
+    <div className={`home-grid${aside ? '' : ' home-grid--single'}`}>
       <div className="home-main">
         {loading && <OpeningLists />}
-        {firstRun && <HowItWorks />}
+        {firstRun && callout}
         {/* Clients saved but no quote yet: they must not look lost. With quotes, their names are in the rows below. */}
         {firstRun && people.length > 0 && <section aria-labelledby="home-clients-title" className="home-section">
           <div className="home-section-head">
@@ -204,8 +229,7 @@ export const Home: React.FC<HomeProps> = ({
             </li>)}
           </ul>
         </section>}
-        {view && <TodoList items={view.items} onOpen={onOpenQuote} now={now} phoneOf={view.phoneOf}
-          onSnooze={view.onSnooze} onDone={view.onDone} onAddToCalendar={view.onAddToCalendar} />}
+        {tabbed && <HomeSections label="Preventivi e cose da fare" sections={sections} />}
 
         {resume && <section aria-labelledby="home-resume-title" className="home-section">
           <h2 id="home-resume-title" className="home-h2">Riprendi</h2>
@@ -219,30 +243,12 @@ export const Home: React.FC<HomeProps> = ({
           </RowLink>
         </section>}
 
-        {quotes.length > 0 && <section aria-labelledby="home-quotes-title" className="home-section">
-          <div className="home-section-head">
-            <h2 id="home-quotes-title" className="home-h2">Preventivi recenti</h2>
-            <Button variant="ghost" onClick={onShowQuotes} iconEnd={<ChevronRight size={18} aria-hidden="true" />}>Vedi tutti</Button>
-          </div>
-          <ul className="home-list">
-            {quotes.map(entry => <li key={entry.quote.id}>
-              <RowLink href={formatRoute({ name: 'quote', quoteId: entry.quote.id })} onOpen={() => onOpenQuote(entry.quote.id)}>
-                <span className="home-row__text">
-                  <span className="home-row__title">{quoteTitle(entry)}</span>
-                  <span className="home-row__meta"><span>{entry.client.name}</span> · {displayDate(entry.quote.date, now)}</span>
-                </span>
-                <span className="home-row__end">
-                  <span className="home-row__amount">{money(entry.quote.totalCost)}</span>
-                  {view && <QuoteStatusChip view={view.statusOf(entry.quote.id)} size="sm" short />}
-                </span>
-              </RowLink>
-            </li>)}
-          </ul>
-        </section>}
+        {!tabbed && recent && <section aria-labelledby="home-quotes-title" className="home-section">{recent}</section>}
       </div>
 
-      {(view || nudge) && <aside className="home-side" aria-label="In breve">
-        {view && <HomeStats stats={view.stats} onOpen={onOpenQuote} now={now} onRemind={view.onRemind} onOpenStats={onOpenStats} />}
+      {aside && <aside className="home-side" aria-label="Consigli">
+        {invite && <p className="home-muted home-stats-invite">Quando invii un preventivo, qui vedi chi deve ancora rispondere e cosa ti hanno accettato.</p>}
+        {!firstRun && callout}
         {nudge && <ProfileNudge onOpen={onOpenProfile} onHide={onHideOnboarding} />}
       </aside>}
     </div>
