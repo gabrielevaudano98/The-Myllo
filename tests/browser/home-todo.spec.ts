@@ -265,6 +265,12 @@ test.describe('«Prossimi giorni»', () => {
     await expect(page).toHaveURL(/a5$/);
     await page.goBack();
     await expect(days(page)).toHaveCount(6);
+    // The browser puts the page back where it was: that is not a request for more days.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(300);
+    await expect(days(page)).toHaveCount(6);
   });
 
   test('a reminder can be moved or marked as done; a postponed one lands here', async ({ page }) => {

@@ -36,6 +36,8 @@ export const UpcomingDays: React.FC<UpcomingDaysProps> = ({ days, onOpen, onMove
   const list = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   const focusDay = useRef<number | null>(null);
+  /** The person is moving the page: the browser scrolls by itself too (Back, focus), and that asks for nothing. */
+  const moving = useRef(false);
   const open = shown > 0;
   const left = days.length - shown;
 
@@ -56,11 +58,17 @@ export const UpcomingDays: React.FC<UpcomingDaysProps> = ({ days, onOpen, onMove
       const down = window.scrollY > last;
       last = window.scrollY;
       const button = more.current;
-      if (!down || !button || button === document.activeElement || button.closest('[inert]')) return;
+      if (!moving.current || !down || !button || button === document.activeElement || button.closest('[inert]')) return;
       if (button.getBoundingClientRect().top < window.innerHeight) setShown(shown + STEP);
     };
+    const onMove = () => { moving.current = true; };
+    const gestures = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
+    gestures.forEach(name => window.addEventListener(name, onMove, { passive: true }));
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      gestures.forEach(name => window.removeEventListener(name, onMove));
+      window.removeEventListener('scroll', onScroll);
+    };
   }, [open, left, shown]);
 
   if (!days.length) return null;
@@ -99,7 +107,7 @@ export const UpcomingDays: React.FC<UpcomingDaysProps> = ({ days, onOpen, onMove
           <ul className="home-list">{day.rows.map(item => row(item, day.on))}</ul>
         </section>)}
       </div>
-      {left > 0 && <Button ref={more} variant="ghost" className="home-more" onClick={() => { focusDay.current = shown; setShown(shown + STEP); }}>
+      {left > 0 && <Button ref={more} variant="ghost" className="home-more" onClick={() => { moving.current = false; focusDay.current = shown; setShown(shown + STEP); }}>
         {left === 1 ? 'Mostra un altro giorno' : 'Mostra altri giorni'}</Button>}
     </div>
   </div>;
