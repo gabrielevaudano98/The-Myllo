@@ -400,9 +400,9 @@ const Workspace: React.FC = () => {
         return <Home loading={loading} clients={clients} settings={companySettings} lastQuoteId={lastQuoteId}
           onboardingHidden={onboardingHidden} onHideOnboarding={hideOnboarding}
           onNewQuote={() => openNewQuote()} onNewClient={() => navigate({ name: 'client-new' })}
-          onOpenQuote={openQuote} onOpenClient={openClient}
+          onOpenQuote={openQuote}
           onOpenProfile={() => navigate({ name: 'settings', page: 'azienda' })}
-          onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })}
+          onShowQuotes={() => navigate({ name: 'quotes' })}
           onOpenStats={() => navigate({ name: 'stats' })} />;
       case 'clients':
       case 'quotes':

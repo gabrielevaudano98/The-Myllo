@@ -55,14 +55,14 @@ test('four fixed destinations, current one marked, bottom bar on phones', async 
 
 test('a row opened from home names home in its back link and Back restores scroll and focus', async ({ page }) => {
   await page.goto(fixture);
-  const row = page.getByRole('link', { name: /^Carla Prova/ });
+  const row = page.getByRole('link', { name: /^Rasatura pareti soggiorno/ });
   await row.scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => window.scrollY);
   await row.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { level: 1, name: 'Carla Prova' })).toBeFocused();
-  await expect(page).toHaveURL(/#\/clienti\/c3$/);
-  await expect(page).toHaveTitle('Carla Prova · Myllo');
+  await expect(page.getByRole('heading', { level: 1, name: 'Rasatura pareti soggiorno' })).toBeFocused();
+  await expect(page).toHaveURL(/#\/preventivi\/q4$/);
+  await expect(page).toHaveTitle('Rasatura pareti soggiorno · Myllo');
   // Drilling down keeps the tab you came from.
   await expect(nav(page).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
 
@@ -73,7 +73,7 @@ test('a row opened from home names home in its back link and Back restores scrol
 
   // The in-app Back used the same history entry: browser Forward/Back move between the same screens.
   await page.goForward();
-  await expect(page.getByRole('heading', { level: 1, name: 'Carla Prova' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Rasatura pareti soggiorno' })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/#\/$/);
 });
@@ -143,11 +143,11 @@ test('browser Back with a dialog open closes the dialog and keeps the screen', a
   await expect(page).toHaveURL(/#\/clienti$/);
 });
 
-test('first run: checklist with progress, one-step first quote creates client and opens it', async ({ page }) => {
+test('first run: how it works, one-step first quote creates client and opens it', async ({ page }) => {
   await page.goto(`${fixture}?state=empty`);
   await expect(page.getByRole('heading', { level: 1, name: 'Buongiorno' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Per iniziare' })).toBeVisible();
-  await expect(page.getByText('0 di 3 passi fatti')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Come funziona' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button')).toHaveText(['Crea il primo preventivo', 'Nuovo cliente', 'Completa profilo', 'Non ora']);
   await assertNoHorizontalOverflow(page);
 
   await page.getByRole('button', { name: 'Crea il primo preventivo' }).click();
@@ -165,13 +165,15 @@ test('first run: checklist with progress, one-step first quote creates client an
 
   await nav(page).getByRole('link', { name: 'Home' }).click();
   await expect(page.getByRole('heading', { name: 'Riprendi' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Come funziona' })).toHaveCount(0);
+  await page.getByRole('link', { name: /^Facciata di prova/ }).click();
+  await expect(page).toHaveURL(/#\/preventivi\/q/);
 });
 
-test('hiding the checklist keeps the quick actions', async ({ page }) => {
+test('hiding the profile nudge keeps the quick actions', async ({ page }) => {
   await page.goto(`${fixture}?state=partial`);
-  await expect(page.getByText('1 di 3 passi fatti')).toBeVisible();
-  await page.getByRole('button', { name: 'Nascondi la guida per iniziare' }).click();
-  await expect(page.getByRole('heading', { name: 'Per iniziare' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Non ora, nascondi il promemoria del profilo' }).click();
+  await expect(page.getByRole('heading', { name: 'Metti il tuo nome sui PDF' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Crea il primo preventivo' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Nuovo cliente' })).toBeVisible();
 });

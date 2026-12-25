@@ -28,16 +28,6 @@ export function recentQuotes(clients: readonly Client[], limit = 5): QuoteEntry[
   return allQuotes(clients).sort((a, b) => compareQuotesNewest(a.quote, b.quote)).slice(0, limit);
 }
 
-const clientActivity = ({ info, quotes }: Client) => Math.max(
-  Date.parse(info.createdAt || '') || 0,
-  ...quotes.map(quote => Date.parse(quote.createdAt || '') || 0),
-);
-
-/** Clients with the most recent activity (creation or latest quote). */
-export function recentClients(clients: readonly Client[], limit = 4): Client[] {
-  return [...clients].sort((a, b) => clientActivity(b) - clientActivity(a) || (a.info.id < b.info.id ? -1 : 1)).slice(0, limit);
-}
-
 /**
  * The quote to resume: the last one opened on this device for this account,
  * if it still exists, otherwise the newest one.
@@ -51,22 +41,6 @@ export function pickResume(clients: readonly Client[], lastOpenedId: string | nu
   }
   return entries.sort((a, b) => compareQuotesNewest(a.quote, b.quote))[0];
 }
-
-export type OnboardingStepId = 'profile' | 'client' | 'quote';
-export interface OnboardingStep { id: OnboardingStepId; done: boolean; optional: boolean }
-
-export function onboardingSteps(input: { profileComplete: boolean; clients: readonly Client[] }): OnboardingStep[] {
-  const hasQuote = input.clients.some(client => client.quotes.length > 0);
-  return [
-    { id: 'profile', done: input.profileComplete, optional: true },
-    { id: 'client', done: input.clients.length > 0, optional: false },
-    { id: 'quote', done: hasQuote, optional: false },
-  ];
-}
-
-/** The light checklist shows until every step is done or the user hides it. Never blocking. */
-export const showOnboarding = (steps: readonly OnboardingStep[], dismissed: boolean) =>
-  !dismissed && steps.some(step => !step.done);
 
 // Device-local preferences, scoped by account. Only opaque IDs and flags:
 // no document data is kept in localStorage.

@@ -1,41 +1,45 @@
 /* Home «Da fare» and the numbers (#64, #66). Base home styles stay in workspace.css. */
-.home-stats { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.home-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .home-stat {
   display: grid; min-width: 0; min-height: 64px;
   border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface);
 }
-.home-stat--empty { align-content: center; padding: var(--space-3) var(--space-4); border-style: dashed; }
+.home-stat--empty { align-content: center; padding: var(--space-3); }
 .home-stat__button {
-  display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3) var(--space-4);
+  position: relative; display: grid; align-content: start; gap: var(--space-1); width: 100%; padding: var(--space-3);
   border: 0; border-radius: inherit; background: transparent; color: var(--color-ink); text-align: start; cursor: pointer;
 }
 .home-stat__button:hover, .home-stat__button[aria-expanded="true"] { background: var(--color-sunken); }
-.home-stat__count { font-size: var(--text-amount); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; min-width: 2ch; }
-.home-stat__text { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
-.home-stat__title { font-weight: var(--weight-semibold); line-height: 1.35; }
+.home-stat__count { font-size: var(--text-amount); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.home-stat__title { font-size: var(--text-small); font-weight: var(--weight-semibold); line-height: 1.35; }
+.home-stat__chevron { position: absolute; inset-block-start: var(--space-4); inset-inline-end: var(--space-3); color: var(--color-ink-muted); transition: transform var(--duration-slow) var(--ease-out); }
+.home-stat__button[aria-expanded="true"] .home-stat__chevron { transform: rotate(180deg); }
+.home-stat-sum { display: grid; gap: 2px; padding-block: var(--space-1) var(--space-3); }
 .home-stat__amount { font-size: var(--text-small); color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
 .home-stat__amount strong { color: var(--color-ink); white-space: nowrap; }
-.home-stat__chevron { flex: none; color: var(--color-ink-muted); transition: transform var(--duration-slow) var(--ease-out); }
-.home-stat__button[aria-expanded="true"] .home-stat__chevron { transform: rotate(180deg); }
 .home-stats-invite { max-width: 60ch; }
-.home-stats-more { justify-self: start; }
 
-.home-todo-group { display: grid; gap: var(--space-2); }
-.home-todo-group__title { font-size: var(--text-small); font-weight: var(--weight-semibold); color: var(--color-ink-muted); }
+/* The draft to finish: the whole card is the link. */
+.home-resume { margin-inline: 0; padding: var(--space-4); border: 1px solid var(--color-line-strong); border-radius: var(--radius-lg); background: var(--color-surface); }
+.home-resume__title { font: 400 var(--text-title)/var(--leading-snug) var(--font-display); overflow-wrap: anywhere; }
+
+.home-more { justify-self: start; margin-inline-start: calc(var(--space-3) * -1); }
+.home-todo-none { display: flex; align-items: center; gap: var(--space-2); color: var(--color-ink-muted); }
+.home-todo-none svg { flex: none; color: var(--color-success); }
 .home-todo { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); }
 .home-todo__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); padding-block-end: var(--space-3); }
 .home-todo__actions > * { text-decoration: none; }
 @media (max-width: 599px) { .home-todo__actions > * { flex: 1 1 6rem; justify-content: center; } }
 .home-todo__open { flex: 1 1 auto; min-width: 0; width: 100%; border: 0; background: transparent; text-align: start; font: inherit; cursor: pointer; }
-.home-todo[data-overdue] .home-todo__label { color: var(--color-danger); font-weight: var(--weight-semibold); }
+.home-todo__label { font-size: var(--text-small); font-weight: var(--weight-semibold); line-height: 1.4; color: var(--color-accent); }
+.home-todo[data-overdue] .home-todo__label { color: var(--color-danger); }
 .home-row__basis { display: block; text-align: end; font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-ink-muted); }
 
 @media (min-width: 768px) {
-  .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
-  /* Narrow columns: number above its text, chevron in the corner. */
-  .home-stat__button { position: relative; flex-direction: column; align-items: flex-start; justify-content: flex-start; block-size: 100%; gap: var(--space-2); }
-  .home-stat__text { flex: none; }
-  .home-stat__chevron { position: absolute; inset-block-start: var(--space-4); inset-inline-end: var(--space-3); }
+  /* Room for one line per row: the actions sit beside the name. */
+  .home-todo { display: flex; }
+  .home-todo__actions { order: 1; flex: none; padding-block-end: 0; }
+  .home-todo > .ui-menu { order: 2; }
 }
 @media (prefers-reduced-motion: reduce) {
   .home-stat__chevron { transition: none; }

@@ -1,7 +1,7 @@
 // Home numbers and «Da fare» (#66, #64): synthetic fixtures, zero data, VAT bases.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { commercialQuotes, commercialStats, todoItems } from '../src/domain/commercialStats.ts';
+import { commercialQuotes, commercialStats, todoItems, todoRows } from '../src/domain/commercialStats.ts';
 
 const NOW = new Date('2026-12-22T09:00:00Z');
 const quote = (id, totalCost, extra = {}) => ({ id, subject: `Lavoro ${id}`, date: '01/12/2026', type: 'INTERNI', rooms: [], discount: 0, totalCost, ...extra });
@@ -66,4 +66,23 @@ test('«Da fare»: late and due follow-ups, expiry within 3 days, undelivered em
   assert.deepEqual(items.map(i => [i.id, i.overdue]), [['follow-up:b', true], ['follow-up:a', false], ['expiring:c', false], ['undelivered:d', false]]);
   assert.equal(items[0].label, 'Richiama Rota · inviato 7 giorni fa · in ritardo di 2 giorni');
   assert.equal(items[2].label, 'Scade tra 3 giorni');
+});
+
+test('«Da fare» shows one row per quote, most urgent first, with every reason (#220)', () => {
+  const now = new Date('2026-12-14T09:00:00Z');
+  const item = (kind, quoteId, dueOn, label, overdue = false) => ({ id: `${kind}:${quoteId}`, kind, quoteId, clientName: quoteId, dueOn, overdue, label });
+  const rows = todoRows([
+    item('follow-up', 'late', '2026-12-13', 'Richiama late', true),
+    item('follow-up', 'today', '2026-12-14', 'Richiama today'),
+    item('expiring', 'today', '2026-12-15', 'Scade domani'),
+    item('expiring', 'soon', '2026-12-16', 'Scade tra 2 giorni'),
+    item('undelivered', 'lost', '2026-12-14', 'Email non consegnata'),
+  ], now);
+  assert.deepEqual(rows.map(r => [r.quoteId, r.reason, r.followUp, r.overdue]), [
+    ['lost', 'Email non arrivata: controlla l’indirizzo', false, false],
+    ['late', 'Da richiamare · in ritardo di 1 giorno', true, true],
+    ['today', 'Da richiamare oggi · Scade domani', true, false],
+    ['soon', 'Scade tra 2 giorni', false, false],
+  ]);
+  assert.deepEqual(todoRows([], now), []);
 });

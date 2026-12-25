@@ -5,7 +5,7 @@ import {
   readEntryState, findFocusIndex, isSectionRoot, roomRouteFallback,
 } from '../src/navigation/routes.ts';
 import {
-  greeting, homeHeadline, recentQuotes, recentClients, pickResume, onboardingSteps, showOnboarding,
+  greeting, homeHeadline, recentQuotes, pickResume,
   readLastQuote, rememberLastQuote, readOnboardingHidden, persistOnboardingHidden,
 } from '../src/domain/home.ts';
 
@@ -88,26 +88,16 @@ test('greeting follows the local hour and uses only the profile name', () => {
   assert.equal(homeHeadline('', new Date(2026, 0, 1, 8)), 'Buongiorno');
 });
 
-test('recent quotes and clients, resume prefers the last opened quote', () => {
+test('recent quotes, resume prefers the last opened quote', () => {
   const clients = [
     client('a', 'Anna', '2025-01-01T00:00:00Z', [quote('q1', '01/02/2025', '2025-02-01T00:00:00Z')]),
     client('b', 'Bruno', '2025-03-01T00:00:00Z', [quote('q2', '05/03/2025', '2025-03-05T00:00:00Z'), quote('q3', '01/01/2025', '2025-01-01T00:00:00Z')]),
     client('c', 'Carla', '2025-04-01T00:00:00Z'),
   ];
   assert.deepEqual(recentQuotes(clients, 2).map(e => e.quote.id), ['q2', 'q1']);
-  assert.deepEqual(recentClients(clients).map(c => c.info.id), ['c', 'b', 'a']);
   assert.equal(pickResume(clients, 'q3').quote.id, 'q3');
   assert.equal(pickResume(clients, 'deleted').quote.id, 'q2');
   assert.equal(pickResume([client('x', 'X', '')], null), null);
-});
-
-test('onboarding is light: visible until done or hidden', () => {
-  const empty = onboardingSteps({ profileComplete: false, clients: [] });
-  assert.deepEqual(empty.map(s => [s.id, s.done, s.optional]), [['profile', false, true], ['client', false, false], ['quote', false, false]]);
-  assert.equal(showOnboarding(empty, false), true);
-  assert.equal(showOnboarding(empty, true), false);
-  const done = onboardingSteps({ profileComplete: true, clients: [client('a', 'A', '', [quote('q', '', '')])] });
-  assert.equal(showOnboarding(done, false), false);
 });
 
 test('device preferences are per account and hold only ids/flags', () => {

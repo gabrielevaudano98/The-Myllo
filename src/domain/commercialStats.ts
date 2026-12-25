@@ -125,3 +125,40 @@ export function todoItems(quotes: readonly CommercialQuote[], deliveries: readon
     .map(q => item(q, 'undelivered', today, 'Email non consegnata'));
   return [...calls, ...expiring, ...undelivered];
 }
+
+export interface TodoRow {
+  quoteId: string;
+  clientName: string;
+  subject?: string;
+  overdue: boolean;
+  /** A follow-up is due: «Fatto» and «Rimanda» apply. */
+  followUp: boolean;
+  /** Why the row is here, in plain words: «Da richiamare oggi · Scade domani». */
+  reason: string;
+}
+
+// The customer never received it, then who is waiting for a call, then what is about to expire.
+const URGENCY: Record<TodoKind, number> = { undelivered: 0, 'follow-up': 1, expiring: 2 };
+
+/** One row per quote, most urgent first (#220): a quote with two reasons says both, once. */
+export function todoRows(items: readonly TodoItem[], now: Date | number = Date.now()): TodoRow[] {
+  const today = romeDate(now);
+  const reasonOf = ({ kind, dueOn, overdue, label }: TodoItem) => {
+    if (kind === 'undelivered') return 'Email non arrivata: controlla l’indirizzo';
+    if (kind === 'expiring') return label;
+    const late = daysBetween(dueOn, today);
+    return overdue ? `Da richiamare · in ritardo di ${late === 1 ? '1 giorno' : `${late} giorni`}` : 'Da richiamare oggi';
+  };
+  const rows = new Map<string, TodoRow>();
+  for (const item of [...items].sort((a, b) => URGENCY[a.kind] - URGENCY[b.kind])) {
+    const row = rows.get(item.quoteId);
+    const followUp = item.kind === 'follow-up';
+    rows.set(item.quoteId, {
+      quoteId: item.quoteId, clientName: item.clientName, ...(item.subject ? { subject: item.subject } : {}),
+      overdue: item.overdue || !!row?.overdue,
+      followUp: followUp || !!row?.followUp,
+      reason: row ? `${row.reason} · ${reasonOf(item)}` : reasonOf(item),
+    });
+  }
+  return [...rows.values()];
+}

@@ -24,21 +24,24 @@ function Amounts({ amounts }: { amounts: Amount[] | null }) {
   return <>{(amounts ?? []).map(a => <span key={a.basis} className="home-stat__amount"><strong>{money(a.cents / 100)}</strong> {BASIS_LABELS[a.basis]}</span>)}</>;
 }
 
-/** Tappable numbers (#66): each one opens its short list. Who to call today is in «Da fare», not here. */
+/** Tappable numbers (#66, #220): each one opens its amounts and its short list. Who to call today is in «Da fare», not here. */
 export const HomeStats: React.FC<HomeStatsProps> = ({ stats, onOpen, onRemind, onOpenStats, now = new Date() }) => {
   const { isOwner } = useRole();
   const [open, setOpen] = useState<Key | null>(null);
   if (!stats) return <p className="home-muted home-stats-invite">Quando invii un preventivo, qui vedi chi deve ancora rispondere e cosa ti hanno accettato.</p>;
-  const { awaiting, accepted } = stats;
-  const oldest = awaiting.oldestDays && awaiting.oldestDays > 0
-    ? `Il più vecchio da ${awaiting.oldestDays === 1 ? '1 giorno' : `${awaiting.oldestDays} giorni`}` : null;
-  const tiles: { key: Key; title: string; empty: string; amounts?: Amount[] | null; note?: string | null }[] = [
-    { key: 'awaiting', title: 'In attesa di risposta', empty: 'Nessuno in attesa di risposta', amounts: awaiting.amounts, note: oldest },
-    { key: 'accepted', title: 'Accettati negli ultimi 30 giorni', empty: 'Nessuno accettato negli ultimi 30 giorni', amounts: accepted.amounts },
+  const oldest = stats.awaiting.oldestDays ?? 0;
+  const tiles: { key: Key; title: string; empty: string }[] = [
+    { key: 'awaiting', title: 'In attesa di risposta', empty: 'Nessuno in attesa di risposta' },
+    { key: 'accepted', title: 'Accettati negli ultimi 30 giorni', empty: 'Nessuno accettato negli ultimi 30 giorni' },
   ];
   const list: CommercialQuote[] = open ? stats[open].quotes : [];
 
-  return <section className="home-section" aria-label="I tuoi preventivi in numeri">
+  return <section className="home-section" aria-labelledby="home-stats-title">
+    <div className="home-section-head">
+      <h2 id="home-stats-title" className="home-h2">Preventivi inviati</h2>
+      {isOwner && onOpenStats && <Button variant="ghost" onClick={onOpenStats}
+        iconEnd={<ChevronRight size={18} aria-hidden="true" />}>Vedi andamento</Button>}
+    </div>
     <ul className="home-stats">
       {tiles.map(tile => {
         const count = stats[tile.key].quotes.length;
@@ -47,18 +50,19 @@ export const HomeStats: React.FC<HomeStatsProps> = ({ stats, onOpen, onRemind, o
           <button type="button" className="home-stat__button" aria-expanded={open === tile.key} aria-controls="home-stat-list"
             onClick={() => setOpen(open === tile.key ? null : tile.key)}>
             <strong className="home-stat__count">{count}</strong>
-            <span className="home-stat__text">
-              <span className="home-stat__title">{tile.title}</span>
-              <Amounts amounts={tile.amounts ?? null} />
-              {tile.note && <span className="home-muted">{tile.note}</span>}
-            </span>
+            <span className="home-stat__title">{tile.title}</span>
             <ChevronDown size={18} aria-hidden="true" className="home-stat__chevron" />
           </button>
         </li>;
       })}
     </ul>
     <div id="home-stat-list">
-      {list.length > 0 && <ul className="home-list">
+      {open && list.length > 0 && <>
+      <p className="home-stat-sum">
+        <Amounts amounts={stats[open].amounts} />
+        {open === 'awaiting' && oldest > 0 && <span className="home-muted">Il più vecchio da {oldest === 1 ? '1 giorno' : `${oldest} giorni`}</span>}
+      </p>
+      <ul className="home-list">
         {list.map(q => <li key={q.quoteId} className="home-todo">
           <button type="button" className="home-row home-todo__open" onClick={() => onOpen(q.quoteId)}>
             <span className="home-row__text">
@@ -72,10 +76,9 @@ export const HomeStats: React.FC<HomeStatsProps> = ({ stats, onOpen, onRemind, o
             trigger={<><BellPlus size={18} aria-hidden="true" /><span className="sr-only">Ricordami di richiamare {q.clientName}</span></>}
             items={([3, 7] as const).map(days => ({ id: `${days}`, label: `Richiamare tra ${days} giorni`, onSelect: () => onRemind(q.quoteId, days) }))} />}
         </li>)}
-      </ul>}
+      </ul>
+      </>}
     </div>
-    {isOwner && onOpenStats && <Button variant="ghost" className="home-stats-more" onClick={onOpenStats}
-      iconEnd={<ChevronRight size={18} aria-hidden="true" />}>Vedi andamento</Button>}
   </section>;
 };
 

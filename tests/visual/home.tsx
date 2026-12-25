@@ -1,6 +1,7 @@
 // Home + navigation fixture (#41/#42) with synthetic data only, no auth.
 // /tests/visual/home.html?state=returning|empty|partial&theme=dark&dirty
-// &todo=full|invite: «Da fare» and the three numbers (#64, #66) with synthetic states.
+// &last=q6: the last quote opened on this device (default q3).
+// &todo=full|calm|invite: «Da fare» and the three numbers (#64, #66) with synthetic states.
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../src/index.css';
@@ -56,7 +57,7 @@ function commercialFixture(): CommercialData | null {
     { quoteId: 'q3', status: 'sent', lastSentAt: '2026-11-20T10:00:00Z', validUntil: '2026-12-16' },
     { quoteId: 'q4', status: 'sent', lastSentAt: '2026-12-09T10:00:00Z' },
     { quoteId: 'q5', status: 'accepted', lastSentAt: '2026-12-01T10:00:00Z', statusChangedAt: '2026-12-05T10:00:00Z' },
-  ] : [];
+  ] : mode === 'calm' ? [{ quoteId: 'q1', status: 'sent', lastSentAt: '2026-12-13T10:00:00Z' }] : [];
   return {
     records: new Map(records.map(r => [r.quoteId, r])),
     deliveries: mode === 'full' ? [{ id: 'd1', quote_id: 'q4', status: 'bounced', created_at: '2026-12-09T10:00:00Z' }] : [],
@@ -105,12 +106,12 @@ function Fixture() {
   const quoteEntry = route.name === 'quote' ? clients.flatMap(c => c.quotes).find(q => q.id === route.quoteId) : undefined;
   return <AppLayout section={router.section} onNavigate={go}>
     <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main">
-      {route.name === 'home' && <Home clients={clients} settings={settings} lastQuoteId={state === 'returning' ? 'q3' : null} now={NOW}
+      {route.name === 'home' && <Home clients={clients} settings={settings} lastQuoteId={state === 'returning' ? params.get('last') ?? 'q3' : null} now={NOW}
         commercial={commercial} onFollowUp={followUp}
         onboardingHidden={hidden} onHideOnboarding={() => setHidden(true)}
         onNewQuote={() => setDialog(true)} onNewClient={() => navigate({ name: 'client-new' })}
-        onOpenQuote={id => navigate({ name: 'quote', quoteId: id })} onOpenClient={id => navigate({ name: 'client', clientId: id })}
-        onOpenProfile={() => navigate({ name: 'settings' })} onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })} onOpenStats={() => navigate({ name: 'stats' })} />}
+        onOpenQuote={id => navigate({ name: 'quote', quoteId: id })}
+        onOpenProfile={() => navigate({ name: 'settings' })} onShowQuotes={() => navigate({ name: 'quotes' })} onOpenStats={() => navigate({ name: 'stats' })} />}
       {(route.name === 'clients' || route.name === 'quotes') && <Dashboard documents={route.name === 'quotes'} setDocuments={v => navigate({ name: v ? 'quotes' : 'clients' })}
         clients={clients} onCreateQuote={create}
         commercial={commercial} onFollowUp={followUp}

@@ -73,6 +73,6 @@ test('Home: «Vedi andamento» solo per il Titolare', async ({ page }) => {
   await page.getByRole('button', { name: 'Vedi andamento' }).click();
   await expect(page.getByRole('heading', { name: 'Andamento' })).toBeVisible();
   await page.goto('/tests/visual/home.html?todo=full&member=1');
-  await expect(page.getByRole('region', { name: 'I tuoi preventivi in numeri' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Preventivi inviati' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Vedi andamento' })).toHaveCount(0);
 });
