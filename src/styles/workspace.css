@@ -182,8 +182,22 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 /* ---------- Home (#42) ---------- */
 .home { display: grid; gap: var(--space-8); }
 .home-hero, .home-hero__text { display: grid; min-width: 0; }
-/* Greeting, date and the two actions are one welcome panel. */
-.home-hero { gap: var(--space-6); padding: var(--space-6); border-radius: var(--radius-lg); background: var(--color-info-surface); }
+/* Greeting, date and the two actions are one welcome panel in the brand colour, with its strokes behind. */
+.home-hero {
+  --color-focus: var(--color-accent-fill);
+  position: relative; isolation: isolate; overflow: hidden; gap: var(--space-6); padding: var(--space-6);
+  border-radius: 16px; background: var(--color-brand-surface); color: var(--color-on-brand);
+}
+.home-hero__strokes { position: absolute; z-index: -1; inset-block-start: 0; inset-inline-end: -14px; height: 132px; width: auto; mask-image: linear-gradient(#000 35%, transparent); fill: none; stroke: var(--color-on-brand); stroke-opacity: .07; }
+.home-hero__stroke--accent { stroke: var(--color-accent-fill); stroke-opacity: .26; }
+.home .home-hero .page-title { color: var(--color-on-brand); }
+.home-hero__greeting { display: block; font: var(--weight-medium) var(--text-body)/1.4 var(--font-ui); letter-spacing: 0; }
+.home-hero__name { display: block; }
+.home-hero .home-lede { color: color-mix(in srgb, var(--color-on-brand) 82%, transparent); }
+.home-hero .myllo-button.myllo-button--primary { background: var(--color-accent-fill); color: var(--color-on-accent); }
+.home-hero .myllo-button.myllo-button--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent-fill) 88%, white); color: var(--color-on-accent); }
+.home-hero .myllo-button.myllo-button--outline { border-color: color-mix(in srgb, var(--color-on-brand) 55%, transparent); background: transparent; color: var(--color-on-brand); }
+.home-hero .myllo-button.myllo-button--outline:hover:not(:disabled) { border-color: var(--color-on-brand); background: color-mix(in srgb, var(--color-on-brand) 12%, transparent); }
 .home-hero__text { gap: var(--space-1); }
 .home .page-title {
   font: 400 var(--text-headline)/var(--leading-tight) var(--font-display); letter-spacing: -.025em;
@@ -243,7 +257,8 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
   .home-actions > .myllo-button--primary { flex-grow: 3; }
 }
 @media (min-width: 768px) {
-  .home-hero { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .home-hero { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: var(--space-8); }
+  .home-hero__strokes { inset-inline-end: 27rem; height: 100%; mask-image: none; }
 }
 @media (min-width: 980px) {
   .home-grid { grid-template-columns: minmax(0, 1.65fr) minmax(18rem, 1fr); gap: var(--space-10); }

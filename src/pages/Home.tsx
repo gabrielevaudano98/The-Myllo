@@ -4,7 +4,7 @@ import { Button, Card, InlineStatus, Skeleton } from '../../components/ui';
 import type { Client, CompanySettings } from '../../types';
 import { customerDescriptor } from '../domain/customer';
 import { missingCompanyProfile } from '../domain/companyContact';
-import { firstSteps, homeHeadline, pickResume, recentClients, recentQuotes, type QuoteEntry } from '../domain/home';
+import { firstSteps, greeting, homeHeadline, pickResume, recentClients, recentQuotes, type QuoteEntry } from '../domain/home';
 import { dateKey, money, quoteLabel } from '../domain/quote';
 import { formatRoute } from '../navigation/routes';
 import { FirstSteps, TipLabel } from '../components/FirstSteps';
@@ -64,6 +64,13 @@ const modified = (event: React.MouseEvent) => event.button !== 0 || event.metaKe
 function RowLink({ href, onOpen, children, className = '' }: { className?: string; href: string; onOpen: () => void; children: React.ReactNode }) {
   return <a className={`home-row ${className}`} href={href}
     onClick={event => { if (modified(event)) return; event.preventDefault(); onOpen(); }}>{children}</a>;
+}
+
+/** The brush strokes of the brand mark, large and quiet, behind the greeting. */
+function HeroStrokes() {
+  return <svg className="home-hero__strokes" viewBox="0 0 150 120" aria-hidden="true" focusable="false">
+    <path d="M12 120 58 0" strokeWidth="24" /><path d="M58 120 92 32" strokeWidth="13" /><path className="home-hero__stroke--accent" d="M92 120 138 0" strokeWidth="24" />
+  </svg>;
 }
 
 /** No company profile yet: one quiet, optional suggestion, and it says it is one. */
@@ -147,6 +154,7 @@ export const Home: React.FC<HomeProps> = ({
   const newest = recentQuotes(clients, 1)[0]?.quote.id;
   const openNewest = newest ? () => onOpenQuote(newest) : undefined;
 
+  const company = settings.name?.trim();
   const lede = loading
     ? `${capitalise(longToday.format(now))} · apertura dell’archivio in corso, un momento.`
     : firstRun
@@ -195,8 +203,12 @@ export const Home: React.FC<HomeProps> = ({
   // One tree for both states, so the greeting and the date stay the same elements when the lists arrive.
   return <div className="home" aria-busy={loading || undefined}>
     <header className="home-hero">
+      <HeroStrokes />
       <div className="home-hero__text">
-        <h1 className="page-title">{homeHeadline(settings.name, now)}</h1>
+        {/* One sentence for who listens, two weights for who looks: the greeting is quiet, the name is the title. */}
+        <h1 className="page-title">{company
+          ? <><span className="home-hero__greeting">{greeting(now)},</span>{' '}<span className="home-hero__name">{company}</span></>
+          : homeHeadline('', now)}</h1>
         <p className="home-lede">{lede}</p>
       </div>
       <div className="home-actions">
