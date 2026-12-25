@@ -104,7 +104,9 @@ test('recent quotes say their state; a sent quote is not offered to resume, a dr
   const recent = panel(page, /^Recenti/);
   await show(page, /^Recenti/);
   await expect(recent.getByRole('link', { name: /Ripristino soffitto bagno/ })).toContainText('Inviato');
-  await expect(page.getByRole('heading', { name: 'Riprendi' })).toHaveCount(0);
+  // The last one opened was sent: the draft is offered instead, alone, so there is nothing more to show.
+  await expect(page.getByRole('region', { name: 'Riprendi' }).getByRole('link')).toHaveText([/Cartongesso camera/]);
+  await expect(page.getByRole('button', { name: /^Mostra altro \(/ })).toHaveCount(0);
 
   await page.goto(`${fixture}?todo=full&last=q6`);
   const resume = page.getByRole('region', { name: 'Riprendi' });
@@ -133,6 +135,27 @@ test('«Recenti» counts the quotes in it that need attention, and the rows say 
   await show(page, /^Recenti/);
   await expect(row).not.toContainText('Da richiamare');
 });
+
+for (const theme of ['light', 'dark']) {
+  test(`more quotes to finish: the first in sight, the others on request (${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(`${fixture}?todo=calm&theme=${theme}`);
+    const resume = page.getByRole('region', { name: 'Riprendi' });
+    const links = resume.getByRole('link');
+    await expect(links).toHaveText([/Ripristino soffitto bagno/]);
+    const more = resume.getByRole('button', { name: 'Mostra altro (4)' });
+    expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await more.click();
+    await expect(links).toHaveCount(5);
+    await expect(links.nth(1)).toBeFocused();
+    await audit(page);
+    await resume.getByRole('button', { name: 'Mostra meno' }).click();
+    await expect(links).toHaveCount(1);
+    await more.click();
+    await links.last().click();
+    await expect(page).toHaveURL(/preventivi\/q6$/);
+  });
+}
 
 test('sent quotes but nothing due: it says so', async ({ page }) => {
   await page.goto(`${fixture}?todo=calm`);

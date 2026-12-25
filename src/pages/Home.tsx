@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowRight, ChevronRight, FilePlus2, PencilLine } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ChevronDown, ChevronRight, FilePlus2, PencilLine } from 'lucide-react';
 import { Button, Card, InlineStatus, Skeleton } from '../../components/ui';
 import type { Client, CompanySettings } from '../../types';
 import { customerDescriptor } from '../domain/customer';
@@ -73,6 +73,50 @@ function HeroStrokes() {
   </svg>;
 }
 
+/** Unfinished quotes listed when the card is open: the rest is in the archive. */
+const RESUME_MORE = 5;
+
+/** «Riprendi»: the quote to finish, all of the card the link. With more than one, the others open under it. */
+function Resume({ entries, onOpen, onShowAll, now }: { entries: QuoteEntry[]; onOpen: (quoteId: string) => void; onShowAll: () => void; now: Date }) {
+  const [open, setOpen] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  // The rows open above the button: move there, so keyboard and screen reader reach them.
+  useEffect(() => { if (open) list.current?.querySelector('a')?.focus(); }, [open]);
+  const [first, ...others] = entries;
+  const text = (entry: QuoteEntry, title: string) => <span className="home-row__text">
+    <span className={title}>{quoteTitle(entry)}</span>
+    <span className="home-row__meta"><span>{entry.client.name}</span> · {displayDate(entry.quote.date, now)}</span>
+  </span>;
+  const link = (entry: QuoteEntry) => ({ href: formatRoute({ name: 'quote', quoteId: entry.quote.id }), onOpen: () => onOpen(entry.quote.id) });
+  return <section aria-labelledby="home-resume-title" className="home-resume">
+    <div className="home-resume__first">
+      <span className="home-resume__mark" aria-hidden="true"><PencilLine size={22} /></span>
+      <h2 id="home-resume-title" className="home-resume__label">Riprendi</h2>
+      <RowLink className="home-resume__link" {...link(first)}>
+        {text(first, 'home-resume__title')}
+        <span className="home-row__amount">{money(first.quote.totalCost)}</span>
+      </RowLink>
+      <span className="home-resume__go" aria-hidden="true"><ArrowRight size={20} /></span>
+    </div>
+    {others.length > 0 && <div className="home-resume__more">
+      <ul id="home-resume-others" className="home-list" ref={list} hidden={!open}>
+        {open && others.slice(0, RESUME_MORE).map(entry => <li key={entry.quote.id}>
+          <RowLink {...link(entry)}>
+            {text(entry, 'home-row__title')}
+            <span className="home-row__amount">{money(entry.quote.totalCost)}</span>
+          </RowLink>
+        </li>)}
+      </ul>
+      <div className="home-resume__foot">
+        <button type="button" className="home-resume__toggle" aria-expanded={open} aria-controls="home-resume-others" onClick={() => setOpen(!open)}>
+          {open ? 'Mostra meno' : `Mostra altro (${others.length})`}<ChevronDown size={16} aria-hidden="true" className="home-first__chevron" />
+        </button>
+        {open && others.length > RESUME_MORE && <button type="button" className="home-resume__toggle" onClick={onShowAll}>Vedi tutti i preventivi</button>}
+      </div>
+    </div>}
+  </section>;
+}
+
 /** No company profile yet: one quiet, optional suggestion, and it says it is one. */
 function ProfileNudge({ onOpen, onHide }: { onOpen: () => void; onHide: () => void }) {
   return <Card className="home-nudge" aria-labelledby="home-nudge-title">
@@ -142,9 +186,13 @@ export const Home: React.FC<HomeProps> = ({
 }) => {
   const view = useHomeCommercial({ clients, commercial, onFollowUp, now });
   const last = pickResume(clients, lastQuoteId);
-  const lastStatus = last && view?.statusOf(last.quote.id);
-  // Already sent: nothing to resume, it stays in the list with its state. Unknown state: still offered.
-  const resume = last && (!lastStatus || lastStatus.status === 'draft') ? last : null;
+  // Quotes still to finish, the last one opened first. Already sent: not here, it stays in the lists with its state.
+  // States not known: only the last one opened is offered.
+  const drafts = last ? [last, ...recentQuotes(clients, Infinity).filter(entry => entry.quote.id !== last.quote.id)].filter(entry => {
+    const status = view?.statusOf(entry.quote.id);
+    return status ? status.status === 'draft' && !status.archived : entry === last;
+  }) : [];
+  const resume = drafts[0] ?? null;
   const quotes = recentQuotes(clients, 5).filter(entry => entry.quote.id !== resume?.quote.id).slice(0, 4);
   // While the archive opens nothing is known about it yet: not a first run.
   const firstRun = !last && !loading;
@@ -246,19 +294,7 @@ export const Home: React.FC<HomeProps> = ({
             </li>)}
           </ul>
         </section>}
-        {/* The draft left half way comes first: one card, all of it the link. */}
-        {resume && <section aria-labelledby="home-resume-title" className="home-resume">
-          <span className="home-resume__mark" aria-hidden="true"><PencilLine size={22} /></span>
-          <h2 id="home-resume-title" className="home-resume__label">Riprendi</h2>
-          <RowLink className="home-resume__link" href={formatRoute({ name: 'quote', quoteId: resume.quote.id })} onOpen={() => onOpenQuote(resume.quote.id)}>
-            <span className="home-row__text">
-              <span className="home-resume__title">{quoteTitle(resume)}</span>
-              <span className="home-row__meta"><span>{resume.client.name}</span> · {displayDate(resume.quote.date, now)}</span>
-            </span>
-            <span className="home-row__amount">{money(resume.quote.totalCost)}</span>
-          </RowLink>
-          <span className="home-resume__go" aria-hidden="true"><ArrowRight size={20} /></span>
-        </section>}
+        {resume && <Resume entries={drafts} onOpen={onOpenQuote} onShowAll={onShowQuotes} now={now} />}
         {tabbed && <HomeSections label="Preventivi e cose da fare" sections={sections} />}
 
         {!tabbed && recent && <section aria-labelledby="home-quotes-title" className="home-section">{recent}</section>}
