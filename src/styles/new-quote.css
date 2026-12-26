@@ -59,8 +59,3 @@
   .new-quote .ui-dialog__footer > .myllo-button { flex: 0 0 auto; min-width: 0; }
   .new-quote .ui-dialog__footer > .myllo-button--primary { flex: 1 1 auto; }
 }
-
-/* Very long client names: two lines in the list and in the chosen row. */
-.new-quote__client .new-quote__chosen-text > .new-quote__name {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
-}

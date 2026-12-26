@@ -5,11 +5,13 @@ import { App, preloadWorkspace } from './src/App';
 import { SessionProvider } from './src/contexts/SessionContext';
 import { readTheme, applyTheme } from './src/utils/theme';
 import { registerPwa } from './src/services/pwa';
+import { installTruncationTitles } from './src/utils/truncationTitle';
 import { installInviteCapture } from './src/services/inviteToken';
 
 // Before anything reads the address: an invitation token leaves it at once (#55).
 installInviteCapture();
 applyTheme(readTheme());
+installTruncationTitles();
 // Offline shell and install prompt (#70): production builds only, never in the native app.
 if (import.meta.env.PROD) registerPwa();
 
