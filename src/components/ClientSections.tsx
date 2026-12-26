@@ -16,6 +16,8 @@ export const ClientSections: React.FC<{ sections: readonly SheetSection[] }> = (
     const read = () => {
       frame = 0;
       if (tapped.current) return;
+      // At the top the whole sheet is in front of the reader: nothing to mark yet.
+      if (window.scrollY < 8) return setCurrent(null);
       const line = (bar.current?.getBoundingClientRect().bottom ?? 0) + 40;
       const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
       const list = ids.split(' ').filter(id => panelOf(id));
