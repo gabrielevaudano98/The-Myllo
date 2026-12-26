@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" role="img" aria-labelledby="name">
   <title id="name">Myllo</title>
   <style>.ink{stroke:#0f4a42}@media (prefers-color-scheme:dark){.ink{stroke:#eef2ea}}</style>
-  <g fill="none" stroke-linecap="round">
-    <path class="ink" stroke-width="8" d="M8 52 26 13M23 52 41 11"/>
-    <path class="ink" stroke-width="3.5" d="M26 13 23 52M41 11 38 52"/>
-    <path stroke="#e7ae62" stroke-width="8" d="M38 52 57 21"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" transform="matrix(.927 -.117 -.117 .813 0 0)">
+    <path class="ink" stroke-width="7.6" d="M8.2 26.5C8.7 17.4 13.5 12.9 19.3 15.9C23.3 18.2 25.1 23.4 27 28.6L35.8 53.2L46.3 24.6C48.1 19.6 52 20.6 52.7 26.8L53.5 42.9M19.2 16.4L17.7 67.9"/>
+    <path stroke="#e7ae62" stroke-width="7.6" d="M54.2 57.4L54.9 73C63.2 68.9 69 59.2 70 45.8"/>
   </g>
 </svg>

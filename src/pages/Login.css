@@ -148,5 +148,5 @@
   .auth-shell * { transition: none !important; }
   .auth-spin { animation: none !important; }
 }
-/* The mark's petrol tile sits on the petrol intro panel: outline it so it keeps its shape. */
-.auth-intro > .brand .brand-mark { color: inherit; }
+/* On the petrol intro panel the logo takes the panel's light ink. */
+.auth-intro > .brand .brand-lockup { color: inherit; }
