@@ -126,6 +126,10 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
       }),
     ] },
     { label: 'Account e app', entries: [
+      page('notifiche', {
+        summary: 'Avvisi su questo dispositivo per attività e richiami',
+        words: 'notifica avvisi avviso promemoria push ricordami suoneria telefono orario ora attività cose da fare', parts: [],
+      }),
       page('account', {
         summary: accountEmail || 'Uscita, password e dispositivi', words: 'accesso login profilo',
         parts: [

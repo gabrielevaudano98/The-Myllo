@@ -19,6 +19,10 @@ export interface TodoListProps {
   onAddToCalendar?: (quoteId: string) => void;
   /** Phone of the client of a quote, for the call button on the row. */
   phoneOf?: (quoteId: string) => string | undefined;
+  /** Name of the person a call was given to. */
+  nameOf?: (userId: string) => string | undefined;
+  /** Something else is due in the same section: «niente da fare» would be wrong. */
+  hideEmpty?: boolean;
   now?: Date;
 }
 
@@ -26,23 +30,24 @@ export interface TodoListProps {
 const VISIBLE = 3;
 
 /** «Da fare» (#64, #220): one row per quote, most urgent first. Call and «Fatto» are in sight, the rest in the menu. */
-export const TodoList: React.FC<TodoListProps> = ({ items, upcoming = [], onOpen, onSnooze, onDone, onAddToCalendar, phoneOf, now = new Date() }) => {
+export const TodoList: React.FC<TodoListProps> = ({ items, upcoming = [], onOpen, onSnooze, onDone, onAddToCalendar, phoneOf, nameOf, hideEmpty, now = new Date() }) => {
   const [picking, setPicking] = useState<{ quoteId: string; date: string; ahead?: boolean } | null>(null);
   const rows = todoRows(items, now);
   const tomorrow = followUpIn(1, now);
 
   return <>
     <h2 className="sr-only">Da fare</h2>
-    {!rows.length && <p className="home-todo-none"><CircleCheck size={20} aria-hidden="true" />Niente da fare oggi.</p>}
+    {!rows.length && !hideEmpty && <p className="home-todo-none"><CircleCheck size={20} aria-hidden="true" />Niente da fare oggi.</p>}
     {rows.length > 0 && <HomeRows id="home-todo-list" items={rows} visible={VISIBLE}>
       {row => {
         const phone = phoneOf?.(row.quoteId);
         const done = row.followUp ? onDone : undefined;
+        const who = row.assignee && nameOf?.(row.assignee);
         return <li key={row.quoteId} className="home-todo" data-overdue={row.overdue || undefined}>
           <button type="button" className="home-row home-todo__open" onClick={() => onOpen(row.quoteId)}>
             <span className="home-row__text">
               <span className="home-row__title">{row.clientName}</span>
-              <span className="home-todo__label">{row.reason}</span>
+              <span className="home-todo__label">{row.reason}{who && `, lo richiama ${who}`}</span>
               {row.subject && <span className="home-row__meta">{row.subject}</span>}
             </span>
           </button>

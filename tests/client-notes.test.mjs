@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { changeNote, cleanRuns, dueLabel, kindAfter, newNote, NOTE_MAX, noteTasks, placeLines, readLine, sameNote, toLink } from '../src/domain/clientNotes.ts';
+import { changeNote, cleanRuns, dueLabel, kindAfter, newNote, NOTE_MAX, noteTasks, placeLines, readLine, sameNote, taskGroups, toLink } from '../src/domain/clientNotes.ts';
 import { NotesPage } from '../src/domain/notesPage.ts';
 
 const now = new Date('2026-12-26T09:00:00Z');
@@ -170,4 +170,12 @@ test('migration 0017 is additive, destructive to undo, and the queue is register
 test('a queued note waits for its customer, which may not be on the server yet', async () => {
   const source = readFileSync('src/services/outbox/clientNoteOps.ts', 'utf8');
   assert.match(source, /`client:\$\{payload\.record\.clientId\}`/);
+});
+
+test('tasks stand under the day they are for, in Italy, and empty groups are left out', () => {
+  const task = (id, dueOn) => line(id, 1, { kind: 'task', ...(dueOn ? { dueOn } : {}) });
+  const names = (tasks, at = now) => taskGroups(tasks, at).map(group => `${group.id}:${group.tasks.map(t => t.id).join('+')}`);
+  assert.deepEqual(names([task('a', '2026-12-25'), task('b', '2026-12-26'), task('c', '2026-12-27'), task('d')]), ['late:a', 'today:b', 'next:c', 'open:d']);
+  assert.deepEqual(names([task('b', '2026-12-26')], new Date('2026-12-26T23:30:00Z')), ['late:b'], 'already the 27th in Italy');
+  assert.deepEqual(names([]), []);
 });

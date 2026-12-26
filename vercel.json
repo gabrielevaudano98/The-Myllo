@@ -13,7 +13,7 @@
       "headers": [
         { "key": "Content-Security-Policy-Report-Only", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.storage.c-9.eu-central-1.aws.neon.tech https://*.storage.c-10.eu-central-1.aws.neon.tech; font-src 'self'; connect-src 'self' https://*.neon.tech; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; manifest-src 'self'; media-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "Permissions-Policy", "value": "accelerometer=(), camera=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), interest-cohort=()" },
+        { "key": "Permissions-Policy", "value": "accelerometer=(), camera=(self), geolocation=(), gyroscope=(), magnetometer=(), microphone=(self), payment=(), usb=(), interest-cohort=()" },
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
@@ -39,5 +39,8 @@
   ],
   "crons": [
     { "path": "/api/cron/maintenance", "schedule": "0 3 * * *" }
-  ]
+  ],
+  "schedules": {
+    "notifications": { "path": "/api/cron/notifications", "requestMethod": "GET", "schedule": "*/15 5-22 * * *", "timezone": "Europe/Rome" }
+  }
 }

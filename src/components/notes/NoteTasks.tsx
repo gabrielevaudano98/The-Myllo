@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { CalendarClock, CalendarPlus, Plus, UserRound } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type { ClientNote } from '../../../types';
-import { dueLabel, noteTasks } from '../../domain/clientNotes';
+import { noteTasks } from '../../domain/clientNotes';
 import type { NotesPage } from '../../domain/notesPage';
 import type { ClientNotesSource } from '../../hooks/useClientNotes';
 import { useNotesView } from '../../hooks/useNotesPage';
 import type { TeamMember } from '../../hooks/useTeam';
 import { TaskDialog } from './TaskDialog';
+import { TaskRow } from './TaskRow';
 
 /** All the tasks written in the notes of a customer, in one place. The same rows: a tick here is a tick there. */
 export const NoteTasks: React.FC<{ page: NotesPage; source: ClientNotesSource; team: readonly TeamMember[]; nameOf: (userId: string) => string }> = ({ page, source, team, nameOf }) => {
@@ -17,23 +18,8 @@ export const NoteTasks: React.FC<{ page: NotesPage; source: ClientNotesSource; t
   const { todo, done } = noteTasks(lines);
   if (!source.available || (!canWrite && !todo.length && !done.length)) return null;
 
-  const row = (task: ClientNote) => {
-    const due = task.dueOn && !task.doneAt ? dueLabel(task.dueOn, Date.now(), task.dueTime) : null;
-    const meta = <>
-      {due && <span className="note-task__due" data-tone={due.tone}><CalendarClock aria-hidden="true" size={16} />{due.text}</span>}
-      {task.assignee && <span className="note-task__due"><UserRound aria-hidden="true" size={16} />{nameOf(task.assignee)}</span>}
-    </>;
-    return <li key={task.id} className="note-task" data-done={task.doneAt ? '' : undefined}>
-      <label className="note-line__check"><input type="checkbox" checked={!!task.doneAt} disabled={!canWrite} aria-label={`Fatta: ${task.text}`} onChange={event => page.change(task.id, { done: event.target.checked })} /></label>
-      <button type="button" className="note-task__open" title={task.text} onClick={() => page.focusLine?.(task.id)}>
-        <span className="note-task__text">{task.text}</span>
-        {(due || task.assignee) && <span className="note-task__meta">{meta}</span>}
-      </button>
-      {canWrite && !task.doneAt && <button type="button" className="note-line__add-due" title={team.length ? 'Scadenza e persona' : 'Scadenza'} aria-label={`Scadenza: ${task.text}`} onClick={() => setOpen(task)}>
-        {task.dueOn ? <CalendarClock aria-hidden="true" size={20} /> : <CalendarPlus aria-hidden="true" size={20} />}
-      </button>}
-    </li>;
-  };
+  const row = (task: ClientNote) => <TaskRow key={task.id} task={task} canWrite={canWrite} shared={team.length > 0} who={task.assignee ? nameOf(task.assignee) : undefined}
+    onDone={value => page.change(task.id, { done: value })} onOpen={() => page.focusLine?.(task.id)} onDue={() => setOpen(task)} />;
 
   return <section className="client-card note-tasks" aria-labelledby="note-tasks-title">
     <div className="note-tasks__head">

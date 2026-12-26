@@ -16,6 +16,7 @@ export interface CommercialData {
   records: Map<string, CommercialRecord>;
   deliveries: DeliveryRow[];
   followUpAvailable: boolean;
+  followUpAssignable?: boolean;
   /** No server snapshot yet: a quote without a record is unknown, not a draft. */
   partial?: boolean;
 }
@@ -41,9 +42,10 @@ export function mergeCommercial(snapshot: CommercialSnapshot | null, local: read
   const followUpAvailable = !!snapshot?.followUpAvailable;
   for (const reminder of reminders) {
     const record = records.get(reminder.quoteId);
-    if (record && record.status === 'sent') records.set(reminder.quoteId, { ...record, followUpOn: reminder.on, followUpSnoozed: reminder.snoozed });
+    if (record && record.status === 'sent') records.set(reminder.quoteId, { ...record, followUpOn: reminder.on, followUpSnoozed: reminder.snoozed,
+      followUpAssignee: reminder.on ? reminder.assignee === undefined ? record.followUpAssignee : reminder.assignee : null });
   }
-  return { records, deliveries: snapshot?.deliveries ?? [], followUpAvailable, ...(snapshot ? {} : { partial: true }) };
+  return { records, deliveries: snapshot?.deliveries ?? [], followUpAvailable, ...(snapshot?.followUpAssignable ? { followUpAssignable: true } : {}), ...(snapshot ? {} : { partial: true }) };
 }
 
 async function readLocal(userId: string): Promise<CommercialData | null> {

@@ -15,6 +15,7 @@ let cluster, me, app;
 
 // What docs/ROLLBACK.md documents; the test keeps the two in step.
 const DESTROYS = {
+  '0018': ['push_devices', 'notification_log', 'quote_status.follow_up_assignee'],
   '0017': ['client_notes'],
   '0016': ['work_sites'],
   '0015': [], // only the RPC; stored PDF keys and files stay
@@ -60,6 +61,7 @@ before(async () => {
     INSERT INTO public.quote_templates (id, workspace_id, user_id, name, quote_type, payload) VALUES ('${uuid(2)}', 'ws_${A}', '${A}', 'Modello', 'INTERNI', '{}');
     INSERT INTO public.work_sites (id, user_id, client_id, name) VALUES ('${uuid(6)}', '${A}', 'c1', 'Cantiere');
     INSERT INTO public.client_notes (id, user_id, client_id, body) VALUES ('${uuid(7)}', '${A}', 'c1', 'Nota');
+    SELECT public.myllo_push_save('https://fcm.googleapis.com/fcm/send/compat', repeat('A', 87), repeat('B', 22));
     INSERT INTO public.attachments (id, workspace_id, quote_id, kind, mime, bytes, sha256) VALUES ('${uuid(3)}', 'ws_${A}', 'q1', 'site', 'image/jpeg', 10, repeat('a', 64));
     SELECT public.myllo_record_revision('${uuid(4)}', 'q1', 'pdf', '1', '{"subject":"inviato","clientKind":"consumer"}'::jsonb, '{}'::jsonb, 'myllo-pdf-1',
       p_company_snapshot => '{"name":"Ditta","address":"Via Roma 1","vat":"01234567890","email":"info@ditta.example"}');
@@ -71,7 +73,8 @@ before(async () => {
       SELECT gen_random_uuid(), workspace_id, quote_id, revision_id, id, 'question', 'Cliente', 'Domanda sintetica' FROM public.quote_shares;
     INSERT INTO public.public_throttle (key, window_start, hits) VALUES ('i:compat', now(), 1);
     INSERT INTO public.myllo_send_attempts (workspace_id) VALUES ('ws_${A}');
-    INSERT INTO public.quote_delivery_events (event_id, provider_message_id, status, occurred_at) VALUES ('evt-1', 're-1', 'delivered', now());`);
+    INSERT INTO public.quote_delivery_events (event_id, provider_message_id, status, occurred_at) VALUES ('evt-1', 're-1', 'delivered', now());
+    INSERT INTO public.notification_log (user_id, item, due, workspace_id) VALUES ('${A}', 'note:x', '2026-01-01', 'ws_${A}');`);
 });
 after(() => cluster?.stop());
 

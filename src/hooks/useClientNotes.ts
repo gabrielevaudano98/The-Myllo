@@ -16,7 +16,8 @@ export interface ClientNotesSource {
   remove: (note: ClientNote) => Promise<void> | void;
 }
 
-export function useClientNotes(clientId: string, enabled = true): ClientNotesSource {
+/** The notes about every customer. */
+export function useAllNotes(enabled = true): ClientNotesSource {
   const session = useContext(SessionContext);
   const userId = session?.userId ?? null;
   const [data, setData] = useState<LoadedNotes>({ items: [], state: 'unknown', fresh: false });
@@ -47,9 +48,16 @@ export function useClientNotes(clientId: string, enabled = true): ClientNotesSou
     sync();
   }, [userId, sync]);
 
-  const notes = useMemo(() => data.items.filter(note => note.clientId === clientId), [data.items, clientId]);
+  const notes = data.items;
   const role = userId ? activeRole(userId) : null;
   const available = data.state === 'ready';
   const canWrite = role === 'owner' || role === 'member';
+  return useMemo(() => ({ notes, available, canWrite, save, remove }), [notes, available, canWrite, save, remove]);
+}
+
+export function useClientNotes(clientId: string, enabled = true): ClientNotesSource {
+  const all = useAllNotes(enabled);
+  const notes = useMemo(() => all.notes.filter(note => note.clientId === clientId), [all.notes, clientId]);
+  const { available, canWrite, save, remove } = all;
   return useMemo(() => ({ notes, available, canWrite, save, remove }), [notes, available, canWrite, save, remove]);
 }

@@ -16,7 +16,7 @@ export type Outcome = 'accept' | 'reject';
 export interface CommercialOverrides {
   /** For fixtures: states and reminders instead of the device and server ones. */
   commercial?: CommercialData | null;
-  onFollowUp?: (quoteId: string, on: string | null, snoozed: boolean) => void;
+  onFollowUp?: (quoteId: string, on: string | null, snoozed: boolean, assignee?: string | null) => void;
   onOutcome?: (quoteId: string, outcome: Outcome, reason?: RejectReason) => void;
 }
 
@@ -39,11 +39,11 @@ export function useCommercialActions({ commercial, onFollowUp, onOutcome }: Comm
   const latest = useRef({ data, userId, reload: own.reload, onFollowUp, onOutcome });
   latest.current = { data, userId, reload: own.reload, onFollowUp, onOutcome };
 
-  const remind = useCallback((quoteId: string, on: string | null, snoozed = false) => {
+  const remind = useCallback((quoteId: string, on: string | null, snoozed = false, assignee?: string | null) => {
     const { userId, reload, onFollowUp } = latest.current;
-    if (onFollowUp) return onFollowUp(quoteId, on, snoozed);
+    if (onFollowUp) return onFollowUp(quoteId, on, snoozed, assignee);
     if (!userId) return;
-    void stageFollowUp(quoteId, on, userId, { snoozed }).then(reload)
+    void stageFollowUp(quoteId, on, userId, { snoozed, assignee }).then(reload)
       .then(() => { toast.success(on ? 'Promemoria salvato' : 'Richiamo segnato come fatto'); })
       .catch(error => toast.error(errorMessage(error)));
   }, []);
@@ -61,5 +61,5 @@ export function useCommercialActions({ commercial, onFollowUp, onOutcome }: Comm
       .catch(error => toast.error(errorMessage(error)));
   }, []);
 
-  return { data, recorded, statuses, remind, mark, canRemind: !!data?.followUpAvailable };
+  return { data, recorded, statuses, remind, mark, canRemind: !!data?.followUpAvailable, canAssign: !!data?.followUpAssignable };
 }

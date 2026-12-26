@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronRight, FilePlus2, PencilLine } from 'lucide-react';
 import { Button, Card, InlineStatus, Skeleton } from '../../components/ui';
-import type { Client, CompanySettings } from '../../types';
+import type { Client, ClientNote, CompanySettings } from '../../types';
 import { customerDescriptor } from '../domain/customer';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { firstSteps, greeting, homeHeadline, pickResume, recentClients, recentQuotes, type QuoteEntry } from '../domain/home';
@@ -15,6 +15,10 @@ import { TodoList } from '../components/TodoList';
 import type { CommercialData } from '../hooks/useCommercialData';
 import { useCommercialActions } from '../hooks/useCommercialActions';
 import { commercialQuotes, commercialStats, todoItems, todoRows, upcomingDays, type TodoItem } from '../domain/commercialStats';
+import { changeNote, noteTasks } from '../domain/clientNotes';
+import { useAllNotes, type ClientNotesSource } from '../hooks/useClientNotes';
+import { useTeam, type TeamMember } from '../hooks/useTeam';
+import { HomeTasks } from '../components/HomeTasks';
 import { followUpIcs, followUpIn, snoozeDate, type SnoozeUntil } from '../domain/followUp';
 import { statusView, type QuoteStatusView } from '../domain/quoteLifecycle';
 import '../styles/home.css';
@@ -44,6 +48,11 @@ export interface HomeProps {
   /** For fixtures: states and reminders instead of the device and server ones. */
   commercial?: CommercialData | null;
   onFollowUp?: (quoteId: string, on: string | null, snoozed: boolean) => void;
+  /** Every task, from the notes of the clients. */
+  onOpenTasks?: () => void;
+  /** For fixtures: the notes instead of the device and server ones. */
+  notes?: ClientNotesSource;
+  team?: readonly TeamMember[];
 }
 
 const shortDate = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -170,6 +179,24 @@ function useHomeCommercial({ clients, commercial, onFollowUp, now }: Pick<HomePr
   } };
 }
 
+/** The tasks of the notes that are mine or nobody's in particular: due today or late, and how many in all. */
+function useHomeTasks({ clients, notes, team: givenTeam, now }: Pick<HomeProps, 'clients' | 'notes' | 'team'> & { now: Date }) {
+  const own = useAllNotes(!notes);
+  const source = notes ?? own;
+  const ownTeam = useTeam(!givenTeam && source.available);
+  const team = givenTeam ?? ownTeam;
+  const me = team.find(member => member.isMe)?.userId;
+  const names = new Map(clients.map(({ info }) => [info.id, info.name]));
+  const { todo } = noteTasks(source.available ? source.notes.filter(note => names.has(note.clientId) && (!note.assignee || !me || note.assignee === me)) : []);
+  const today = followUpIn(0, now);
+  return {
+    total: todo.length, due: todo.filter(task => task.dueOn && task.dueOn <= today), canWrite: source.canWrite,
+    clientName: (clientId: string) => names.get(clientId),
+    nameOf: (userId: string) => team.find(member => member.userId === userId)?.name,
+    done: (task: ClientNote) => void source.save(changeNote(task, { done: true }), false),
+  };
+}
+
 /** List while the archive opens (#58 C2): placeholders under the same heading, a quiet status line. */
 function OpeningLists() {
   return <section className="home-section" aria-labelledby="home-quotes-title">
@@ -182,9 +209,10 @@ function OpeningLists() {
 /** Operational home (#42, #220): start a quote, do what is due, resume the draft, check the rest. */
 export const Home: React.FC<HomeProps> = ({
   clients, settings, lastQuoteId, onboardingHidden, onHideOnboarding, onNewQuote, onNewClient,
-  onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, onOpenStats, now = new Date(), commercial, onFollowUp, loading = false,
+  onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, onOpenStats, now = new Date(), commercial, onFollowUp, loading = false, onOpenTasks, notes, team,
 }) => {
   const { sent, view } = useHomeCommercial({ clients, commercial, onFollowUp, now });
+  const tasks = useHomeTasks({ clients, notes, team, now });
   const last = pickResume(clients, lastQuoteId);
   // Quotes still to finish, the last one opened first. Already sent: not here, it stays in the lists with its state.
   // States not known: only the last one opened is offered.
@@ -236,10 +264,16 @@ export const Home: React.FC<HomeProps> = ({
   </>;
 
   const sections: HomeSection[] = [];
-  if (view?.items) sections.push({
-    id: 'todo', label: 'Da fare', count: new Set(view.items.map(item => item.quoteId)).size, late: view.items.some(item => item.overdue),
-    content: <TodoList items={view.items} upcoming={view.upcoming} onOpen={onOpenQuote} now={now} phoneOf={view.phoneOf}
-      onSnooze={view.onSnooze} onDone={view.onDone} onAddToCalendar={view.onAddToCalendar} />,
+  const calls = view?.items ?? null;
+  if (calls || (tasks.total && !loading)) sections.push({
+    id: 'todo', label: 'Da fare', count: new Set(calls?.map(item => item.quoteId)).size + tasks.due.length,
+    late: !!calls?.some(item => item.overdue) || tasks.due.some(task => task.dueOn! < followUpIn(0, now)),
+    content: <>
+      {calls ? <TodoList items={calls} upcoming={view!.upcoming} onOpen={onOpenQuote} now={now} phoneOf={view!.phoneOf} nameOf={tasks.nameOf} hideEmpty={tasks.due.length > 0}
+        onSnooze={view!.onSnooze} onDone={view!.onDone} onAddToCalendar={view!.onAddToCalendar} /> : <h2 className="sr-only">Da fare</h2>}
+      {onOpenTasks && <HomeTasks due={tasks.due} total={tasks.total} canWrite={tasks.canWrite} clientName={tasks.clientName}
+        onDone={tasks.done} onOpenClient={onOpenClient} onOpenAll={onOpenTasks} now={now} />}
+    </>,
   });
   if (recent) sections.push({ id: 'recent', label: 'Recenti', count: attention.length, late: attention.some(row => row.overdue), content: recent });
   if (view?.stats) for (const [kind, label] of [['awaiting', 'In attesa'], ['accepted', 'Accettati']] as const) sections.push({

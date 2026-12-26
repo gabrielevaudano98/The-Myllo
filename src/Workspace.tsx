@@ -59,6 +59,7 @@ const InviteScreen = React.lazy(() => importWithRetry(() => import('./pages/Invi
 const WorkSitesScreen = React.lazy(() => importWithRetry(() => import('./pages/WorkSitesScreen')).then(m => ({ default: m.WorkSitesScreen })));
 const QuotePhotosScreen = React.lazy(() => importWithRetry(() => import('./pages/QuotePhotosScreen')).then(m => ({ default: m.QuotePhotosScreen })));
 const AndamentoScreen = React.lazy(() => importWithRetry(() => import('./pages/AndamentoScreen')).then(m => ({ default: m.AndamentoScreen })));
+const TasksScreen = React.lazy(() => importWithRetry(() => import('./pages/TasksScreen')).then(m => ({ default: m.TasksScreen })));
 const ImportExportScreen = React.lazy(() => importWithRetry(() => import('./pages/ImportExportScreen')).then(m => ({ default: m.ImportExportScreen })));
 
 /** Shell-level loading: navigation stays usable, content shows a skeleton (#42). */
@@ -75,12 +76,12 @@ const FEATURE_LABELS: Partial<Record<Route['name'], string>> = {
   home: 'Home', clients: 'Clienti', quotes: 'Preventivi', quote: 'Preventivo', room: 'Preventivo',
   client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Testi pronti', trash: 'Eliminati',
   catalog: 'I miei prezzi', 'pdf-style': 'Aspetto del PDF', 'import-export': 'Importa, esporta e privacy', invite: 'Invito',
-  'client-sites': 'Cantieri', site: 'Cantiere', 'quote-photos': 'Prima e dopo', stats: 'Andamento',
+  'client-sites': 'Cantieri', site: 'Cantiere', 'quote-photos': 'Prima e dopo', stats: 'Andamento', tasks: 'Attività',
 };
 const featureLabel = (name: Route['name']) => FEATURE_LABELS[name] ?? 'Questa schermata';
 
 const linkGoogle = () => new URLSearchParams(location.search).get('auth') === 'link-google';
-const ARCHIVE_ROUTES = new Set<Route['name']>(['home', 'clients', 'quotes', 'stats']);
+const ARCHIVE_ROUTES = new Set<Route['name']>(['home', 'clients', 'quotes', 'stats', 'tasks']);
 
 const Workspace: React.FC = () => {
   const { isOwner } = useRole();
@@ -89,6 +90,9 @@ const Workspace: React.FC = () => {
   const { isAuthenticated, userId } = useAuth();
   // Mounted only with an identity; a provisional one (#58 C2) already opens the local archive.
   const { provisional } = useSession();
+  useEffect(() => {
+    if (userId && !provisional && navigator.onLine) void import('./services/pushDevice').then(push => push.refreshPush(userId)).catch(() => {});
+  }, [userId, provisional]);
   const router = useWorkspaceRouter(linkGoogle() ? { name: 'settings', page: 'account' } : undefined);
   const { route, navigate, back } = router;
 
@@ -405,7 +409,7 @@ const Workspace: React.FC = () => {
           onOpenQuote={openQuote} onOpenClient={openClient}
           onOpenProfile={() => navigate({ name: 'settings', page: 'azienda' })}
           onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })}
-          onOpenStats={() => navigate({ name: 'stats' })} />;
+          onOpenStats={() => navigate({ name: 'stats' })} onOpenTasks={() => navigate({ name: 'tasks' })} />;
       case 'clients':
       case 'quotes':
         return <Dashboard documents={route.name === 'quotes'}
@@ -465,6 +469,8 @@ const Workspace: React.FC = () => {
           onNewQuote={handleCreateQuoteAtSite} />;
       case 'stats':
         return <AndamentoScreen clients={clients} backLabel={rootBackLabel ?? backLabel} onBack={() => back({ force: true, fallback: { name: 'home' } })} onOpenQuote={openQuote} />;
+      case 'tasks':
+        return <TasksScreen clients={clients} backLabel={rootBackLabel ?? backLabel} onBack={() => back({ force: true, fallback: { name: 'home' } })} onOpenClient={openClient} />;
       case 'quote-photos':
       case 'quote':
       case 'room':

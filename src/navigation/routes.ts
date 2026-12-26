@@ -14,6 +14,7 @@ export const SETTINGS_PAGE_TITLES = {
   pdf: 'Condizioni e QR del PDF',
   email: 'Risposte alle email',
   richiami: 'Stati e richiami',
+  notifiche: 'Notifiche',
   account: 'Account e accessi',
   app: 'Aspetto e spazio',
 } as const;
@@ -32,6 +33,8 @@ export type Route =
   | { name: 'room'; quoteId: string; roomId: string | null }
   | { name: 'quote-photos'; quoteId: string }
   | { name: 'stats' }
+  /** The tasks written in the notes of every client. */
+  | { name: 'tasks' }
   /** Without `page`: the index of Impostazioni. */
   | { name: 'settings'; page?: SettingsPageId }
   | { name: 'modules' }
@@ -85,6 +88,7 @@ export function parseHash(hash: string): Route | null {
     if (b === 'importa-esporta' && !c) return { name: 'import-export' };
     if (Object.keys(SETTINGS_PAGE_TITLES).includes(b) && !c) return { name: 'settings', page: b as SettingsPageId };
   }
+  if (a === 'attivita' && !b) return { name: 'tasks' };
   if (a === 'andamento' && !b) return { name: 'stats' };
   // An empty token is the address after the app has put the secret aside (services/inviteToken).
   if (a === 'invito' && !c) return { name: 'invite', token: b ?? '' };
@@ -104,6 +108,7 @@ export function formatRoute(route: Route): string {
     case 'site': return `#/clienti/${enc(route.clientId)}/cantieri/${enc(route.siteId)}`;
     case 'quote-photos': return `#/preventivi/${enc(route.quoteId)}/foto`;
     case 'stats': return '#/andamento';
+    case 'tasks': return '#/attivita';
     case 'quotes': return '#/preventivi';
     case 'quote': return `#/preventivi/${enc(route.quoteId)}`;
     case 'room': return `#/preventivi/${enc(route.quoteId)}/stanze/${route.roomId ? enc(route.roomId) : 'nuova'}`;
@@ -131,7 +136,7 @@ export const sectionRoot: Record<Section, Route> = {
 /** Section a route belongs to when nothing else is known (deep link, reload without state). */
 export function defaultSection(route: Route): Section {
   switch (route.name) {
-    case 'home': case 'invite': case 'not-found': case 'stats': return 'home';
+    case 'home': case 'invite': case 'not-found': case 'stats': case 'tasks': return 'home';
     case 'clients': case 'client-new': case 'client': case 'client-edit': case 'client-sites': case 'site': return 'clients';
     case 'quotes': case 'quote': case 'room': case 'quote-photos': return 'quotes';
     case 'settings': case 'modules': case 'trash': case 'catalog': case 'pdf-style': case 'import-export': return 'settings';
@@ -163,7 +168,7 @@ export function parentRoute(route: Route): Route | null {
     case 'client-sites': return { name: 'client', clientId: route.clientId };
     case 'site': return { name: 'client-sites', clientId: route.clientId };
     case 'quote-photos': return { name: 'quote', quoteId: route.quoteId };
-    case 'stats': return HOME;
+    case 'stats': case 'tasks': return HOME;
     case 'quote': return { name: 'quotes' };
     case 'room': return { name: 'quote', quoteId: route.quoteId };
     case 'settings': return route.page ? { name: 'settings' } : null;
@@ -207,6 +212,7 @@ export function destinationLabel(route: Route, lookup: LabelLookup = {}): string
     case 'trash': return 'Eliminati';
     case 'catalog': return 'I miei prezzi';
     case 'stats': return 'Andamento';
+    case 'tasks': return 'Attività';
     case 'client-sites': return 'Cantieri';
     case 'site': return 'Cantiere';
     case 'quote-photos': return 'Prima e dopo';

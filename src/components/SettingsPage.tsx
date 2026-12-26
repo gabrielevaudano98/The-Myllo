@@ -17,6 +17,7 @@ import { APP_VERSION_LABEL } from '../utils/appVersion';
 import { AccountSecurity } from './AccountSecurity';
 import { BackLink } from './BackLink';
 import { CollaboratorsSection } from './CollaboratorsSection';
+import { NotificationsPanel } from './NotificationsPanel';
 import { SettingsIndex, SettingsNav } from './SettingsNav';
 import { CompanyFields } from './SettingsPageCompany';
 import { PdfFields } from './SettingsPagePdf';
@@ -56,6 +57,7 @@ const INTRO: Record<SettingsPageId, string> = {
   pdf: 'Cosa compare in fondo a ogni preventivo. È tutto facoltativo.',
   email: 'Le email partono da Myllo a nome della tua impresa. Qui scegli dove arrivano le risposte dei clienti.',
   richiami: 'Myllo può tenere il filo dei preventivi: a che punto sono e chi richiamare. Se non ti serve, nascondilo.',
+  notifiche: 'Un avviso sul telefono o sul computer quando hai qualcosa da fare.',
   account: 'Chi sei su Myllo, come accedi e da quali dispositivi.',
   app: 'Queste scelte valgono solo su questo dispositivo.',
 };
@@ -231,6 +233,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
       }
       case 'collaboratori':
         return <CollaboratorsSection {...collaborators} />;
+      case 'notifiche':
+        return session?.user.id ? <NotificationsPanel userId={session.user.id} /> : null;
       case 'account':
         return <>
           <Card id="account" title="Il tuo account" description={session?.user.email} actions={<SignOutButton variant="button" />}>

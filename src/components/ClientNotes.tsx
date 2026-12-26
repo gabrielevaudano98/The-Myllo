@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui';
 import type { NotesPage } from '../domain/notesPage';
 import type { ClientNotesSource } from '../hooks/useClientNotes';
@@ -6,6 +6,7 @@ import { useNotesView } from '../hooks/useNotesPage';
 import type { TeamMember } from '../hooks/useTeam';
 import { importWithRetry } from '../services/chunkRecovery';
 import { logger } from '../services/logger';
+import { NoteDictation, type NoteVoice } from './notes/NoteDictation';
 import { NoteLines } from './notes/NoteLines';
 import type { NoteEditorProps } from './notes/NoteEditor';
 
@@ -15,6 +16,7 @@ export const ClientNotes: React.FC<{ page: NotesPage; source: ClientNotesSource;
   const { available, canWrite } = source;
   const [Editor, setEditor] = useState<React.ComponentType<NoteEditorProps> | null>(null);
   const [failed, setFailed] = useState(false);
+  const voice = useRef<NoteVoice | null>(null);
   const wanted = available && canWrite && !Editor && !failed;
   useEffect(() => {
     if (!wanted) return;
@@ -29,8 +31,9 @@ export const ClientNotes: React.FC<{ page: NotesPage; source: ClientNotesSource;
     <div className="client-notes__head">
       <h2 id="client-notes-title" className="client-sheet__h2">Note</h2>
       <span role="status" className="client-notes__saved">{saving === 'saved' ? 'Salvato' : ''}</span>
+      {canWrite && Editor && <NoteDictation voice={voice} onEnd={() => void page.flush()} />}
     </div>
-    {canWrite && Editor ? <Editor page={page} team={team} nameOf={nameOf} /> : <>
+    {canWrite && Editor ? <Editor page={page} team={team} nameOf={nameOf} voice={voice} /> : <>
       {canWrite && <div className="note-tools" aria-hidden="true" />}
       <NoteLines lines={lines} nameOf={nameOf} />
     </>}

@@ -160,6 +160,11 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     activeRead.current?.controller.abort();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
+      // While the session still answers: whoever uses this device next must not read these notifications.
+      await Promise.race([
+        import('../services/pushDevice').then(push => push.disablePush()).catch(() => {}),
+        new Promise(resolve => setTimeout(resolve, 3000)),
+      ]);
       const result = await Promise.race([
         neonAuth.signOut(),
         new Promise<never>((_, reject) => {

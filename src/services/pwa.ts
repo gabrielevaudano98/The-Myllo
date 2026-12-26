@@ -151,6 +151,8 @@ export function registerPwa() {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.addEventListener('message', event => {
     if (event.data?.type === 'myllo:busy?') event.ports[0]?.postMessage({ busy: hasUnsavedWork() });
+    // A notification was tapped while the app was open: the router asks about unsaved work as for any link.
+    if (event.data?.type === 'myllo:open' && String(event.data.url).startsWith('/#/')) window.location.hash = event.data.url.slice(1);
   });
   navigator.serviceWorker.startMessages?.();
   let controlled = Boolean(navigator.serviceWorker.controller);

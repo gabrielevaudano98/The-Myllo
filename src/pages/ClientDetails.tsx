@@ -61,11 +61,11 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
   const [creating, setCreating] = useState(false);
   const [outcomeFor, setOutcomeFor] = useState<CommercialTarget | null>(null);
   const [remindFor, setRemindFor] = useState<CommercialTarget | null>(null);
-  const { data, statuses, remind, mark, canRemind } = useCommercialActions({ commercial, onFollowUp, onOutcome });
+  const { data, statuses, remind, mark, canRemind, canAssign } = useCommercialActions({ commercial, onFollowUp, onOutcome });
   const ownNotes = useClientNotes(client?.info.id ?? '', !notes);
   const source = notes ?? ownNotes;
   const page = useNotesPage(client?.info.id ?? '', source);
-  const ownTeam = useTeam(!givenTeam && source.available);
+  const ownTeam = useTeam(!givenTeam && (source.available || canAssign));
   const team = givenTeam ?? ownTeam;
   const nameOf = useCallback((userId: string) => team.find(member => member.userId === userId)?.name ?? 'Un collaboratore', [team]);
   const wide = useMediaQuery('(min-width: 1100px)');
@@ -106,6 +106,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
   // A sum of one quote only repeats the row below it.
   const summed = totals.length > 0 && totals.some(total => total.count > 1);
   const next = situation ? situationText(situation) : '';
+  const caller = current ? data?.records.get(current.id)?.followUpAssignee : null;
   const waitingOnly = step === 'waiting' && next.startsWith('Inviato');
   const extraItems = (entry: QuoteEntry): MenuItem[] => {
     const view = statuses?.get(entry.quote.id);
@@ -145,6 +146,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
             <h2 id="client-next-title" className="client-next__label">Prossimo passo</h2>
             <p className="client-next__title">{waitingOnly ? 'Aspetta la risposta' : next}</p>
             {waitingOnly && <p className="client-next__since">{next}</p>}
+            {step === 'call' && caller && team.length > 0 && <p className="client-next__since">Lo richiama {nameOf(caller)}</p>}
             <button type="button" className="client-next__quote" onClick={() => onOpenQuote(current.id)}>
               <span className="client-next__quote-text">
                 <span>{quoteTitle(current)}</span>
@@ -208,7 +210,8 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
       <OutcomeDialog target={outcomeFor} onClose={() => setOutcomeFor(null)} onConfirm={mark} />
       <FollowUpDialog target={remindFor} onClose={() => setRemindFor(null)}
         // Moving an existing reminder counts as «Rimanda».
-        onPick={(quoteId, on) => remind(quoteId, on, !!data?.records.get(quoteId)?.followUpOn)} />
+        onPick={(quoteId, on, assignee) => remind(quoteId, on, !!data?.records.get(quoteId)?.followUpOn, assignee)}
+        team={canAssign ? team : undefined} assignee={remindFor && data?.records.get(remindFor.quoteId)?.followUpAssignee} />
       <NewQuoteDialog open={creating} onClose={() => setCreating(false)} fixedClient={{ id: info.id, name: info.name }}
         onCreate={async (_target, type, subject, template) => { await onCreateQuote(type, subject, template); setCreating(false); }} />
     </div>

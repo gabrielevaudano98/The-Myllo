@@ -1,10 +1,10 @@
 import React, { useEffect, useRef } from 'react';
-import { BellRing, ChevronRight, Database, FileText, Layers, Mail, Paintbrush, Palette, Building2, ReceiptEuro, Tags, Trash2, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { Bell, BellRing, ChevronRight, Database, FileText, Layers, Mail, Paintbrush, Palette, Building2, ReceiptEuro, Tags, Trash2, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { formatRoute, type Route } from '../navigation/routes';
 import type { SettingsEntry, SettingsEntryGroup, SettingsEntryId } from './SettingsPageEntries';
 
 export const SETTINGS_ICONS: Record<SettingsEntryId, LucideIcon> = {
-  azienda: Building2, collaboratori: Users, prezzi: Tags, moduli: Layers, condizioni: ReceiptEuro, pdf: FileText, 'aspetto-pdf': Paintbrush, email: Mail, richiami: BellRing,
+  azienda: Building2, collaboratori: Users, prezzi: Tags, moduli: Layers, condizioni: ReceiptEuro, pdf: FileText, 'aspetto-pdf': Paintbrush, email: Mail, richiami: BellRing, notifiche: Bell,
   account: UserRound, dati: Database, eliminati: Trash2, app: Palette,
 };
 

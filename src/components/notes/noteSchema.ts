@@ -139,6 +139,25 @@ export function addLine(editor: Editor, index: number, line: NoteLine): void {
   view.focus();
 }
 
+/** Dictated words go where the caret is, or in a line of their own at the end; the page does not take the focus. */
+export function insertSpoken(editor: Editor, spoken: string, atEnd: boolean): void {
+  const { state, view } = editor;
+  const tr = state.tr;
+  if (atEnd) {
+    if (state.doc.lastChild!.content.size) tr.insert(state.doc.content.size, lineNode(state.schema, { kind: 'text', text: '' }));
+    tr.setSelection(TextSelection.create(tr.doc, tr.doc.content.size - 1));
+  }
+  const { $to } = tr.selection;
+  const before = $to.parent.textBetween(0, $to.parentOffset);
+  const after = $to.parent.textBetween($to.parentOffset, $to.parent.content.size);
+  const text = !before.trim() || /[.!?]\s*$/.test(before) ? spoken.charAt(0).toUpperCase() + spoken.slice(1) : spoken;
+  const lead = before && !/[\s(«'’]$/.test(before) && !/^[.,;:!?)]/.test(text) ? ' ' : '';
+  const tail = /^[\p{L}\p{N}]/u.test(after) ? ' ' : '';
+  tr.insertText(lead + text + tail, $to.pos);
+  tr.setSelection(TextSelection.create(tr.doc, $to.pos + lead.length + text.length));
+  view.dispatch(closeHistory(tr).scrollIntoView());
+}
+
 export function deleteLines(editor: Editor): void {
   const { state, view } = editor;
   const { $from, $to } = state.selection;

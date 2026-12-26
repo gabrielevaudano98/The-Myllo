@@ -8,11 +8,12 @@ import { NOTE_KIND_LABELS, NOTE_KINDS, toLink } from '../../domain/clientNotes';
 import type { NotesPage } from '../../domain/notesPage';
 import type { TeamMember } from '../../hooks/useTeam';
 import type { LineTools } from './noteLineView';
-import { addLine, currentLine, findLine, moveLine, noteExtensions, OUTSIDE, readPage, setKind, setLine, showLines, drawAgain } from './noteSchema';
+import { addLine, currentLine, findLine, insertSpoken, moveLine, noteExtensions, OUTSIDE, readPage, setKind, setLine, showLines, drawAgain } from './noteSchema';
+import type { NoteVoice } from './NoteDictation';
 import { KIND_ICONS, NoteToolbar } from './NoteToolbar';
 import { TaskDialog } from './TaskDialog';
 
-export interface NoteEditorProps { page: NotesPage; team: readonly TeamMember[]; nameOf: (userId: string) => string }
+export interface NoteEditorProps { page: NotesPage; team: readonly TeamMember[]; nameOf: (userId: string) => string; /** Filled by the editor, used by «Detta» beside the title. */ voice: React.MutableRefObject<NoteVoice | null> }
 
 interface Choice { id: string; label: string; icon: React.ReactNode; pick: () => void }
 /** «/» or «@» and what follows it, up to the caret. */
@@ -45,9 +46,10 @@ const LinkDialog: React.FC<{ first: string; onClose: () => void; onSave: (href: 
 };
 
 /** The editor of the page: Tiptap, a bar of tools, «/» for the kinds of line and «@» for the people. */
-export const NoteEditor: React.FC<NoteEditorProps> = ({ page, team, nameOf }) => {
+export const NoteEditor: React.FC<NoteEditorProps> = ({ page, team, nameOf, voice }) => {
   const root = useRef<HTMLDivElement>(null);
   const engaged = useRef(false);
+  const spokenAtEnd = useRef(false);
   const [details, setDetails] = useState<ClientNote | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [closed, setClosed] = useState<number | null>(null);
@@ -129,6 +131,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({ page, team, nameOf }) =>
     };
     return () => { page.focusLine = null; };
   }, [editor, page]);
+
+  useEffect(() => {
+    voice.current = {
+      start: () => { spokenAtEnd.current = !engaged.current; },
+      write: text => { insertSpoken(editor, text, spokenAtEnd.current); spokenAtEnd.current = false; },
+      type: () => { if (!engaged.current) editor.commands.focus('end'); },
+    };
+    return () => { voice.current = null; };
+  }, [editor, voice]);
 
   const typed = useEditorState({ editor, selector: ({ editor }) => typedAt(editor) });
   const wipe = () => { if (typed) editor.view.dispatch(editor.state.tr.delete(typed.from, typed.to)); };

@@ -202,6 +202,16 @@ html body:has(.client-sheet) { overflow: clip visible; }
 .client-notes__head, .note-tasks__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
 .client-notes__saved, .note-tasks__count { font-size: var(--text-small); color: var(--color-ink-muted); }
 .client-notes__saved { margin-inline-start: auto; }
+.client-notes__head { align-items: center; }
+.note-dictate { margin-inline-end: calc(var(--space-3) * -1); }
+.note-dictate[aria-pressed="true"] { margin-inline-end: 0; background: var(--color-danger-surface); color: var(--color-danger); }
+.note-dictation { flex-basis: 100%; display: flex; align-items: flex-start; gap: var(--space-3); margin-block-start: var(--space-1); padding: var(--space-3); border-radius: var(--radius-sm); background: var(--color-sunken); }
+.note-dictation p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.note-dictation__dot { flex: none; inline-size: .625rem; block-size: .625rem; margin-block-start: .45em; border-radius: 50%; background: var(--color-danger); animation: ui-pulse 1.4s var(--ease-in-out) infinite; }
+.note-dictation__hint { color: var(--color-ink-muted); }
+.note-dictation__message { flex-basis: 100%; margin: 0; font-size: var(--text-small); }
+.note-dictation__message:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .note-dictation__dot { animation: none; } }
 .client-notes__status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-small); }
 
 /* The bar stays in sight while the page scrolls under it. */
@@ -322,3 +332,12 @@ button.note-line__due:hover { text-decoration: underline; text-underline-offset:
 .clients__group-count { flex: none; }
 .client-next__quote-text { min-width: 0; }
 .client-next__quote-text > span { min-width: 0; }
+
+/* «Attività» of every client, and those of today in the Home. */
+.tasks-screen > .ui-segmented { justify-self: start; }
+.tasks-screen .note-tasks__list { margin-block-start: 0; padding: var(--space-1) var(--pad); }
+:is(.tasks-screen, .home-tasks) .note-task:last-child { border-block-end: 0; }
+.note-task__client { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-small); color: var(--color-ink-muted); }
+.home-tasks { margin-block-start: var(--space-5); }
+.home-tasks__title { margin: 0; font-size: var(--text-lead); font-weight: var(--weight-semibold); }
+.home-tasks .note-tasks__list { margin-block-start: var(--space-1); }

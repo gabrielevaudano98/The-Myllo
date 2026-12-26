@@ -15,6 +15,8 @@ export interface FollowUpPayload {
   /** null = «Fatto». */
   on: string | null;
   snoozed: boolean;
+  /** Who makes the call (user id); null = nobody in particular; absent = as it was. */
+  assignee?: string | null;
 }
 export interface LocalFollowUp extends FollowUpPayload { pending: boolean }
 
@@ -23,7 +25,11 @@ const valid = (p: FollowUpPayload) => !!p && typeof p.quoteId === 'string' && !!
 const operation: OutboxOperation<FollowUpPayload, void> = {
   type: SET_FOLLOW_UP,
   keys: payload => valid(payload) ? [`quote:${payload.quoteId}`] : null,
-  run: payload => commercialApi.setFollowUp(payload.quoteId, payload.on, payload.snoozed),
+  // Both writes set a value, so a replay after a lost answer changes nothing.
+  run: async payload => {
+    await commercialApi.setFollowUp(payload.quoteId, payload.on, payload.snoozed);
+    if (payload.on && payload.assignee !== undefined) await commercialApi.assignFollowUp(payload.quoteId, payload.assignee);
+  },
   ackStores: ['entities'],
   onAcknowledged(tx, payload) {
     const store = tx.objectStore('entities');
@@ -31,7 +37,7 @@ const operation: OutboxOperation<FollowUpPayload, void> = {
     read.onsuccess = () => {
       const row = read.result as { value?: LocalFollowUp } | undefined;
       // A later change may already be queued: only the matching value is confirmed.
-      if (row?.value && row.value.on === payload.on && row.value.snoozed === payload.snoozed) {
+      if (row?.value && row.value.on === payload.on && row.value.snoozed === payload.snoozed && row.value.assignee === payload.assignee) {
         store.put({ ...row, value: { ...row.value, pending: false } });
       }
     };
@@ -45,8 +51,8 @@ export function registerFollowUpOperations() {
 registerFollowUpOperations();
 
 /** Save locally and queue, atomically. Also the hook for «Ricordami tra 3/7 giorni» after a send. */
-export async function stageFollowUp(quoteId: string, on: string | null, userId: string, options: { snoozed?: boolean } = {}): Promise<void> {
-  const payload: FollowUpPayload = { quoteId, on, snoozed: on !== null && !!options.snoozed };
+export async function stageFollowUp(quoteId: string, on: string | null, userId: string, options: { snoozed?: boolean; assignee?: string | null } = {}): Promise<void> {
+  const payload: FollowUpPayload = { quoteId, on, snoozed: on !== null && !!options.snoozed, ...(on !== null && options.assignee !== undefined ? { assignee: options.assignee } : {}) };
   await withOfflineTransaction(userId, ['entities'], 'readwrite', (tx, context) => {
     context.enqueue(SET_FOLLOW_UP, payload, [entityKey(FOLLOW_UP_KIND, quoteId)]);
     tx.objectStore('entities').put({ kind: FOLLOW_UP_KIND, id: quoteId, value: { ...payload, pending: true }, parent: quoteId, updatedAt: Date.now() });

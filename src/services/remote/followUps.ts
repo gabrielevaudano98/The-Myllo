@@ -25,6 +25,8 @@ export interface CommercialSnapshot {
   deliveries: DeliveryRow[];
   /** false = server without 0011: no reminder controls. */
   followUpAvailable: boolean;
+  /** false = server without 0018: a follow-up cannot be given to a person. */
+  followUpAssignable?: boolean;
 }
 
 const STATUS_COLUMNS = 'quote_id, status, valid_until, status_changed_at, status_by, reject_reason, last_sent_revision_id, last_sent_at, archived_at';
@@ -43,6 +45,13 @@ export function createCommercialApi(client: CommercialClient) {
       rows(await client.rpc('myllo_set_follow_up', { p_quote_id: quoteId, p_follow_up_on: on, p_snoozed: snoozed }));
     },
 
+    async assignFollowUp(quoteId: string, assignee: string | null): Promise<void> {
+      const result = await client.rpc('myllo_assign_follow_up', { p_quote_id: quoteId, p_assignee: assignee });
+      // The reminder itself is saved: a server without 0018 only does not know who makes the call.
+      if (result.error && missing(result.error)) return;
+      rows(result);
+    },
+
     /** null = the server does not keep commercial states yet (no 0005). */
     async snapshot(workspaceId: string | null, now: Date = new Date()): Promise<CommercialSnapshot | null> {
       const states = (columns: string) => {
@@ -55,7 +64,12 @@ export function createCommercialApi(client: CommercialClient) {
         .gte('created_at', since).order('created_at', { ascending: false }).limit(1000));
       deliveryRead.catch(() => undefined);
       let followUpAvailable = true;
-      let result = await states(`${STATUS_COLUMNS}, follow_up_on, follow_up_snoozed`);
+      let followUpAssignable = true;
+      let result = await states(`${STATUS_COLUMNS}, follow_up_on, follow_up_snoozed, follow_up_assignee`);
+      if (result.error && missing(result.error)) {
+        followUpAssignable = false;
+        result = await states(`${STATUS_COLUMNS}, follow_up_on, follow_up_snoozed`);
+      }
       if (result.error && missing(result.error)) {
         followUpAvailable = false;
         result = await states(STATUS_COLUMNS);
@@ -73,6 +87,7 @@ export function createCommercialApi(client: CommercialClient) {
         archivedAt: str(row.archived_at),
         followUpOn: str(row.follow_up_on),
         followUpSnoozed: !!row.follow_up_snoozed,
+        followUpAssignee: str(row.follow_up_assignee),
       }));
       const shown = records.filter(r => r.lastSentRevisionId && (r.status === 'sent' || r.status === 'accepted'));
       const totals = new Map<string, CommercialRecord['totals']>();
@@ -88,7 +103,7 @@ export function createCommercialApi(client: CommercialClient) {
       const sends = await deliveryRead;
       // Without 0009 there is no `delivery_reason`: simply no delivery warnings.
       const deliveries = sends.error && missing(sends.error) ? [] : rows(sends) as unknown as DeliveryRow[];
-      return { records, deliveries, followUpAvailable };
+      return { records, deliveries, followUpAvailable, followUpAssignable };
     },
   };
 }

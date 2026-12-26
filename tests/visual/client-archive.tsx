@@ -12,14 +12,19 @@ import type { CommercialRecord } from '../../src/domain/commercialStats';
 import type { CommercialData } from '../../src/hooks/useCommercialData';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
+import '../../src/styles/settings.css';
 import { QuoteType, type Client, type ClientNote, type Quote } from '../../types';
 import type { TeamMember } from '../../src/hooks/useTeam';
 import { newNote } from '../../src/domain/clientNotes';
+import { NotificationsPanel } from '../../src/components/NotificationsPanel';
+import { TasksScreen } from '../../src/pages/TasksScreen';
+import type { PushState } from '../../src/services/pushDevice';
 import { followUpIn } from '../../src/domain/followUp';
 
 // Synthetic data only (no real customers). Query: ?view=quotes|sheet|empty|quotes-empty, ?theme=dark.
 // ?crm adds synthetic commercial states (without it the screens behave as on a server without them);
 // ?crmoff hides them as «Stati e richiami» in Impostazioni does;
+// ?demo&view=tasks: every task; ?push=on|off|blocked|…: «Notifiche» of the settings.
 // ?sheet=<id> opens that client; ?demo is a realistic invented archive, with states.
 const params = new URLSearchParams(location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
@@ -65,7 +70,7 @@ const crm = (): CommercialData | null => params.has('crm') || params.has('demo')
     { quoteId: 'd4a', status: 'accepted', lastSentAt: isoAgo(38), statusChangedAt: isoAgo(30) },
     { quoteId: 'd5a', status: 'rejected', lastSentAt: isoAgo(58), statusChangedAt: isoAgo(50), rejectReason: 'price' },
   ] as CommercialRecord[]).map(record => [record.quoteId, record])),
-  deliveries: [], followUpAvailable: true,
+  deliveries: [], followUpAvailable: true, followUpAssignable: true,
 } : null;
 
 // Notes kept in memory: the real path (device copy and queue) is in mount.tsx?notes=1.
@@ -83,14 +88,17 @@ const demoNotes = (): ClientNote[] => params.get('notes') === 'empty' ? [] : [
     { kind: 'task', text: 'Mandare foto del corridoio', doneAt: '2026-12-20T10:00:00.000Z' },
     { kind: 'callout', text: 'Citofono rotto: chiamare al telefono quando si arriva' },
   ].map((line, index) => newNote(line as Parameters<typeof newNote>[0], { id: `n${index + 1}`, clientId: 'd1', position: (index + 1) * 1024 })),
+  newNote({ kind: 'task', text: 'Ordinare 20 litri di pittura lavabile', dueOn: followUpIn(0), dueTime: '23:59' }, { id: 'm1', clientId: 'd2', position: 1024 }),
+  newNote({ kind: 'task', text: 'Richiedere le misure del cancello', dueOn: followUpIn(5), assignee: 'u1' }, { id: 'm2', clientId: 'd3', position: 1024 }),
 ];
 
 const demoTeam: TeamMember[] = params.has('solo') ? [] : [{ userId: 'u1', name: 'Gabriele', isMe: true }, { userId: 'u2', name: 'Marco Prova', isMe: false }, { userId: 'u3', name: 'Sara Prova', isMe: false }];
 
 function Fixture() {
+  const [sheet, setSheet] = useState<string | null>(params.get('sheet') ?? (params.get('view') === 'sheet' ? 'c' : null));
   const [notes, setNotes] = useState(demoNotes);
   const notesSource = params.has('demo') ? {
-    notes: notes.filter(note => note.clientId === (params.get('sheet') ?? 'd1')), available: true, canWrite: true,
+    notes: params.get('view') === 'tasks' && !sheet ? notes : notes.filter(note => note.clientId === (sheet ?? 'd1')), available: true, canWrite: true,
     save: (note: ClientNote) => setNotes(list => [...list.filter(other => other.id !== note.id), note]),
     remove: (note: ClientNote) => setNotes(list => list.filter(other => other.id !== note.id)),
   } : undefined;
@@ -100,7 +108,7 @@ function Fixture() {
   }));
   const commerce = {
     commercial,
-    onFollowUp: (quoteId: string, on: string | null) => { patch(quoteId, { followUpOn: on }); setCreated(`followup:${quoteId}:${on ? 'set' : 'done'}`); },
+    onFollowUp: (quoteId: string, on: string | null, _snoozed: boolean, assignee?: string | null) => { patch(quoteId, { followUpOn: on, ...(assignee === undefined ? {} : { followUpAssignee: assignee }) }); setCreated(`followup:${quoteId}:${on ? 'set' : 'done'}`); },
     onOutcome: (quoteId: string, outcome: 'accept' | 'reject', reason?: string) => {
       patch(quoteId, { status: outcome === 'accept' ? 'accepted' : 'rejected', statusChangedAt: today.toISOString(), followUpOn: null });
       setCreated(`outcome:${quoteId}:${outcome}:${reason ?? ''}`);
@@ -111,14 +119,15 @@ function Fixture() {
   const [deleted, setDeleted] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [documents, setDocuments] = useState(params.get('view')?.startsWith('quotes') ?? false);
-  const [sheet, setSheet] = useState<string | null>(params.get('sheet') ?? (params.get('view') === 'sheet' ? 'c' : null));
   const [created, setCreated] = useState('');
   const live = clients.filter(x => !deleted.includes(x.info.id));
   const filtered = useMemo(() => sortClients(live.filter(({ info, quotes }) => customerMatches(info, search) || quotes.some(q => quoteKey(q).includes(matchKey(search)))), sort), [live, search, sort]);
   const current = live.find(c => c.info.id === sheet);
   // Nested as in the app: the page margins depend on it.
   return <div className="studio workspace"><main id="workspace-main" className="workspace-main">
-    {current ? <ClientDetails {...commerce} notes={notesSource} team={params.has('demo') ? demoTeam : undefined} client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} onEditClient={() => {}}
+    {params.has('push') ? <div className="settings-page"><div className="settings-content"><h1>Notifiche</h1><NotificationsPanel userId="u1" state={params.get('push') as PushState} /></div></div>
+      : params.get('view') === 'tasks' && !current ? <TasksScreen clients={live} notes={notesSource} team={demoTeam} backLabel="Home" onBack={() => {}} onOpenClient={setSheet} />
+      : current ? <ClientDetails {...commerce} notes={notesSource} team={params.has('demo') ? demoTeam : undefined} client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} onEditClient={() => {}}
       onCreateQuote={(type, subject) => setCreated(`${current.info.id}:${type}:${subject ?? ''}`)} onOpenQuote={id => setCreated('open:' + id)} onDeleteQuote={id => setCreated('delete:' + id)}
       onDeleteClient={() => { setDeleted(d => [...d, current.info.id]); setSheet(null); }} />
       : <Dashboard {...commerce} documents={documents} setDocuments={setDocuments} onOpenQuote={(id, client) => setCreated(`open:${id}:${client}`)}

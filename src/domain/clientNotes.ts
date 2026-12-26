@@ -155,6 +155,20 @@ export function noteTasks(lines: readonly ClientNote[]): { todo: ClientNote[]; d
   };
 }
 
+export interface TaskGroup { id: 'late' | 'today' | 'next' | 'open'; label: string; tasks: ClientNote[] }
+
+/** Tasks to do, already in order, under the day they are for. Empty groups are left out. */
+export function taskGroups(todo: readonly ClientNote[], now: Date | number = Date.now()): TaskGroup[] {
+  const today = romeDate(now);
+  const groups: TaskGroup[] = [
+    { id: 'late', label: 'In ritardo', tasks: todo.filter(task => task.dueOn && task.dueOn < today) },
+    { id: 'today', label: 'Oggi', tasks: todo.filter(task => task.dueOn === today) },
+    { id: 'next', label: 'Prossimi giorni', tasks: todo.filter(task => task.dueOn && task.dueOn > today) },
+    { id: 'open', label: 'Senza scadenza', tasks: todo.filter(task => !task.dueOn) },
+  ];
+  return groups.filter(group => group.tasks.length);
+}
+
 const clock = new Intl.DateTimeFormat('it-IT', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export type DueTone = 'late' | 'today' | 'later';
