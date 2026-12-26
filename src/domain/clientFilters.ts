@@ -11,7 +11,7 @@ export const LAST_QUOTE_LABELS: Record<LastQuote, string> = {
 
 export const TASK_FILTERS = ['all', 'open', 'due'] as const;
 export type TaskFilter = typeof TASK_FILTERS[number];
-export const TASK_FILTER_LABELS: Record<TaskFilter, string> = { all: 'Con o senza', open: 'Da fare', due: 'Oggi o scadute' };
+export const TASK_FILTER_LABELS: Record<TaskFilter, string> = { all: 'Con o senza', open: 'Aperte', due: 'Oggi o scadute' };
 
 /** `city` is a matchKey, '' = every town. */
 export interface ClientFilters { city: string; type: QuoteTypeFilter; last: LastQuote; /** Absent (a view saved before it existed) = all. */ task?: TaskFilter }
@@ -55,6 +55,6 @@ export function clientFilterSummary(f: ClientFilters, cities: readonly { value: 
     f.city ? cities.find(city => city.value === f.city)?.label ?? '' : '',
     f.type !== 'all' ? TYPE_LABELS[f.type as QuoteType] : '',
     f.last === 'never' ? 'nessun preventivo' : f.last !== 'all' ? `ultimo preventivo ${LAST_QUOTE_LABELS[f.last].toLocaleLowerCase('it-IT')}` : '',
-    f.task && f.task !== 'all' ? `attività ${f.task === 'due' ? 'di oggi o scadute' : 'da fare'}` : '',
+    f.task && f.task !== 'all' ? `attività ${f.task === 'due' ? 'di oggi o scadute' : 'aperte'}` : '',
   ].filter(Boolean).join(', ');
 }
