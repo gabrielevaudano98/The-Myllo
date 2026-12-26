@@ -1,0 +1,29 @@
+/*
+ * One line, then «…»: names, subjects, labels and cells never continue on a second line.
+ * The full text stays in the page (screen readers), in the opened item and, with a mouse, in a tooltip (src/utils/truncationTitle.ts).
+ * Not here, on purpose: explanations, notes, errors, dialogs, buttons and the texts of the quote, which are read in full.
+ * `:root` keeps the rule above the screen stylesheets, which load later.
+ */
+:root :is(
+  /* Home */
+  .home-hero__name, .home-row__title, .home-row__meta, .home-resume__title, .home-todo__label, .home-step__title,
+  /* Quote and client lists */
+  .arch-row__title, .arch-clamp, .arch-table__title button,
+  .new-quote__name, .new-quote__meta,
+  /* Quote editor */
+  .quote-editor-title, .quote-editor-subject, .quote-module__title, .quote-template__title, .quote-work-name > strong,
+  .room-row__name, .room-row__meta, .room-work__name, .room-work__meta:not(.is-error), .room-picker__name > span, .room-disclosure__summary, .work-chip > span,
+  /* Prices, templates, sites, collaborators */
+  .catalog-row__text > span, .site-title > span:first-child, .ba-pair__cell figcaption, .collaborators__who > *,
+  /* Settings and trash */
+  .settings-link__title, .settings-link__summary, .module-row h3, .settings-list .settings-stack > strong, .pdf-style__template-name
+) {
+  /* Clipped sideways only, so the descenders of the large titles stay whole. */
+  display: block; min-inline-size: 0; max-inline-size: 100%;
+  overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal;
+}
+/* A cell cuts its text only when the column, not the text, sets the width. */
+.arch-table :is(.arch-table__title, .arch-table__wrap) { max-inline-size: 0; }
+.arch-table .arch-table__title { inline-size: 60%; }
+.arch-table tr:has(.arch-table__wrap) .arch-table__title { inline-size: 34%; }
+.arch-table .arch-table__wrap { inline-size: 24%; }
