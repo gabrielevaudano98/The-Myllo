@@ -1,7 +1,7 @@
 // Home numbers and «Da fare» (#66, #64): synthetic fixtures, zero data, VAT bases.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { commercialQuotes, commercialStats, todoItems, todoRows } from '../src/domain/commercialStats.ts';
+import { commercialQuotes, commercialStats, todoItems, todoRows, upcomingDays } from '../src/domain/commercialStats.ts';
 
 const NOW = new Date('2026-12-22T09:00:00Z');
 const quote = (id, totalCost, extra = {}) => ({ id, subject: `Lavoro ${id}`, date: '01/12/2026', type: 'INTERNI', rooms: [], discount: 0, totalCost, ...extra });
@@ -85,4 +85,21 @@ test('«Da fare» shows one row per quote, most urgent first, with every reason 
     ['soon', 'Scade tra 2 giorni', false, false],
   ]);
   assert.deepEqual(todoRows([], now), []);
+});
+
+test('upcoming days: after today only, by date, one row per quote and day, nothing repeated from «Da fare»', () => {
+  const quotes = build(['late', 'today', 'soon', 'both', 'far', 'closed'].map(id => quote(id, 100)), [
+    record('late', 'sent', { followUpOn: '2026-12-20', validUntil: '2027-01-10' }),
+    record('today', 'sent', { followUpOn: '2026-12-22' }),
+    record('soon', 'sent', { followUpOn: '2026-12-23', validUntil: '2026-12-25' }), // expiry already in «Da fare»
+    record('both', 'sent', { followUpOn: '2026-12-26', validUntil: '2026-12-26' }),
+    record('far', 'sent', { followUpOn: '2026-12-23', validUntil: null }),
+    record('closed', 'accepted', { followUpOn: '2026-12-23', validUntil: '2026-12-30' }),
+  ]);
+  assert.deepEqual(upcomingDays(quotes, NOW).map(day => [day.on, day.rows.map(row => [row.quoteId, row.reason, row.followUp])]), [
+    ['2026-12-23', [['soon', 'Da richiamare', true], ['far', 'Da richiamare', true]]],
+    ['2026-12-26', [['both', 'Da richiamare · Scade il preventivo', true]]],
+    ['2027-01-10', [['late', 'Scade il preventivo', false]]],
+  ]);
+  assert.deepEqual(upcomingDays([], NOW), []);
 });

@@ -30,7 +30,7 @@ Il valore visibile della 0.0.4 sta in componenti che vanno montati proprio nelle
 | `row-catalog` | `CatalogPicker`, `SaveToCatalogButton` | `src/components/CatalogPicker.tsx` | P2-C | campo «Aggiungi voce» delle voci (Generico, Esterni, extra di stanza); azione per riga | sì |
 | `photos` | `AttachmentUploader`, `AttachmentThumb` | `src/components/AttachmentUploader.tsx`, `src/components/AttachmentThumb.tsx` | P2-E | sezione note e foto della stanza; sezione rendering | sì |
 | `work-site` | `WorkSiteFields` | `src/components/WorkSiteFields.tsx` | P3-C | passo «Dettagli» dell'editor, sotto l'oggetto | sì, chiuso per impostazione predefinita |
-| `home-todo` | `TodoList`, `HomeStats` | `src/components/TodoList.tsx`, `src/components/HomeStats.tsx` | P3-B | Home, sopra «Riprendi da dove eri rimasto» | sì, solo se c'è qualcosa da fare |
+| `home-todo` | `TodoList`, `HomeStats` | `src/components/TodoList.tsx`, `src/components/HomeStats.tsx` | P3-B | Home, sotto «Riprendi» | sì, solo se c'è qualcosa da fare |
 | `settings-collaborators` | `CollaboratorsSection` | `src/components/CollaboratorsSection.tsx` | P2-D | Impostazioni, gruppo «La tua impresa» (dopo PR #190) | una sola voce in Impostazioni |
 | `header-*` | nessun componente nuovo in barra; `WorkspaceMenuItem`, dati coda foto | `src/components/WorkspaceMenu.tsx` | P2-D, P2-E | menu del profilo; indicatore di sincronizzazione esistente | no |
 

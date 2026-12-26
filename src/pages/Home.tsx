@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowRight, ChevronRight, FilePlus2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ChevronDown, ChevronRight, FilePlus2, PencilLine } from 'lucide-react';
 import { Button, Card, InlineStatus, Skeleton } from '../../components/ui';
 import type { Client, CompanySettings } from '../../types';
 import { customerDescriptor } from '../domain/customer';
@@ -14,7 +14,7 @@ import { QuoteStatusChip } from '../components/QuoteStatusChip';
 import { TodoList } from '../components/TodoList';
 import type { CommercialData } from '../hooks/useCommercialData';
 import { useCommercialActions } from '../hooks/useCommercialActions';
-import { commercialQuotes, commercialStats, todoItems, type TodoItem } from '../domain/commercialStats';
+import { commercialQuotes, commercialStats, todoItems, todoRows, upcomingDays, type TodoItem } from '../domain/commercialStats';
 import { followUpIcs, followUpIn, snoozeDate, type SnoozeUntil } from '../domain/followUp';
 import { statusView, type QuoteStatusView } from '../domain/quoteLifecycle';
 import '../styles/home.css';
@@ -73,6 +73,50 @@ function HeroStrokes() {
   </svg>;
 }
 
+/** Unfinished quotes listed when the card is open: the rest is in the archive. */
+const RESUME_MORE = 5;
+
+/** «Riprendi»: the quote to finish, all of the card the link. With more than one, the others open under it. */
+function Resume({ entries, onOpen, onShowAll, now }: { entries: QuoteEntry[]; onOpen: (quoteId: string) => void; onShowAll: () => void; now: Date }) {
+  const [open, setOpen] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  // The rows open above the button: move there, so keyboard and screen reader reach them.
+  useEffect(() => { if (open) list.current?.querySelector('a')?.focus(); }, [open]);
+  const [first, ...others] = entries;
+  const text = (entry: QuoteEntry, title: string) => <span className="home-row__text">
+    <span className={title}>{quoteTitle(entry)}</span>
+    <span className="home-row__meta"><span>{entry.client.name}</span> · {displayDate(entry.quote.date, now)}</span>
+  </span>;
+  const link = (entry: QuoteEntry) => ({ href: formatRoute({ name: 'quote', quoteId: entry.quote.id }), onOpen: () => onOpen(entry.quote.id) });
+  return <section aria-labelledby="home-resume-title" className="home-resume">
+    <div className="home-resume__first">
+      <span className="home-resume__mark" aria-hidden="true"><PencilLine size={22} /></span>
+      <h2 id="home-resume-title" className="home-resume__label">Riprendi</h2>
+      <RowLink className="home-resume__link" {...link(first)}>
+        {text(first, 'home-resume__title')}
+        <span className="home-row__amount">{money(first.quote.totalCost)}</span>
+      </RowLink>
+      <span className="home-resume__go" aria-hidden="true"><ArrowRight size={20} /></span>
+    </div>
+    {others.length > 0 && <div className="home-resume__more">
+      <ul id="home-resume-others" className="home-list" ref={list} hidden={!open}>
+        {open && others.slice(0, RESUME_MORE).map(entry => <li key={entry.quote.id}>
+          <RowLink {...link(entry)}>
+            {text(entry, 'home-row__title')}
+            <span className="home-row__amount">{money(entry.quote.totalCost)}</span>
+          </RowLink>
+        </li>)}
+      </ul>
+      <div className="home-resume__foot">
+        <button type="button" className="home-resume__toggle" aria-expanded={open} aria-controls="home-resume-others" onClick={() => setOpen(!open)}>
+          {open ? 'Mostra meno' : `Mostra altro (${others.length})`}<ChevronDown size={16} aria-hidden="true" className="home-first__chevron" />
+        </button>
+        {open && others.length > RESUME_MORE && <button type="button" className="home-resume__toggle" onClick={onShowAll}>Vedi tutti i preventivi</button>}
+      </div>
+    </div>}
+  </section>;
+}
+
 /** No company profile yet: one quiet, optional suggestion, and it says it is one. */
 function ProfileNudge({ onOpen, onHide }: { onOpen: () => void; onHide: () => void }) {
   return <Card className="home-nudge" aria-labelledby="home-nudge-title">
@@ -113,6 +157,7 @@ function useHomeCommercial({ clients, commercial, onFollowUp, now }: Pick<HomePr
     sent: [...data.records.values()].some(record => !!record.lastSentAt),
     // Nothing sent yet, or the server not heard yet: «niente da fare» would be a guess.
     items: ((items: TodoItem[]) => items.length || (stats && !data.partial) ? items : null)(todoItems(quotes, data.deliveries, now)),
+    upcoming: upcomingDays(quotes, now),
     statusOf: (quoteId: string): QuoteStatusView | null => {
       const record = data.records.get(quoteId);
       return record || !data.partial ? statusView(record, { now }) : null;
@@ -141,9 +186,13 @@ export const Home: React.FC<HomeProps> = ({
 }) => {
   const view = useHomeCommercial({ clients, commercial, onFollowUp, now });
   const last = pickResume(clients, lastQuoteId);
-  const lastStatus = last && view?.statusOf(last.quote.id);
-  // Already sent: nothing to resume, it stays in the list with its state. Unknown state: still offered.
-  const resume = last && (!lastStatus || lastStatus.status === 'draft') ? last : null;
+  // Quotes still to finish, the last one opened first. Already sent: not here, it stays in the lists with its state.
+  // States not known: only the last one opened is offered.
+  const drafts = last ? [last, ...recentQuotes(clients, Infinity).filter(entry => entry.quote.id !== last.quote.id)].filter(entry => {
+    const status = view?.statusOf(entry.quote.id);
+    return status ? status.status === 'draft' && !status.archived : entry === last;
+  }) : [];
+  const resume = drafts[0] ?? null;
   const quotes = recentQuotes(clients, 5).filter(entry => entry.quote.id !== resume?.quote.id).slice(0, 4);
   // While the archive opens nothing is known about it yet: not a first run.
   const firstRun = !last && !loading;
@@ -161,6 +210,9 @@ export const Home: React.FC<HomeProps> = ({
     ? 'Per il primo preventivo bastano il nome del cliente e le misure.'
     : capitalise(longToday.format(now));
 
+  // Same reasons as «Da fare»: the number on the tab counts the rows that carry one.
+  const due = new Map(todoRows(view?.items ?? [], now).map(row => [row.quoteId, row]));
+  const attention = quotes.flatMap(entry => due.get(entry.quote.id) ?? []);
   const recent = quotes.length > 0 && <>
     <div className="home-section-head">
       <h2 id="home-quotes-title" className="home-h2">Preventivi recenti</h2>
@@ -172,6 +224,7 @@ export const Home: React.FC<HomeProps> = ({
           <span className="home-row__text">
             <span className="home-row__title">{quoteTitle(entry)}</span>
             <span className="home-row__meta"><span>{entry.client.name}</span> · {displayDate(entry.quote.date, now)}</span>
+            {due.has(entry.quote.id) && <span className="home-todo__label" data-overdue={due.get(entry.quote.id)!.overdue || undefined}>{due.get(entry.quote.id)!.reason}</span>}
           </span>
           <span className="home-row__end">
             <span className="home-row__amount">{money(entry.quote.totalCost)}</span>
@@ -185,10 +238,10 @@ export const Home: React.FC<HomeProps> = ({
   const sections: HomeSection[] = [];
   if (view?.items) sections.push({
     id: 'todo', label: 'Da fare', count: new Set(view.items.map(item => item.quoteId)).size, late: view.items.some(item => item.overdue),
-    content: <TodoList items={view.items} onOpen={onOpenQuote} now={now} phoneOf={view.phoneOf}
+    content: <TodoList items={view.items} upcoming={view.upcoming} onOpen={onOpenQuote} now={now} phoneOf={view.phoneOf}
       onSnooze={view.onSnooze} onDone={view.onDone} onAddToCalendar={view.onAddToCalendar} />,
   });
-  if (recent) sections.push({ id: 'recent', label: 'Recenti', content: recent });
+  if (recent) sections.push({ id: 'recent', label: 'Recenti', count: attention.length, late: attention.some(row => row.overdue), content: recent });
   if (view?.stats) for (const [kind, label] of [['awaiting', 'In attesa'], ['accepted', 'Accettati']] as const) sections.push({
     id: kind, label, count: view.stats[kind].quotes.length,
     content: <HomeStats kind={kind} stats={view.stats} onOpen={onOpenQuote} now={now} onRemind={view.onRemind} onOpenStats={onOpenStats} />,
@@ -241,19 +294,8 @@ export const Home: React.FC<HomeProps> = ({
             </li>)}
           </ul>
         </section>}
+        {resume && <Resume entries={drafts} onOpen={onOpenQuote} onShowAll={onShowQuotes} now={now} />}
         {tabbed && <HomeSections label="Preventivi e cose da fare" sections={sections} />}
-
-        {resume && <section aria-labelledby="home-resume-title" className="home-section">
-          <h2 id="home-resume-title" className="home-h2">Riprendi</h2>
-          <RowLink className="home-resume" href={formatRoute({ name: 'quote', quoteId: resume.quote.id })} onOpen={() => onOpenQuote(resume.quote.id)}>
-            <span className="home-row__text">
-              <span className="home-resume__title">{quoteTitle(resume)}</span>
-              <span className="home-row__meta"><span>{resume.client.name}</span> · {displayDate(resume.quote.date, now)}</span>
-            </span>
-            <span className="home-row__amount">{money(resume.quote.totalCost)}</span>
-            <ArrowRight size={20} aria-hidden="true" className="home-row__chevron" />
-          </RowLink>
-        </section>}
 
         {!tabbed && recent && <section aria-labelledby="home-quotes-title" className="home-section">{recent}</section>}
       </div>

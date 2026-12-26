@@ -37,9 +37,40 @@
 .home-stat__amount strong { color: var(--color-ink); white-space: nowrap; }
 .home-stats-invite { max-width: 60ch; }
 
-/* The draft to finish: the whole card is the link. */
-.home-resume { margin-inline: 0; padding: var(--space-4); border: 1px solid var(--color-line-strong); border-radius: var(--radius-lg); background: var(--color-surface); }
+/* The draft to finish: the whole card is the link, with the mark and the arrow in the colours of the welcome panel. */
+.home-resume { min-width: 0; border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-surface); }
+.home-resume__first {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-4);
+  padding: var(--space-4); border-radius: 15px;
+}
+.home-resume__mark, .home-resume__go { display: grid; place-items: center; width: 48px; height: 48px; grid-row: 1 / 3; }
+.home-resume__mark { grid-column: 1; border-radius: var(--radius-lg); background: var(--color-brand-surface); color: var(--color-accent-fill); }
+.dark .home-resume__mark { background: var(--color-selected); }
+.home-resume__go { grid-column: 3; width: 44px; height: 44px; border-radius: 50%; background: var(--color-selected); color: var(--color-ink); transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+.home-resume__first:hover .home-resume__go { background: var(--color-primary); color: var(--color-on-primary); }
+.home-resume__label { grid-column: 2; font-size: var(--text-small); font-weight: var(--weight-semibold); line-height: 1.4; color: var(--color-accent); }
+.home-resume .home-resume__link { position: static; grid-column: 2; min-height: 0; margin: 0; padding: 0; background: none; }
+.home-resume__link::after { content: ''; position: absolute; inset: 0; border-radius: 15px; }
+.home-resume .home-resume__link:focus-visible { outline: none; }
+.home-resume__link:focus-visible::after { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .home-resume__title { font: 400 var(--text-title)/var(--leading-snug) var(--font-display); overflow-wrap: anywhere; }
+/* Centred on the card, not on the two lines beside it. */
+@media (min-width: 600px) { .home-resume__link .home-row__amount { margin-block-start: calc(var(--text-small) * -1.4); } }
+@media (max-width: 599px) {
+  .home-resume__first { column-gap: var(--space-3); }
+  .home-resume .home-resume__link { display: grid; gap: var(--space-1); }
+}
+
+/* Other quotes to finish: a light line of text, the rows open above it. */
+.home-resume__more { margin-inline: var(--space-4); border-block-start: 1px solid var(--color-line); }
+.home-resume__more .home-list { border-block-start: 0; }
+.home-resume__foot { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--space-4); }
+.home-resume__toggle {
+  display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent;
+  color: var(--color-ink-muted); font: inherit; font-size: var(--text-small); font-weight: var(--weight-medium); cursor: pointer;
+}
+.home-resume__toggle:hover { color: var(--color-ink); text-decoration: underline; text-underline-offset: 3px; }
+.home-resume__toggle[aria-expanded="true"] .home-first__chevron { transform: rotate(180deg); }
 
 /* Suggestions say they are suggestions; the first steps open and close. */
 .home .home-nudge { border-color: transparent; background: var(--color-warning-surface); }
@@ -76,7 +107,23 @@
 @media (max-width: 599px) { .home-todo__actions > * { flex: 1 1 6rem; justify-content: center; } }
 .home-todo__open { flex: 1 1 auto; min-width: 0; width: 100%; border: 0; background: transparent; text-align: start; font: inherit; cursor: pointer; }
 .home-todo__label { font-size: var(--text-small); font-weight: var(--weight-semibold); line-height: 1.4; color: var(--color-accent); }
-.home-todo[data-overdue] .home-todo__label { color: var(--color-danger); }
+.home-todo[data-overdue] .home-todo__label, .home-todo__label[data-overdue] { color: var(--color-danger); }
+/* What comes after today: one line that opens, then a date over the rows of each day. */
+.home-ahead { min-width: 0; border-block-start: 1px solid var(--color-line); }
+.home-ahead__toggle {
+  display: flex; align-items: center; gap: var(--space-2); width: calc(100% + 2 * var(--space-2)); min-height: 52px; margin-inline: calc(var(--space-2) * -1); padding: var(--space-2);
+  border: 0; border-radius: var(--radius-md); background: transparent; color: inherit; font: inherit; font-weight: var(--weight-semibold); text-align: start; cursor: pointer;
+}
+.home-ahead__toggle:hover { background: var(--color-sunken); }
+.home-ahead__toggle:focus-visible { outline-offset: -3px; }
+.home-ahead__toggle .home-tab__count { margin: 0; font-size: var(--text-small); }
+.home-ahead__toggle > svg { flex: none; color: var(--color-ink-muted); }
+.home-ahead__toggle[aria-expanded="true"] .home-first__chevron { transform: rotate(180deg); }
+.home-ahead__label { flex: 1 1 auto; }
+.home-ahead__day { padding-block: var(--space-3) var(--space-1); }
+.home-ahead__day h3 { padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); background: var(--color-sunken); font-size: var(--text-small); font-weight: var(--weight-semibold); line-height: 1.6; }
+.home-ahead__row { display: flex; align-items: center; }
+.home-ahead__call { flex: none; width: 44px; padding: 0; }
 .home-row__basis { display: block; text-align: end; font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-ink-muted); }
 
 @media (min-width: 768px) {
