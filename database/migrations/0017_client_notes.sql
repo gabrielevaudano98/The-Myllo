@@ -1,5 +1,5 @@
--- 0017: note sul cliente. Una pagina libera per cliente, fatta di righe (testo, titolo, elenco, attività con
--- scadenza facoltativa): mai nel preventivo, nel PDF o nella pagina del cliente.
+-- 0017: note sul cliente. Una pagina libera per cliente, fatta di righe (testo, titoli, elenchi, attività con
+-- scadenza e persona facoltative): mai nel preventivo, nel PDF o nella pagina del cliente.
 -- Requires 0003 (myllo_bump_revision), 0004 (workspaces, myllo_my_workspaces, myllo_workspace_guard),
 -- 0007 (myllo_touch_updated_at). Additiva e idempotente: nessun dato esistente cambia.
 --
@@ -11,16 +11,22 @@ CREATE TABLE IF NOT EXISTS public.client_notes (
   workspace_id text NOT NULL REFERENCES public.workspaces (id) ON DELETE CASCADE,
   user_id text NOT NULL, -- autore
   client_id text NOT NULL REFERENCES public.clients (id) ON DELETE CASCADE,
-  kind text NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'heading', 'bullet', 'task')),
+  kind text NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'heading', 'subheading', 'bullet', 'number', 'task', 'callout')),
   body text NOT NULL DEFAULT '' CHECK (char_length(body) <= 2000), -- vuoto = riga bianca
+  -- Lo stesso testo con grassetto, collegamenti ecc.; NULL = senza formattazione.
+  runs jsonb CHECK (runs IS NULL OR (jsonb_typeof(runs) = 'array' AND octet_length(runs::text) <= 200000)),
   sort_order double precision NOT NULL DEFAULT 0, -- posto nella pagina
   due_on date CHECK (due_on IS NULL OR kind = 'task'), -- giorno di calendario italiano
+  due_time time CHECK (due_time IS NULL OR due_on IS NOT NULL), -- ora italiana; NULL = quel giorno
+  assignee text CHECK (assignee IS NULL OR kind = 'task'), -- membro dell'impresa che la deve fare
   done_at timestamptz CHECK (done_at IS NULL OR kind = 'task'), -- NULL = da fare
   revision bigint NOT NULL DEFAULT 1,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS client_notes_client_idx ON public.client_notes (workspace_id, client_id);
+-- Attività da ricordare: quelle con una scadenza e ancora da fare.
+CREATE INDEX IF NOT EXISTS client_notes_due_idx ON public.client_notes (due_on) WHERE due_on IS NOT NULL AND done_at IS NULL;
 CREATE INDEX IF NOT EXISTS client_notes_client_fk_idx ON public.client_notes (client_id);
 
 -- La nota sta nell'impresa del suo cliente (scritto dal server, mai dal chiamante).
@@ -36,6 +42,11 @@ BEGIN
     RAISE EXCEPTION 'myllo_parent_not_found' USING ERRCODE = '23503';
   END IF;
   NEW.workspace_id := parent_workspace;
+  -- Si assegna solo a chi è nell'impresa. Chi nel frattempo ne è uscito non blocca il salvataggio della riga.
+  IF NEW.assignee IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.assignee IS DISTINCT FROM OLD.assignee)
+    AND NOT EXISTS (SELECT 1 FROM public.workspace_members m WHERE m.workspace_id = parent_workspace AND m.user_id = NEW.assignee) THEN
+    NEW.assignee := NULL;
+  END IF;
   RETURN NEW;
 END
 $$;

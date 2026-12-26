@@ -1,65 +1,149 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { changeNote, dueLabel, insertLines, kindAfter, moveNote, newNote, NOTE_MAX, readLine, sortNotes } from '../src/domain/clientNotes.ts';
+import { changeNote, cleanRuns, dueLabel, kindAfter, newNote, NOTE_MAX, noteTasks, placeLines, readLine, sameNote, toLink } from '../src/domain/clientNotes.ts';
+import { NotesPage } from '../src/domain/notesPage.ts';
 
 const now = new Date('2026-12-26T09:00:00Z');
 const line = (id, position, extra = {}) => newNote({ kind: 'text', text: id, ...extra }, { id, clientId: 'c1', position, now });
 
-test('a line keeps its identity when changed; deadline and tick belong to tasks only', () => {
+test('a line keeps its identity when changed; deadline, person and tick belong to tasks only', () => {
   const later = new Date('2026-12-27T09:00:00Z');
-  const task = line('n', 1, { kind: 'task', text: 'Chiavi', dueOn: '2026-12-30' });
-  assert.deepEqual(task, { id: 'n', clientId: 'c1', kind: 'task', text: 'Chiavi', position: 1, dueOn: '2026-12-30', createdAt: now.toISOString(), updatedAt: now.toISOString() });
+  const task = line('n', 1, { kind: 'task', text: 'Chiavi', dueOn: '2026-12-30', dueTime: '15:00', assignee: 'u2' });
+  assert.deepEqual(task, { id: 'n', clientId: 'c1', kind: 'task', text: 'Chiavi', position: 1, dueOn: '2026-12-30', dueTime: '15:00', assignee: 'u2', createdAt: now.toISOString(), updatedAt: now.toISOString() });
   const done = changeNote(task, { done: true }, now);
   assert.equal(done.doneAt, now.toISOString());
   assert.equal(changeNote(done, { text: 'Chiavi dal portiere' }, later).doneAt, now.toISOString());
   assert.equal(changeNote(done, { done: false }, later).doneAt, undefined);
-  assert.equal(changeNote(task, { dueOn: null }, later).dueOn, undefined);
+  assert.equal(changeNote(task, { dueOn: null }, later).dueTime, undefined);
   assert.equal(changeNote(task, { dueOn: '2026-02-31' }, later).dueOn, undefined);
+  assert.equal(changeNote(task, { dueTime: '25:00' }, later).dueTime, undefined);
   const text = changeNote(done, { kind: 'text' }, later);
-  assert.equal('dueOn' in text || 'doneAt' in text, false);
+  assert.equal(['dueOn', 'dueTime', 'assignee', 'doneAt'].some(key => key in text), false);
   assert.equal(text.createdAt, now.toISOString());
-  assert.equal(line('n', 1, { dueOn: '2026-12-30' }).dueOn, undefined);
   assert.equal(changeNote(task, { text: 'a'.repeat(NOTE_MAX + 5) }).text.length, NOTE_MAX);
+  assert.ok(sameNote(task, changeNote(task, {}, later)));
+});
+
+test('formatting is kept only when it belongs to the text, and links only when they are safe', () => {
+  assert.deepEqual(cleanRuns([{ text: 'a', marks: ['bold', 'blink'] }, { text: 'b' }], 'ab'), [{ text: 'a', marks: ['bold'] }, { text: 'b' }]);
+  assert.equal(cleanRuns([{ text: 'ab' }], 'ab'), undefined);
+  assert.equal(cleanRuns([{ text: 'a', marks: ['bold'] }], 'ab'), undefined);
+  assert.equal(cleanRuns([{ text: 'a', link: 'javascript:alert(1)' }], 'a'), undefined);
+  assert.equal(cleanRuns('x', 'x'), undefined);
+  assert.equal(toLink('www.colori.it/bianco'), 'https://www.colori.it/bianco');
+  assert.equal(toLink('mario@example.com'), 'mailto:mario@example.com');
+  assert.equal(toLink('+39 011 000-0001'), 'tel:+390110000001');
+  assert.equal(toLink('javascript:alert(1)'), null);
+  assert.equal(toLink('ciao'), null);
 });
 
 test('the signs typed at the start of a line', () => {
   assert.deepEqual(readLine('# Sopralluogo'), { kind: 'heading', text: 'Sopralluogo' });
+  assert.deepEqual(readLine('## Colori'), { kind: 'subheading', text: 'Colori' });
   assert.deepEqual(readLine('- bianco'), { kind: 'bullet', text: 'bianco' });
+  assert.deepEqual(readLine('2. bianco'), { kind: 'number', text: 'bianco' });
   assert.deepEqual(readLine('[] chiavi'), { kind: 'task', text: 'chiavi' });
   assert.deepEqual(readLine('- [x] chiavi'), { kind: 'task', text: 'chiavi', done: true });
   assert.deepEqual(readLine('-5 gradi, #3'), { kind: 'text', text: '-5 gradi, #3' });
-  assert.deepEqual(readLine('due', 'bullet'), { kind: 'bullet', text: 'due' });
+  assert.deepEqual(readLine('2.5 metri'), { kind: 'text', text: '2.5 metri' });
   assert.equal(kindAfter('task'), 'task');
   assert.equal(kindAfter('heading'), 'text');
 });
 
-test('writing in the middle keeps the order and touches other lines only when no room is left', () => {
-  let page = [line('a', 1024), line('b', 2048)];
-  let last = 'a';
-  let moves = 0;
+test('places: lines already in order keep theirs, whatever was added or moved', () => {
+  assert.deepEqual(placeLines([1, 2, 3]), [1, 2, 3]);
+  assert.deepEqual(placeLines([undefined, undefined]), [1024, 2048]);
+  assert.deepEqual(placeLines([5, undefined]), [5, 1029]);
+  const first = placeLines([undefined, 5]);
+  assert.ok(first[0] < 5 && first[1] === 5);
+  const moved = placeLines([10, 40, 20, 30]);
+  assert.deepEqual([moved[0], moved[2], moved[3]], [10, 20, 30]);
+  assert.ok(moved[1] > 10 && moved[1] < 20);
+  // Two devices gave the same place to two lines.
+  const same = placeLines([1, 2, 2]);
+  assert.ok(same[0] < same[1] && same[1] < same[2]);
+  let page = [1024, 2048];
+  let numbered = 0;
   for (let i = 0; i < 600; i++) {
-    const { added, moved } = insertLines(page, last, [{ kind: 'text', text: String(i) }], 'c1', now);
-    if (moved.length) moves++;
-    const ids = new Set(moved.map(note => note.id));
-    page = sortNotes([...page.filter(note => !ids.has(note.id)), ...moved, ...added]);
-    last = added[0].id;
+    const next = placeLines([...page.slice(0, i + 1), undefined, ...page.slice(i + 1)]);
+    if (next[next.length - 1] !== page[page.length - 1]) numbered++;
+    assert.ok(next.every((place, index) => !index || place > next[index - 1]));
+    page = next;
   }
-  assert.deepEqual(page.map(note => note.text), ['a', ...Array.from({ length: 600 }, (_, i) => String(i)), 'b']);
-  assert.ok(moves <= 3, `${moves} renumberings`);
-  assert.equal(new Set(page.map(note => note.position)).size, 602);
-  const end = insertLines([line('a', 5)], null, [{ kind: 'task', text: 'x' }, { kind: 'text', text: 'y' }], 'c1', now);
-  assert.deepEqual(end.added.map(note => note.position), [1029, 2053]);
+  assert.ok(numbered <= 3, `${numbered} renumberings`);
 });
 
-test('moving a line swaps it with its neighbour, also when two devices gave them the same place', () => {
-  const page = [line('a', 1), line('b', 2), line('c', 2)];
-  const after = (id, by) => { const moved = moveNote(page, id, by, now); return sortNotes([...page.filter(n => !moved.some(m => m.id === n.id)), ...moved]).map(n => n.id).join(''); };
-  assert.equal(after('a', 1), 'bac');
-  assert.equal(after('c', -1), 'acb');
-  assert.equal(after('b', 1), 'acb');
-  assert.deepEqual(moveNote(page, 'a', -1), []);
-  assert.deepEqual(moveNote(page, 'c', 1), []);
+test('the tasks of a page: nearest deadline first, those without one after, done apart', () => {
+  const page = [
+    line('text', 1), line('none', 2, { kind: 'task' }), line('day', 3, { kind: 'task', dueOn: '2026-12-27' }), line('hour', 4, { kind: 'task', dueOn: '2026-12-27', dueTime: '09:00' }),
+    line('late', 5, { kind: 'task', dueOn: '2026-12-01' }), line('done', 6, { kind: 'task', doneAt: now.toISOString() }), line('blank', 7, { kind: 'task', text: '' }),
+  ];
+  const { todo, done } = noteTasks(page);
+  assert.deepEqual(todo.map(task => task.id), ['late', 'hour', 'day', 'none']);
+  assert.deepEqual(done.map(task => task.id), ['done']);
+});
+
+/** A device copy in memory, which tells the page about its changes like the hook does. */
+function device(notes = []) {
+  const page = new NotesPage('c1');
+  const log = [];
+  const store = {
+    notes, fail: false,
+    async save(note, isNew) { if (store.fail) throw new Error('rete'); log.push(`${isNew ? 'new' : 'save'}:${note.id}`); store.set([...store.notes.filter(other => other.id !== note.id), note]); },
+    async remove(note) { log.push(`remove:${note.id}`); store.set(store.notes.filter(other => other.id !== note.id)); },
+    set(next) { store.notes = next; page.receive({ notes: next, save: store.save, remove: store.remove }); },
+  };
+  store.set(notes);
+  return { page, store, log };
+}
+const text = page => page.view.lines.map(note => note.text).join('|');
+const written = page => page.view.lines.map(({ id, kind, text }) => ({ id, kind, text }));
+
+test('only what changed is saved, one row per line, and an ending blank line is not', async () => {
+  const { page, log } = device([line('a', 1), line('b', 2)]);
+  page.write([{ id: 'a', kind: 'text', text: 'a' }, { id: 'n', kind: 'text', text: 'nuova' }, { id: 'b', kind: 'text', text: 'b' }, { id: 'z', kind: 'text', text: '' }]);
+  await page.flush();
+  assert.deepEqual(log, ['new:n']);
+  assert.equal(page.view.saving, 'saved');
+  page.write(written(page).filter(({ id }) => id !== 'a'));
+  await page.flush();
+  assert.deepEqual(log, ['new:n', 'remove:a']);
+  assert.equal(text(page), 'nuova|b|');
+  // «Annulla» brings the same line back.
+  page.write([{ id: 'a', kind: 'text', text: 'a' }, ...written(page)]);
+  await page.flush();
+  assert.equal(log.at(-1), 'new:a');
+});
+
+test('another device changes the page: what is being written here wins, the rest follows', async () => {
+  const { page, store, log } = device([line('a', 1), line('b', 2), line('c', 3)]);
+  page.write([{ id: 'a', kind: 'text', text: 'a mia' }, ...written(page).slice(1)]);
+  store.set([line('a', 1, { text: 'a loro' }), line('b', 2, { text: 'b loro' }), line('d', 4)]);
+  assert.equal(text(page), 'a mia|b loro|d');
+  await page.flush();
+  assert.deepEqual(log, ['save:a']);
+  // A line deleted here does not come back with a copy read before.
+  page.write(written(page).slice(1));
+  store.set([...store.notes]);
+  assert.equal(text(page), 'b loro|d');
+  await page.flush();
+  assert.deepEqual(log.at(-1), 'remove:a');
+});
+
+test('a failed save keeps the writing and says so; the next attempt stores it', async () => {
+  const { page, store, log } = device();
+  store.fail = true;
+  const id = page.append({ kind: 'task', text: 'Chiavi' });
+  await page.flush();
+  assert.equal(page.view.saving, 'failed');
+  assert.equal(text(page), 'Chiavi');
+  store.fail = false;
+  page.change(id, { done: true });
+  await page.flush();
+  assert.equal(page.view.saving, 'saved');
+  assert.deepEqual(log, [`new:${id}`]);
+  assert.ok(store.notes[0].doneAt);
 });
 
 test('the deadline in words, on Italian days', () => {
@@ -69,6 +153,10 @@ test('the deadline in words, on Italian days', () => {
   assert.deepEqual(dueLabel('2026-12-27', new Date('2026-12-26T23:30:00Z')), { text: 'Entro oggi', tone: 'today' });
   assert.equal(dueLabel('2026-12-27', now).text, 'Entro domani');
   assert.equal(dueLabel('2026-12-31', now).text, 'Entro il 31 dic');
+  // 09:00 UTC is 10:00 in Italy.
+  assert.deepEqual(dueLabel('2026-12-26', now, '09:59'), { text: 'Scaduta alle 09:59', tone: 'late' });
+  assert.deepEqual(dueLabel('2026-12-26', now, '15:00'), { text: 'Oggi alle 15:00', tone: 'today' });
+  assert.equal(dueLabel('2026-12-27', now, '08:30').text, 'Domani alle 08:30');
 });
 
 test('migration 0017 is additive, destructive to undo, and the queue is registered at startup', () => {

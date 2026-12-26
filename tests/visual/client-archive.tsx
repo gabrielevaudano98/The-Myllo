@@ -13,6 +13,7 @@ import type { CommercialData } from '../../src/hooks/useCommercialData';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 import { QuoteType, type Client, type ClientNote, type Quote } from '../../types';
+import type { TeamMember } from '../../src/hooks/useTeam';
 import { newNote } from '../../src/domain/clientNotes';
 import { followUpIn } from '../../src/domain/followUp';
 
@@ -70,17 +71,21 @@ const crm = (): CommercialData | null => params.has('crm') || params.has('demo')
 // Notes kept in memory: the real path (device copy and queue) is in mount.tsx?notes=1.
 const demoNotes = (): ClientNote[] => params.get('notes') === 'empty' ? [] : [
   ...[
-    { kind: 'text', text: 'Conosciuta tramite il condominio. Preferisce essere chiamata dopo le 18, il figlio Luca studia a casa la mattina.' },
+    { kind: 'text', text: 'Conosciuta tramite il condominio. Preferisce essere chiamata dopo le 18, il figlio Luca studia a casa la mattina.', runs: [
+      { text: 'Conosciuta tramite il condominio. Preferisce essere chiamata ' }, { text: 'dopo le 18', marks: ['bold'] }, { text: ', il figlio Luca studia a casa la mattina.' }] },
     { kind: 'heading', text: 'Sopralluogo' },
     { kind: 'bullet', text: 'Salotto bianco caldo, camera grigio perla' },
     { kind: 'bullet', text: 'Il gatto non deve uscire: porta sempre chiusa' },
     { kind: 'heading', text: 'Da fare' },
     { kind: 'task', text: 'Misurare il soffitto del bagno', dueOn: followUpIn(-2) },
-    { kind: 'task', text: 'Chiavi dal portiere, chiedere di Mario', dueOn: followUpIn(1) },
+    { kind: 'task', text: 'Chiavi dal portiere, chiedere di Mario', dueOn: followUpIn(1), dueTime: '15:00', assignee: 'u2' },
     { kind: 'task', text: 'Portare i campioni di colore' },
-    { kind: 'task', text: 'Mandare foto del corridoio', done: true },
+    { kind: 'task', text: 'Mandare foto del corridoio', doneAt: '2026-12-20T10:00:00.000Z' },
+    { kind: 'callout', text: 'Citofono rotto: chiamare al telefono quando si arriva' },
   ].map((line, index) => newNote(line as Parameters<typeof newNote>[0], { id: `n${index + 1}`, clientId: 'd1', position: (index + 1) * 1024 })),
 ];
+
+const demoTeam: TeamMember[] = params.has('solo') ? [] : [{ userId: 'u1', name: 'Gabriele', isMe: true }, { userId: 'u2', name: 'Marco Prova', isMe: false }, { userId: 'u3', name: 'Sara Prova', isMe: false }];
 
 function Fixture() {
   const [notes, setNotes] = useState(demoNotes);
@@ -113,7 +118,7 @@ function Fixture() {
   const current = live.find(c => c.info.id === sheet);
   // Nested as in the app: the page margins depend on it.
   return <div className="studio workspace"><main id="workspace-main" className="workspace-main">
-    {current ? <ClientDetails {...commerce} notes={notesSource} client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} onEditClient={() => {}}
+    {current ? <ClientDetails {...commerce} notes={notesSource} team={params.has('demo') ? demoTeam : undefined} client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} onEditClient={() => {}}
       onCreateQuote={(type, subject) => setCreated(`${current.info.id}:${type}:${subject ?? ''}`)} onOpenQuote={id => setCreated('open:' + id)} onDeleteQuote={id => setCreated('delete:' + id)}
       onDeleteClient={() => { setDeleted(d => [...d, current.info.id]); setSheet(null); }} />
       : <Dashboard {...commerce} documents={documents} setDocuments={setDocuments} onOpenQuote={(id, client) => setCreated(`open:${id}:${client}`)}

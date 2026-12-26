@@ -31,6 +31,18 @@ BEGIN
     UPDATE public.client_notes SET kind = 'text' WHERE id = r.id;
     ASSERT false, 'scadenza su una riga di testo';
   EXCEPTION WHEN check_violation THEN NULL; END;
+  UPDATE public.client_notes SET due_time = '15:30', assignee = 't017-M', runs = '[{"text":"Chiavi","marks":["bold"]}]' WHERE id = r.id;
+  ASSERT (SELECT due_time = '15:30' AND assignee = 't017-M' FROM public.client_notes WHERE id = r.id), 'ora e persona';
+  UPDATE public.client_notes SET assignee = 't017-B' WHERE id = r.id;
+  ASSERT (SELECT assignee IS NULL FROM public.client_notes WHERE id = r.id), 'assegnata a chi non è nell''impresa';
+  BEGIN
+    UPDATE public.client_notes SET due_on = NULL WHERE id = r.id;
+    ASSERT false, 'ora senza giorno';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    UPDATE public.client_notes SET runs = '{}' WHERE id = r.id;
+    ASSERT false, 'formattazione non valida';
+  EXCEPTION WHEN check_violation THEN NULL; END;
   INSERT INTO public.client_notes (id, user_id, client_id) VALUES ('00000000-0000-4000-8000-000000017003', 't017-A', 't017-c1');
   ASSERT (SELECT kind = 'text' AND body = '' FROM public.client_notes WHERE id = '00000000-0000-4000-8000-000000017003'), 'riga bianca';
   DELETE FROM public.client_notes WHERE id = '00000000-0000-4000-8000-000000017003';

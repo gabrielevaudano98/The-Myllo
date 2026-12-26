@@ -1,6 +1,6 @@
 import '../styles/registry.css';
 import '../styles/clients.css';
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { BellPlus, Check, CheckCheck, ChevronRight, FilePlus2, FileText, Mail, MapPin, MessageCircle, Pencil, Phone, Plus, Send, Trash2 } from 'lucide-react';
 import { Button, buttonClass, EmptyState, Menu, type MenuItem } from '../../components/ui';
 import type { Cantiere, Client, Quote, QuoteType, QuoteTemplate } from '../../types';
@@ -8,14 +8,17 @@ import { compareQuotesNewest, money } from '../domain/quote';
 import { clientSituation, situationText } from '../domain/clientPipeline';
 import { BASIS_LABELS, commercialQuotes, sumByBasis, type Amount } from '../domain/commercialStats';
 import { canTransition } from '../domain/quoteLifecycle';
-import { QuoteCollection, quoteTitle, type QuoteEntry } from '../components/ArchiveRow';
+import { QuoteCollection, quoteTitle, useMediaQuery, type QuoteEntry } from '../components/ArchiveRow';
 import { FollowUpDialog, OutcomeDialog, type CommercialTarget } from '../components/CommercialDialogs';
 import { NewQuoteDialog } from '../components/NewQuoteDialog';
 import { UnreadableQuoteRow } from '../components/UnreadableQuoteRow';
 import { BackLink } from '../components/BackLink';
 import { CantiereList } from '../components/CantiereList';
 import { ClientNotes } from '../components/ClientNotes';
+import { NoteTasks } from '../components/notes/NoteTasks';
 import { useClientNotes, type ClientNotesSource } from '../hooks/useClientNotes';
+import { useNotesPage } from '../hooks/useNotesPage';
+import { useTeam, type TeamMember } from '../hooks/useTeam';
 import { useWorkSites } from '../hooks/useWorkSites';
 import { quotesOfSite } from '../domain/workSites';
 import { mapsPlatform, mapsUrl } from '../domain/workSite';
@@ -38,6 +41,8 @@ interface ClientDetailsProps extends CommercialOverrides {
   onOpenSites?: (site?: Cantiere) => void;
   /** Notes given by a preview; absent = the ones of the account. */
   notes?: ClientNotesSource;
+  /** People given by a preview; absent = the ones of the impresa. */
+  team?: readonly TeamMember[];
 }
 
 const telHref = (phone: string) => 'tel:' + phone.replace(/[^\d+]/g, '');
@@ -52,12 +57,18 @@ const Strokes = () => <span className="client-hero__art" aria-hidden="true">
 </span>;
 
 /** Client sheet (#38): who and how to reach them, the one next step, the quotes, then the registry data. */
-export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDeleteClient, onDuplicateQuote, onOpenSites, notes, commercial, onFollowUp, onOutcome }) => {
+export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDeleteClient, onDuplicateQuote, onOpenSites, notes, team: givenTeam, commercial, onFollowUp, onOutcome }) => {
   const [creating, setCreating] = useState(false);
   const [outcomeFor, setOutcomeFor] = useState<CommercialTarget | null>(null);
   const [remindFor, setRemindFor] = useState<CommercialTarget | null>(null);
   const { data, statuses, remind, mark, canRemind } = useCommercialActions({ commercial, onFollowUp, onOutcome });
   const ownNotes = useClientNotes(client?.info.id ?? '', !notes);
+  const source = notes ?? ownNotes;
+  const page = useNotesPage(client?.info.id ?? '', source);
+  const ownTeam = useTeam(!givenTeam && source.available);
+  const team = givenTeam ?? ownTeam;
+  const nameOf = useCallback((userId: string) => team.find(member => member.userId === userId)?.name ?? 'Un collaboratore', [team]);
+  const wide = useMediaQuery('(min-width: 1100px)');
   if (!client) return null;
   const { info } = client;
   const phone = info.phone?.trim();
@@ -105,6 +116,9 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
     ];
   };
 
+  // Beside the page where there is room, otherwise before the quotes: never at the bottom.
+  const tasks = <NoteTasks key={info.id} page={page} source={source} team={team} nameOf={nameOf} />;
+
   return (
     <div className="archive client-sheet">
       <BackLink className="client-sheet__back" label={backLabel} onClick={onBack} />
@@ -150,6 +164,8 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
             </div>
           </section>}
 
+          {!wide && tasks}
+
           <section className="client-card client-sheet__quotes" aria-labelledby="client-quotes-title">
             <div className="client-sheet__section-head">
               <h2 id="client-quotes-title" className="client-sheet__h2">Preventivi</h2>
@@ -169,12 +185,13 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
             </>}
           </section>
 
-          <ClientNotes key={info.id} clientId={info.id} source={notes ?? ownNotes} />
+          <ClientNotes key={'notes' + info.id} page={page} source={source} team={team} nameOf={nameOf} />
 
           {onOpenSites && <ClientSites client={client} onOpen={onOpenSites} />}
         </div>
 
         <div className="client-sheet__side">
+        {wide && tasks}
         <section className="client-card client-sheet__info" aria-labelledby="client-info-title">
           <div className="client-sheet__info-head">
             <h2 id="client-info-title" className="client-sheet__info-title">Dati del cliente</h2>

@@ -424,17 +424,26 @@ export interface WorkSite {
 }
 
 /** Note of the painter about a customer (table client_notes): never on a quote, never seen by the customer. */
-export type ClientNoteKind = 'text' | 'heading' | 'bullet' | 'task';
+export type ClientNoteKind = 'text' | 'heading' | 'subheading' | 'bullet' | 'number' | 'task' | 'callout';
+export type NoteMark = 'bold' | 'italic' | 'underline' | 'strike' | 'highlight';
+/** A stretch of a line written in the same way. */
+export interface NoteRun { text: string; marks?: NoteMark[]; link?: string }
 export interface ClientNote {
   id: string;
   clientId: string;
   kind: ClientNoteKind;
   /** One line of the page, empty for a blank one. */
   text: string;
+  /** The same text with its formatting; absent when it has none. */
+  runs?: NoteRun[];
   /** Place in the page: lines are read from the smallest. */
   position: number;
   /** Deadline of a task, Italian calendar day (YYYY-MM-DD). */
   dueOn?: string;
+  /** Exact time of the deadline, Italian time (HH:MM); absent = that day. */
+  dueTime?: string;
+  /** Member of the impresa who has to do the task (user id). */
+  assignee?: string;
   /** When it was ticked as done; absent = still to do. */
   doneAt?: string;
   createdAt: string;

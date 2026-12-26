@@ -49,5 +49,7 @@ export function useClientNotes(clientId: string, enabled = true): ClientNotesSou
 
   const notes = useMemo(() => data.items.filter(note => note.clientId === clientId), [data.items, clientId]);
   const role = userId ? activeRole(userId) : null;
-  return { notes, available: data.state === 'ready', canWrite: role === 'owner' || role === 'member', save, remove };
+  const available = data.state === 'ready';
+  const canWrite = role === 'owner' || role === 'member';
+  return useMemo(() => ({ notes, available, canWrite, save, remove }), [notes, available, canWrite, save, remove]);
 }
