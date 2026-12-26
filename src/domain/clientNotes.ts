@@ -1,4 +1,4 @@
-// Notes about a customer (migration 0017): one free page made of lines, each a row on the server.
+// Notes about a customer, a cantiere or a quote (migration 0017): one free page each, made of lines, each a row on the server.
 // Pure: no storage, no network. Days and times are Italian.
 import type { ClientNote, ClientNoteKind, NoteMark, NoteRun } from '../../types.ts';
 import { daysBetween } from './followUp.ts';
@@ -57,9 +57,25 @@ function lineOf(line: NoteLine): Pick<ClientNote, 'kind' | 'text' | 'runs' | 'du
   };
 }
 
-export function newNote(line: NoteLine, base: { clientId: string; position: number; id?: string; now?: Date }): ClientNote {
+/** What a page is about: the customer, or one of the cantieri or quotes of that customer. */
+export interface NoteSubject { clientId: string; siteId?: string; quoteId?: string }
+const subjectOf = ({ clientId, siteId, quoteId }: NoteSubject): NoteSubject => ({ clientId, ...(siteId ? { siteId } : {}), ...(quoteId ? { quoteId } : {}) });
+export const subjectKey = ({ clientId, siteId = '', quoteId = '' }: NoteSubject): string => `${clientId}|${siteId}|${quoteId}`;
+export const isAbout = (note: ClientNote, subject: NoteSubject): boolean => subjectKey(note) === subjectKey(subject);
+
+/** Where a note was written, when it is not the page of the customer. Null = there. */
+export const notePlace = (note: ClientNote, quotes: readonly { id: string; subject?: string }[]): string | null =>
+  note.quoteId ? quotes.find(quote => quote.id === note.quoteId)?.subject?.trim() || 'Preventivo' : note.siteId ? 'Cantiere' : null;
+
+/** Notes of customers and quotes that are not in the trash. */
+export function reachableNotes(notes: readonly ClientNote[], clients: readonly { info: { id: string }; quotes: readonly { id: string }[] }[]): ClientNote[] {
+  const quotes = new Map(clients.map(client => [client.info.id, new Set(client.quotes.map(quote => quote.id))]));
+  return notes.filter(note => quotes.has(note.clientId) && (!note.quoteId || quotes.get(note.clientId)!.has(note.quoteId)));
+}
+
+export function newNote(line: NoteLine, base: NoteSubject & { position: number; id?: string; now?: Date }): ClientNote {
   const stamp = (base.now ?? new Date()).toISOString();
-  return { id: base.id ?? crypto.randomUUID(), clientId: base.clientId, ...lineOf(line), position: base.position, createdAt: stamp, updatedAt: stamp };
+  return { id: base.id ?? crypto.randomUUID(), ...subjectOf(base), ...lineOf(line), position: base.position, createdAt: stamp, updatedAt: stamp };
 }
 
 export interface NoteChange extends Partial<NoteLine> { done?: boolean; position?: number }
@@ -69,7 +85,7 @@ export function changeNote(note: ClientNote, change: NoteChange, now: Date = new
   const stamp = now.toISOString();
   const doneAt = done === undefined ? note.doneAt : done ? note.doneAt ?? stamp : null;
   return {
-    id: note.id, clientId: note.clientId, ...lineOf({ ...note, doneAt, ...line }), position: position ?? note.position,
+    id: note.id, ...subjectOf(note), ...lineOf({ ...note, doneAt, ...line }), position: position ?? note.position,
     createdAt: note.createdAt, updatedAt: stamp,
   };
 }

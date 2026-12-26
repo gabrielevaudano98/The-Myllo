@@ -49,6 +49,7 @@ import { useSession } from '../contexts/SessionContext';
 import { useQuoteCommerce } from '../hooks/useQuoteCommerce';
 import { quoteContentKey, quoteSnapshot } from '../domain/revisionSnapshot';
 import { useRole } from '../hooks/useRole';
+import { QuoteNotes } from '../components/notes/SubjectNotes';
 import { useCrm } from '../contexts/CrmContext';
 import { FollowUpDialog } from '../components/CommercialDialogs';
 import { useQuoteCatalog } from '../hooks/useQuoteCatalog';
@@ -1019,6 +1020,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
           <QuoteEditorHeader backLabel={backLabel} onBack={leaveEditor} backDisabled={writeStatus !== 'ready'} actions={actions}
             title={localQuote.subject?.trim() ?? ''} clientName={selectedClientInfo.name}
             reference={`Preventivo ${quoteLabel(localQuote)}${localQuote.date ? ` del ${localQuote.date}` : ''}`}
+            notes={<QuoteNotes subject={{ clientId: selectedClientInfo.id, quoteId: localQuote.id }} />}
             // SLOT-004: quote-status
             status={<QuoteStatusChip view={crm ? commerce.view : null} disabled={!userId}
               onMark={(to, reason) => void commerce.transition(to === 'accepted' ? 'accept' : 'reject', reason).catch(() => toast.error('Questo cambio di stato non è possibile.'))}

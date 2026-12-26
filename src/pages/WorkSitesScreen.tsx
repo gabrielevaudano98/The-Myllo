@@ -8,6 +8,9 @@ import { Button, Dialog, InlineStatus, Menu } from '../../components/ui';
 import { CantiereList } from '../components/CantiereList';
 import { CantiereForm } from '../components/CantiereForm';
 import { BeforeAfterGallery } from '../components/BeforeAfterGallery';
+import { SubjectNotes } from '../components/notes/SubjectNotes';
+import type { ClientNotesSource } from '../hooks/useClientNotes';
+import type { TeamMember } from '../hooks/useTeam';
 import { useWorkSites } from '../hooks/useWorkSites';
 import { usePhotoUrls } from '../hooks/usePhotoUrls';
 import { addressLine, mapsPlatform, mapsUrl } from '../domain/workSite';
@@ -32,6 +35,8 @@ export interface WorkSitesScreenProps {
   onNewQuote?: (site: Cantiere, type: QuoteType) => Promise<void> | void;
   /** Fixtures and tests: the cantieri given instead of read from the device and the server. */
   store?: WorkSitesStore;
+  notes?: ClientNotesSource;
+  team?: readonly TeamMember[];
 }
 export type WorkSitesStore = ReturnType<typeof useWorkSites>;
 
@@ -51,7 +56,7 @@ function SitePhotos({ quotes, onOpenPhotos }: { quotes: Quote[]; onOpenPhotos: (
   </section>;
 }
 
-export function WorkSitesScreen({ client, siteId, backLabel, onBack, onOpenSite, onOpenQuote, onOpenPhotos, onNewQuote, store }: WorkSitesScreenProps) {
+export function WorkSitesScreen({ client, siteId, backLabel, onBack, onOpenSite, onOpenQuote, onOpenPhotos, onNewQuote, store, notes, team }: WorkSitesScreenProps) {
   const own = useWorkSites(!store);
   const sites = store ?? own;
   const [editing, setEditing] = useState<'new' | Cantiere | null>(null);
@@ -131,6 +136,8 @@ export function WorkSitesScreen({ client, siteId, backLabel, onBack, onOpenSite,
         trigger={<><Plus size={18} aria-hidden="true" /> Nuovo preventivo qui</>}
         items={(Object.values(QuoteType) as QuoteType[]).map(type => ({ id: type, label: TYPE_LABEL[type], onSelect: () => { void onNewQuote(site, type); } }))} />}
     </section>
+
+    <SubjectNotes key={site.id} subject={{ clientId: client.info.id, siteId: site.id }} notes={notes} team={team} />
 
     <SitePhotos quotes={quotes} onOpenPhotos={onOpenPhotos} />
     {form}

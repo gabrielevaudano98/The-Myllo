@@ -1,6 +1,8 @@
-// Notes about one customer: device copy first, then the server; writes are queued (outbox/clientNoteOps).
+// Notes about the customers, their cantieri and quotes: device copy first, then the server; writes are queued (outbox/clientNoteOps).
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ClientNote } from '../../types';
+import { useNotesShown } from '../contexts/NotesContext';
+import { subjectKey, type NoteSubject } from '../domain/clientNotes';
 import { SessionContext } from '../contexts/SessionContext';
 import { loadClientNotes, loadLocalClientNotes, removeClientNote, stageClientNote, type LoadedNotes } from '../services/outbox/clientNoteOps';
 import { scheduleSync } from '../services/offline';
@@ -16,8 +18,8 @@ export interface ClientNotesSource {
   remove: (note: ClientNote) => Promise<void> | void;
 }
 
-/** The notes about every customer. */
-export function useAllNotes(enabled = true): ClientNotesSource {
+/** Every note of the impresa. */
+function useAllNotes(enabled = true): ClientNotesSource {
   const session = useContext(SessionContext);
   const userId = session?.userId ?? null;
   const [data, setData] = useState<LoadedNotes>({ items: [], state: 'unknown', fresh: false });
@@ -55,9 +57,17 @@ export function useAllNotes(enabled = true): ClientNotesSource {
   return useMemo(() => ({ notes, available, canWrite, save, remove }), [notes, available, canWrite, save, remove]);
 }
 
-export function useClientNotes(clientId: string, enabled = true): ClientNotesSource {
-  const all = useAllNotes(enabled);
-  const notes = useMemo(() => all.notes.filter(note => note.clientId === clientId), [all.notes, clientId]);
-  const { available, canWrite, save, remove } = all;
-  return useMemo(() => ({ notes, available, canWrite, save, remove }), [notes, available, canWrite, save, remove]);
+const HIDDEN: ClientNotesSource = { notes: [], available: false, canWrite: false, save: () => {}, remove: () => {} };
+
+/** The notes to show: the ones of a preview, or those of the account; none while «Note e attività» is off. */
+export function useNotes(given?: ClientNotesSource): ClientNotesSource {
+  const shown = useNotesShown();
+  const own = useAllNotes(shown && !given);
+  return shown ? given ?? own : HIDDEN;
+}
+
+/** The page of one subject out of all the notes. */
+export function useNotesAbout(source: ClientNotesSource, subject: NoteSubject): ClientNotesSource {
+  const key = subjectKey(subject);
+  return useMemo(() => ({ ...source, notes: source.notes.filter(note => subjectKey(note) === key) }), [source, key]);
 }

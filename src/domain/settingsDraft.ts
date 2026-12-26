@@ -1,7 +1,7 @@
 import type { CompanySettings } from '../../types';
 import { normalizePdfStyle, samePdfStyle } from './pdfStyle.ts';
 
-export const EDITABLE_SETTINGS_KEYS = ['name', 'address', 'city', 'vat', 'cf', 'email', 'phone', 'website', 'disclaimer', 'footnote', 'logo', 'replyTo', 'pricingDefaults', 'pdfStyle', 'crm'] as const;
+export const EDITABLE_SETTINGS_KEYS = ['name', 'address', 'city', 'vat', 'cf', 'email', 'phone', 'website', 'disclaimer', 'footnote', 'logo', 'replyTo', 'pricingDefaults', 'pdfStyle', 'crm', 'notes'] as const;
 export type SettingsEdits = Partial<Pick<CompanySettings, typeof EDITABLE_SETTINGS_KEYS[number]>>;
 
 /** Keep only edits that differ from the baseline (dirty-field tracking). */
@@ -27,8 +27,8 @@ export function pruneEdits(baseline: CompanySettings, edits: SettingsEdits): Set
       if (!samePdfStyle(next, normalizePdfStyle(baseline.pdfStyle))) result.pdfStyle = next;
       continue;
     }
-    if (key === 'crm') {
-      if ((edits.crm ?? true) !== (baseline.crm ?? true)) result.crm = edits.crm ?? true;
+    if (key === 'crm' || key === 'notes') {
+      if ((edits[key] ?? true) !== (baseline[key] ?? true)) result[key] = edits[key] ?? true;
       continue;
     }
     const value = edits[key] ?? '';

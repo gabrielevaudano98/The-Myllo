@@ -1,14 +1,16 @@
-// The page of notes of one customer while its sheet is open, shared by the editor and the list of tasks.
+// The page of notes of a customer, a cantiere or a quote while it is open, shared by the editor and the list of tasks.
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { subjectKey, type NoteSubject } from '../domain/clientNotes';
 import { NotesPage, type NotesView } from '../domain/notesPage';
 import { logger } from '../services/logger';
 import type { ClientNotesSource } from './useClientNotes';
 
-export function useNotesPage(clientId: string, source: ClientNotesSource): NotesPage {
-  const make = () => new NotesPage(clientId, error => logger.warn('notes.save_failed', { error: (error as Error)?.name }));
-  const [held, setHeld] = useState(() => ({ clientId, page: make() }));
-  // Another customer in the same place: another page.
-  const current = held.clientId === clientId ? held : { clientId, page: make() };
+export function useNotesPage(subject: NoteSubject, source: ClientNotesSource): NotesPage {
+  const key = subjectKey(subject);
+  const make = () => new NotesPage(subject, error => logger.warn('notes.save_failed', { error: (error as Error)?.name }));
+  const [held, setHeld] = useState(() => ({ key, page: make() }));
+  // Another subject in the same place: another page.
+  const current = held.key === key ? held : { key, page: make() };
   if (current !== held) setHeld(current);
   const { page } = current;
 

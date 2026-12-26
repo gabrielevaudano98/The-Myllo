@@ -3,17 +3,16 @@
 interface SpeechResult { readonly isFinal: boolean; readonly 0?: { readonly transcript: string } }
 interface SpeechEvent { readonly resultIndex: number; readonly results: ArrayLike<SpeechResult> }
 export interface Recogniser {
-  lang: string; continuous: boolean; interimResults: boolean; processLocally?: boolean;
+  lang: string; continuous: boolean; interimResults: boolean;
   onstart: (() => void) | null; onend: (() => void) | null;
   onresult: ((event: SpeechEvent) => void) | null; onerror: ((event: { readonly error: string }) => void) | null;
   start(): void; stop(): void; abort(): void;
 }
-interface LocalOptions { langs: string[]; processLocally: true }
-export interface RecogniserClass {
-  new (): Recogniser;
-  /** Recognition inside the device, only in the browsers that have it. */
-  available?(options: LocalOptions): Promise<string>;
-}
+/**
+ * `SpeechRecognition.available()` is never asked: a browser that shows it without the service behind it
+ * (headless Chromium, some embedded ones) closes the whole page.
+ */
+export type RecogniserClass = new () => Recogniser;
 
 export type DictationProblem = 'denied' | 'no-microphone' | 'network' | 'unavailable' | 'failed';
 export interface DictationEvents {
@@ -33,17 +32,12 @@ export function recogniserClass(scope: object = globalThis): RecogniserClass | n
   return found.SpeechRecognition ?? found.webkitSpeechRecognition ?? null;
 }
 
-/** True when Italian is already on the device: then the audio does not leave it. Never downloads anything. */
-export async function understandsLocally(Recognition: RecogniserClass): Promise<boolean> {
-  try { return await Recognition.available?.({ langs: [LANG], processLocally: true }) === 'available'; } catch { return false; }
-}
-
 const PROBLEMS: Record<string, DictationProblem> = {
   'not-allowed': 'denied', 'audio-capture': 'no-microphone', network: 'network', 'service-not-allowed': 'unavailable', 'language-not-supported': 'unavailable',
 };
 
 /** Must be called inside the tap: Safari asks for the microphone only then. */
-export function startDictation(Recognition: RecogniserClass, events: DictationEvents, { local = false, userAgent = globalThis.navigator?.userAgent ?? '' } = {}): Dictation {
+export function startDictation(Recognition: RecogniserClass, events: DictationEvents, userAgent = globalThis.navigator?.userAgent ?? ''): Dictation {
   // Chrome on Android repeats the same words when it listens without pauses: there one phrase follows the other.
   const phrases = /Android/i.test(userAgent);
   let wanted = true;
@@ -58,7 +52,6 @@ export function startDictation(Recognition: RecogniserClass, events: DictationEv
     recogniser.lang = LANG;
     recogniser.continuous = !phrases;
     recogniser.interimResults = true;
-    if (local) recogniser.processLocally = true;
     let started = false;
     let taken = 0;
     let pending = '';

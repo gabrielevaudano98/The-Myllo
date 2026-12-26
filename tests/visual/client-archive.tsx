@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CrmContext } from '../../src/contexts/CrmContext';
+import { NotesContext } from '../../src/contexts/NotesContext';
 import { Dashboard } from '../../src/pages/Dashboard';
 import { ClientDetails } from '../../src/pages/ClientDetails';
 import { readSort, persistSort, sortClients, type SortOption } from '../../src/domain/clientSort';
@@ -24,6 +25,7 @@ import { followUpIn } from '../../src/domain/followUp';
 // Synthetic data only (no real customers). Query: ?view=quotes|sheet|empty|quotes-empty, ?theme=dark.
 // ?crm adds synthetic commercial states (without it the screens behave as on a server without them);
 // ?crmoff hides them as «Stati e richiami» in Impostazioni does;
+// ?notesoff hides notes and tasks as «Note e attività» does;
 // ?demo&view=tasks: every task; ?push=on|off|blocked|…: «Notifiche» of the settings.
 // ?sheet=<id> opens that client; ?demo is a realistic invented archive, with states.
 const params = new URLSearchParams(location.search);
@@ -88,6 +90,12 @@ const demoNotes = (): ClientNote[] => params.get('notes') === 'empty' ? [] : [
     { kind: 'task', text: 'Mandare foto del corridoio', doneAt: '2026-12-20T10:00:00.000Z' },
     { kind: 'callout', text: 'Citofono rotto: chiamare al telefono quando si arriva' },
   ].map((line, index) => newNote(line as Parameters<typeof newNote>[0], { id: `n${index + 1}`, clientId: 'd1', position: (index + 1) * 1024 })),
+  // ?pages: a task written in a quote, one in a cantiere, and one in a quote that is in the trash.
+  ...(params.has('pages') ? [
+    newNote({ kind: 'task', text: 'Aggiungere lo stucco al preventivo' }, { id: 'p1', clientId: 'd1', quoteId: 'd1a', position: 1024 }),
+    newNote({ kind: 'task', text: 'Coprire il parquet', dueOn: followUpIn(1) }, { id: 'p2', clientId: 'd1', siteId: 's1', position: 1024 }),
+    newNote({ kind: 'task', text: 'Attività nel cestino' }, { id: 'p3', clientId: 'd1', quoteId: 'gone', position: 1024 }),
+  ] : []),
   newNote({ kind: 'task', text: 'Ordinare 20 litri di pittura lavabile', dueOn: followUpIn(0), dueTime: '23:59' }, { id: 'm1', clientId: 'd2', position: 1024 }),
   newNote({ kind: 'task', text: 'Richiedere le misure del cancello', dueOn: followUpIn(5), assignee: 'u1' }, { id: 'm2', clientId: 'd3', position: 1024 }),
 ];
@@ -98,7 +106,7 @@ function Fixture() {
   const [sheet, setSheet] = useState<string | null>(params.get('sheet') ?? (params.get('view') === 'sheet' ? 'c' : null));
   const [notes, setNotes] = useState(demoNotes);
   const notesSource = params.has('demo') ? {
-    notes: params.get('view') === 'tasks' && !sheet ? notes : notes.filter(note => note.clientId === (sheet ?? 'd1')), available: true, canWrite: true,
+    notes, available: true, canWrite: true,
     save: (note: ClientNote) => setNotes(list => [...list.filter(other => other.id !== note.id), note]),
     remove: (note: ClientNote) => setNotes(list => list.filter(other => other.id !== note.id)),
   } : undefined;
@@ -126,9 +134,9 @@ function Fixture() {
   // Nested as in the app: the page margins depend on it.
   return <div className="studio workspace"><main id="workspace-main" className="workspace-main">
     {params.has('push') ? <div className="settings-page"><div className="settings-content"><h1>Notifiche</h1><NotificationsPanel userId="u1" state={params.get('push') as PushState} /></div></div>
-      : params.get('view') === 'tasks' && !current ? <TasksScreen clients={live} notes={notesSource} team={demoTeam} backLabel="Home" onBack={() => {}} onOpenClient={setSheet} />
+      : params.get('view') === 'tasks' && !current ? <TasksScreen clients={live} notes={notesSource} team={demoTeam} backLabel="Home" onBack={() => {}} onOpenTask={task => { if (task.quoteId || task.siteId) setCreated(`open:${task.quoteId ?? task.siteId}`); else setSheet(task.clientId); }} />
       : current ? <ClientDetails {...commerce} notes={notesSource} team={params.has('demo') ? demoTeam : undefined} client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} onEditClient={() => {}}
-      onCreateQuote={(type, subject) => setCreated(`${current.info.id}:${type}:${subject ?? ''}`)} onOpenQuote={id => setCreated('open:' + id)} onDeleteQuote={id => setCreated('delete:' + id)}
+      onCreateQuote={(type, subject) => setCreated(`${current.info.id}:${type}:${subject ?? ''}`)} onOpenQuote={id => setCreated('open:' + id)} onDeleteQuote={id => setCreated('delete:' + id)} onOpenSite={id => setCreated('site:' + id)}
       onDeleteClient={() => { setDeleted(d => [...d, current.info.id]); setSheet(null); }} />
       : <Dashboard {...commerce} documents={documents} setDocuments={setDocuments} onOpenQuote={(id, client) => setCreated(`open:${id}:${client}`)}
         clients={live} filteredClients={filtered} preferenceScope="fixture"
@@ -145,4 +153,4 @@ function Fixture() {
     <p data-testid="created" className="sr-only">{created}</p>
   </main></div>;
 }
-createRoot(document.getElementById('root')!).render(<CrmContext.Provider value={!params.has('crmoff')}><Fixture /></CrmContext.Provider>);
+createRoot(document.getElementById('root')!).render(<CrmContext.Provider value={!params.has('crmoff')}><NotesContext.Provider value={!params.has('notesoff')}><Fixture /></NotesContext.Provider></CrmContext.Provider>);

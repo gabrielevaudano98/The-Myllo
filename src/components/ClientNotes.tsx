@@ -10,8 +10,8 @@ import { NoteDictation, type NoteVoice } from './notes/NoteDictation';
 import { NoteLines } from './notes/NoteLines';
 import type { NoteEditorProps } from './notes/NoteEditor';
 
-/** «Note» of the client sheet: one free page per customer, never on a quote. The editor is loaded only here. */
-export const ClientNotes: React.FC<{ page: NotesPage; source: ClientNotesSource; team: readonly TeamMember[]; nameOf: (userId: string) => string }> = ({ page, source, team, nameOf }) => {
+/** «Note» of a customer, a cantiere or a quote: one free page each, never on the document. The editor is loaded only here. */
+export const ClientNotes: React.FC<{ page: NotesPage; source: ClientNotesSource; team: readonly TeamMember[]; nameOf: (userId: string) => string; /** Inside a dialog that already has the title. */ embedded?: boolean }> = ({ page, source, team, nameOf, embedded }) => {
   const { lines, saving } = useNotesView(page);
   const { available, canWrite } = source;
   const [Editor, setEditor] = useState<React.ComponentType<NoteEditorProps> | null>(null);
@@ -27,9 +27,9 @@ export const ClientNotes: React.FC<{ page: NotesPage; source: ClientNotesSource;
   }, [wanted]);
 
   if (!available || (!canWrite && !lines.some(line => line.text))) return null;
-  return <section className="client-card client-notes" aria-labelledby="client-notes-title">
+  return <section className={embedded ? 'client-notes client-notes--embedded' : 'client-card client-notes'} aria-labelledby="client-notes-title">
     <div className="client-notes__head">
-      <h2 id="client-notes-title" className="client-sheet__h2">Note</h2>
+      <h2 id="client-notes-title" className={embedded ? 'sr-only' : 'client-sheet__h2'}>Note</h2>
       <span role="status" className="client-notes__saved">{saving === 'saved' ? 'Salvato' : ''}</span>
       {canWrite && Editor && <NoteDictation voice={voice} onEnd={() => void page.flush()} />}
     </div>

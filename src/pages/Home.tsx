@@ -15,8 +15,8 @@ import { TodoList } from '../components/TodoList';
 import type { CommercialData } from '../hooks/useCommercialData';
 import { useCommercialActions } from '../hooks/useCommercialActions';
 import { commercialQuotes, commercialStats, todoItems, todoRows, upcomingDays, type TodoItem } from '../domain/commercialStats';
-import { changeNote, noteTasks } from '../domain/clientNotes';
-import { useAllNotes, type ClientNotesSource } from '../hooks/useClientNotes';
+import { changeNote, noteTasks, reachableNotes } from '../domain/clientNotes';
+import { useNotes, type ClientNotesSource } from '../hooks/useClientNotes';
 import { useTeam, type TeamMember } from '../hooks/useTeam';
 import { HomeTasks } from '../components/HomeTasks';
 import { followUpIcs, followUpIn, snoozeDate, type SnoozeUntil } from '../domain/followUp';
@@ -50,6 +50,8 @@ export interface HomeProps {
   onFollowUp?: (quoteId: string, on: string | null, snoozed: boolean) => void;
   /** Every task, from the notes of the clients. */
   onOpenTasks?: () => void;
+  /** The page where a task was written; absent = its client. */
+  onOpenTask?: (task: ClientNote) => void;
   /** For fixtures: the notes instead of the device and server ones. */
   notes?: ClientNotesSource;
   team?: readonly TeamMember[];
@@ -181,13 +183,12 @@ function useHomeCommercial({ clients, commercial, onFollowUp, now }: Pick<HomePr
 
 /** The tasks of the notes that are mine or nobody's in particular: due today or late, and how many in all. */
 function useHomeTasks({ clients, notes, team: givenTeam, now }: Pick<HomeProps, 'clients' | 'notes' | 'team'> & { now: Date }) {
-  const own = useAllNotes(!notes);
-  const source = notes ?? own;
+  const source = useNotes(notes);
   const ownTeam = useTeam(!givenTeam && source.available);
   const team = givenTeam ?? ownTeam;
   const me = team.find(member => member.isMe)?.userId;
   const names = new Map(clients.map(({ info }) => [info.id, info.name]));
-  const { todo } = noteTasks(source.available ? source.notes.filter(note => names.has(note.clientId) && (!note.assignee || !me || note.assignee === me)) : []);
+  const { todo } = noteTasks(source.available ? reachableNotes(source.notes, clients).filter(note => (!note.assignee || !me || note.assignee === me)) : []);
   const today = followUpIn(0, now);
   return {
     total: todo.length, due: todo.filter(task => task.dueOn && task.dueOn <= today), canWrite: source.canWrite,
@@ -209,7 +210,7 @@ function OpeningLists() {
 /** Operational home (#42, #220): start a quote, do what is due, resume the draft, check the rest. */
 export const Home: React.FC<HomeProps> = ({
   clients, settings, lastQuoteId, onboardingHidden, onHideOnboarding, onNewQuote, onNewClient,
-  onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, onOpenStats, now = new Date(), commercial, onFollowUp, loading = false, onOpenTasks, notes, team,
+  onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, onOpenStats, now = new Date(), commercial, onFollowUp, loading = false, onOpenTasks, onOpenTask, notes, team,
 }) => {
   const { sent, view } = useHomeCommercial({ clients, commercial, onFollowUp, now });
   const tasks = useHomeTasks({ clients, notes, team, now });
@@ -272,7 +273,7 @@ export const Home: React.FC<HomeProps> = ({
       {calls ? <TodoList items={calls} upcoming={view!.upcoming} onOpen={onOpenQuote} now={now} phoneOf={view!.phoneOf} nameOf={tasks.nameOf} hideEmpty={tasks.due.length > 0}
         onSnooze={view!.onSnooze} onDone={view!.onDone} onAddToCalendar={view!.onAddToCalendar} /> : <h2 className="sr-only">Da fare</h2>}
       {onOpenTasks && <HomeTasks due={tasks.due} total={tasks.total} canWrite={tasks.canWrite} clientName={tasks.clientName}
-        onDone={tasks.done} onOpenClient={onOpenClient} onOpenAll={onOpenTasks} now={now} />}
+        onDone={tasks.done} onOpenTask={onOpenTask ?? (task => onOpenClient(task.clientId))} onOpenAll={onOpenTasks} now={now} />}
     </>,
   });
   if (recent) sections.push({ id: 'recent', label: 'Recenti', count: attention.length, late: attention.some(row => row.overdue), content: recent });

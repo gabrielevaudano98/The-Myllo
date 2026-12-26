@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, Square } from 'lucide-react';
 import { Button } from '../../../components/ui';
-import { recogniserClass, startDictation, understandsLocally, type Dictation, type DictationProblem } from '../../services/dictation';
+import { recogniserClass, startDictation, type Dictation, type DictationProblem } from '../../services/dictation';
 
 const MESSAGES: Record<Exclude<DictationProblem, 'unavailable'>, string> = {
   denied: 'Il microfono è bloccato. Consentilo a Myllo nelle impostazioni del browser, poi riprova.',
@@ -31,18 +31,11 @@ export interface NoteVoice {
 /** «Detta» beside the title of the notes: what is said goes where the caret is. */
 export const NoteDictation: React.FC<{ voice: React.RefObject<NoteVoice | null>; onEnd: () => void }> = ({ voice, onEnd }) => {
   const [Recognition] = useState(() => recogniserClass());
-  const [local, setLocal] = useState(false);
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState('');
   const [message, setMessage] = useState('');
   const session = useRef<Dictation | null>(null);
 
-  // Asked before the tap, because the microphone must open inside it.
-  useEffect(() => {
-    let active = true;
-    if (Recognition) void understandsLocally(Recognition).then(yes => { if (active) setLocal(yes); });
-    return () => { active = false; };
-  }, [Recognition]);
   useEffect(() => {
     // The microphone never stays open on a page that nobody is looking at.
     const onHide = () => { if (document.hidden) session.current?.stop(); };
@@ -66,7 +59,7 @@ export const NoteDictation: React.FC<{ voice: React.RefObject<NoteVoice | null>;
         onEnd();
         if (problem === 'unavailable') showOwn(); else if (problem) setMessage(MESSAGES[problem]);
       },
-    }, { local });
+    });
   };
 
   return <>
@@ -77,7 +70,7 @@ export const NoteDictation: React.FC<{ voice: React.RefObject<NoteVoice | null>;
       <span className="note-dictation__dot" aria-hidden="true" />
       <p><span role="status" className={interim ? 'sr-only' : undefined}>Ti ascolto.</span> {interim
         ? <span className="note-dictation__words">{interim}</span>
-        : <span className="note-dictation__hint">{local ? 'La voce resta su questo dispositivo.' : 'La voce passa dal servizio del telefono o del browser, non da Myllo.'}</span>}</p>
+        : <span className="note-dictation__hint">La voce passa dal servizio del telefono o del browser, non da Myllo.</span>}</p>
     </div>}
     <p role="status" className="note-dictation__message">{message}</p>
   </>;

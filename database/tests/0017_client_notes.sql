@@ -5,7 +5,8 @@ INSERT INTO public.workspaces (id, name, auto_created, created_by) VALUES
 INSERT INTO public.workspace_members (workspace_id, user_id, role) VALUES
   ('ws_t017-A', 't017-A', 'owner'), ('ws_t017-B', 't017-B', 'owner'), ('ws_t017-A', 't017-M', 'member'), ('ws_t017-A', 't017-V', 'viewer') ON CONFLICT DO NOTHING;
 INSERT INTO public.clients (id, user_id, workspace_id, name) VALUES
-  ('t017-c1', 't017-A', 'ws_t017-A', 'Cliente A'), ('t017-c2', 't017-B', 'ws_t017-B', 'Cliente B');
+  ('t017-c1', 't017-A', 'ws_t017-A', 'Cliente A'), ('t017-c2', 't017-B', 'ws_t017-B', 'Cliente B'), ('t017-c3', 't017-A', 'ws_t017-A', 'Altro cliente');
+INSERT INTO public.quotes (id, user_id, workspace_id, client_id, quote_data) VALUES ('t017-q1', 't017-A', 'ws_t017-A', 't017-c1', '{}');
 
 SET ROLE authenticated;
 SET app.uid = 't017-A';
@@ -92,6 +93,36 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; ASSERT n = 1, 'il collaboratore modifica';
   DELETE FROM public.client_notes WHERE id = '00000000-0000-4000-8000-000000017002';
   GET DIAGNOSTICS n = ROW_COUNT; ASSERT n = 1, 'il collaboratore elimina';
+END $$;
+
+-- Una pagina anche per il cantiere e il preventivo, solo dello stesso cliente; la riga non cambia pagina.
+INSERT INTO public.work_sites (id, user_id, client_id, address) VALUES
+  ('00000000-0000-4000-8000-0000000170a1', 't017-M', 't017-c1', 'Via Prova 1'), ('00000000-0000-4000-8000-0000000170a2', 't017-M', 't017-c3', 'Via Prova 2');
+INSERT INTO public.client_notes (id, user_id, client_id, site_id, body) VALUES ('00000000-0000-4000-8000-000000017004', 't017-M', 't017-c1', '00000000-0000-4000-8000-0000000170a1', 'Terzo piano');
+INSERT INTO public.client_notes (id, user_id, client_id, quote_id, body) VALUES ('00000000-0000-4000-8000-000000017005', 't017-M', 't017-c1', 't017-q1', 'Chiede lo sconto');
+DO $$ BEGIN
+  BEGIN
+    INSERT INTO public.client_notes (id, user_id, client_id, site_id) VALUES (gen_random_uuid(), 't017-M', 't017-c1', '00000000-0000-4000-8000-0000000170a2');
+    ASSERT false, 'cantiere di un altro cliente';
+  EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO public.client_notes (id, user_id, client_id, quote_id) VALUES (gen_random_uuid(), 't017-M', 't017-c3', 't017-q1');
+    ASSERT false, 'preventivo di un altro cliente';
+  EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO public.client_notes (id, user_id, client_id, site_id, quote_id) VALUES (gen_random_uuid(), 't017-M', 't017-c1', '00000000-0000-4000-8000-0000000170a1', 't017-q1');
+    ASSERT false, 'due pagine insieme';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    UPDATE public.client_notes SET site_id = NULL WHERE id = '00000000-0000-4000-8000-000000017004';
+    ASSERT false, 'riga spostata di pagina';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+SET app.uid = 't017-A';
+DELETE FROM public.work_sites WHERE id = '00000000-0000-4000-8000-0000000170a1';
+DO $$ BEGIN
+  ASSERT NOT EXISTS (SELECT 1 FROM public.client_notes WHERE id = '00000000-0000-4000-8000-000000017004'), 'note del cantiere eliminato';
+  ASSERT EXISTS (SELECT 1 FROM public.client_notes WHERE id = '00000000-0000-4000-8000-000000017005'), 'le altre restano';
 END $$;
 RESET ROLE;
 

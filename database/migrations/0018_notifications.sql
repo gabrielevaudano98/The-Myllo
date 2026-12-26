@@ -127,9 +127,11 @@ BEGIN
 
   WITH items AS (
     SELECT n.workspace_id, n.assignee, n.user_id AS author, n.created_at, 'note:' || n.id AS item, n.due_on, n.due_time,
-           'task' AS kind, n.client_id, NULL::text AS quote_id, c.name AS client_name, left(n.body, 200) AS body
-      FROM public.client_notes n JOIN public.clients c ON c.id = n.client_id
-     WHERE n.done_at IS NULL AND n.due_on BETWEEN today - 1 AND today + 1 AND c.deleted_at IS NULL AND btrim(n.body) <> ''
+           'task' AS kind, n.client_id, n.quote_id, c.name AS client_name, left(n.body, 200) AS body
+      FROM public.client_notes n JOIN public.clients c ON c.id = n.client_id LEFT JOIN public.quotes q ON q.id = n.quote_id
+     WHERE n.done_at IS NULL AND n.due_on BETWEEN today - 1 AND today + 1 AND c.deleted_at IS NULL AND q.deleted_at IS NULL AND btrim(n.body) <> ''
+       -- «Note e attività» spente nelle Impostazioni: niente avvisi sulle attività.
+       AND NOT EXISTS (SELECT 1 FROM public.company_settings cs WHERE cs.workspace_id = n.workspace_id AND cs.settings ->> 'notes' = 'false')
     UNION ALL
     SELECT s.workspace_id, s.follow_up_assignee, q.user_id, '-infinity'::timestamptz, 'call:' || s.quote_id, s.follow_up_on, NULL::time,
            'call', q.client_id, s.quote_id, c.name, NULL

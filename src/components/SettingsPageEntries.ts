@@ -124,6 +124,10 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
         summary: settings.crm === false ? 'Nascosti in tutta l’app' : 'Visibili in tutta l’app',
         words: 'crm mini micro stato inviato accettato rifiutato attesa prossimo passo promemoria richiamare seguire esito semplice nascondi', parts: [],
       }),
+      page('note', {
+        summary: settings.notes === false ? 'Nascoste in tutta l’app' : 'Visibili in clienti, cantieri e preventivi',
+        words: 'appunti annotazioni promemoria attività cose da fare checklist todo compiti dettatura voce nascondi', parts: [],
+      }),
     ] },
     { label: 'Account e app', entries: [
       page('notifiche', {

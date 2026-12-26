@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { changeNote, cleanRuns, dueLabel, kindAfter, newNote, NOTE_MAX, noteTasks, placeLines, readLine, sameNote, taskGroups, toLink } from '../src/domain/clientNotes.ts';
+import { changeNote, cleanRuns, dueLabel, kindAfter, newNote, NOTE_MAX, noteTasks, placeLines, readLine, sameNote, taskGroups, toLink, isAbout, notePlace, reachableNotes } from '../src/domain/clientNotes.ts';
 import { NotesPage } from '../src/domain/notesPage.ts';
 
 const now = new Date('2026-12-26T09:00:00Z');
@@ -86,7 +86,7 @@ test('the tasks of a page: nearest deadline first, those without one after, done
 
 /** A device copy in memory, which tells the page about its changes like the hook does. */
 function device(notes = []) {
-  const page = new NotesPage('c1');
+  const page = new NotesPage({ clientId: 'c1' });
   const log = [];
   const store = {
     notes, fail: false,
@@ -162,7 +162,7 @@ test('the deadline in words, on Italian days', () => {
 test('migration 0017 is additive, destructive to undo, and the queue is registered at startup', () => {
   const up = readFileSync('database/migrations/0017_client_notes.sql', 'utf8');
   assert.match(up, /ENABLE ROW LEVEL SECURITY/);
-  assert.doesNotMatch(up, /ALTER TABLE public\.(quotes|clients)|UPDATE public\.|work_sites/);
+  assert.doesNotMatch(up, /ALTER TABLE public\.(quotes|clients|work_sites)|UPDATE public\./);
   assert.match(readFileSync('database/migrations/0017_client_notes.down.sql', 'utf8'), /^-- DISTRUTTIVO/);
   assert.match(readFileSync('src/Workspace.tsx', 'utf8'), /import '\.\/services\/outbox\/clientNoteOps';/);
 });
@@ -178,4 +178,24 @@ test('tasks stand under the day they are for, in Italy, and empty groups are lef
   assert.deepEqual(names([task('a', '2026-12-25'), task('b', '2026-12-26'), task('c', '2026-12-27'), task('d')]), ['late:a', 'today:b', 'next:c', 'open:d']);
   assert.deepEqual(names([task('b', '2026-12-26')], new Date('2026-12-26T23:30:00Z')), ['late:b'], 'already the 27th in Italy');
   assert.deepEqual(names([]), []);
+});
+
+test('a page is about a customer, a cantiere or a quote, and a line never changes page', () => {
+  const quote = { clientId: 'c1', quoteId: 'q1' };
+  const page = new NotesPage(quote);
+  const saved = [];
+  page.receive({ notes: [], save: note => { saved.push(note); }, remove: () => {} });
+  page.append({ kind: 'task', text: 'Sconto' });
+  page.change(page.view.lines[0].id, { done: true });
+  assert.deepEqual([page.view.lines[0].clientId, page.view.lines[0].quoteId, 'siteId' in page.view.lines[0]], ['c1', 'q1', false]);
+  assert.ok(isAbout(page.view.lines[0], quote));
+  assert.ok(!isAbout(page.view.lines[0], { clientId: 'c1' }));
+  return page.flush().then(() => assert.equal(saved.at(-1).quoteId, 'q1'));
+});
+test('tasks of a trashed customer or quote are left out, the others say where they are', () => {
+  const clients = [{ info: { id: 'c1' }, quotes: [{ id: 'q1', subject: 'Facciata' }] }];
+  const notes = [line('a', 1), line('b', 2, {}), ...[{ quoteId: 'q1' }, { quoteId: 'gone' }, { siteId: 's1' }].map((extra, index) => newNote({ kind: 'task', text: 'x' }, { id: `p${index}`, clientId: 'c1', position: 1, ...extra })), newNote({ kind: 'task', text: 'x' }, { id: 'z', clientId: 'c2', position: 1 })];
+  const kept = reachableNotes(notes, clients);
+  assert.deepEqual(kept.map(note => note.id), ['a', 'b', 'p0', 'p2']);
+  assert.deepEqual(kept.map(note => notePlace(note, clients[0].quotes)), [null, null, 'Facciata', 'Cantiere']);
 });

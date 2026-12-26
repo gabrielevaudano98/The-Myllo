@@ -16,10 +16,11 @@ import { BackLink } from '../components/BackLink';
 import { CantiereList } from '../components/CantiereList';
 import { ClientNotes } from '../components/ClientNotes';
 import { NoteTasks } from '../components/notes/NoteTasks';
-import { useClientNotes, type ClientNotesSource } from '../hooks/useClientNotes';
+import { useNotes, useNotesAbout, type ClientNotesSource } from '../hooks/useClientNotes';
 import { useNotesPage } from '../hooks/useNotesPage';
 import { useTeam, type TeamMember } from '../hooks/useTeam';
 import { useWorkSites } from '../hooks/useWorkSites';
+import { notePlace, reachableNotes } from '../domain/clientNotes';
 import { quotesOfSite } from '../domain/workSites';
 import { mapsPlatform, mapsUrl } from '../domain/workSite';
 import { useCommercialActions, type CommercialOverrides } from '../hooks/useCommercialActions';
@@ -39,6 +40,8 @@ interface ClientDetailsProps extends CommercialOverrides {
   onDuplicateQuote?: (quote: Quote) => void;
   /** A cantiere of this client, or the list where one is added. Absent: no «Cantieri» section. */
   onOpenSites?: (site?: Cantiere) => void;
+  /** A cantiere by id, for a task written there. */
+  onOpenSite?: (siteId: string) => void;
   /** Notes given by a preview; absent = the ones of the account. */
   notes?: ClientNotesSource;
   /** People given by a preview; absent = the ones of the impresa. */
@@ -57,14 +60,15 @@ const Strokes = () => <span className="client-hero__art" aria-hidden="true">
 </span>;
 
 /** Client sheet (#38): who and how to reach them, the one next step, the quotes, then the registry data. */
-export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDeleteClient, onDuplicateQuote, onOpenSites, notes, team: givenTeam, commercial, onFollowUp, onOutcome }) => {
+export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDeleteClient, onDuplicateQuote, onOpenSites, onOpenSite, notes, team: givenTeam, commercial, onFollowUp, onOutcome }) => {
   const [creating, setCreating] = useState(false);
   const [outcomeFor, setOutcomeFor] = useState<CommercialTarget | null>(null);
   const [remindFor, setRemindFor] = useState<CommercialTarget | null>(null);
   const { data, statuses, remind, mark, canRemind, canAssign } = useCommercialActions({ commercial, onFollowUp, onOutcome });
-  const ownNotes = useClientNotes(client?.info.id ?? '', !notes);
-  const source = notes ?? ownNotes;
-  const page = useNotesPage(client?.info.id ?? '', source);
+  const allNotes = useNotes(notes);
+  const subject = { clientId: client?.info.id ?? '' };
+  const source = useNotesAbout(allNotes, subject);
+  const page = useNotesPage(subject, source);
   const ownTeam = useTeam(!givenTeam && (source.available || canAssign));
   const team = givenTeam ?? ownTeam;
   const nameOf = useCallback((userId: string) => team.find(member => member.userId === userId)?.name ?? 'Un collaboratore', [team]);
@@ -118,7 +122,11 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
   };
 
   // Beside the page where there is room, otherwise before the quotes: never at the bottom.
-  const tasks = <NoteTasks key={info.id} page={page} source={source} team={team} nameOf={nameOf} />;
+  const tasks = <NoteTasks key={info.id} page={page} source={source} team={team} nameOf={nameOf} elsewhere={{
+    tasks: reachableNotes(allNotes.notes, [client]).filter(note => (note.quoteId || note.siteId) && note.kind === 'task'),
+    placeOf: note => notePlace(note, client.quotes) ?? '',
+    onOpen: note => { if (note.quoteId) onOpenQuote(note.quoteId); else if (note.siteId) onOpenSite?.(note.siteId); },
+  }} />;
 
   return (
     <div className="archive client-sheet">

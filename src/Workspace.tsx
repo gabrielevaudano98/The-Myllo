@@ -10,6 +10,7 @@ import './services/outbox/workSiteOps';
 import './services/outbox/clientNoteOps';
 import { customerMatches } from './domain/customer';
 import { CrmContext } from './contexts/CrmContext';
+import { NotesContext } from './contexts/NotesContext';
 import { useSession } from './contexts/SessionContext';
 import { deleteClientConfirmation, deleteQuoteConfirmation } from './domain/deleteConfirmation';
 import { matchKey, quoteKey, quoteLabel } from './domain/quote';
@@ -18,7 +19,7 @@ import { inlineClientInfo } from './domain/quoteArchive';
 import type { NewQuoteTarget } from './components/NewQuoteDialog';
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, type Cantiere, type QuoteTemplate } from '../types';
+import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, type Cantiere, type ClientNote, type QuoteTemplate } from '../types';
 import AppLayout from './components/AppLayout';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { InlineStatus, Skeleton, Button } from '../components/ui';
@@ -254,6 +255,8 @@ const Workspace: React.FC = () => {
 
   const openClient = (clientId: string) => navigate({ name: 'client', clientId });
   const openQuote = (quoteId: string) => navigate({ name: 'quote', quoteId });
+  /** The page where a task was written. */
+  const openTask = ({ clientId, siteId, quoteId }: ClientNote) => quoteId ? openQuote(quoteId) : siteId ? navigate({ name: 'site', clientId, siteId }) : openClient(clientId);
   const openNewQuote = (clientId: string | null = null) => setNewQuote({ open: true, clientId });
 
   const handleCreateClient = async (info: ClientInfo) => {
@@ -409,7 +412,7 @@ const Workspace: React.FC = () => {
           onOpenQuote={openQuote} onOpenClient={openClient}
           onOpenProfile={() => navigate({ name: 'settings', page: 'azienda' })}
           onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })}
-          onOpenStats={() => navigate({ name: 'stats' })} onOpenTasks={() => navigate({ name: 'tasks' })} />;
+          onOpenStats={() => navigate({ name: 'stats' })} onOpenTasks={() => navigate({ name: 'tasks' })} onOpenTask={openTask} />;
       case 'clients':
       case 'quotes':
         return <Dashboard documents={route.name === 'quotes'}
@@ -458,6 +461,7 @@ const Workspace: React.FC = () => {
           onDeleteClient={() => requestDeleteClient(selectedClient.info.id)}
           onDuplicateQuote={selectedClient ? quote => handleDuplicateQuote(selectedClient.info.id, quote) : undefined}
           onOpenSites={site => navigate(site ? { name: 'site', clientId: site.clientId, siteId: site.id } : { name: 'client-sites', clientId: selectedClient.info.id })}
+          onOpenSite={siteId => navigate({ name: 'site', clientId: selectedClient.info.id, siteId })}
         />;
       case 'client-sites':
       case 'site':
@@ -470,7 +474,7 @@ const Workspace: React.FC = () => {
       case 'stats':
         return <AndamentoScreen clients={clients} backLabel={rootBackLabel ?? backLabel} onBack={() => back({ force: true, fallback: { name: 'home' } })} onOpenQuote={openQuote} />;
       case 'tasks':
-        return <TasksScreen clients={clients} backLabel={rootBackLabel ?? backLabel} onBack={() => back({ force: true, fallback: { name: 'home' } })} onOpenClient={openClient} />;
+        return <TasksScreen clients={clients} backLabel={rootBackLabel ?? backLabel} onBack={() => back({ force: true, fallback: { name: 'home' } })} onOpenTask={openTask} />;
       case 'quote-photos':
       case 'quote':
       case 'room':
@@ -542,7 +546,7 @@ const Workspace: React.FC = () => {
   })();
 
   return (
-    <CrmContext.Provider value={companySettings.crm !== false}>
+    <CrmContext.Provider value={companySettings.crm !== false}><NotesContext.Provider value={companySettings.notes !== false}>
     <AppLayout section={router.section} onNavigate={goSection}>
       <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main" data-route={route.name}>
         <FeatureErrorBoundary key={route.name === 'room' ? 'quote' : route.name} feature={featureLabel(route.name)}
@@ -592,7 +596,7 @@ const Workspace: React.FC = () => {
         onCancel={() => router.pending?.cancel()}
       />
     </AppLayout>
-    </CrmContext.Provider>
+    </NotesContext.Provider></CrmContext.Provider>
   );
 };
 

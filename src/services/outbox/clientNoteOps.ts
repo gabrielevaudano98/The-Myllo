@@ -6,6 +6,7 @@ import { activeWorkspaceId, rowScope } from '../workspace';
 import { getPreference, setPreference } from '../preferences';
 import { isCatalogUnavailable } from '../remote/catalog';
 import { clientNotesApi } from '../remote/clientNotes';
+import { SITE_KIND } from './workSiteOps';
 import type { ClientNote } from '../../../types';
 
 export const NOTE_KIND = 'clientNote';
@@ -21,13 +22,14 @@ const hasId = (value: unknown): value is string => typeof value === 'string' && 
 const upsert: OutboxOperation<UpsertPayload, void> = {
   type: UPSERT_CLIENT_NOTE,
   keys: payload => hasId(payload?.record?.id) && hasId(payload.record.clientId) && hasId(payload.workspaceId)
-    // After the customer itself, which may still be waiting in the queue.
-    ? [entityKey(NOTE_KIND, payload.record.id), `client:${payload.record.clientId}`] : null,
+    // After what the note is about, which may still be waiting in the queue.
+    ? [entityKey(NOTE_KIND, payload.record.id), `client:${payload.record.clientId}`,
+      ...(payload.record.siteId ? [entityKey(SITE_KIND, payload.record.siteId)] : []), ...(payload.record.quoteId ? [`quote:${payload.record.quoteId}`] : [])] : null,
   run: (payload, context) => clientNotesApi.save(payload.record, { userId: context.userId, workspaceId: payload.workspaceId, isNew: payload.isNew === true }),
   ackStores: ['entities'],
   onAcknowledged: (tx, payload) => markEntitySyncedInTx(tx, NOTE_KIND, payload.record.id, payload.record.updatedAt),
   record: payload => ({ kind: NOTE_KIND, id: payload.record.id }),
-  label: payload => payload.record.text.trim() ? `Nota: ${shortNote(payload.record)}` : 'Note del cliente',
+  label: payload => payload.record.text.trim() ? `Nota: ${shortNote(payload.record)}` : 'Note',
 };
 const removal: OutboxOperation<IdPayload, void> = {
   type: DELETE_CLIENT_NOTE,

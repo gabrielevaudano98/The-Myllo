@@ -77,7 +77,7 @@ export function createExportApi(client: ExportClient, pageSize = 500) {
       const catalog = shared ? await optional(readAll('catalog_items', 'id, name, category, unit, price_cents, cost_cents, notes, active, used_count, last_used_at, created_at, updated_at', scope)) : [];
       const templates = shared ? await optional(readAll('quote_templates', 'id, name, quote_type, payload, created_at, updated_at', scope)) : [];
       const workSites = shared ? await optional(readAll('work_sites', 'id, client_id, name, address, zip, city, province, notes, status, created_at, updated_at', scope)) : [];
-      const clientNotes = shared ? await optional(readAll('client_notes', 'id, client_id, kind, body, runs, sort_order, due_on, due_time, assignee, done_at, created_at, updated_at', scope)) : [];
+      const clientNotes = shared ? await optional(readAll('client_notes', 'id, client_id, site_id, quote_id, kind, body, runs, sort_order, due_on, due_time, assignee, done_at, created_at, updated_at', scope)) : [];
       const status = new Map(statuses.map(row => [row.id, text(row.status)]));
       return withoutSecrets({
         app: 'Myllo',

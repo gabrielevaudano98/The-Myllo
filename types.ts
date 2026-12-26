@@ -236,6 +236,8 @@ export interface CompanySettings {
   replyTo?: string;
   /** «Stati e richiami»: false hides next steps, reminders and quote states in the whole app. Absent = shown. */
   crm?: boolean;
+  /** «Note e attività»: false hides the notes and their tasks in the whole app. Absent = shown. */
+  notes?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -423,7 +425,7 @@ export interface WorkSite {
   siteId?: string;
 }
 
-/** Note of the painter about a customer (table client_notes): never on a quote, never seen by the customer. */
+/** Note of the painter about a customer, one of the cantieri or one of the quotes (table client_notes): never on the document, never seen by the customer. */
 export type ClientNoteKind = 'text' | 'heading' | 'subheading' | 'bullet' | 'number' | 'task' | 'callout';
 export type NoteMark = 'bold' | 'italic' | 'underline' | 'strike' | 'highlight';
 /** A stretch of a line written in the same way. */
@@ -431,6 +433,10 @@ export interface NoteRun { text: string; marks?: NoteMark[]; link?: string }
 export interface ClientNote {
   id: string;
   clientId: string;
+  /** Page of a cantiere of that customer; absent with `quoteId` too = the page of the customer. */
+  siteId?: string;
+  /** Page of a quote of that customer: never on the quote itself. */
+  quoteId?: string;
   kind: ClientNoteKind;
   /** One line of the page, empty for a blank one. */
   text: string;

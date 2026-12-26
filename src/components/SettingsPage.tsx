@@ -57,6 +57,7 @@ const INTRO: Record<SettingsPageId, string> = {
   pdf: 'Cosa compare in fondo a ogni preventivo. È tutto facoltativo.',
   email: 'Le email partono da Myllo a nome della tua impresa. Qui scegli dove arrivano le risposte dei clienti.',
   richiami: 'Myllo può tenere il filo dei preventivi: a che punto sono e chi richiamare. Se non ti serve, nascondilo.',
+  note: 'Appunti e cose da fare, dove servono. Se non ti servono, nascondili.',
   notifiche: 'Un avviso sul telefono o sul computer quando hai qualcosa da fare.',
   account: 'Chi sei su Myllo, come accedi e da quali dispositivi.',
   app: 'Queste scelte valgono solo su questo dispositivo.',
@@ -145,9 +146,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
     if (shownPage.current === page) setPhase(next); // left meanwhile: nothing to report on another topic
   }
   /** One choice, saved as it is made. */
-  async function toggleCrm(crm: boolean) {
+  async function toggle(key: 'crm' | 'notes', on: boolean) {
     setPhase({ kind: 'saving' });
-    const outcome = await onSaveSettings({ type: 'edit-fields', edits: { crm } }).catch(() => null);
+    const outcome = await onSaveSettings({ type: 'edit-fields', edits: { [key]: on } }).catch(() => null);
     setPhase(outcome?.kind === 'saved' ? { kind: 'idle' } : { kind: 'failed', message: outcome?.kind === 'failed' ? outcome.message : 'Salvataggio non riuscito. Riprova.' });
   }
   function discard(section: SettingsSection) {
@@ -202,6 +203,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
     </Card>
   );
 
+  /** A part of the app shown or hidden for the whole impresa. */
+  const visibility = (key: 'crm' | 'notes', label: string, onTitle: string, offTitle: string, onText: string, offText: string) => {
+    const shown = settings[key] !== false;
+    return <Card title={shown ? onTitle : offTitle} description={shown ? onText : offText}>
+      <fieldset disabled={busy || readOnly} style={{ display: 'contents' }}>
+        <SegmentedControl label={label} hideLabel value={shown ? 'on' : 'off'} onChange={value => { if (!readOnly && !busy && (value === 'on') !== shown) void toggle(key, value === 'on'); }} options={[
+          { value: 'on', label: 'Mostra', icon: <Eye size={18}/> },
+          { value: 'off', label: 'Nascondi', icon: <EyeOff size={18}/> },
+        ]}/>
+      </fieldset>
+      {phase.kind === 'failed' && <InlineStatus tone="danger">{phase.message}</InlineStatus>}
+    </Card>;
+  };
   const body = () => {
     switch (page) {
       case 'azienda':
@@ -217,20 +231,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
           placeholder={values.email || 'nome@impresa.it'} value={values.replyTo || ''} error={visibleError('email')('replyTo')}
           hint={values.email ? `Se lasci vuoto, arrivano a ${values.email}.` : 'Se lasci vuoto, arrivano all’email dei dati aziendali.'}
           onBlur={() => touch('replyTo')} onChange={event => change('replyTo', event.target.value)} />);
-      case 'richiami': {
-        const shown = settings.crm !== false;
-        return <Card title={shown ? 'Stati e richiami sono visibili' : 'Stati e richiami sono nascosti'}
-          description={shown ? 'Vedi «Inviato», «Accettato», il prossimo passo di ogni cliente e i promemoria per richiamare.'
-            : 'Vedi solo clienti, preventivi, importi e note. Niente è andato perso: se li mostri di nuovo ritrovi tutto aggiornato.'}>
-          <fieldset disabled={busy || readOnly} style={{ display: 'contents' }}>
-            <SegmentedControl label="Stati e richiami" hideLabel value={shown ? 'on' : 'off'} onChange={value => { if (!readOnly && !busy && (value === 'on') !== shown) void toggleCrm(value === 'on'); }} options={[
-              { value: 'on', label: 'Mostra', icon: <Eye size={18}/> },
-              { value: 'off', label: 'Nascondi', icon: <EyeOff size={18}/> },
-            ]}/>
-          </fieldset>
-          {phase.kind === 'failed' && <InlineStatus tone="danger">{phase.message}</InlineStatus>}
-        </Card>;
-      }
+      case 'richiami':
+        return visibility('crm', 'Stati e richiami', 'Stati e richiami sono visibili', 'Stati e richiami sono nascosti',
+          'Vedi «Inviato», «Accettato», il prossimo passo di ogni cliente e i promemoria per richiamare.',
+          'Vedi solo clienti, preventivi, importi e note. Niente è andato perso: se li mostri di nuovo ritrovi tutto aggiornato.');
+      case 'note':
+        return visibility('notes', 'Note e attività', 'Note e attività sono visibili', 'Note e attività sono nascoste',
+          'Trovi una pagina di note in ogni cliente, cantiere e preventivo, e tutte le attività insieme dalla Home. Il cliente non le vede mai.',
+          'Le note restano salvate e tornano come prima quando le mostri di nuovo. Finché sono nascoste non ricevi avvisi sulle attività.');
       case 'collaboratori':
         return <CollaboratorsSection {...collaborators} />;
       case 'notifiche':
@@ -270,7 +278,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
             <h1 ref={title}>{SETTINGS_PAGE_TITLES[page]}</h1>
             <p className="settings-intro">{INTRO[page]}</p>
           </div>
-          {readOnly && (FORM_OF[page] || page === 'richiami') && <InlineStatus tone="info">Puoi leggere questi dati. Li cambia solo il Titolare dell’impresa.</InlineStatus>}
+          {readOnly && (FORM_OF[page] || page === 'richiami' || page === 'note') && <InlineStatus tone="info">Puoi leggere questi dati. Li cambia solo il Titolare dell’impresa.</InlineStatus>}
           {body()}
         </div>
       </div>

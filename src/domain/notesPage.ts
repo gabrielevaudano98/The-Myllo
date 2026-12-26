@@ -1,7 +1,7 @@
 // One page of notes while it is on screen: what is written here, what is already stored, and what is still to
 // be saved. The editor and the list of tasks both read and change it. No React, no network of its own.
 import type { ClientNote } from '../../types.ts';
-import { changeNote, newNote, placeLines, sameNote, sortNotes, type NoteChange, type NoteLine } from './clientNotes.ts';
+import { changeNote, newNote, placeLines, sameNote, sortNotes, type NoteChange, type NoteLine, type NoteSubject } from './clientNotes.ts';
 
 export interface NotesStore {
   notes: readonly ClientNote[];
@@ -21,7 +21,7 @@ export class NotesPage {
   view: NotesView = { lines: [], saving: 'idle' };
   /** Set by the editor while it is on screen. */
   focusLine: ((id: string) => void) | null = null;
-  private readonly clientId: string;
+  private readonly subject: NoteSubject;
   private readonly onError: (error: unknown) => void;
   private store: NotesStore | null = null;
   /** What the device copy holds, line by line. */
@@ -32,8 +32,8 @@ export class NotesPage {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private work: Promise<void> = Promise.resolve();
 
-  constructor(clientId: string, onError: (error: unknown) => void = () => {}) {
-    this.clientId = clientId;
+  constructor(subject: NoteSubject, onError: (error: unknown) => void = () => {}) {
+    this.subject = subject;
     this.onError = onError;
   }
 
@@ -75,7 +75,7 @@ export class NotesPage {
     const places = placeLines(lines.map(line => (known.get(line.id) ?? this.stored.get(line.id))?.position));
     this.put(lines.map((line, index) => {
       const before = known.get(line.id) ?? this.stored.get(line.id);
-      if (!before) return newNote(line, { clientId: this.clientId, id: line.id, position: places[index] });
+      if (!before) return newNote(line, { ...this.subject, id: line.id, position: places[index] });
       const next = changeNote(before, { runs: undefined, dueOn: null, dueTime: null, assignee: null, doneAt: null, ...line, position: places[index] });
       return sameNote(next, before) ? before : next;
     }));
@@ -93,7 +93,7 @@ export class NotesPage {
       this.put([...lines.slice(0, -1), changeNote(last, line)], true);
       return last.id;
     }
-    const added = newNote(line, { clientId: this.clientId, position: (last?.position ?? 0) + 1024 });
+    const added = newNote(line, { ...this.subject, position: (last?.position ?? 0) + 1024 });
     this.put([...lines, added], true);
     return added.id;
   }

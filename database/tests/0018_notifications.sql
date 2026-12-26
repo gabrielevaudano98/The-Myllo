@@ -122,6 +122,12 @@ DECLARE r jsonb;
 BEGIN
   r := public.myllo_notifications_claim(30, '2026-06-17T08:15:00Z');
   ASSERT jsonb_path_query_array(r, '$[*] ? (@.user starts with "t018-").items[*].item') = '["note:00000000-0000-4000-8000-000000018008"]', 'scritta oggi: ' || r::text;
+  -- «Note e attività» spente: nessun avviso sulle attività.
+  DELETE FROM public.notification_log WHERE user_id = 't018-M';
+  UPDATE public.company_settings SET settings = '{"crm": false, "notes": false}' WHERE user_id = 't018-A';
+  r := public.myllo_notifications_claim(30, '2026-06-17T08:15:00Z');
+  ASSERT NOT jsonb_path_exists(r, '$[*] ? (@.user starts with "t018-")'), 'note spente: ' || r::text;
+  UPDATE public.company_settings SET settings = '{"crm": false}' WHERE user_id = 't018-A';
   -- Un dispositivo che non esiste più esce; chi lascia l'impresa non riceve più nulla.
   PERFORM public.myllo_notifications_done((SELECT jsonb_agg(id) FROM public.push_devices WHERE user_id = 't018-M'));
   ASSERT NOT EXISTS (SELECT 1 FROM public.push_devices WHERE user_id = 't018-M'), 'dispositivo scaduto';

@@ -13,10 +13,10 @@ export const HomeTasks: React.FC<{
   canWrite: boolean;
   clientName: (clientId: string) => string | undefined;
   onDone: (task: ClientNote) => void;
-  onOpenClient: (clientId: string) => void;
+  onOpenTask: (task: ClientNote) => void;
   onOpenAll: () => void;
   now: Date;
-}> = ({ due, total, canWrite, clientName, onDone, onOpenClient, onOpenAll, now }) => {
+}> = ({ due, total, canWrite, clientName, onDone, onOpenTask, onOpenAll, now }) => {
   if (!total) return null;
   return <section className="home-tasks" aria-labelledby="home-tasks-title">
     <div className="home-section-head">
@@ -24,7 +24,7 @@ export const HomeTasks: React.FC<{
       <Button variant="ghost" onClick={onOpenAll} iconEnd={<ChevronRight size={18} aria-hidden="true" />}>{total === 1 ? 'Vedi quella aperta' : `Vedi tutte (${total})`}</Button>
     </div>
     {due.length > 0 ? <ul className="note-tasks__list">{due.map(task => <TaskRow key={task.id} task={task} clientName={clientName(task.clientId)} canWrite={canWrite} now={now}
-      onDone={() => onDone(task)} onOpen={() => onOpenClient(task.clientId)} />)}</ul>
+      onDone={() => onDone(task)} onOpen={() => onOpenTask(task)} />)}</ul>
       : <p className="home-muted">Nessuna scade oggi.</p>}
   </section>;
 };

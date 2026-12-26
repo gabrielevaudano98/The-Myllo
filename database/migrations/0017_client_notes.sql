@@ -1,7 +1,7 @@
--- 0017: note sul cliente. Una pagina libera per cliente, fatta di righe (testo, titoli, elenchi, attività con
+-- 0017: note. Una pagina libera per ogni cliente, cantiere e preventivo, fatta di righe (testo, titoli, elenchi, attività con
 -- scadenza e persona facoltative): mai nel preventivo, nel PDF o nella pagina del cliente.
 -- Requires 0003 (myllo_bump_revision), 0004 (workspaces, myllo_my_workspaces, myllo_workspace_guard),
--- 0007 (myllo_touch_updated_at). Additiva e idempotente: nessun dato esistente cambia.
+-- 0007 (myllo_touch_updated_at), 0016 (work_sites). Additiva e idempotente: nessun dato esistente cambia.
 --
 -- Permessi: tutti i membri leggono; Titolare e Collaboratore scrivono, segnano come fatte ed eliminano.
 BEGIN;
@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS public.client_notes (
   workspace_id text NOT NULL REFERENCES public.workspaces (id) ON DELETE CASCADE,
   user_id text NOT NULL, -- autore
   client_id text NOT NULL REFERENCES public.clients (id) ON DELETE CASCADE,
+  -- Di cosa parla la pagina: un cantiere o un preventivo di quel cliente; nessuno dei due = il cliente.
+  site_id uuid REFERENCES public.work_sites (id) ON DELETE CASCADE,
+  quote_id text REFERENCES public.quotes (id) ON DELETE CASCADE,
   kind text NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'heading', 'subheading', 'bullet', 'number', 'task', 'callout')),
   body text NOT NULL DEFAULT '' CHECK (char_length(body) <= 2000), -- vuoto = riga bianca
   -- Lo stesso testo con grassetto, collegamenti ecc.; NULL = senza formattazione.
@@ -22,23 +25,32 @@ CREATE TABLE IF NOT EXISTS public.client_notes (
   done_at timestamptz CHECK (done_at IS NULL OR kind = 'task'), -- NULL = da fare
   revision bigint NOT NULL DEFAULT 1,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (site_id IS NULL OR quote_id IS NULL)
 );
 CREATE INDEX IF NOT EXISTS client_notes_client_idx ON public.client_notes (workspace_id, client_id);
 -- Attività da ricordare: quelle con una scadenza e ancora da fare.
 CREATE INDEX IF NOT EXISTS client_notes_due_idx ON public.client_notes (due_on) WHERE due_on IS NOT NULL AND done_at IS NULL;
 CREATE INDEX IF NOT EXISTS client_notes_client_fk_idx ON public.client_notes (client_id);
+CREATE INDEX IF NOT EXISTS client_notes_site_idx ON public.client_notes (site_id) WHERE site_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS client_notes_quote_idx ON public.client_notes (quote_id) WHERE quote_id IS NOT NULL;
 
 -- La nota sta nell'impresa del suo cliente (scritto dal server, mai dal chiamante).
 CREATE OR REPLACE FUNCTION public.myllo_client_notes_parent() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public AS $$
 DECLARE parent_workspace text;
 BEGIN
-  IF TG_OP = 'UPDATE' AND NEW.client_id IS DISTINCT FROM OLD.client_id THEN
-    RAISE EXCEPTION 'myllo: client_id is immutable' USING ERRCODE = '42501';
+  IF TG_OP = 'UPDATE' AND (NEW.client_id, NEW.site_id, NEW.quote_id) IS DISTINCT FROM (OLD.client_id, OLD.site_id, OLD.quote_id) THEN
+    RAISE EXCEPTION 'myllo: a note stays on its page' USING ERRCODE = '42501';
   END IF;
   SELECT c.workspace_id INTO parent_workspace FROM public.clients c WHERE c.id = NEW.client_id;
   IF NOT FOUND OR (NEW.workspace_id IS NOT NULL AND NEW.workspace_id <> parent_workspace) THEN
+    RAISE EXCEPTION 'myllo_parent_not_found' USING ERRCODE = '23503';
+  END IF;
+  -- Cantiere e preventivo sono di quel cliente.
+  IF TG_OP = 'INSERT' AND (
+    (NEW.site_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.work_sites s WHERE s.id = NEW.site_id AND s.client_id = NEW.client_id))
+    OR (NEW.quote_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.quotes q WHERE q.id = NEW.quote_id AND q.client_id = NEW.client_id))) THEN
     RAISE EXCEPTION 'myllo_parent_not_found' USING ERRCODE = '23503';
   END IF;
   NEW.workspace_id := parent_workspace;

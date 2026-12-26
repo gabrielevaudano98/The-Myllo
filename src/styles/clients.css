@@ -198,7 +198,7 @@ html.dark .client-hero { outline: 1px solid var(--color-line); outline-offset: -
 
 /* ---------- Sheet: notes ---------- */
 /* html and body both set overflow-x: hidden, which disables position: sticky inside them (see settings.css). */
-html body:has(.client-sheet) { overflow: clip visible; }
+html body:has(.client-sheet), html body:has(.client-notes) { overflow: clip visible; }
 .client-notes__head, .note-tasks__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
 .client-notes__saved, .note-tasks__count { font-size: var(--text-small); color: var(--color-ink-muted); }
 .client-notes__saved { margin-inline-start: auto; }
@@ -212,6 +212,15 @@ html body:has(.client-sheet) { overflow: clip visible; }
 .note-dictation__message { flex-basis: 100%; margin: 0; font-size: var(--text-small); }
 .note-dictation__message:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .note-dictation__dot { animation: none; } }
+.client-notes--embedded { --pad: var(--space-4); padding-inline: var(--pad); margin-inline: calc(var(--pad) * -1); }
+.quote-notes { position: relative; flex: none; white-space: nowrap; }
+.quote-notes__count { min-inline-size: 1.5rem; padding-inline: var(--space-2); border-radius: var(--radius-pill); background: var(--color-selected); font-size: var(--text-small); font-variant-numeric: tabular-nums; text-align: center; }
+/* Beside the state there is room for the sign alone: the name stays for who listens. */
+@media (max-width: 599px) {
+  .quote-notes { inline-size: var(--size-target); padding-inline: 0; }
+  .quote-notes__count { position: absolute; inset-block-start: 0; inset-inline-end: 0; min-inline-size: 1.25rem; padding-inline: var(--space-1); line-height: 1.25rem; }
+  .quote-notes__label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .client-notes__status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-small); }
 
 /* The bar stays in sight while the page scrolls under it. */
@@ -252,7 +261,7 @@ html body:has(.client-sheet) { overflow: clip visible; }
 .note-line[data-kind="number"] .note-line__body::before { content: counter(note) "."; inset-inline-start: 0; inline-size: 1.25rem; text-align: end; font-variant-numeric: tabular-nums; }
 .note-line[data-kind="callout"] .note-line__body { margin-block: var(--space-1); padding: var(--space-2) var(--space-4); border-inline-start: 4px solid var(--color-accent-fill); border-radius: var(--radius-sm); background: var(--color-warning-surface); }
 /* The caret says where one is writing: a frame around the whole page would only shout. */
-.client-sheet .note-editor .note-page:focus-visible { outline: none; }
+.client-notes .note-editor .note-page:focus-visible { outline: none; }
 .note-line[data-kind="task"] { --line-pad: 9px; }
 .note-line__check { flex: none; display: grid; place-items: center; inline-size: var(--size-target); block-size: var(--size-target); margin-inline-start: calc(var(--space-3) * -1); cursor: pointer; }
 .note-line [hidden] { display: none; }
