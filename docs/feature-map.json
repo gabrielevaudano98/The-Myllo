@@ -20,7 +20,7 @@
     },
     "settings": {
       "owner": "Terra (UX) + Sol",
-      "files": ["^src/components/(SettingsNav|SettingsPage|StoragePanel|NotificationsPanel)", "^src/pages/SettingsScreen\\.tsx$", "^src/domain/(settings|company|storageUsage)", "^src/services/(preferences|pushDevice)\\.ts$", "^src/domain/notifications\\.ts$", "^src/components/YourDataSection\\.tsx$", "^src/services/exportWorkspace\\.ts$", "^src/components/DataAgreement\\.tsx$", "^src/services/remote/agreements\\.ts$"]
+      "files": ["^src/components/(SettingsNav|SettingsPage|StoragePanel|NotificationsPanel)", "^src/pages/SettingsScreen\\.tsx$", "^src/domain/(settings|company|storageUsage)", "^src/services/(preferences|pushDevice|pushOwner)\\.ts$", "^src/domain/notifications\\.ts$", "^src/components/YourDataSection\\.tsx$", "^src/services/exportWorkspace\\.ts$", "^src/components/DataAgreement\\.tsx$", "^src/services/remote/agreements\\.ts$"]
     },
     "shared": {
       "owner": "Astra (integrazione)",

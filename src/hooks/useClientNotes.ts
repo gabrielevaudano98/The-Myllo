@@ -29,9 +29,10 @@ function useAllNotes(enabled = true): ClientNotesSource {
     let active = true;
     let answered = false;
     void loadLocalClientNotes(userId).then(loaded => { if (active && !answered) setData(loaded); }).catch(() => {});
-    const refresh = () => loadClientNotes(userId).then(loaded => { answered = true; if (active) setData(loaded); })
-      .catch(error => { logger.warn('notes.load_failed', { error: (error as Error)?.name }); });
-    void refresh();
+    // Offline the device copy is all there is: the «online» event asks the server later.
+    const refresh = () => { if (navigator.onLine) void loadClientNotes(userId).then(loaded => { answered = true; if (active) setData(loaded); })
+      .catch(error => { logger.warn('notes.load_failed', { error: (error as Error)?.name }); }); };
+    refresh();
     window.addEventListener('online', refresh);
     return () => { active = false; window.removeEventListener('online', refresh); };
   }, [enabled, userId]);

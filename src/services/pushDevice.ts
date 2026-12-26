@@ -1,6 +1,7 @@
 // Notifications on this device: permission, subscription of the browser and its copy on the server (migration 0018).
 // The choice belongs to the person and to the device, so it is kept here and never in the settings of the impresa.
 import { dataApi } from '../integrations/neon/client';
+import { PUSH_OWNER_KEY as OWNER_KEY } from './pushOwner';
 import { isIos, isNativeShell, isStandalone } from './pwa';
 
 export type PushState =
@@ -16,7 +17,6 @@ export type PushState =
   | 'off'
   | 'on';
 
-const OWNER_KEY = 'myllo.push.user';
 const publicKey = () => import.meta.env.VITE_PUSH_PUBLIC_KEY || '';
 
 const owner = (): string | null => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
