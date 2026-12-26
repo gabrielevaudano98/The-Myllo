@@ -11,55 +11,72 @@
 .spaced { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
 .spaced > * { min-width: 0; }
 
-/* Situations on the left, «Cerca» and «Filtra» on the right; the open field takes the place of its button. */
-.clients__bar { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-block-start: var(--space-6); }
-.clients__tools { flex: none; display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-inline-start: auto; }
+/* One panel: situations on the left, «Cerca», «Filtra» and the order on the right, the filters below when open.
+   Inside it nothing has a border of its own; the open field takes the place of its button. */
+.clients__panel { margin-block-start: var(--space-6); border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); }
+.clients__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2); }
+.clients__tools { position: relative; flex: none; display: flex; align-items: center; gap: var(--space-1); min-width: 0; margin-inline-start: auto; }
+.clients__bar > .archive__chips + .clients__tools { padding-inline-start: var(--space-3); }
+/* The same faint line that divides the columns of the list. */
+.clients__bar > .archive__chips + .clients__tools::before, .clients__tools > .arch-select::before { content: ""; position: absolute; inset-inline-start: 0; inset-block-start: calc(50% - 14px); block-size: 28px; border-inline-start: 1px solid var(--color-line); pointer-events: none; }
 .clients__tools:first-child { flex: 1; margin: 0; }
 .clients__tools:first-child > .arch-search { flex: 1; }
-.clients__tools > .arch-search { inline-size: 19rem; animation: clients-search var(--duration-base) var(--ease-out); }
-.clients__tools > .arch-search > .ui-input { min-height: var(--size-target); }
-.clients__tool[aria-expanded="true"], .clients__tool[data-active] { border-color: var(--color-primary); background: var(--color-selected); }
+.clients__tools > .arch-search { inline-size: 15rem; animation: clients-search var(--duration-base) var(--ease-out); }
+.clients__tools > .arch-search > .ui-input { min-height: var(--size-target); text-overflow: ellipsis; }
+.clients__tools > .clients__tool { border-color: transparent; background: transparent; padding-inline: var(--space-3); }
+.clients__tools > .clients__tool:hover { background: var(--color-sunken); }
+.clients__tools > .clients__tool:is([aria-expanded="true"], [data-active]) { background: var(--color-selected); }
+.clients__tools > .arch-select { min-height: var(--size-target); margin-inline-start: var(--space-1); padding-inline-start: var(--space-1); border-color: transparent; background: transparent; }
+.clients__tools > .arch-select:hover { background: var(--color-sunken); }
+.clients__tools > .arch-select .arch-select__prefix { padding-inline-start: var(--space-2); }
+/* With the field open the word leaves its place: the value alone still says the order. */
+.clients__bar[data-searching] > .archive__chips + .clients__tools .arch-select__prefix { display: none; }
 .clients__tool-count { min-width: 22px; padding: 1px 6px; border-radius: 11px; background: var(--color-surface); font-size: var(--text-small); line-height: 20px; text-align: center; }
 @keyframes clients-search { from { opacity: 0; inline-size: 7rem; } }
 @media (prefers-reduced-motion: reduce) { .clients__tools > .arch-search { animation: none; } }
 /* Not enough room for chips and field on one line: the field goes on its own, above. */
 @media (max-width: 1023px) {
   .clients__bar[data-searching] { flex-direction: column; }
-  .clients__bar[data-searching] > .clients__tools { order: -1; inline-size: 100%; }
+  .clients__bar[data-searching] > .clients__tools { order: -1; inline-size: 100%; padding-inline-start: 0; }
+  .clients__bar[data-searching] > .clients__tools::before { display: none; }
+  .clients__bar[data-searching] > .archive__chips { align-self: stretch; }
   .clients__bar[data-searching] .arch-search { flex: 1; inline-size: auto; }
 }
 .clients__group + .clients__group { margin-block-start: var(--space-6); }
 .clients__group-title { margin-block: var(--space-3) var(--space-2); align-items: baseline; font-family: inherit; font-size: var(--text-body); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .clients__group-count { font-size: var(--text-small); font-weight: var(--weight-regular); color: var(--color-ink-muted); }
-.clients__filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-4); margin-block-start: var(--space-3); padding: var(--space-4); border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); }
+.clients__filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-4); padding: var(--space-4); border-block-start: 1px solid var(--color-line); }
 .clients__filters[hidden] { display: none; }
 .clients__filter { flex: 1 1 10rem; display: grid; gap: var(--space-1); min-width: 0; font-size: var(--text-small); color: var(--color-ink-muted); }
 .archive.clients .clients__filter .arch-select > select.arch-select__control:not([multiple]) { padding-inline-start: 14px; field-sizing: fixed; }
 
-.clients .archive__chips { margin-block-start: 0; min-width: 0; }
-.clients .filter-chip { flex: none; white-space: nowrap; color: var(--color-ink-muted); }
-.clients .filter-chip[aria-pressed="true"] { color: var(--color-ink); }
+.clients .archive__chips { flex-wrap: nowrap; gap: var(--space-1); margin-block-start: 0; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.clients .archive__chips::-webkit-scrollbar { display: none; }
+.clients .filter-chip:focus-visible { outline-offset: -3px; }
+.clients .filter-chip { flex: none; padding-inline: var(--space-3); border-color: transparent; border-radius: var(--radius-md); background: transparent; white-space: nowrap; color: var(--color-ink-muted); }
+.clients .filter-chip:hover { background: var(--color-sunken); }
+.clients .filter-chip[aria-pressed="true"] { background: var(--color-selected); color: var(--color-ink); }
 .clients .filter-chip__count { min-width: 24px; margin-inline-end: calc(var(--space-1) * -1); padding: 2px 7px; border-radius: 12px; background: var(--color-sunken); color: var(--color-ink); font-weight: var(--weight-semibold); line-height: 20px; text-align: center; }
 .clients .filter-chip[aria-pressed="true"] .filter-chip__count { background: var(--color-surface); }
 .clients .filter-chip[data-filter="call"] .filter-chip__count { background: var(--color-warning-surface); color: var(--color-warning); }
-/* One line that runs to the screen edges (the 16px page margin of workspace.css), as on the home: a cut chip says there is more. */
+/* A cut situation says there is more: they scroll sideways, beside the tools that stay put. */
 @media (max-width: 599px) {
   /* The two tools stay put on the right, icon only; the chips run under their edge. */
-  .clients__bar { gap: var(--space-3) var(--space-2); margin-block-start: var(--space-5); }
+  .clients__panel { margin-block-start: var(--space-5); }
+  .clients__bar { padding: var(--space-1); }
+  .clients__bar > .archive__chips + .clients__tools { padding-inline-start: var(--space-1); }
   .clients__tool { position: relative; }
   .clients__tool > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .clients__bar .clients__tool { min-inline-size: var(--size-target); padding-inline: var(--space-3); }
-  .clients__bar[data-searching] > .archive__chips { align-self: stretch; margin-inline-end: -16px; padding-inline-end: 16px; }
   /* One line for each choice: name on the left, value on the right. */
   .clients__filters { gap: var(--space-2); padding: var(--space-3); }
   .clients__filter { flex-basis: 100%; grid-template-columns: 7.75rem minmax(0, 1fr); align-items: center; }
-  .clients .archive__chips { flex-wrap: nowrap; margin-inline-start: -16px; padding-inline-start: 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-  .clients .archive__chips::-webkit-scrollbar { display: none; }
-  .clients .filter-chip:focus-visible { outline-offset: -3px; }
 }
 
 /* How many and in which order: read once, so quiet. */
-.clients .archive__status { margin-block: var(--space-4) var(--space-1); }
+.clients .archive__status { margin-block: var(--space-3) var(--space-1); }
+.clients .archive__status[data-quiet] { min-height: 0; margin-block: var(--space-4) 0; }
+.clients .archive__status[data-quiet] > * { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .clients .archive__status > .arch-select { border-color: transparent; background: transparent; margin-inline-end: calc(var(--space-3) * -1); }
 .clients .archive__status > .arch-select:hover { background: var(--color-sunken); }
 .clients .archive__status .arch-select__prefix { display: inline; padding-inline-start: var(--space-3); }

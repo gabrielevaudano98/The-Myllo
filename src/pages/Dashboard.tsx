@@ -3,7 +3,7 @@ import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { BellPlus, CheckCheck, FilePlus2, FileUp, ListChecks, MessageCircle, Phone, Plus, Search, SearchX, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import { Button, EmptyState, Menu, type MenuItem } from '../../components/ui';
 import type { Client, ClientInfo, Quote, QuoteType, QuoteTemplate } from '../../types';
-import { ArchiveList, ArchiveRow, ArchiveSearch, CompactSelect, FilterChips, quoteTitle } from '../components/ArchiveRow';
+import { ArchiveList, ArchiveRow, ArchiveSearch, CompactSelect, FilterChips, quoteTitle, useMediaQuery } from '../components/ArchiveRow';
 import { ClientMessageDialog } from '../components/ClientMessageDialog';
 import { FollowUpDialog, OutcomeDialog, type CommercialTarget } from '../components/CommercialDialogs';
 import { PhoneDialog, PhonePlus } from '../components/PhoneDialog';
@@ -214,7 +214,8 @@ const ClientArchive: React.FC<DashboardProps> = ({
   const count = list.length;
   const empty = total === 0 && !term;
   const summary = clientFilterSummary(filters, cities);
-  const status = term || active || filter !== 'all' ? `${count} di ${plural(total, 'cliente', 'clienti')}` : plural(count, 'cliente', 'clienti');
+  const narrowed = !!term || active > 0 || filter !== 'all';
+  const status = narrowed ? `${count} di ${plural(total, 'cliente', 'clienti')}` : plural(count, 'cliente', 'clienti');
 
   // Only the first PAGE matching rows are mounted (#49); search still filters every client.
   // Coming back from a client finds as many rows as before, or the saved scroll would point past the end.
@@ -244,6 +245,10 @@ const ClientArchive: React.FC<DashboardProps> = ({
   const row = (client: Client) => <ClientRow key={client.info.id} client={client} situation={situations.get(client.info.id)} homonym={homonyms.has(client.info.id)} onQuote={onCreateQuoteFor}
     onOpenClient={onOpenClient} onDeleteClient={onDeleteClient} onAddPhone={onUpdateClient ? setPhoneFor : undefined}
     onWrite={setWriteTo} onOutcome={setOutcomeFor} onRemind={canRemind ? setRemindFor : undefined} next={tasks.get(client.info.id)} />;
+  // One bar where there is room for it all; on narrow screens the order stays beside the count.
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const order = <CompactSelect label="Ordina elenco" prefix="Ordina" value={sort} onChange={setSortOption}
+    options={SORT_OPTIONS.filter(value => value !== 'follow' || data).map(value => ({ value, label: SORT_LABELS[value] }))} />;
   const announce = hidden ? `Mostrati ${mounted} di ${plural(count, 'cliente', 'clienti')}` : '';
 
   return (
@@ -262,6 +267,7 @@ const ClientArchive: React.FC<DashboardProps> = ({
           action={<Button id="new-client-action" iconStart={<Plus aria-hidden="true" size={18} />} onClick={onCreateClient}>Aggiungi il primo cliente</Button>}
           secondaryAction={onImportClients && <Button variant="outline" iconStart={<FileUp aria-hidden="true" size={18} />} onClick={onImportClients}>Importa clienti</Button>} />
       ) : <>
+        <div className="clients__panel">
         <div className="clients__bar" data-searching={searching || !crm || undefined}>
           {data && <FilterChips label="Filtra per situazione" value={filter} onChange={choose}
             options={CLIENT_FILTERS.map(value => ({ value, label: FILTER_LABELS[value], count: counts[value] }))} />}
@@ -272,6 +278,7 @@ const ClientArchive: React.FC<DashboardProps> = ({
               : <Button ref={searchButton} variant="outline" className="clients__tool" iconStart={<Search aria-hidden="true" size={18} />} onClick={openSearch}><span>Cerca</span></Button>}
             <Button variant="outline" className="clients__tool" aria-expanded={filtersOpen} aria-controls="client-filters" data-active={active > 0 || undefined}
               iconStart={<SlidersHorizontal aria-hidden="true" size={18} />} onClick={() => setFiltersOpen(open => !open)}><span>Filtra</span>{active > 0 && <b className="clients__tool-count">{active}</b>}</Button>
+            {wide && order}
           </div>
         </div>
         <div id="client-filters" className="clients__filters" hidden={!filtersOpen}>
@@ -287,10 +294,11 @@ const ClientArchive: React.FC<DashboardProps> = ({
             <CompactSelect label="Raggruppa per" value={grouping} onChange={chooseGrouping} options={GROUPINGS.filter(value => value !== 'state' || data).map(value => ({ value, label: GROUPING_LABELS[value] }))} /></div>
           {active > 0 && <Button variant="ghost" onClick={() => pick(NO_CLIENT_FILTERS)}>Togli filtri</Button>}
         </div>
-        <div className="archive__status">
+        </div>
+        {/* «Tutti» already counts them: said again only when the list is narrowed. */}
+        <div className="archive__status" data-quiet={(wide && !!data && !narrowed) || undefined}>
           <p role="status" className="archive__count spaced"><span>{status}</span>{summary && <span>{summary}</span>}</p>
-          <CompactSelect label="Ordina elenco" prefix="Ordina" value={sort} onChange={setSortOption}
-            options={SORT_OPTIONS.filter(value => value !== 'follow' || data).map(value => ({ value, label: SORT_LABELS[value] }))} />
+          {!wide && order}
         </div>
         {count ? <div ref={listRef}>
           {visible.map(group => group.label ? <section key={group.key} className="clients__group" aria-label={group.label}>
