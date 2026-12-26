@@ -288,7 +288,7 @@ export function QuoteWorkItems({ workItems, showContext, area, onAdd, onChange, 
       </div>
       {chips.length > 0 && <div className="work-chips" role="group" aria-label="Lavorazioni frequenti">
         {chips.map(work => <button key={work.name} type="button" className="room-chip work-chip" aria-label={`Aggiungi ${work.name}`} onClick={() => addCommon(work)}>
-          <Plus size={16} aria-hidden />{work.name}
+          <Plus size={16} aria-hidden /><span>{work.name}</span>
         </button>)}
       </div>}
       {/* SLOT-004: row-catalog — search in «I miei prezzi» when the list has entries. */}
