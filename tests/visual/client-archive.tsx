@@ -41,12 +41,12 @@ const mk = (id: string, name: string, createdAt: string, extra: Partial<Client['
 
 const contact = (phone: string, email = '', address = '', city = 'Torino') => ({ phone, email, address, city, zip: address ? '10100' : '', province: address ? 'TO' : '' });
 const demo = (): Client[] => [
-  mk('d1', 'Anna Esempio', '2026-12-01', contact('+39 011 000 0001', 'anna@example.com', 'Via Prova 12'), [quote('d1a', 'Tinteggiatura appartamento', QuoteType.INTERNI, 1840.5, 9, '2026/12-12'), quote('d1b', 'Rasatura corridoio', QuoteType.INTERNI, 620, 200, '2026/06-3')]),
-  mk('d2', 'Condominio Le Betulle', '2026-11-20', contact('+39 011 000 0002', 'betulle@example.com', 'Corso Finto 40', 'Moncalieri'), [quote('d2a', 'Facciata e balconi', QuoteType.ESTERNI, 12650, 12, '2026/12-9')]),
-  mk('d3', 'Bruno Campione', '2026-11-10', contact('+39 011 000 0003', '', '', 'Rivoli'), [quote('d3a', 'Ripristino soffitto bagno', QuoteType.INTERNI, 420, 1, '2026/12-15')]),
-  mk('d4', 'Elena Modello', '2026-10-05', contact('', 'elena@example.com', 'Via Prova 3', 'Chieri'), [quote('d4a', 'Verniciatura ringhiere', QuoteType.GENERICA, 980, 40, '2026/11-3')]),
-  mk('d5', 'Studio Fittizio', '2026-09-01', contact('+39 011 000 0005'), [quote('d5a', 'Uffici piano terra', QuoteType.INTERNI, 3400, 60, '2026/10-8')]),
-  mk('d6', 'Carla Prova', '2026-08-15', contact('+39 011 000 0006')),
+  mk('d1', 'Anna Esempio', '2026-06-05', contact('+39 011 000 0001', 'anna@example.com', 'Via Prova 12'), [quote('d1a', 'Tinteggiatura appartamento', QuoteType.INTERNI, 1840.5, 9, '2026/12-12'), quote('d1b', 'Rasatura corridoio', QuoteType.INTERNI, 620, 200, '2026/06-3')]),
+  mk('d2', 'Condominio Le Betulle', '2026-05-20', contact('+39 011 000 0002', 'betulle@example.com', 'Corso Finto 40', 'Moncalieri'), [quote('d2a', 'Facciata e balconi', QuoteType.ESTERNI, 12650, 12, '2026/12-9')]),
+  mk('d3', 'Bruno Campione', '2026-05-10', contact('+39 011 000 0003', '', '', 'Rivoli'), [quote('d3a', 'Ripristino soffitto bagno', QuoteType.INTERNI, 420, 1, '2026/12-15')]),
+  mk('d4', 'Elena Modello', '2026-04-05', contact('', 'elena@example.com', 'Via Prova 3', 'Chieri'), [quote('d4a', 'Verniciatura ringhiere', QuoteType.GENERICA, 980, 40, '2026/11-3')]),
+  mk('d5', 'Studio Fittizio', '2026-03-01', contact('+39 011 000 0005'), [quote('d5a', 'Uffici piano terra', QuoteType.INTERNI, 3400, 60, '2026/10-8')]),
+  mk('d6', 'Carla Prova', '2026-02-15', contact('+39 011 000 0006')),
 ];
 
 const seed: Client[] = params.has('demo') ? demo() : params.get('view') === 'empty' ? [] : [
@@ -135,10 +135,10 @@ function Fixture() {
   return <div className="studio workspace"><main id="workspace-main" className="workspace-main">
     {params.has('push') ? <div className="settings-page"><div className="settings-content"><h1>Notifiche</h1><NotificationsPanel userId="u1" state={params.get('push') as PushState} /></div></div>
       : params.get('view') === 'tasks' && !current ? <TasksScreen clients={live} notes={notesSource} team={demoTeam} backLabel="Home" onBack={() => {}} onOpenTask={task => { if (task.quoteId || task.siteId) setCreated(`open:${task.quoteId ?? task.siteId}`); else setSheet(task.clientId); }} />
-      : current ? <ClientDetails {...commerce} notes={notesSource} team={params.has('demo') ? demoTeam : undefined} client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} onEditClient={() => {}}
+      : current ? <ClientDetails {...commerce} notes={notesSource} team={params.has('demo') ? demoTeam : undefined} client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} companyName={params.has('demo') ? 'Imbianchino Prova' : undefined} onEditClient={() => {}}
       onCreateQuote={(type, subject) => setCreated(`${current.info.id}:${type}:${subject ?? ''}`)} onOpenQuote={id => setCreated('open:' + id)} onDeleteQuote={id => setCreated('delete:' + id)} onOpenSite={id => setCreated('site:' + id)}
       onDeleteClient={() => { setDeleted(d => [...d, current.info.id]); setSheet(null); }} />
-      : <Dashboard {...commerce} documents={documents} setDocuments={setDocuments} onOpenQuote={(id, client) => setCreated(`open:${id}:${client}`)}
+      : <Dashboard {...commerce} notes={notesSource} team={params.has('demo') ? demoTeam : undefined} companyName={params.has('demo') ? 'Imbianchino Prova' : undefined} documents={documents} setDocuments={setDocuments} onOpenQuote={(id, client) => setCreated(`open:${id}:${client}`)}
         clients={live} filteredClients={filtered} preferenceScope="fixture"
         searchTerm={search} setSearchTerm={setSearch} sortOption={sort} setSortOption={v => { setSort(v); persistSort('fixture', v); }}
         onCreateClient={() => setCreated('new-client')} onImportClients={() => setCreated('import')} onOpenClient={id => setSheet(id)} onDeleteClient={id => setDeleted(d => [...d, id])}
