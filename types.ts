@@ -234,6 +234,10 @@ export interface CompanySettings {
   pricingDefaults?: Pricing;
   /** 0.0.4 «Invio email»: where customer replies go (#60). Absent = the company email. */
   replyTo?: string;
+  /** «Stati e richiami»: false hides next steps, reminders and quote states in the whole app. Absent = shown. */
+  crm?: boolean;
+  /** «Note e attività»: false hides the notes and their tasks in the whole app. Absent = shown. */
+  notes?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -419,6 +423,37 @@ export interface WorkSite {
   notesInPdf?: boolean;
   /** Cantiere this quote belongs to (#62 C2, migration 0016); the address above stays a snapshot. */
   siteId?: string;
+}
+
+/** Note of the painter about a customer, one of the cantieri or one of the quotes (table client_notes): never on the document, never seen by the customer. */
+export type ClientNoteKind = 'text' | 'heading' | 'subheading' | 'bullet' | 'number' | 'task' | 'callout';
+export type NoteMark = 'bold' | 'italic' | 'underline' | 'strike' | 'highlight';
+/** A stretch of a line written in the same way. */
+export interface NoteRun { text: string; marks?: NoteMark[]; link?: string }
+export interface ClientNote {
+  id: string;
+  clientId: string;
+  /** Page of a cantiere of that customer; absent with `quoteId` too = the page of the customer. */
+  siteId?: string;
+  /** Page of a quote of that customer: never on the quote itself. */
+  quoteId?: string;
+  kind: ClientNoteKind;
+  /** One line of the page, empty for a blank one. */
+  text: string;
+  /** The same text with its formatting; absent when it has none. */
+  runs?: NoteRun[];
+  /** Place in the page: lines are read from the smallest. */
+  position: number;
+  /** Deadline of a task, Italian calendar day (YYYY-MM-DD). */
+  dueOn?: string;
+  /** Exact time of the deadline, Italian time (HH:MM); absent = that day. */
+  dueTime?: string;
+  /** Member of the impresa who has to do the task (user id). */
+  assignee?: string;
+  /** When it was ticked as done; absent = still to do. */
+  doneAt?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 /** «Cantiere» of a customer (#62 C2, table work_sites). */

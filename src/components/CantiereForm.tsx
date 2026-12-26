@@ -45,7 +45,7 @@ export function CantiereForm({ clientId, site, onSave, onCancel, onRemove }: Can
       <TextField label="Comune" value={draft.city} maxLength={120} autoComplete="address-level2" onChange={set('city')} />
       <TextField label="Provincia" value={draft.province} maxLength={10} onChange={set('province')} />
     </div>
-    <TextAreaField label="Note" hint="Piano, citofono, chiavi, parcheggio. Restano interne." optional rows={3} value={draft.notes} maxLength={4000} onChange={set('notes')} />
+    <TextAreaField label="Come si entra" hint="Piano, citofono, chiavi, parcheggio. Resta interno." optional rows={3} value={draft.notes} maxLength={4000} onChange={set('notes')} />
     {failed && <InlineStatus tone="danger">Non è stato possibile salvare su questo dispositivo. Riprova.</InlineStatus>}
     <div className="catalog__actions">
       <Button type="submit" loading={busy}>{site ? 'Salva' : 'Crea cantiere'}</Button>
@@ -54,7 +54,7 @@ export function CantiereForm({ clientId, site, onSave, onCancel, onRemove }: Can
         ? <Button variant="danger-solid" disabled={busy} onClick={() => { void run(() => onRemove(site)); }}>Sì, elimina</Button>
         : <Button variant="danger" disabled={busy} onClick={() => setConfirming(true)}>Elimina cantiere</Button>)}
     </div>
-    {site && onRemove && confirming && <p className="catalog__muted">I preventivi restano: perdono solo il collegamento al cantiere. Se vuoi solo toglierlo dalla lista, archivialo.</p>}
+    {site && onRemove && confirming && <p className="catalog__muted">I preventivi restano: perdono solo il collegamento al cantiere. Le note del cantiere si eliminano. Se vuoi solo toglierlo dalla lista, archivialo.</p>}
   </form>;
 }
 

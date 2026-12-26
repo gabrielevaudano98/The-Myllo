@@ -88,6 +88,14 @@ function nextStep({ state, record }: Candidate, today: string, now: Date | numbe
   }
 }
 
+/** State and next step as one sentence: «Richiama oggi», «Accettato il 5 dic», «Rifiutato: prezzo». */
+export function situationText({ state, next }: Pick<ClientSituation, 'state' | 'next'>): string {
+  const label = STATE_LABELS[state];
+  if (state !== 'accepted' && state !== 'rejected') return next || label;
+  if (!next) return label;
+  return next.startsWith('Motivo: ') ? `${label}: ${next.slice(8)}` : `${label} ${next.charAt(0).toLowerCase()}${next.slice(1)}`;
+}
+
 /** null = the state cannot be known (no commercial data for any of the client's quotes). */
 export function clientSituation(client: Pick<Client, 'quotes' | 'unreadableQuotes'>, data: PipelineData | null, now: Date | number = Date.now(), today = romeDate(now)): ClientSituation | null {
   if (!data) return null;

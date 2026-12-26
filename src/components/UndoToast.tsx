@@ -43,7 +43,9 @@ function UndoToastBody({ id, message, visible, onUndo, returnFocusLabel }: UndoT
     const land = () => {
       if (!focusIsFree(button.current)) return; // the user moved on while we waited
       const row = Array.from(document.querySelectorAll<HTMLElement>('[aria-label]')).find(el => el.getAttribute('aria-label') === returnFocusLabel);
-      if (row) row.focus({ preventScroll: true });
+      // On a phone the row menu is not shown: the row itself takes the focus.
+      const target = row && !row.getClientRects().length ? row.closest('li')?.querySelector<HTMLElement>('button') : row;
+      if (target) target.focus({ preventScroll: true });
       else if (++tries < 15) frame = requestAnimationFrame(land);
       else focusPage();
     };

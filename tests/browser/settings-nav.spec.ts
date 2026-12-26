@@ -22,7 +22,7 @@ const overflow = (page: Page) => page.evaluate(() => document.documentElement.sc
 test('the index lists every topic with a target of 44px and no form', async ({ page }) => {
   await expect(nav(page).getByRole('heading', { level: 2 })).toHaveText(['La tua impresa', 'Preventivi', 'Account e app']);
   const links = nav(page).getByRole('link');
-  for (const name of ['Dati aziendali', 'Collaboratori', 'I miei prezzi', 'Testi pronti', 'IVA, validità e acconto', 'Condizioni e QR del PDF', 'Aspetto del PDF', 'Risposte alle email', 'Account e accessi', 'Importa, esporta e privacy', 'Eliminati', 'Aspetto e spazio']) {
+  for (const name of ['Dati aziendali', 'Collaboratori', 'I miei prezzi', 'Testi pronti', 'IVA, validità e acconto', 'Condizioni e QR del PDF', 'Aspetto del PDF', 'Risposte alle email', 'Stati e richiami', 'Account e accessi', 'Importa, esporta e privacy', 'Eliminati', 'Aspetto e spazio']) {
     await expect(links.filter({ hasText: name })).toHaveCount(1);
   }
   for (const box of await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);

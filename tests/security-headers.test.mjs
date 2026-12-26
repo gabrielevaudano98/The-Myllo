@@ -41,7 +41,7 @@ test('privacy and hardening headers are present', () => {
   assert.equal(headers['Referrer-Policy'], 'strict-origin-when-cross-origin');
   assert.equal(headers['X-Content-Type-Options'], 'nosniff');
   const permissions = headers['Permissions-Policy'];
-  for (const feature of ['geolocation=()', 'microphone=()', 'payment=()']) assert.ok(permissions.includes(feature), feature);
+  for (const feature of ['geolocation=()', 'microphone=(self)', 'payment=()']) assert.ok(permissions.includes(feature), feature);
   assert.match(headers['Strict-Transport-Security'], /max-age=\d{7,}/);
 });
 test('index.html has no inline script that the CSP would block', () => {

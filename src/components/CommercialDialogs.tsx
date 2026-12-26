@@ -1,9 +1,10 @@
 // «Segna l'esito» and «Ricordami di richiamare», from the lists and the client sheet.
 import React, { useState } from 'react';
-import { Button, Dialog, TextField } from '../../components/ui';
+import { Button, Dialog, Select, TextField } from '../../components/ui';
 import { REJECT_REASONS, type RejectReason } from '../domain/quoteLifecycle';
 import { followUpIn } from '../domain/followUp';
 import type { Outcome } from '../hooks/useCommercialActions';
+import type { TeamMember } from '../hooks/useTeam';
 import '../styles/registry.css';
 
 function Choice({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -49,12 +50,19 @@ export const OutcomeDialog: React.FC<{
 
 export const FollowUpDialog: React.FC<{
   target: Target | null;
+  /** The people it can be given to; empty = no choice. */
+  team?: readonly TeamMember[];
+  assignee?: string | null;
   onClose: () => void;
-  onPick: (quoteId: string, on: string) => void;
-}> = ({ target, onClose, onPick }) => {
+  onPick: (quoteId: string, on: string, assignee?: string | null) => void;
+}> = ({ target, team = [], assignee = null, onClose, onPick }) => {
   const [date, setDate] = useState('');
-  const close = () => { setDate(''); onClose(); };
-  const pick = (on: string) => { if (target) onPick(target.quoteId, on); close(); };
+  /** null = not touched: as it is now. */
+  const [chosen, setChosen] = useState<string | null>(null);
+  const known = team.some(member => member.userId === assignee) ? assignee! : '';
+  const who = chosen ?? known;
+  const close = () => { setDate(''); setChosen(null); onClose(); };
+  const pick = (on: string) => { if (target) onPick(target.quoteId, on, team.length ? who || null : undefined); close(); };
   const tomorrow = followUpIn(1);
   return <Dialog open={!!target} onClose={close} title="Quando lo richiami?" variant="sheet"
     description={target ? `${target.clientName} · ${target.title}` : undefined}
@@ -63,6 +71,8 @@ export const FollowUpDialog: React.FC<{
       <Button disabled={!date || date < tomorrow} onClick={() => pick(date)}>Salva richiamo</Button>
     </>}>
     <div className="outcome">
+      {team.length > 0 && <Select label="Chi lo richiama" value={who} onChange={event => setChosen(event.target.value)}
+        options={[{ value: '', label: 'Nessuno in particolare' }, ...team.map(member => ({ value: member.userId, label: member.isMe ? `${member.name} (tu)` : member.name }))]} />}
       <div role="group" aria-label="Richiama" className="filter-chips">
         {([['Domani', 1], ['Tra 3 giorni', 3], ['Tra 7 giorni', 7]] as const).map(([label, days]) =>
           <button key={days} type="button" className="filter-chip" onClick={() => pick(followUpIn(days))}>{label}</button>)}

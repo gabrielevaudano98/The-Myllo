@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'react-hot-toast';
+import { ClientDetails } from '../../src/pages/ClientDetails';
 import { Dashboard } from '../../src/pages/Dashboard';
 import { ConfirmationModal } from '../../src/components/ConfirmationModal';
 import { showUndoToast } from '../../src/components/UndoToast';
@@ -41,6 +42,7 @@ function Fixture() {
   }, [deferred]);
   const clients = useMemo(() => seed.filter(c => !removed.includes(c.info.id) && !hidden.includes(c.info.id)), [hidden, removed]);
   const sort: SortOption = 'newest';
+  const opened = clients.find(c => c.info.id === sheet);
   const target = seed.find(c => c.info.id === confirm);
   const text = target && deleteClientConfirmation(target);
   const commit = (id: string) => {
@@ -51,12 +53,13 @@ function Fixture() {
       'Altre azioni per ' + seed.find(c => c.info.id === id)!.info.name);
   };
   return <main id="workspace-main" tabIndex={-1} className="studio workspace workspace-main">
-    <Dashboard documents={false} setDocuments={() => {}} onOpenQuote={() => {}} clients={clients} filteredClients={sortClients(clients, sort)}
+    {opened ? <ClientDetails client={opened} commercial={null} onBack={() => setSheet('')} onEditClient={() => {}} onCreateQuote={() => {}} onOpenQuote={() => {}}
+      onDeleteQuote={() => {}} onDeleteClient={() => setConfirm(opened.info.id)} /> : <Dashboard documents={false} setDocuments={() => {}} onOpenQuote={() => {}} clients={clients} filteredClients={sortClients(clients, sort)}
       preferenceScope="fixture" searchTerm="" setSearchTerm={() => {}} sortOption={sort} setSortOption={() => {}}
-      onCreateClient={() => {}} onOpenClient={id => setSheet(id)} onDeleteClient={id => setConfirm(id)} onCreateQuote={() => {}} />
+      onCreateClient={() => {}} onOpenClient={id => setSheet(id)} onDeleteClient={id => setConfirm(id)} onCreateQuote={() => {}} />}
     {text && <ConfirmationModal isOpen title={text.title} message={text.message} details={text.details} confirmLabel={text.confirmLabel} isDanger
       alternative={text.alternativeLabel ? { label: text.alternativeLabel, onSelect: () => { setSheet(confirm!); setConfirm(null); } } : undefined}
-      onConfirm={() => { const id = confirm!; setConfirm(null); commit(id); }} onCancel={() => setConfirm(null)} />}
+      onConfirm={() => { const id = confirm!; setConfirm(null); setSheet(''); commit(id); }} onCancel={() => setConfirm(null)} />}
     <output data-testid="outbox" className="sr-only">{outbox.join(',')}</output>
     <output data-testid="sheet" className="sr-only">{sheet}</output>
     <Toaster />

@@ -122,3 +122,10 @@ html body:has(.settings-page) { overflow: clip visible; }
 .settings-content .ui-segmented__option { white-space: nowrap; padding-inline: var(--space-2); }
 @media (max-width: 420px) { .settings-content .ui-segmented__option > span[aria-hidden] { display: none; } }
 .settings-row[data-nowrap] { flex-wrap: nowrap; }
+
+/* Notifiche */
+.push-steps { display: grid; gap: var(--space-2); padding-inline-start: var(--space-5); list-style: decimal; }
+.push-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.push-what { display: grid; gap: var(--space-4); }
+.push-what dt { font-weight: 600; }
+.push-what dd { margin: 0; color: var(--color-ink-muted); }

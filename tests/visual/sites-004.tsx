@@ -1,5 +1,5 @@
 // 0.0.4 features back in scope, with synthetic data and no network (#62 C2, #61 C4, #66 C2, #54 C2).
-// ?view=sites (&site=s1) | photos | stats (&member=1, &empty=1) | starters ; &theme=dark
+// ?view=sites (&site=s1, &notes) | photos | stats (&member=1, &empty=1) | starters ; &theme=dark
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../src/index.css';
@@ -9,8 +9,9 @@ import { WorkSitesScreen, type WorkSitesStore } from '../../src/pages/WorkSitesS
 import { QuotePhotosScreen } from '../../src/pages/QuotePhotosScreen';
 import { AndamentoScreen } from '../../src/pages/AndamentoScreen';
 import { TemplateManager } from '../../src/components/TemplateManager';
+import { newNote } from '../../src/domain/clientNotes';
 import type { CommercialRecord } from '../../src/domain/commercialStats';
-import { QuoteType, type Cantiere, type Client, type Quote, type QuoteTemplate } from '../../types';
+import { QuoteType, type Cantiere, type Client, type ClientNote, type Quote, type QuoteTemplate } from '../../types';
 
 const params = new URLSearchParams(location.search);
 document.documentElement.classList.toggle('dark', params.get('theme') === 'dark');
@@ -42,13 +43,18 @@ function Sites() {
   ]);
   const [siteId, setSiteId] = useState<string | undefined>(params.get('site') ?? undefined);
   const [opened, setOpened] = useState('');
+  const [notes, setNotes] = useState<ClientNote[]>(() => [
+    newNote({ kind: 'text', text: 'Terzo piano senza ascensore' }, { id: 'n1', clientId: 'c1', siteId: 's1', position: 1024 }),
+    newNote({ kind: 'text', text: 'Nota del cliente' }, { id: 'n2', clientId: 'c1', position: 1024 }),
+  ]);
   const store: WorkSitesStore = {
     sites, state: 'ready', fresh: true, available: true, canWrite: true,
     save: async (site: Cantiere) => setSites(list => [...list.filter(s => s.id !== site.id), site]),
     remove: async (site: Cantiere) => setSites(list => list.filter(s => s.id !== site.id)),
   };
   return <>
-    <WorkSitesScreen client={client} siteId={siteId} backLabel={siteId ? 'Cantieri' : 'Anna Esempio'} store={store}
+    <WorkSitesScreen client={client} siteId={siteId} backLabel={siteId ? 'Cantieri' : 'Anna Esempio'} store={store} team={[]}
+      notes={params.has('notes') ? { notes, available: true, canWrite: true, remove: note => setNotes(list => list.filter(other => other.id !== note.id)), save: note => setNotes(list => [...list.filter(other => other.id !== note.id), note]) } : undefined}
       onBack={() => setSiteId(undefined)} onOpenSite={site => setSiteId(site.id)}
       onOpenQuote={id => setOpened(`quote:${id}`)} onOpenPhotos={id => setOpened(`photos:${id}`)}
       onNewQuote={(site, type) => setOpened(`new:${site.id}:${type}`)} />

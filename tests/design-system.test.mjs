@@ -94,7 +94,7 @@ test('guard rejects named and modern CSS colors, style attributes and arbitrary 
 // #36 foundation: primitives, global CSS and token contrast.
 const primitives = ['Button', 'IconButton', 'Field', 'SegmentedControl', 'Card', 'Dialog', 'Menu', 'EmptyState', 'InlineStatus']
   .map(name => `components/ui/${name}.tsx`);
-const tokenStyles = ['src/styles/ui.css', 'src/styles/workspace.css', 'src/styles/registry.css', 'src/styles/new-quote.css', 'src/styles/settings.css', 'src/styles/quote-editor.css', 'src/pages/Login.css'];
+const tokenStyles = ['src/styles/ui.css', 'src/styles/workspace.css', 'src/styles/registry.css', 'src/styles/clients.css', 'src/styles/new-quote.css', 'src/styles/settings.css', 'src/styles/quote-editor.css', 'src/pages/Login.css'];
 
 test('ui primitives and shared stylesheets use only semantic tokens', () => {
   const issues = [...[...primitives, 'src/components/ConfirmationModal.tsx'].flatMap(file => problems(file, read(file))),

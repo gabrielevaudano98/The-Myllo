@@ -7,7 +7,10 @@ import './services/outbox/catalogOps';
 import './services/outbox/followUpOps';
 import './services/outbox/shareOps';
 import './services/outbox/workSiteOps';
+import './services/outbox/clientNoteOps';
 import { customerMatches } from './domain/customer';
+import { CrmContext } from './contexts/CrmContext';
+import { NotesContext } from './contexts/NotesContext';
 import { useSession } from './contexts/SessionContext';
 import { deleteClientConfirmation, deleteQuoteConfirmation } from './domain/deleteConfirmation';
 import { matchKey, quoteKey, quoteLabel } from './domain/quote';
@@ -16,7 +19,7 @@ import { inlineClientInfo } from './domain/quoteArchive';
 import type { NewQuoteTarget } from './components/NewQuoteDialog';
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, type Cantiere, type QuoteTemplate } from '../types';
+import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, type Cantiere, type ClientNote, type QuoteTemplate } from '../types';
 import AppLayout from './components/AppLayout';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { InlineStatus, Skeleton, Button } from '../components/ui';
@@ -57,6 +60,7 @@ const InviteScreen = React.lazy(() => importWithRetry(() => import('./pages/Invi
 const WorkSitesScreen = React.lazy(() => importWithRetry(() => import('./pages/WorkSitesScreen')).then(m => ({ default: m.WorkSitesScreen })));
 const QuotePhotosScreen = React.lazy(() => importWithRetry(() => import('./pages/QuotePhotosScreen')).then(m => ({ default: m.QuotePhotosScreen })));
 const AndamentoScreen = React.lazy(() => importWithRetry(() => import('./pages/AndamentoScreen')).then(m => ({ default: m.AndamentoScreen })));
+const TasksScreen = React.lazy(() => importWithRetry(() => import('./pages/TasksScreen')).then(m => ({ default: m.TasksScreen })));
 const ImportExportScreen = React.lazy(() => importWithRetry(() => import('./pages/ImportExportScreen')).then(m => ({ default: m.ImportExportScreen })));
 
 /** Shell-level loading: navigation stays usable, content shows a skeleton (#42). */
@@ -73,12 +77,12 @@ const FEATURE_LABELS: Partial<Record<Route['name'], string>> = {
   home: 'Home', clients: 'Clienti', quotes: 'Preventivi', quote: 'Preventivo', room: 'Preventivo',
   client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Testi pronti', trash: 'Eliminati',
   catalog: 'I miei prezzi', 'pdf-style': 'Aspetto del PDF', 'import-export': 'Importa, esporta e privacy', invite: 'Invito',
-  'client-sites': 'Cantieri', site: 'Cantiere', 'quote-photos': 'Prima e dopo', stats: 'Andamento',
+  'client-sites': 'Cantieri', site: 'Cantiere', 'quote-photos': 'Prima e dopo', stats: 'Andamento', tasks: 'Attività',
 };
 const featureLabel = (name: Route['name']) => FEATURE_LABELS[name] ?? 'Questa schermata';
 
 const linkGoogle = () => new URLSearchParams(location.search).get('auth') === 'link-google';
-const ARCHIVE_ROUTES = new Set<Route['name']>(['home', 'clients', 'quotes', 'stats']);
+const ARCHIVE_ROUTES = new Set<Route['name']>(['home', 'clients', 'quotes', 'stats', 'tasks']);
 
 const Workspace: React.FC = () => {
   const { isOwner } = useRole();
@@ -87,6 +91,9 @@ const Workspace: React.FC = () => {
   const { isAuthenticated, userId } = useAuth();
   // Mounted only with an identity; a provisional one (#58 C2) already opens the local archive.
   const { provisional } = useSession();
+  useEffect(() => {
+    if (userId && !provisional && navigator.onLine) void import('./services/pushDevice').then(push => push.refreshPush(userId)).catch(() => {});
+  }, [userId, provisional]);
   const router = useWorkspaceRouter(linkGoogle() ? { name: 'settings', page: 'account' } : undefined);
   const { route, navigate, back } = router;
 
@@ -248,6 +255,8 @@ const Workspace: React.FC = () => {
 
   const openClient = (clientId: string) => navigate({ name: 'client', clientId });
   const openQuote = (quoteId: string) => navigate({ name: 'quote', quoteId });
+  /** The page where a task was written. */
+  const openTask = ({ clientId, siteId, quoteId }: ClientNote) => quoteId ? openQuote(quoteId) : siteId ? navigate({ name: 'site', clientId, siteId }) : openClient(clientId);
   const openNewQuote = (clientId: string | null = null) => setNewQuote({ open: true, clientId });
 
   const handleCreateClient = async (info: ClientInfo) => {
@@ -403,12 +412,13 @@ const Workspace: React.FC = () => {
           onOpenQuote={openQuote} onOpenClient={openClient}
           onOpenProfile={() => navigate({ name: 'settings', page: 'azienda' })}
           onShowQuotes={() => navigate({ name: 'quotes' })} onShowClients={() => navigate({ name: 'clients' })}
-          onOpenStats={() => navigate({ name: 'stats' })} />;
+          onOpenStats={() => navigate({ name: 'stats' })} onOpenTasks={() => navigate({ name: 'tasks' })} onOpenTask={openTask} />;
       case 'clients':
       case 'quotes':
         return <Dashboard documents={route.name === 'quotes'}
           setDocuments={value => navigate({ name: value ? 'quotes' : 'clients' })}
           onOpenQuote={id => openQuote(id)}
+          onUpdateClient={updateClient}
           filteredClients={filteredClients}
           clients={clients}
           preferenceScope={userId}
@@ -448,8 +458,10 @@ const Workspace: React.FC = () => {
           onCreateQuote={(type, subject, template) => handleCreateQuote(type, subject, template)}
           onOpenQuote={openQuote}
           onDeleteQuote={requestDeleteQuote}
+          onDeleteClient={() => requestDeleteClient(selectedClient.info.id)}
           onDuplicateQuote={selectedClient ? quote => handleDuplicateQuote(selectedClient.info.id, quote) : undefined}
           onOpenSites={site => navigate(site ? { name: 'site', clientId: site.clientId, siteId: site.id } : { name: 'client-sites', clientId: selectedClient.info.id })}
+          onOpenSite={siteId => navigate({ name: 'site', clientId: selectedClient.info.id, siteId })}
         />;
       case 'client-sites':
       case 'site':
@@ -461,6 +473,8 @@ const Workspace: React.FC = () => {
           onNewQuote={handleCreateQuoteAtSite} />;
       case 'stats':
         return <AndamentoScreen clients={clients} backLabel={rootBackLabel ?? backLabel} onBack={() => back({ force: true, fallback: { name: 'home' } })} onOpenQuote={openQuote} />;
+      case 'tasks':
+        return <TasksScreen clients={clients} backLabel={rootBackLabel ?? backLabel} onBack={() => back({ force: true, fallback: { name: 'home' } })} onOpenTask={openTask} />;
       case 'quote-photos':
       case 'quote':
       case 'room':
@@ -532,6 +546,7 @@ const Workspace: React.FC = () => {
   })();
 
   return (
+    <CrmContext.Provider value={companySettings.crm !== false}><NotesContext.Provider value={companySettings.notes !== false}>
     <AppLayout section={router.section} onNavigate={goSection}>
       <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main" data-route={route.name}>
         <FeatureErrorBoundary key={route.name === 'room' ? 'quote' : route.name} feature={featureLabel(route.name)}
@@ -581,6 +596,7 @@ const Workspace: React.FC = () => {
         onCancel={() => router.pending?.cancel()}
       />
     </AppLayout>
+    </NotesContext.Provider></CrmContext.Provider>
   );
 };
 
