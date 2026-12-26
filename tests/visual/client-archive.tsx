@@ -111,6 +111,7 @@ function Fixture() {
         clients={live} filteredClients={filtered} preferenceScope="fixture"
         searchTerm={search} setSearchTerm={setSearch} sortOption={sort} setSortOption={v => { setSort(v); persistSort('fixture', v); }}
         onCreateClient={() => setCreated('new-client')} onImportClients={() => setCreated('import')} onOpenClient={id => setSheet(id)} onDeleteClient={id => setDeleted(d => [...d, id])}
+        onUpdateClient={info => setClients(list => list.map(item => item.info.id === info.id ? { ...item, info } : item))}
         onDeleteQuote={(client, id) => setCreated(`delete:${client}:${id}`)}
         onCreateQuote={(target, type, subject) => {
           if (target.kind === 'new') setClients(list => [{ info: inlineClientInfo(target.id, target.name, target.phone), quotes: [] } as unknown as Client, ...list]);

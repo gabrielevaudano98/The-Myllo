@@ -72,6 +72,8 @@
 .client-row .arch-row__slot { flex: none; display: grid; place-items: center; inline-size: 60px; }
 .client-row .arch-row__slot, .client-row .arch-row__menu { position: relative; }
 .client-row .arch-row__slot::before, .client-row .arch-row__menu::before { content: ""; position: absolute; inset-inline-start: 0; inset-block-start: calc(50% - 14px); block-size: 28px; border-inline-start: 1px solid var(--color-line); pointer-events: none; }
+/* No number yet: another colour and a plus, never mistaken for a call. */
+.client-row__add-phone { padding: 0; border: 0; background: transparent; color: var(--color-accent); cursor: pointer; }
 .client-row .arch-row__meta { color: var(--color-ink-muted); }
 .client-state { color: var(--color-ink); font-weight: var(--weight-semibold); }
 .client-state[data-state="call"] { color: var(--color-warning); }

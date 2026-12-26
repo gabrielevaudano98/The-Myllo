@@ -2,8 +2,9 @@ import { flushSync } from 'react-dom';
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FilePlus2, FileUp, Mail, MessageCircle, Phone, Plus, Search, SearchX, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import { Button, EmptyState, Menu, type MenuItem } from '../../components/ui';
-import type { Client, Quote, QuoteType, QuoteTemplate } from '../../types';
+import type { Client, ClientInfo, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { ArchiveList, ArchiveRow, ArchiveSearch, CompactSelect, FilterChips } from '../components/ArchiveRow';
+import { PhoneDialog, PhonePlus } from '../components/PhoneDialog';
 import { NewQuoteDialog, type NewQuoteTarget } from '../components/NewQuoteDialog';
 import { SORT_OPTIONS, type SortOption as Sort } from '../domain/clientSort';
 import { customerDescriptor, homonymIds } from '../domain/customer';
@@ -42,6 +43,8 @@ interface DashboardProps extends CommercialOverrides {
   onImportClients?: () => void;
   onOpenClient: (clientId: string) => void;
   onDeleteClient: (clientId: string) => void;
+  /** Saves a changed customer; without it a missing phone cannot be added from the list. */
+  onUpdateClient?: (info: ClientInfo) => Promise<void> | void;
   onDeleteQuote?: (clientId: string, quoteId: string) => void;
   onDuplicateQuote?: (clientId: string, quote: Quote) => void;
   /** Direct quote creation (#39); without it the quote CTA is hidden. */
@@ -71,10 +74,11 @@ interface ClientRowProps {
   onQuote?: (id: string, name: string) => void;
   onOpenClient: (clientId: string) => void;
   onDeleteClient: (clientId: string) => void;
+  onAddPhone?: (info: ClientInfo) => void;
 }
 
 /** Memoized: typing in the search keeps the rows that stay visible untouched. */
-const ClientRow = memo<ClientRowProps>(({ client, situation, homonym, onQuote, onOpenClient, onDeleteClient }) => {
+const ClientRow = memo<ClientRowProps>(({ client, situation, homonym, onQuote, onOpenClient, onDeleteClient, onAddPhone }) => {
   const { info, quotes } = client;
   const phone = info.phone?.trim();
   const tel = phone ? 'tel:' + phone.replace(/[^\d+]/g, '') : '';
@@ -96,7 +100,8 @@ const ClientRow = memo<ClientRowProps>(({ client, situation, homonym, onQuote, o
   return <ArchiveRow columns className="client-row" data={{ 'data-client-id': info.id }} leading={info.name} title={info.name} meta={meta}
     aside={amount ? money(amount.cents / 100) : undefined} asideMeta={amount ? BASIS_LABELS[amount.basis] : undefined}
     onOpen={() => onOpenClient(info.id)} menuLabel={'Altre azioni per ' + info.name} menuItems={items}
-    action={tel ? <a className="arch-row__call" href={tel} aria-label={'Chiama ' + info.name}><Phone aria-hidden="true" size={20} /></a> : undefined} />;
+    action={tel ? <a className="arch-row__call" href={tel} aria-label={'Chiama ' + info.name}><Phone aria-hidden="true" size={20} /></a>
+      : onAddPhone && <button type="button" className="arch-row__call client-row__add-phone" aria-label={'Aggiungi il telefono di ' + info.name} title="Aggiungi telefono" onClick={() => onAddPhone(info)}><PhonePlus /></button>} />;
 });
 ClientRow.displayName = 'ClientRow';
 
@@ -112,8 +117,9 @@ export const Dashboard: React.FC<DashboardProps> = props => {
 /** Client archive (#38): search, persistent sort, rows with contacts in a menu, distinct empty and no-results states. */
 const ClientArchive: React.FC<DashboardProps> = ({
   filteredClients, clients, searchTerm, setSearchTerm, sortOption, setSortOption,
-  onCreateClient, onImportClients, onOpenClient, onDeleteClient, onCreateQuote, preferenceScope, commercial,
+  onCreateClient, onImportClients, onOpenClient, onDeleteClient, onUpdateClient, onCreateQuote, preferenceScope, commercial,
 }) => {
+  const [phoneFor, setPhoneFor] = useState<ClientInfo | null>(null);
   const [quoteFor, setQuoteFor] = useState<{ id: string; name: string } | null>(null);
   const viewKey = `${preferenceScope || 'anon'}:clients`;
   useLayoutEffect(() => {
@@ -195,7 +201,7 @@ const ClientArchive: React.FC<DashboardProps> = ({
   const onCreateQuoteFor = useMemo(() => onCreateQuote ? (id: string, name: string) => setQuoteFor({ id, name }) : undefined, [onCreateQuote]);
   const homonyms = useMemo(() => homonymIds(everyone.map(client => client.info)), [everyone]);
   const row = (client: Client) => <ClientRow key={client.info.id} client={client} situation={situations.get(client.info.id)} homonym={homonyms.has(client.info.id)} onQuote={onCreateQuoteFor}
-    onOpenClient={onOpenClient} onDeleteClient={onDeleteClient} />;
+    onOpenClient={onOpenClient} onDeleteClient={onDeleteClient} onAddPhone={onUpdateClient ? setPhoneFor : undefined} />;
   const announce = hidden ? `Mostrati ${mounted} di ${plural(count, 'cliente', 'clienti')}` : '';
 
   return (
@@ -261,6 +267,11 @@ const ClientArchive: React.FC<DashboardProps> = ({
         )}
       </>}
 
+      {phoneFor && onUpdateClient && <PhoneDialog client={phoneFor} onClose={() => setPhoneFor(null)} onSave={async info => {
+        await onUpdateClient(info);
+        // The button that opened the dialog is now the call link of the same row.
+        requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-client-id="${CSS.escape(info.id)}"] .arch-row__call`)?.focus());
+      }} />}
       {onCreateQuote && <NewQuoteDialog open={!!quoteFor} onClose={() => setQuoteFor(null)} fixedClient={quoteFor ?? undefined}
         onCreate={async (target, type, subject, template) => { await onCreateQuote(target, type, subject, template); setQuoteFor(null); }} />}
     </section>

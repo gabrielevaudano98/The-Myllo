@@ -276,3 +276,30 @@ test('amount, phone and menu keep the same place in every row, also when one is 
   expect(await right('.client-row .arch-row__aside')).toHaveLength(1);
   expect(await right('.client-row .arch-row__menu')).toHaveLength(1);
 });
+
+test('a client without a phone has a different icon that adds the number in place', async ({ page }) => {
+  await page.goto(fixture + '?demo');
+  const row = page.locator('[data-client-id="d4"]');
+  await expect(row.getByRole('link')).toHaveCount(0);
+  const add = row.getByRole('button', { name: 'Aggiungi il telefono di Elena Modello' });
+  const box = (await add.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  const call = page.getByRole('link', { name: 'Chiama Anna Esempio' });
+  expect(Math.round((await call.boundingBox())!.x)).toBe(Math.round(box.x));
+  expect(await add.evaluate(node => getComputedStyle(node).color)).not.toBe(await call.evaluate(node => getComputedStyle(node).color));
+  await add.click();
+  const dialog = page.getByRole('dialog', { name: 'Aggiungi telefono' });
+  const field = dialog.getByRole('textbox', { name: 'Telefono' });
+  await expect(field).toBeFocused();
+  await field.press('Enter');
+  await expect(dialog.getByText('Scrivi il numero di telefono.')).toBeVisible();
+  await field.fill('12');
+  await dialog.getByRole('button', { name: 'Salva numero' }).click();
+  await expect(dialog.getByText(/troppo corto/)).toBeVisible();
+  await field.fill('+39 011 000 0004');
+  await field.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  const link = row.getByRole('link', { name: 'Chiama Elena Modello' });
+  await expect(link).toHaveAttribute('href', 'tel:+390110000004');
+  await expect(link).toBeFocused();
+});

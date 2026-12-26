@@ -410,6 +410,7 @@ const Workspace: React.FC = () => {
         return <Dashboard documents={route.name === 'quotes'}
           setDocuments={value => navigate({ name: value ? 'quotes' : 'clients' })}
           onOpenQuote={id => openQuote(id)}
+          onUpdateClient={updateClient}
           filteredClients={filteredClients}
           clients={clients}
           preferenceScope={userId}
