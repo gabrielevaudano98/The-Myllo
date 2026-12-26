@@ -34,6 +34,7 @@ test('type filter, result line, reset and newest-first order by document date', 
 
 test('search across tabs keeps the term; quote number, subject and client name all match', async ({ page }) => {
   await page.goto(fixture);
+  await page.getByRole('button', { name: 'Cerca', exact: true }).click();
   await page.getByRole('searchbox').fill('zeta');
   await expect(page.locator('[data-client-id]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Clienti / Preventivi' }).click();

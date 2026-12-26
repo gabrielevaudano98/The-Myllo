@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const fixture = '/tests/visual/client-archive.html';
 const longName = /^Costruzioni_Edili_Internazionali/;
@@ -10,10 +10,18 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+const isPhone = (page: Page) => page.viewportSize()!.width < 600;
+
 test('long client name wraps without horizontal overflow and keeps the menu reachable', async ({ page }) => {
   await page.goto(fixture);
   await expect(page.getByText(longName).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  if (isPhone(page)) {
+    // On a phone the other actions are in the client sheet, which must fit too.
+    await expect(page.getByRole('button', { name: /^Altre azioni per / })).toHaveCount(0);
+    await page.getByText(longName).first().click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  }
   const menuButton = page.getByRole('button', { name: /Altre azioni per Costruzioni_Edili/ });
   await expect(menuButton).toBeVisible();
   const box = await menuButton.boundingBox();
@@ -21,7 +29,7 @@ test('long client name wraps without horizontal overflow and keeps the menu reac
 });
 
 test('overflow menu: aria state, Escape closes and returns focus, delete is the last danger item', async ({ page }) => {
-  await page.goto(fixture);
+  await page.goto(fixture + (isPhone(page) ? '?sheet=b' : ''));
   const trigger = page.getByRole('button', { name: 'Altre azioni per Zeta' });
   await expect(trigger).toHaveAttribute('aria-haspopup', 'menu');
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -45,12 +53,13 @@ test('contact actions only for contacts that exist: call on the row, the rest in
   const call = page.getByRole('link', { name: 'Chiama Álvaro' });
   await expect(call).toHaveAttribute('href', 'tel:+390141000000');
   expect((await call.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(page.getByRole('link', { name: 'Chiama Zeta' })).toHaveCount(0);
+  if (isPhone(page)) return; // WhatsApp and email are one tap away, in the client sheet
   await page.getByRole('button', { name: 'Altre azioni per Álvaro' }).click();
   const menu = page.getByRole('menu', { name: 'Altre azioni per Álvaro' });
   await expect(menu.getByRole('menuitem', { name: 'Scrivi su WhatsApp' })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'Scrivi email' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('link', { name: 'Chiama Zeta' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Altre azioni per Zeta' }).click();
   await expect(page.getByRole('menu', { name: 'Altre azioni per Zeta' }).getByRole('menuitem', { name: 'Scrivi su WhatsApp' })).toHaveCount(0);
 });
@@ -61,6 +70,7 @@ test('empty archive and zero results are different states', async ({ page }) => 
   await expect(page.getByRole('searchbox')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Aggiungi il primo cliente' })).toBeVisible();
   await page.goto(fixture);
+  await page.getByRole('button', { name: 'Cerca', exact: true }).click();
   await page.getByRole('searchbox').fill('nessuno qui');
   await expect(page.getByRole('heading', { name: 'Nessun cliente corrisponde a “nessuno qui”' })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: '0 di 3 clienti' })).toBeVisible();
@@ -124,10 +134,11 @@ test('long list: 50 rows at a time, "Mostra altri" announces and moves focus, se
   await expect(page.getByRole('button', { name: /^Mostra altri/ })).toHaveCount(0);
   await expect(rows.nth(100).locator('.arch-row__main')).toBeFocused();
   // Search filters the full list, including rows that were never shown, and resets the window.
+  await page.getByRole('button', { name: 'Cerca', exact: true }).click();
   await page.getByRole('searchbox').fill('ultimo nascosto');
   await expect(rows).toHaveCount(1);
   await expect(page.getByRole('status').filter({ hasText: '1 di 123 clienti' })).toBeVisible();
-  await page.getByRole('button', { name: 'Svuota la ricerca' }).click();
+  await page.getByRole('button', { name: 'Chiudi la ricerca' }).click();
   await expect(rows).toHaveCount(50);
   await expect(page.getByRole('button', { name: /^Mostra altri/ })).toBeVisible();
 });
@@ -151,7 +162,9 @@ test('client list by situation: chips with counts, follow-up order and the filte
   await expect(page.getByRole('status').filter({ hasText: '1 di 3 clienti' })).toBeVisible();
   await rows.first().locator('.arch-row__main').click();
   await page.getByRole('button', { name: 'Clienti', exact: true }).click();
-  await expect(chips.getByRole('button', { name: 'Da inviare 1' })).toHaveAttribute('aria-pressed', 'true');
+  const active = chips.getByRole('button', { name: 'Da inviare 1' });
+  await expect(active).toHaveAttribute('aria-pressed', 'true');
+  await expect(active).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
@@ -176,7 +189,117 @@ test('next step on the client sheet: draft, waiting, follow-up due', async ({ pa
   await expect(page.getByTestId('created')).toHaveText('outcome:q2:reject:price');
 
   await page.goto(fixture + '?crm&sheet=a');
-  await next.getByRole('button', { name: 'Fatto' }).click();
+  // The answer often comes during the call: the outcome is one tap away.
+  await expect(next.getByRole('button', { name: 'Segna l’esito' })).toBeVisible();
+  await next.getByRole('button', { name: 'Ristrutturazione uffici piano terra' }).click();
+  await expect(page.getByTestId('created')).toHaveText('open:q1');
+  await next.getByRole('button', { name: 'Già richiamato' }).click();
   await expect(page.getByTestId('created')).toHaveText('followup:q1:done');
   await expect(next.getByRole('button', { name: 'Segna l’esito' })).toBeVisible();
+});
+
+test('coming back from a client keeps the rows already shown', async ({ page }) => {
+  await page.goto(fixture + '?many=120');
+  const rows = page.locator('[data-client-id]');
+  await page.getByRole('button', { name: /^Mostra altri/ }).click();
+  await expect(rows).toHaveCount(100);
+  await rows.nth(80).locator('.arch-row__main').click();
+  await page.getByRole('button', { name: 'Clienti', exact: true }).click();
+  await expect(rows).toHaveCount(100);
+});
+
+test('the address opens the maps; a town alone does not', async ({ page }) => {
+  await page.goto(fixture + '?view=sheet');
+  await expect(page.getByRole('link', { name: 'Apri in Mappe' })).toHaveAttribute('href', /Via%20Esempio%201/);
+  await page.goto(fixture + '?sheet=b');
+  await expect(page.getByRole('link', { name: 'Apri in Mappe' })).toHaveCount(0);
+});
+
+test('«Cerca» opens the field, Escape clears then closes it, focus goes back to the button', async ({ page }) => {
+  await page.goto(fixture + '?demo');
+  await expect(page.getByRole('searchbox')).toHaveCount(0);
+  const open = page.getByRole('button', { name: 'Cerca', exact: true });
+  expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await open.click();
+  const field = page.getByRole('searchbox');
+  await expect(field).toBeFocused();
+  await field.fill('betulle');
+  await expect(page.locator('[data-client-id]')).toHaveCount(1);
+  await field.press('Escape');
+  await expect(field).toHaveValue('');
+  await expect(page.locator('[data-client-id]')).toHaveCount(6);
+  await field.press('Escape');
+  await expect(field).toHaveCount(0);
+  await expect(open).toBeFocused();
+});
+
+test('«Filtra» narrows by town and work, says so, and is kept when coming back', async ({ page }) => {
+  await page.goto(fixture + '?demo');
+  const filters = page.getByRole('button', { name: /^Filtra/ }).filter({ hasNotText: 'situazione' });
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  await filters.click();
+  await page.getByRole('combobox', { name: 'Città' }).selectOption({ label: 'Torino' });
+  await expect(page.locator('[data-client-id]')).toHaveCount(3);
+  await expect(page.getByRole('status').filter({ hasText: '3 di 6 clienti' })).toContainText('Torino');
+  await expect(filters).toContainText('1');
+  await page.getByRole('combobox', { name: 'Ultimo preventivo' }).selectOption('never');
+  await expect(page.locator('[data-client-id]')).toHaveCount(1);
+  await page.getByText('Carla Prova').click();
+  await page.getByRole('button', { name: 'Clienti', exact: true }).click();
+  await expect(page.locator('[data-client-id]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Togli filtri' }).click();
+  await expect(page.locator('[data-client-id]')).toHaveCount(6);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
+
+test('«Raggruppa per» puts every client under one heading and is remembered on the device', async ({ page }) => {
+  await page.goto(fixture + '?demo');
+  await page.getByRole('button', { name: /^Filtra/ }).click();
+  await page.getByRole('combobox', { name: 'Raggruppa per' }).selectOption('city');
+  await expect(page.locator('.clients__group-title > :first-child')).toHaveText(['Chieri', 'Moncalieri', 'Rivoli', 'Torino']);
+  await expect(page.getByRole('region', { name: 'Torino' }).locator('[data-client-id]')).toHaveCount(3);
+  await expect(page.locator('[data-client-id]')).toHaveCount(6);
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 2, name: /Moncalieri/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Filtra/ }).click();
+  await page.getByRole('combobox', { name: 'Raggruppa per' }).selectOption('none');
+  await expect(page.locator('.clients__group-title')).toHaveCount(0);
+});
+
+test('amount, phone and menu keep the same place in every row, also when one is missing', async ({ page }) => {
+  await page.goto(fixture + '?demo');
+  await expect(page.locator('[data-client-id]')).toHaveCount(6);
+  const right = (selector: string) => page.locator(selector).evaluateAll(nodes => [...new Set(nodes.map(node => Math.round(node.getBoundingClientRect().right)))]);
+  expect(await right('.client-row .arch-row__call')).toHaveLength(1);
+  expect(await right('.client-row .arch-row__slot')).toHaveLength(1);
+  if (isPhone(page)) return; // the amount is below the name, the menu in the sheet
+  expect(await right('.client-row .arch-row__aside')).toHaveLength(1);
+  expect(await right('.client-row .arch-row__menu')).toHaveLength(1);
+});
+
+test('a client without a phone has a different icon that adds the number in place', async ({ page }) => {
+  await page.goto(fixture + '?demo');
+  const row = page.locator('[data-client-id="d4"]');
+  await expect(row.getByRole('link')).toHaveCount(0);
+  const add = row.getByRole('button', { name: 'Aggiungi il telefono di Elena Modello' });
+  const box = (await add.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  const call = page.getByRole('link', { name: 'Chiama Anna Esempio' });
+  expect(Math.round((await call.boundingBox())!.x)).toBe(Math.round(box.x));
+  expect(await add.evaluate(node => getComputedStyle(node).color)).not.toBe(await call.evaluate(node => getComputedStyle(node).color));
+  await add.click();
+  const dialog = page.getByRole('dialog', { name: 'Aggiungi telefono' });
+  const field = dialog.getByRole('textbox', { name: 'Telefono' });
+  await expect(field).toBeFocused();
+  await field.press('Enter');
+  await expect(dialog.getByText('Scrivi il numero di telefono.')).toBeVisible();
+  await field.fill('12');
+  await dialog.getByRole('button', { name: 'Salva numero' }).click();
+  await expect(dialog.getByText(/troppo corto/)).toBeVisible();
+  await field.fill('+39 011 000 0004');
+  await field.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  const link = row.getByRole('link', { name: 'Chiama Elena Modello' });
+  await expect(link).toHaveAttribute('href', 'tel:+390110000004');
+  await expect(link).toBeFocused();
 });

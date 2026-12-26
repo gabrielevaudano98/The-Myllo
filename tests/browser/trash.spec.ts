@@ -93,6 +93,8 @@ const row = (fake: Fake, table: string, id: string) => (fake.tables[table] || []
 
 async function deleteCustomer(page: Page, name: string, expectText: RegExp) {
   await page.goto('/#/clienti');
+  // On a phone «Elimina cliente» is in the client sheet, not in the row.
+  if (page.viewportSize()!.width < 600) await page.locator('[data-client-id] .arch-row__main', { hasText: name }).click();
   await page.getByRole('button', { name: `Altre azioni per ${name}` }).click();
   await page.getByRole('menuitem', { name: 'Elimina cliente' }).click();
   const dialog = page.getByRole('alertdialog');
@@ -132,7 +134,7 @@ test('migrated: delete a customer, restore it offline from Eliminati, then delet
   await expect.poll(() => row(fake, 'clients', 'c1')?.deleted_at ?? null).toBeNull();
   expect(row(fake, 'quotes', 'q1').deleted_at).toBeNull();
   await page.goto('/#/clienti');
-  await expect(page.getByRole('button', { name: `Altre azioni per ${customer}` })).toBeVisible();
+  await expect(page.locator('[data-client-id]', { hasText: customer })).toBeVisible();
 
   await deleteCustomer(page, customer, /Eliminati/);
   await expect.poll(() => Boolean(row(fake, 'clients', 'c1')?.deleted_at)).toBe(true);

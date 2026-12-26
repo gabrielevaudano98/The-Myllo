@@ -1,5 +1,6 @@
 import { flushSync } from 'react-dom';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { hasPushOwner } from '../services/pushOwner';
 import { authClient as neonAuth, onAuthStateChange } from '../services/auth';
 import { activeWorkspaceId, readWorkspaces, refreshWorkspaces, subscribeWorkspaces, userScope } from '../services/workspace';
 import { logger } from '../services/logger';
@@ -160,6 +161,11 @@ export const SessionProvider: React.FC<{ children: ReactNode }> = ({ children })
     activeRead.current?.controller.abort();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
+      // While the session still answers: whoever uses this device next must not read these notifications.
+      if (hasPushOwner()) await Promise.race([
+        import('../services/pushDevice').then(push => push.disablePush()).catch(() => {}),
+        new Promise(resolve => setTimeout(resolve, 3000)),
+      ]);
       const result = await Promise.race([
         neonAuth.signOut(),
         new Promise<never>((_, reject) => {

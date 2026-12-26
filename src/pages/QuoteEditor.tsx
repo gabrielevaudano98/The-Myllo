@@ -49,6 +49,8 @@ import { useSession } from '../contexts/SessionContext';
 import { useQuoteCommerce } from '../hooks/useQuoteCommerce';
 import { quoteContentKey, quoteSnapshot } from '../domain/revisionSnapshot';
 import { useRole } from '../hooks/useRole';
+import { QuoteNotes } from '../components/notes/SubjectNotes';
+import { useCrm } from '../contexts/CrmContext';
 import { FollowUpDialog } from '../components/CommercialDialogs';
 import { useQuoteCatalog } from '../hooks/useQuoteCatalog';
 import { QuoteStatusChip } from '../components/QuoteStatusChip';
@@ -250,6 +252,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const [savingTemplate, setSavingTemplate] = useState(false);
   const { isOwner } = useRole();
   const commerce = useQuoteCommerce({ quote: localQuote, client: { ...selectedClientInfo, email: clientEmail }, company: companySettings, userId, workspaceId });
+  // «Stati e richiami» off: sends and versions are recorded all the same, without state chip, reminders and prompts.
+  const crm = useCrm();
   const { handleSendEmail, isSendingEmail, lightCopyOffer, confirmLightCopy, dismissLightCopy } = useQuoteEmail(
     pdfDoc, pdfName, pdfDelivery?.client || selectedClientInfo, pdfDelivery?.quote || localQuote,
     { originalImageCount: pdfDoc ? pdfImageCount.current : 0, build: async tier => {
@@ -260,7 +264,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
         ...run.options, translationCache: translationCache.current, imageOptimization: { maxDimension: tier.maxDimension, quality: tier.quality },
       } as never);
       return { doc, imageCount: getEmbeddedPdfImageCount(doc) };
-    } }, { prepare: commerce.prepareEmail, onAccepted: id => void commerce.markEmailSent(id).then(() => { if (commerce.followUpAvailable) setReminding(true); }) });
+    } }, { prepare: commerce.prepareEmail, onAccepted: id => void commerce.markEmailSent(id).then(() => { if (crm && commerce.followUpAvailable) setReminding(true); }) });
 
   const history = useRef<HistoryState<EditSnapshot>>(emptyHistory());
   const historyQuoteId = useRef(selectedQuote.id);
@@ -907,7 +911,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     }
   };
   // #52: printed, handed over or sent from another app. Same revision and state as a send from here.
-  const canMarkSent = Boolean(commerce.view && (commerce.view.status === 'draft' || commerce.view.unsentChanges));
+  const canMarkSent = Boolean(crm && commerce.view && (commerce.view.status === 'draft' || commerce.view.unsentChanges));
   const markSent = (channel: 'manual' | 'pdf') => leaveModuleEditor(() => {
     if (issues.errors.length) { show(3, 'quote-step-title'); toast('Prima sistema i punti indicati, poi segna il preventivo come inviato.'); return; }
     if (!canFinalize) { toast('Attendi il salvataggio, poi riprova.'); return; }
@@ -960,7 +964,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
           onChange={event => { setEmailDraft(event.target.value); setEmailDraftError(''); }} />
         <Button type="submit" variant="secondary" loading={emailBusy}>{emailBusy ? 'Salvataggio…' : 'Salva email'}</Button>
       </form>}
-      onShare={shareQuote} onConfirmSent={confirmSent} onRemindLater={commerce.followUpAvailable ? commerce.remindLater : undefined} />
+      onShare={shareQuote} onConfirmSent={confirmSent} onRemindLater={crm && commerce.followUpAvailable ? commerce.remindLater : undefined} />
     <div className="quote-send__pdf" role="group" aria-label="PDF del preventivo">
       <Button className="quote-only-phone" variant="outline" iconStart={<Eye size={18} aria-hidden />} disabled={!isReady || pdfBusy} loading={pdfBusy && pdfPurpose === 'preview'} onClick={() => openPreview()}>Anteprima PDF</Button>
       <Button variant="outline" iconStart={<Download size={18} aria-hidden />} disabled={!isReady || pdfBusy} loading={pdfBusy && pdfPurpose === 'download'} onClick={() => void downloadPdf()}>Scarica PDF</Button>
@@ -1016,14 +1020,15 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
           <QuoteEditorHeader backLabel={backLabel} onBack={leaveEditor} backDisabled={writeStatus !== 'ready'} actions={actions}
             title={localQuote.subject?.trim() ?? ''} clientName={selectedClientInfo.name}
             reference={`Preventivo ${quoteLabel(localQuote)}${localQuote.date ? ` del ${localQuote.date}` : ''}`}
+            notes={<QuoteNotes subject={{ clientId: selectedClientInfo.id, quoteId: localQuote.id }} />}
             // SLOT-004: quote-status
-            status={<QuoteStatusChip view={commerce.view} disabled={!userId}
+            status={<QuoteStatusChip view={crm ? commerce.view : null} disabled={!userId}
               onMark={(to, reason) => void commerce.transition(to === 'accepted' ? 'accept' : 'reject', reason).catch(() => toast.error('Questo cambio di stato non è possibile.'))}
               onMarkSent={() => markSent('manual')}
               onRemind={commerce.followUpAvailable ? () => setReminding(true) : undefined}
               onRenew={() => leaveModuleEditor(() => show(2, 'quote-validity'))}
               onArchive={archived => void commerce.transition(archived ? 'archive' : 'unarchive').catch(() => toast.error('Non riesco a cambiare la lista. Riprova.'))} />}>
-            <RevisionEditNotice view={commerce.view} acceptedWhileEditing={commerce.view?.status === 'accepted' && commerce.view.unsentChanges} />
+            <RevisionEditNotice view={crm ? commerce.view : null} acceptedWhileEditing={commerce.view?.status === 'accepted' && commerce.view.unsentChanges} />
           </QuoteEditorHeader>
           <QuoteStepper current={step} type={localQuote.type} progress={progress} onSelect={target => { if (target !== step) goTo(target); }} />
           <div className="quote-alerts">

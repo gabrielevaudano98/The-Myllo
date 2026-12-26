@@ -32,7 +32,8 @@ async function measure(page: Page, clients: number): Promise<Sample> {
   });
   await throttle(page);
   await page.goto(`/tests/visual/perf-clients.html?clients=${clients}`, { waitUntil: 'load' });
-  await expect(page.getByRole('searchbox')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cerca', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Cerca', exact: true }).click();
   // INP-proxy: the slowest of real interactions (typing a search, clearing it, changing the sort), like INP's worst-interaction rule.
   const search = page.getByRole('searchbox');
   await search.click();

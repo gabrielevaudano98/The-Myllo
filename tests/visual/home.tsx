@@ -1,9 +1,12 @@
 // Home + navigation fixture (#41/#42) with synthetic data only, no auth.
 // /tests/visual/home.html?state=returning|empty|partial&theme=dark&dirty
 // &last=q6: the last quote opened on this device (default q3).
+// &tasks: tasks written in the notes of the clients.
 // &todo=full|ahead|calm|invite («ahead» = full plus the days to come): «Da fare» and the three numbers (#64, #66) with synthetic states.
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { CrmContext } from '../../src/contexts/CrmContext';
+import { NotesContext } from '../../src/contexts/NotesContext';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 import AppLayout from '../../src/components/AppLayout';
@@ -19,11 +22,13 @@ import { NewQuoteDialog, type NewQuoteTarget } from '../../src/components/NewQuo
 import { ConfirmationModal } from '../../src/components/ConfirmationModal';
 import { useWorkspaceRouter } from '../../src/navigation/useWorkspaceRouter';
 import { backTarget, destinationLabel, documentTitle, isSectionRoot, sectionRoot, type Section } from '../../src/navigation/routes';
+import { newNote } from '../../src/domain/clientNotes';
+import { followUpIn } from '../../src/domain/followUp';
 import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
 import type { SortOption } from '../../src/domain/clientSort';
 import { writeWorkspaces } from '../../src/services/workspaceScope';
 import { setUserScope } from '../../src/services/offline';
-import { QuoteType, type Client, type CompanySettings, type Quote } from '../../types';
+import { QuoteType, type Client, type ClientNote, type CompanySettings, type Quote } from '../../types';
 
 const params = new URLSearchParams(location.search);
 document.documentElement.classList.toggle('dark', params.get('theme') === 'dark');
@@ -94,6 +99,12 @@ function Fixture() {
   const followUp = (quoteId: string, on: string | null, snoozed: boolean) => setCommercial(data => data && ({
     ...data, records: new Map(data.records).set(quoteId, { ...data.records.get(quoteId)!, followUpOn: on, followUpSnoozed: snoozed }),
   }));
+  const [notes, setNotes] = useState<ClientNote[]>(() => params.has('tasks') ? [
+    newNote({ kind: 'task', text: 'Chiavi dal portiere', dueOn: followUpIn(0, NOW), dueTime: '23:00' }, { id: 't1', clientId: clients[0].info.id, position: 1 }),
+    newNote({ kind: 'task', text: 'Misurare il soffitto', dueOn: followUpIn(-1, NOW) }, { id: 't2', clientId: clients[0].info.id, position: 2 }),
+    newNote({ kind: 'task', text: 'Campioni di colore' }, { id: 't3', clientId: clients[0].info.id, position: 3 }),
+  ] : []);
+  const notesSource = { notes, available: params.has('tasks'), canWrite: true, remove: () => {}, save: (note: ClientNote) => setNotes(list => [...list.filter(other => other.id !== note.id), note]) };
   const [dialog, setDialog] = useState(params.has('dialog'));
   const lookup = useMemo(() => ({
     ready: true,
@@ -118,7 +129,7 @@ function Fixture() {
   return <AppLayout section={router.section} onNavigate={go}>
     <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main">
       {route.name === 'home' && <Home clients={clients} settings={settings} lastQuoteId={state === 'returning' ? params.get('last') ?? 'q3' : null} now={NOW}
-        commercial={commercial} onFollowUp={followUp}
+        commercial={commercial} onFollowUp={followUp} notes={notesSource} team={[]} onOpenTasks={() => navigate({ name: 'tasks' })}
         onboardingHidden={hidden} onHideOnboarding={() => setHidden(true)}
         onNewQuote={() => setDialog(true)} onNewClient={() => navigate({ name: 'client-new' })}
         onOpenQuote={id => navigate({ name: 'quote', quoteId: id })}
@@ -170,4 +181,4 @@ if (params.has('member')) {
 }
 // The header's sync strip reads this account's (empty, synthetic) local queue.
 void setUserScope(session.userId);
-createRoot(document.getElementById('root')!).render(<SessionContext.Provider value={session}><Fixture /></SessionContext.Provider>);
+createRoot(document.getElementById('root')!).render(<CrmContext.Provider value={!params.has('crmoff')}><SessionContext.Provider value={session}><NotesContext.Provider value={!params.has('notesoff')}><Fixture /></NotesContext.Provider></SessionContext.Provider></CrmContext.Provider>);

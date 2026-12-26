@@ -76,10 +76,12 @@ annullare le migrazioni: la 0.0.3.1 lavora sullo schema migrato.
 - **Roll-forward** (regola): dopo che la funzione ha scritto dati, o se il down è `-- DISTRUTTIVO`, si corregge con
   una nuova migrazione provata su branch.
 - **Down** (eccezione): solo nella finestra di verifica, con OK del proprietario, in ordine inverso
-  (0016 → 0004), fermandosi al primo errore. Documenti, numeri, clienti e impostazioni restano identici.
+  (0018 → 0004), fermandosi al primo errore. Documenti, numeri, clienti e impostazioni restano identici.
 
 | Down | Distruttivo | Si perde |
 | --- | --- | --- |
+| 0018 `notifications` | sì | dispositivi con le notifiche accese (ognuno le riaccende a mano), chi deve richiamare; attività e richiami restano |
+| 0017 `client_notes` | sì | note su clienti, cantieri e preventivi (testi e attività); clienti, cantieri e preventivi restano uguali |
 | 0016 `work_sites` | sì | cantieri (nome, indirizzo, note, stato); i preventivi restano uguali, `workSite.siteId` diventa un campo ignorato |
 | 0015 `revision_pdf` | no | solo la RPC che collega il PDF inviato; chiavi già scritte e file restano |
 | 0014 `client_pdf_style` | no | la pagina del cliente e il suo PDF tornano all'aspetto Myllo; la scelta dell'impresa resta salvata |
@@ -115,6 +117,7 @@ annullare le migrazioni: la 0.0.3.1 lavora sullo schema migrato.
 | Un singolo link | `UPDATE public.quote_shares SET revoked_at = now() WHERE id = …;` (nell'app non c'è ancora il comando) | quel link non si apre più | no |
 | Inviti | `UPDATE public.myllo_flags SET enabled = false WHERE name = 'invites';` | niente nuovi inviti né accettazioni; i membri restano | no |
 | Foto sul server | togliere una tra `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `ATTACHMENTS_BUCKET` | `/api/attachments` risponde 503; le foto restano sul dispositivo e partono al ripristino | sì |
+| Notifiche sul dispositivo | disattivare lo schedule `notifications` in Vercel (Observability, Schedules) oppure togliere `PUSH_PRIVATE_KEY` | nessun avviso parte; i dispositivi restano iscritti | no con lo schedule, sì con la variabile |
 | Manutenzione notturna | togliere `CRON_SECRET` o `MAINTENANCE_DATABASE_URL` | il cron risponde `not_configured` | sì |
 
 ## 6. App native (Capacitor) e pipeline

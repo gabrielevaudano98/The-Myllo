@@ -85,6 +85,31 @@ self.addEventListener('message', event => {
   })());
 });
 
+// Notifications for tasks and calls (api/cron/notifications.ts). Browsers require one for every push received.
+self.addEventListener('push', event => {
+  let message = {};
+  try { message = event.data?.json() ?? {}; } catch { /* unreadable: the general text below */ }
+  event.waitUntil(self.registration.showNotification(message.title || 'Myllo', {
+    body: message.body || (message.title ? '' : 'Hai qualcosa da fare.'),
+    icon: '/assets/notification-icon.png', badge: '/assets/notification-badge.png', lang: 'it',
+    tag: message.tag, renotify: !!message.tag, data: { url: message.url },
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  // Only a page of the app: never an address decided by whoever sent the message.
+  const asked = event.notification.data?.url;
+  const url = typeof asked === 'string' && asked.startsWith('/#/') ? asked : '/';
+  event.waitUntil((async () => {
+    const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find(client => isAppPath(new URL(client.url).pathname));
+    if (!open) return self.clients.openWindow(url);
+    // The page moves by itself, so that unsaved work is asked about first.
+    open.postMessage({ type: 'myllo:open', url });
+    return open.focus();
+  })());
+});
+
 async function fromCache(request, key) {
   const current = await (await caches.open(CACHE)).match(key, MATCH);
   return current || (await caches.match(key, MATCH)) || fetch(request);
