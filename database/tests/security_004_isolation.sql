@@ -59,6 +59,8 @@ INSERT INTO public.quote_templates (id, workspace_id, user_id, name, quote_type,
   ('00000000-0000-4000-8000-0000000004a2', 't4a-wa', 't4a-A', 'Modello A', 'GENERICA', '{"subject":"Tinteggiatura"}');
 INSERT INTO public.work_sites (id, workspace_id, user_id, client_id, name) VALUES
   ('00000000-0000-4000-8000-0000000004a6', 't4a-wa', 't4a-A', 't4a-ca', 'Cantiere A');
+INSERT INTO public.client_notes (id, workspace_id, user_id, client_id, body) VALUES
+  ('00000000-0000-4000-8000-0000000004a7', 't4a-wa', 't4a-A', 't4a-ca', 'Nota A');
 INSERT INTO public.attachments (id, workspace_id, created_by, quote_id, kind, mime, bytes, sha256) VALUES
   ('00000000-0000-4000-8000-0000000004a3', 't4a-wa', 't4a-A', 't4a-qa', 'reference', 'image/jpeg', 100, repeat('a', 64)),
   ('00000000-0000-4000-8000-0000000004b3', 't4a-wb', 't4a-B', 't4a-qb', 'revision_pdf', 'application/pdf', 100, repeat('b', 64)),

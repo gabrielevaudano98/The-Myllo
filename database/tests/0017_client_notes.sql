@@ -1,0 +1,80 @@
+-- 0017: note sul cliente. Impresa del cliente, ruoli, isolamento tra imprese, limiti, eliminazione a cascata.
+-- Id sintetici; il runner annulla.
+INSERT INTO public.workspaces (id, name, auto_created, created_by) VALUES
+  ('ws_t017-A', 'A', true, 't017-A'), ('ws_t017-B', 'B', true, 't017-B') ON CONFLICT DO NOTHING;
+INSERT INTO public.workspace_members (workspace_id, user_id, role) VALUES
+  ('ws_t017-A', 't017-A', 'owner'), ('ws_t017-B', 't017-B', 'owner'), ('ws_t017-A', 't017-M', 'member'), ('ws_t017-A', 't017-V', 'viewer') ON CONFLICT DO NOTHING;
+INSERT INTO public.clients (id, user_id, workspace_id, name) VALUES
+  ('t017-c1', 't017-A', 'ws_t017-A', 'Cliente A'), ('t017-c2', 't017-B', 'ws_t017-B', 'Cliente B');
+
+SET ROLE authenticated;
+SET app.uid = 't017-A';
+-- workspace_id omesso: lo decide il cliente.
+INSERT INTO public.client_notes (id, user_id, client_id, body, due_on)
+  VALUES ('00000000-0000-4000-8000-000000017001', 't017-A', 't017-c1', 'Chiavi dal portiere', '2026-12-30');
+DO $$
+DECLARE r public.client_notes;
+BEGIN
+  SELECT * INTO r FROM public.client_notes WHERE id = '00000000-0000-4000-8000-000000017001';
+  ASSERT r.workspace_id = 'ws_t017-A' AND r.revision = 1 AND r.done_at IS NULL AND r.due_on = '2026-12-30', 'valori iniziali';
+  UPDATE public.client_notes SET done_at = now(), revision = 99 WHERE id = r.id;
+  ASSERT (SELECT revision = 2 AND done_at IS NOT NULL FROM public.client_notes WHERE id = r.id), 'revisione dal server';
+  BEGIN
+    UPDATE public.client_notes SET body = '  ' WHERE id = r.id;
+    ASSERT false, 'nota vuota accettata';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    INSERT INTO public.client_notes (id, user_id, client_id, body) VALUES (gen_random_uuid(), 't017-A', 't017-c2', 'x');
+    ASSERT false, 'nota sul cliente di un''altra impresa';
+  EXCEPTION WHEN insufficient_privilege OR foreign_key_violation THEN NULL; END;
+  BEGIN
+    UPDATE public.client_notes SET client_id = 't017-c2' WHERE id = r.id;
+    ASSERT false, 'cliente cambiato';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+
+-- Un'altra impresa non vede né scrive nulla.
+SET app.uid = 't017-B';
+DO $$
+DECLARE n int;
+BEGIN
+  ASSERT (SELECT count(*) FROM public.client_notes WHERE client_id = 't017-c1') = 0, 'B legge le note di A';
+  UPDATE public.client_notes SET body = 'x' WHERE id = '00000000-0000-4000-8000-000000017001';
+  GET DIAGNOSTICS n = ROW_COUNT; ASSERT n = 0, 'modifica da fuori impresa';
+  DELETE FROM public.client_notes WHERE id = '00000000-0000-4000-8000-000000017001';
+  GET DIAGNOSTICS n = ROW_COUNT; ASSERT n = 0, 'eliminazione da fuori impresa';
+  BEGIN
+    INSERT INTO public.client_notes (id, workspace_id, user_id, client_id, body) VALUES (gen_random_uuid(), 'ws_t017-A', 't017-B', 't017-c1', 'x');
+    ASSERT false, 'B scrive nell''impresa di A';
+  EXCEPTION WHEN insufficient_privilege OR foreign_key_violation THEN NULL; END;
+END $$;
+
+-- Chi può solo leggere legge e basta.
+SET app.uid = 't017-V';
+DO $$
+DECLARE n int;
+BEGIN
+  ASSERT (SELECT count(*) FROM public.client_notes WHERE client_id = 't017-c1') = 1, 'il lettore legge';
+  DELETE FROM public.client_notes WHERE client_id = 't017-c1';
+  GET DIAGNOSTICS n = ROW_COUNT; ASSERT n = 0, 'il lettore elimina';
+END $$;
+
+-- Il Collaboratore scrive, modifica ed elimina.
+SET app.uid = 't017-M';
+DO $$
+DECLARE n int;
+BEGIN
+  INSERT INTO public.client_notes (id, user_id, client_id, body) VALUES ('00000000-0000-4000-8000-000000017002', 't017-M', 't017-c1', 'Campioni colore');
+  UPDATE public.client_notes SET body = 'Chiavi dal vicino', done_at = NULL WHERE id = '00000000-0000-4000-8000-000000017001';
+  GET DIAGNOSTICS n = ROW_COUNT; ASSERT n = 1, 'il collaboratore modifica';
+  DELETE FROM public.client_notes WHERE id = '00000000-0000-4000-8000-000000017002';
+  GET DIAGNOSTICS n = ROW_COUNT; ASSERT n = 1, 'il collaboratore elimina';
+END $$;
+RESET ROLE;
+
+-- Il cliente eliminato definitivamente porta via le sue note.
+DELETE FROM public.clients WHERE id = 't017-c1';
+DO $$ BEGIN
+  ASSERT NOT EXISTS (SELECT 1 FROM public.client_notes WHERE client_id = 't017-c1'), 'note orfane';
+  ASSERT EXISTS (SELECT 1 FROM public.myllo_migrations WHERE version = '0017'), 'versione registrata';
+END $$;

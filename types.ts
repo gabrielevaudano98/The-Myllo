@@ -421,6 +421,19 @@ export interface WorkSite {
   siteId?: string;
 }
 
+/** Note of the painter about a customer (table client_notes): never on a quote, never seen by the customer. */
+export interface ClientNote {
+  id: string;
+  clientId: string;
+  text: string;
+  /** Deadline, Italian calendar day (YYYY-MM-DD). */
+  dueOn?: string;
+  /** When it was ticked as done; absent = still to do. */
+  doneAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** «Cantiere» of a customer (#62 C2, table work_sites). */
 export interface Cantiere {
   id: string;

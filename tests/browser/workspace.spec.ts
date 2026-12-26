@@ -24,6 +24,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 test('registry search, empty state, customer and form in light and dark', async ({ page }) => {
   await page.goto('/tests/visual/');
   await expect(page.getByRole('heading', { name: 'Clienti' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cerca', exact: true }).click();
   await page.getByRole('searchbox').fill('Nessuna corrispondenza');
   await expect(page.getByRole('heading', { name: /Nessun cliente corrisponde/ })).toBeVisible();
   await page.getByRole('button', { name: 'Cancella ricerca' }).click();
@@ -121,6 +122,7 @@ test('prepared Italian PDF is available without a connection', async ({ page }) 
 
 test('short names and formatted telephone search across archives', async ({ page }) => {
   await page.goto('/tests/visual/');
+  await page.getByRole('button', { name: 'Cerca', exact: true }).click();
   const search = page.getByRole('searchbox');
   await search.fill('+39 (011) 123-4567');
   await expect(page.getByText('Maria Rossi', { exact: true })).toBeVisible();

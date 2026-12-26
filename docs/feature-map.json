@@ -8,7 +8,7 @@
     },
     "clients": {
       "owner": "Terra (UX) + Sol",
-      "files": ["^src/components/ClientForm", "^src/components/ArchiveRow", "^src/pages/(ClientDetails|Dashboard|TrashScreen)\\.tsx$", "^src/hooks/useClientData", "^src/domain/(clientSort|clientPipeline|customer|deferredDeletion|deleteConfirmation|trash)\\.ts$", "^src/services/(archiveSnapshot|archiveContract)\\.ts$", "^src/services/contracts/", "^src/pages/ImportExportScreen\\.tsx$", "^src/domain/clientImport\\.ts$", "^src/components/(CantiereList|CantiereForm)\\.tsx$", "^src/pages/WorkSitesScreen\\.tsx$", "^src/domain/workSites\\.ts$", "^src/hooks/useWorkSites\\.ts$", "^src/services/remote/workSites\\.ts$"]
+      "files": ["^src/components/ClientForm", "^src/components/ArchiveRow", "^src/pages/(ClientDetails|Dashboard|TrashScreen)\\.tsx$", "^src/hooks/useClientData", "^src/domain/(clientFilters|clientGroups|clientNotes|clientSort|clientPipeline|customer|deferredDeletion|deleteConfirmation|trash)\\.ts$", "^src/services/(archiveSnapshot|archiveContract)\\.ts$", "^src/services/contracts/", "^src/pages/ImportExportScreen\\.tsx$", "^src/domain/clientImport\\.ts$", "^src/components/(CantiereList|CantiereForm)\\.tsx$", "^src/pages/WorkSitesScreen\\.tsx$", "^src/domain/workSites\\.ts$", "^src/hooks/useWorkSites\\.ts$", "^src/services/remote/workSites\\.ts$", "^src/services/remote/clientNotes\\.ts$", "^src/hooks/useClientNotes\\.ts$", "^src/components/ClientNotes\\.tsx$"]
     },
     "quotes": {
       "owner": "Terra (UX) + Luna (test)",

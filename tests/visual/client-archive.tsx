@@ -11,7 +11,9 @@ import type { CommercialRecord } from '../../src/domain/commercialStats';
 import type { CommercialData } from '../../src/hooks/useCommercialData';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
-import { QuoteType, type Client, type Quote } from '../../types';
+import { QuoteType, type Client, type ClientNote, type Quote } from '../../types';
+import { buildNote } from '../../src/domain/clientNotes';
+import { followUpIn } from '../../src/domain/followUp';
 
 // Synthetic data only (no real customers). Query: ?view=quotes|sheet|empty|quotes-empty, ?theme=dark.
 // ?crm adds synthetic commercial states (without it the screens behave as on a server without them);
@@ -63,7 +65,21 @@ const crm = (): CommercialData | null => params.has('crm') || params.has('demo')
   deliveries: [], followUpAvailable: true,
 } : null;
 
+// Notes kept in memory: the real path (device copy and queue) is in mount.tsx?notes=1.
+const demoNotes = (): ClientNote[] => params.get('notes') === 'empty' ? [] : [
+  buildNote({ text: 'Chiavi dal portiere, chiedere di Mario', dueOn: followUpIn(1) }, { id: 'n1', clientId: 'd1' }),
+  buildNote({ text: 'Portare i campioni: bianco caldo e grigio perla' }, { id: 'n2', clientId: 'd1' }),
+  buildNote({ text: 'Misurare il soffitto del bagno', dueOn: followUpIn(-2) }, { id: 'n3', clientId: 'd1' }),
+  { ...buildNote({ text: 'Mandare foto del corridoio' }, { id: 'n4', clientId: 'd1' }), doneAt: today.toISOString() },
+];
+
 function Fixture() {
+  const [notes, setNotes] = useState(demoNotes);
+  const notesSource = params.has('demo') ? {
+    notes: notes.filter(note => note.clientId === (params.get('sheet') ?? 'd1')), available: true, canWrite: true,
+    save: (note: ClientNote) => setNotes(list => [...list.filter(other => other.id !== note.id), note]),
+    remove: (note: ClientNote) => setNotes(list => list.filter(other => other.id !== note.id)),
+  } : undefined;
   const [commercial, setCommercial] = useState(crm);
   const patch = (quoteId: string, change: Partial<CommercialRecord>) => setCommercial(data => data && ({
     ...data, records: new Map(data.records).set(quoteId, { quoteId, status: 'draft', ...data.records.get(quoteId), ...change }),
@@ -88,7 +104,7 @@ function Fixture() {
   const current = live.find(c => c.info.id === sheet);
   // Nested as in the app: the page margins depend on it.
   return <div className="studio workspace"><main id="workspace-main" className="workspace-main">
-    {current ? <ClientDetails {...commerce} client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} onEditClient={() => {}}
+    {current ? <ClientDetails {...commerce} notes={notesSource} client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} onEditClient={() => {}}
       onCreateQuote={(type, subject) => setCreated(`${current.info.id}:${type}:${subject ?? ''}`)} onOpenQuote={id => setCreated('open:' + id)} onDeleteQuote={id => setCreated('delete:' + id)}
       onDeleteClient={() => { setDeleted(d => [...d, current.info.id]); setSheet(null); }} />
       : <Dashboard {...commerce} documents={documents} setDocuments={setDocuments} onOpenQuote={(id, client) => setCreated(`open:${id}:${client}`)}

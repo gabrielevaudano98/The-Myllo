@@ -22,6 +22,8 @@ export interface ArchiveRowProps {
   /** Right column: amount or count (tabular). */
   aside?: React.ReactNode;
   asideMeta?: React.ReactNode;
+  /** Keeps the amount column and the place of `action` even when a row has none: every row lines up. */
+  columns?: boolean;
   /** Decorative leading mark (initial), shown from 600px. */
   leading?: string;
   onOpen: () => void;
@@ -35,7 +37,7 @@ export interface ArchiveRowProps {
   className?: string;
 }
 
-export const ArchiveRow: React.FC<ArchiveRowProps> = ({ title, meta, detail, aside, asideMeta, leading, onOpen, openLabel, menuLabel, menuItems, action, data, className = '' }) => {
+export const ArchiveRow: React.FC<ArchiveRowProps> = ({ title, meta, detail, aside, asideMeta, leading, onOpen, openLabel, menuLabel, menuItems, action, data, columns, className = '' }) => {
   const hasMenu = !!menuItems?.length && !!menuLabel;
   return (
     <li className={`arch-row ${className}`} {...data}>
@@ -47,13 +49,13 @@ export const ArchiveRow: React.FC<ArchiveRowProps> = ({ title, meta, detail, asi
           {meta && <span className="arch-row__meta">{meta}</span>}
           {detail && <span className="arch-row__meta arch-row__detail">{detail}</span>}
         </span>
-        {(aside || asideMeta) && <span className="arch-row__aside">
+        {(aside || asideMeta || columns) && <span className="arch-row__aside">
           {aside && <span className="arch-row__amount">{aside}</span>}
           {asideMeta && <span className="arch-row__meta">{asideMeta}</span>}
         </span>}
         {!hasMenu && <ChevronRight aria-hidden="true" size={18} className="arch-row__chevron" />}
       </button>
-      {action}
+      {columns ? <span className="arch-row__slot">{action}</span> : action}
       {hasMenu && <Menu label={menuLabel!} items={menuItems!} className="arch-row__menu" />}
     </li>
   );
@@ -63,14 +65,24 @@ export const ArchiveList: React.FC<{ children: React.ReactNode; label: string }>
   <ul className="arch-list" aria-label={label}>{children}</ul>
 );
 
-export const ArchiveSearch: React.FC<{ value: string; onChange: (v: string) => void; label: string; placeholder: string; id?: string }> = ({ value, onChange, label, placeholder, id }) => (
+export const ArchiveSearch: React.FC<{
+  value: string; onChange: (v: string) => void; label: string; placeholder: string; id?: string;
+  /** The field was opened by a button: the X, and Escape on an empty field, close it. */
+  onClose?: () => void;
+  inputRef?: React.Ref<HTMLInputElement>;
+}> = ({ value, onChange, label, placeholder, id, onClose, inputRef }) => (
   <div className="arch-search">
     <Search aria-hidden="true" size={20} />
-    <input id={id} type="search" className="ui-input" aria-label={label} placeholder={placeholder} value={value}
+    <input ref={inputRef} id={id} type="search" className="ui-input" aria-label={label} placeholder={placeholder} value={value}
       autoComplete="off" spellCheck={false} enterKeyHint="search"
       onChange={event => onChange(event.target.value)}
-      onKeyDown={event => { if (event.key === 'Escape' && value) { event.preventDefault(); onChange(''); } }} />
-    {value && <button type="button" className="arch-search__clear" aria-label="Svuota la ricerca" onClick={() => onChange('')}><X aria-hidden="true" size={18} /></button>}
+      onKeyDown={event => { 
+        if (event.key !== 'Escape' || (!value && !onClose)) return;
+        event.preventDefault();
+        if (value) onChange(''); else onClose?.();
+      }} />
+    {(value || onClose) && <button type="button" className="arch-search__clear" aria-label={onClose ? 'Chiudi la ricerca' : 'Svuota la ricerca'}
+      onClick={() => { onChange(''); onClose?.(); }}><X aria-hidden="true" size={18} /></button>}
   </div>
 );
 
@@ -192,7 +204,7 @@ export const QuoteCollection: React.FC<{
         // The client gets its own single line (ellipsis for very long names) so number and date stay readable.
         const status = chip(q);
         if (compact) return <ArchiveRow key={q.id} data={{ 'data-quote-id': q.id }} title={quoteTitle(q)}
-          meta={<>{when}{TYPE_LABELS[q.type] && <span className="client-sheet__type"> · {TYPE_LABELS[q.type]}</span>}</>} aside={money(q.totalCost)} asideMeta={status ?? undefined}
+          meta={<span className="spaced">{q.subject?.trim() && <span>{quoteLabel(q)}</span>}<span>{displayDate(q)}</span>{TYPE_LABELS[q.type] && <span className="client-sheet__type">{TYPE_LABELS[q.type]}</span>}</span>} aside={money(q.totalCost)} asideMeta={status ?? undefined}
           onOpen={() => onOpen(entry)} menuLabel={'Altre azioni per ' + quoteTitle(q)} menuItems={items(entry)} />;
         return <ArchiveRow key={q.id} data={{ 'data-quote-id': q.id }} title={quoteTitle(q)}
           meta={showClient ? <span className="arch-row__client" title={entry.clientName}>{entry.clientName}</span> : status ? <>{when}{status}</> : when}

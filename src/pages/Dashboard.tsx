@@ -1,12 +1,17 @@
+import { flushSync } from 'react-dom';
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FilePlus2, FileUp, Mail, MessageCircle, Phone, Plus, SearchX, Trash2, Users } from 'lucide-react';
+import { FilePlus2, FileUp, Mail, MessageCircle, Phone, Plus, Search, SearchX, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import { Button, EmptyState, Menu, type MenuItem } from '../../components/ui';
 import type { Client, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { ArchiveList, ArchiveRow, ArchiveSearch, CompactSelect, FilterChips } from '../components/ArchiveRow';
 import { NewQuoteDialog, type NewQuoteTarget } from '../components/NewQuoteDialog';
 import { SORT_OPTIONS, type SortOption as Sort } from '../domain/clientSort';
 import { customerDescriptor, homonymIds } from '../domain/customer';
-import { displayDate, plural, quoteDay, readView, writeView } from '../domain/quoteArchive';
+import { displayDate, plural, quoteDay, readView, TYPE_LABELS, writeView, type QuoteTypeFilter } from '../domain/quoteArchive';
+import {
+  activeFilterCount, clientCities, clientFilterSummary, filterClients, LAST_QUOTE, LAST_QUOTE_LABELS, NO_CLIENT_FILTERS, type ClientFilters,
+} from '../domain/clientFilters';
+import { firstOfGroups, groupClients, GROUPING_LABELS, GROUPINGS, isGrouping, type Grouping } from '../domain/clientGroups';
 import {
   CLIENT_FILTERS, clientSituations, countByFilter, filterByState, FILTER_LABELS, isClientFilter, situationText, sortByFollow,
   type ClientFilter, type ClientSituation,
@@ -14,6 +19,7 @@ import {
 import { BASIS_LABELS } from '../domain/commercialStats';
 import { money } from '../domain/quote';
 import { useCommercialActions, type CommercialOverrides } from '../hooks/useCommercialActions';
+import { getPreference, setPreference } from '../services/preferences';
 import { whatsappUrl } from '../services/shareLinks';
 import { QuotesArchive } from './QuotesArchive';
 import '../styles/registry.css';
@@ -51,6 +57,10 @@ const SORT_LABELS: Record<Sort, string> = {
 const latest = (c: Client) => c.quotes.reduce<Client['quotes'][number] | null>((best, q) => !best || quoteDay(q) > quoteDay(best) ? q : best, null);
 
 const CLIENT_PAGE = 50;
+const TYPE_OPTIONS: { value: QuoteTypeFilter; label: string }[] = [
+  { value: 'all', label: 'Tutti i lavori' },
+  ...(Object.keys(TYPE_LABELS) as QuoteType[]).map(value => ({ value, label: TYPE_LABELS[value] })),
+];
 
 interface ClientRowProps {
   client: Client;
@@ -76,14 +86,14 @@ const ClientRow = memo<ClientRowProps>(({ client, situation, homonym, onQuote, o
   ];
   const last = situation ? null : latest(client);
   // One line for where things stand, in words; the town after it. The phone is the button beside the row.
-  const place = homonym ? customerDescriptor(info) : info.city?.trim();
-  const history = quotes.length ? plural(quotes.length, 'preventivo', 'preventivi') + (last ? ' · ultimo ' + displayDate(last) : '') : 'Nessun preventivo';
-  const meta = <>
-    {situation ? <span className="client-state" data-state={situation.state}>{situationText(situation)}</span> : history}
-    {place && <span> · {place}</span>}
-  </>;
+  const places = homonym ? customerDescriptor(info).split(' · ') : [info.city?.trim()].filter(Boolean);
+  const history = quotes.length ? plural(quotes.length, 'preventivo', 'preventivi') + (last ? ', ultimo ' + displayDate(last) : '') : 'Nessun preventivo';
+  const meta = <span className="spaced">
+    {situation ? <span className="client-state" data-state={situation.state}>{situationText(situation)}</span> : <span>{history}</span>}
+    {places.map(place => <span key={place}>{place}</span>)}
+  </span>;
   const amount = situation?.amount?.cents ? situation.amount : null;
-  return <ArchiveRow className="client-row" data={{ 'data-client-id': info.id }} leading={info.name} title={info.name} meta={meta}
+  return <ArchiveRow columns className="client-row" data={{ 'data-client-id': info.id }} leading={info.name} title={info.name} meta={meta}
     aside={amount ? money(amount.cents / 100) : undefined} asideMeta={amount ? BASIS_LABELS[amount.basis] : undefined}
     onOpen={() => onOpenClient(info.id)} menuLabel={'Altre azioni per ' + info.name} menuItems={items}
     action={tel ? <a className="arch-row__call" href={tel} aria-label={'Chiama ' + info.name}><Phone aria-hidden="true" size={20} /></a> : undefined} />;
@@ -124,24 +134,47 @@ const ClientArchive: React.FC<DashboardProps> = ({
   // Without commercial data there is nothing to filter or to order by.
   const filter = data ? chosen : 'all';
   const sort: Sort = !data && sortOption === 'follow' ? 'newest' : sortOption as Sort;
-  const counts = useMemo(() => countByFilter(filteredClients, situations), [filteredClients, situations]);
+  const cities = useMemo(() => clientCities(everyone), [everyone]);
+  const [picked, setPicked] = useState<ClientFilters>(() => readView(viewKey).clientFilters ?? NO_CLIENT_FILTERS);
+  // A town that no client has any more (renamed, deleted) filters nothing.
+  const filters = useMemo(() => cities.some(city => city.value === picked.city) ? picked : { ...picked, city: '' }, [picked, cities]);
+  const pick = (change: Partial<ClientFilters>) => { const next = { ...filters, ...change }; setPicked(next); writeView(viewKey, { clientFilters: next }); };
+  const active = activeFilterCount(filters);
+  const [filtersOpen, setFiltersOpen] = useState(active > 0);
+  const matching = useMemo(() => filterClients(filteredClients, filters), [filteredClients, filters]);
+  const counts = useMemo(() => countByFilter(matching, situations), [matching, situations]);
   const list = useMemo(() => {
-    const matching = filterByState(filteredClients, situations, filter);
-    return sort === 'follow' ? sortByFollow(matching, situations) : matching;
-  }, [filteredClients, situations, filter, sort]);
+    const inState = filterByState(matching, situations, filter);
+    return sort === 'follow' ? sortByFollow(inState, situations) : inState;
+  }, [matching, situations, filter, sort]);
+  // How to group is a habit, not a search: it stays on this device, per account.
+  const groupKey = `myllo:clients-group:${preferenceScope || 'anon'}`;
+  const [groupChoice, setGroupChoice] = useState<Grouping>(() => { const saved = getPreference(groupKey); return isGrouping(saved) ? saved : 'none'; });
+  const grouping: Grouping = !data && groupChoice === 'state' ? 'none' : groupChoice;
+  const chooseGrouping = (next: Grouping) => { setGroupChoice(next); setPreference(groupKey, next); };
+  const groups = useMemo(() => groupClients(list, grouping, situations), [list, grouping, situations]);
+  const showAll = () => { choose('all'); pick(NO_CLIENT_FILTERS); };
+
+  // «Cerca» becomes the field; a search still on keeps it open on return.
+  const [searching, setSearching] = useState(!!searchTerm);
+  const searchField = useRef<HTMLInputElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const openSearch = () => { flushSync(() => setSearching(true)); searchField.current?.focus(); };
+  const closeSearch = () => { flushSync(() => setSearching(false)); searchButton.current?.focus(); };
 
   const term = searchTerm.trim();
   const total = clients?.length ?? filteredClients.length;
   const count = list.length;
   const empty = total === 0 && !term;
-  const status = term || filter !== 'all' ? `${count} di ${plural(total, 'cliente', 'clienti')}` : plural(count, 'cliente', 'clienti');
+  const summary = clientFilterSummary(filters, cities);
+  const status = term || active || filter !== 'all' ? `${count} di ${plural(total, 'cliente', 'clienti')}` : plural(count, 'cliente', 'clienti');
 
   // Only the first PAGE matching rows are mounted (#49); search still filters every client.
   // Coming back from a client finds as many rows as before, or the saved scroll would point past the end.
   const [shown, setShown] = useState(() => readView(viewKey).shown ?? CLIENT_PAGE);
   const [focusFrom, setFocusFrom] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const listKey = JSON.stringify([term, sortOption, filter]);
+  const listKey = JSON.stringify([term, sortOption, filter, filters, grouping]);
   const lastKey = useRef(listKey);
   useEffect(() => {
     if (lastKey.current === listKey) return;
@@ -155,14 +188,15 @@ const ClientArchive: React.FC<DashboardProps> = ({
     listRef.current?.querySelectorAll<HTMLElement>('.arch-row__main')[focusFrom]?.focus();
     setFocusFrom(null);
   }, [focusFrom]);
-  const visible = useMemo(() => list.slice(0, shown), [list, shown]);
-  const hidden = Math.max(0, count - visible.length);
-  const showMore = () => { setFocusFrom(visible.length); setShown(n => n + CLIENT_PAGE); };
+  const visible = useMemo(() => firstOfGroups(groups, shown), [groups, shown]);
+  const mounted = Math.min(shown, count);
+  const hidden = count - mounted;
+  const showMore = () => { setFocusFrom(mounted); setShown(n => n + CLIENT_PAGE); };
   const onCreateQuoteFor = useMemo(() => onCreateQuote ? (id: string, name: string) => setQuoteFor({ id, name }) : undefined, [onCreateQuote]);
   const homonyms = useMemo(() => homonymIds(everyone.map(client => client.info)), [everyone]);
-  const rows = visible.map(client => <ClientRow key={client.info.id} client={client} situation={situations.get(client.info.id)} homonym={homonyms.has(client.info.id)} onQuote={onCreateQuoteFor}
-    onOpenClient={onOpenClient} onDeleteClient={onDeleteClient} />);
-  const announce = hidden ? `Mostrati ${visible.length} di ${plural(count, 'cliente', 'clienti')}` : '';
+  const row = (client: Client) => <ClientRow key={client.info.id} client={client} situation={situations.get(client.info.id)} homonym={homonyms.has(client.info.id)} onQuote={onCreateQuoteFor}
+    onOpenClient={onOpenClient} onDeleteClient={onDeleteClient} />;
+  const announce = hidden ? `Mostrati ${mounted} di ${plural(count, 'cliente', 'clienti')}` : '';
 
   return (
     <section className="archive clients" aria-labelledby="clients-archive-title">
@@ -180,30 +214,50 @@ const ClientArchive: React.FC<DashboardProps> = ({
           action={<Button id="new-client-action" iconStart={<Plus aria-hidden="true" size={18} />} onClick={onCreateClient}>Aggiungi il primo cliente</Button>}
           secondaryAction={onImportClients && <Button variant="outline" iconStart={<FileUp aria-hidden="true" size={18} />} onClick={onImportClients}>Importa clienti</Button>} />
       ) : <>
-        <div className="archive__toolbar">
-          <ArchiveSearch value={searchTerm} onChange={setSearchTerm} label="Cerca cliente, città, telefono, oggetto o numero preventivo"
-            placeholder="Nome, città o telefono" />
+        <div className="clients__bar" data-searching={searching || undefined}>
+          {data && <FilterChips label="Filtra per situazione" value={filter} onChange={choose}
+            options={CLIENT_FILTERS.map(value => ({ value, label: FILTER_LABELS[value], count: counts[value] }))} />}
+          <div className="clients__tools">
+            {searching
+              ? <ArchiveSearch inputRef={searchField} value={searchTerm} onChange={setSearchTerm} onClose={closeSearch}
+                label="Cerca cliente, città, telefono, oggetto o numero preventivo" placeholder="Nome, città o telefono" />
+              : <Button ref={searchButton} variant="outline" className="clients__tool" iconStart={<Search aria-hidden="true" size={18} />} onClick={openSearch}><span>Cerca</span></Button>}
+            <Button variant="outline" className="clients__tool" aria-expanded={filtersOpen} aria-controls="client-filters" data-active={active > 0 || undefined}
+              iconStart={<SlidersHorizontal aria-hidden="true" size={18} />} onClick={() => setFiltersOpen(open => !open)}><span>Filtra</span>{active > 0 && <b className="clients__tool-count">{active}</b>}</Button>
+          </div>
         </div>
-        {data && <FilterChips label="Filtra per situazione" value={filter} onChange={choose}
-          options={CLIENT_FILTERS.map(value => ({ value, label: FILTER_LABELS[value], count: counts[value] }))} />}
+        <div id="client-filters" className="clients__filters" hidden={!filtersOpen}>
+          {cities.length > 1 && <div className="clients__filter"><span aria-hidden="true">Città</span>
+            <CompactSelect label="Città" value={filters.city} onChange={city => pick({ city })} options={[{ value: '', label: 'Tutte le città' }, ...cities]} /></div>}
+          <div className="clients__filter"><span aria-hidden="true">Lavoro</span>
+            <CompactSelect label="Tipo di lavoro" value={filters.type} onChange={type => pick({ type })} options={TYPE_OPTIONS} /></div>
+          <div className="clients__filter"><span aria-hidden="true">Ultimo preventivo</span>
+            <CompactSelect label="Ultimo preventivo" value={filters.last} onChange={last => pick({ last })} options={LAST_QUOTE.map(value => ({ value, label: LAST_QUOTE_LABELS[value] }))} /></div>
+          <div className="clients__filter clients__filter--group"><span aria-hidden="true">Raggruppa per</span>
+            <CompactSelect label="Raggruppa per" value={grouping} onChange={chooseGrouping} options={GROUPINGS.filter(value => value !== 'state' || data).map(value => ({ value, label: GROUPING_LABELS[value] }))} /></div>
+          {active > 0 && <Button variant="ghost" onClick={() => pick(NO_CLIENT_FILTERS)}>Togli filtri</Button>}
+        </div>
         <div className="archive__status">
-          <p role="status" className="archive__count">{status}</p>
+          <p role="status" className="archive__count spaced"><span>{status}</span>{summary && <span>{summary}</span>}</p>
           <CompactSelect label="Ordina elenco" prefix="Ordina" value={sort} onChange={setSortOption}
             options={SORT_OPTIONS.filter(value => value !== 'follow' || data).map(value => ({ value, label: SORT_LABELS[value] }))} />
         </div>
         {count ? <div ref={listRef}>
-          <ArchiveList label="Elenco clienti">{rows}</ArchiveList>
+          {visible.map(group => group.label ? <section key={group.key} className="clients__group" aria-label={group.label}>
+            <h2 className="clients__group-title spaced"><span>{group.label}</span><span className="clients__group-count">{plural(group.total, 'cliente', 'clienti')}</span></h2>
+            <ArchiveList label={'Clienti: ' + group.label}>{group.clients.map(row)}</ArchiveList>
+          </section> : <ArchiveList key={group.key} label="Elenco clienti">{group.clients.map(row)}</ArchiveList>)}
           <p className="sr-only" aria-live="polite">{announce}</p>
           {hidden > 0 && <div className="archive__more">
             <Button id="show-more-clients" variant="outline" onClick={showMore}>{`Mostra altri (${Math.min(hidden, CLIENT_PAGE)} di ${hidden})`}</Button>
           </div>}
         </div> : !term ? (
-          <EmptyState icon={<SearchX size={28} />} title={`Nessun cliente in «${FILTER_LABELS[filter]}»`}
-            action={<Button variant="outline" onClick={() => choose('all')}>Mostra tutti</Button>} />
+          <EmptyState icon={<SearchX size={28} />} title={active ? 'Nessun cliente con questi filtri' : `Nessun cliente in «${FILTER_LABELS[filter]}»`}
+            action={<Button variant="outline" onClick={showAll}>Mostra tutti</Button>} />
         ) : (
           <EmptyState icon={<SearchX size={28} />} title={`Nessun cliente corrisponde a “${term}”`}
-            description="Cerca per nome, città, telefono, email o numero di preventivo. Accenti e maiuscole non contano."
-            action={<Button variant="outline" onClick={() => setSearchTerm('')}>Cancella ricerca</Button>} />
+            description={active || filter !== 'all' ? 'Stai cercando solo tra i clienti filtrati.' : 'Cerca per nome, città, telefono, email o numero di preventivo. Accenti e maiuscole non contano.'}
+            action={active || filter !== 'all' ? <Button variant="outline" onClick={showAll}>Cerca in tutti</Button> : <Button variant="outline" onClick={() => setSearchTerm('')}>Cancella ricerca</Button>} />
         )}
       </>}
 

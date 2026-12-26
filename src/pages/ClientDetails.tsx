@@ -14,6 +14,8 @@ import { NewQuoteDialog } from '../components/NewQuoteDialog';
 import { UnreadableQuoteRow } from '../components/UnreadableQuoteRow';
 import { BackLink } from '../components/BackLink';
 import { CantiereList } from '../components/CantiereList';
+import { ClientNotes } from '../components/ClientNotes';
+import { useClientNotes, type ClientNotesSource } from '../hooks/useClientNotes';
 import { useWorkSites } from '../hooks/useWorkSites';
 import { quotesOfSite } from '../domain/workSites';
 import { mapsPlatform, mapsUrl } from '../domain/workSite';
@@ -34,6 +36,8 @@ interface ClientDetailsProps extends CommercialOverrides {
   onDuplicateQuote?: (quote: Quote) => void;
   /** A cantiere of this client, or the list where one is added. Absent: no «Cantieri» section. */
   onOpenSites?: (site?: Cantiere) => void;
+  /** Notes given by a preview; absent = the ones of the account. */
+  notes?: ClientNotesSource;
 }
 
 const telHref = (phone: string) => 'tel:' + phone.replace(/[^\d+]/g, '');
@@ -48,11 +52,12 @@ const Strokes = () => <span className="client-hero__art" aria-hidden="true">
 </span>;
 
 /** Client sheet (#38): who and how to reach them, the one next step, the quotes, then the registry data. */
-export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDeleteClient, onDuplicateQuote, onOpenSites, commercial, onFollowUp, onOutcome }) => {
+export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDeleteClient, onDuplicateQuote, onOpenSites, notes, commercial, onFollowUp, onOutcome }) => {
   const [creating, setCreating] = useState(false);
   const [outcomeFor, setOutcomeFor] = useState<CommercialTarget | null>(null);
   const [remindFor, setRemindFor] = useState<CommercialTarget | null>(null);
   const { data, statuses, remind, mark, canRemind } = useCommercialActions({ commercial, onFollowUp, onOutcome });
+  const ownNotes = useClientNotes(client?.info.id ?? '', !notes);
   if (!client) return null;
   const { info } = client;
   const phone = info.phone?.trim();
@@ -82,7 +87,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
     return { label, count: own.length, value: sumText(sumByBasis(own)) };
   }).filter(total => total.value);
   // With a next step the situation is said there, once.
-  const about = [info.city?.trim(), situation && !step && situation.state !== 'none' ? situationText(situation) : ''].filter(Boolean).join(' · ');
+  const about = [info.city?.trim(), situation && !step && situation.state !== 'none' ? situationText(situation) : ''].filter(Boolean);
   const clientItems: MenuItem[] = onDeleteClient ? [
     { id: 'edit', label: 'Modifica contatti', icon: <Pencil size={18} />, onSelect: onEditClient },
     { id: 'delete', label: 'Elimina cliente', icon: <Trash2 size={18} />, tone: 'danger', separated: true, onSelect: onDeleteClient },
@@ -108,7 +113,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
         <Strokes />
         <div className="client-hero__who">
           <h1 className="archive__title client-sheet__name" data-long={info.name.length > 40 || undefined}>{info.name}</h1>
-          {about && <p className="client-hero__about">{about}</p>}
+          {about.length > 0 && <p className="client-hero__about spaced">{about.map(text => <span key={text}>{text}</span>)}</p>}
         </div>
         {clientItems.length > 0 && <Menu className="client-hero__menu" label={'Altre azioni per ' + info.name} items={clientItems} />}
         <div className="client-sheet__actions">
@@ -167,6 +172,8 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
           {onOpenSites && <ClientSites client={client} onOpen={onOpenSites} />}
         </div>
 
+        <div className="client-sheet__side">
+        <ClientNotes key={info.id} clientId={info.id} source={notes ?? ownNotes} />
         <section className="client-card client-sheet__info" aria-labelledby="client-info-title">
           <div className="client-sheet__info-head">
             <h2 id="client-info-title" className="client-sheet__info-title">Dati del cliente</h2>
@@ -177,6 +184,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
               {...(platform === 'android' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}><MapPin aria-hidden="true" size={18} />Apri in Mappe</a>}</dd></div>)}
           </dl> : <p className="client-sheet__none">Nessun telefono o email. Aggiungili per chiamare il cliente e inviargli i preventivi.</p>}
         </section>
+        </div>
       </div>
 
       <OutcomeDialog target={outcomeFor} onClose={() => setOutcomeFor(null)} onConfirm={mark} />

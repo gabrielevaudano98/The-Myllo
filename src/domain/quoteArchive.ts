@@ -2,6 +2,7 @@ import { QuoteType, type Quote } from '../../types.ts';
 import { getPreference, setPreference } from '../services/preferences.ts';
 import { customerMatches } from './customer.ts';
 import { compareQuotesNewest, dateKey, matchKey, quoteKey } from './quote.ts';
+import type { ClientFilters } from './clientFilters.ts';
 import type { QuoteStatus } from './quoteLifecycle.ts';
 
 /**
@@ -130,7 +131,7 @@ export function readQuoteSort(userId: string | null | undefined): QuoteSort {
 }
 export const persistQuoteSort = (userId: string | null | undefined, sort: QuoteSort) => setPreference(quoteSortKey(userId), sort);
 
-type View = { filters?: QuoteFilters; scroll?: number; clientFilter?: string; shown?: number };
+type View = { filters?: QuoteFilters; scroll?: number; clientFilter?: string; clientFilters?: ClientFilters; shown?: number };
 const views = new Map<string, View>();
 export const readView = (scope: string) => views.get(scope) ?? {};
 export const writeView = (scope: string, patch: View) =>

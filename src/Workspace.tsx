@@ -7,6 +7,7 @@ import './services/outbox/catalogOps';
 import './services/outbox/followUpOps';
 import './services/outbox/shareOps';
 import './services/outbox/workSiteOps';
+import './services/outbox/clientNoteOps';
 import { customerMatches } from './domain/customer';
 import { useSession } from './contexts/SessionContext';
 import { deleteClientConfirmation, deleteQuoteConfirmation } from './domain/deleteConfirmation';
