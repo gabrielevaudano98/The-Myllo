@@ -103,7 +103,7 @@ export function WorkSitesScreen({ client, siteId, backLabel, onBack, onOpenSite,
   return <div className="catalog">
     <BackLink label={backLabel} onClick={onBack} />
     <div className="site-detail">
-      <h1 className="catalog__title">{siteTitle(site)} {archived && <span className="site-badge">Archiviato</span>}</h1>
+      <h1 className="catalog__title site-title"><span>{siteTitle(site)}</span> {archived && <span className="site-badge">Archiviato</span>}</h1>
       <p className="catalog__muted">Cliente: {client.info.name}</p>
       {site.name && address && <p>{address}</p>}
       {maps && <a className="site-link" href={maps} target="_blank" rel="noopener noreferrer">Apri in Mappe <ExternalLink size={16} aria-hidden="true" /></a>}

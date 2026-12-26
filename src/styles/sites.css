@@ -1,6 +1,8 @@
 /* Cantieri (#62), galleria prima/dopo (#61), Andamento (#66). Tokens only; 44 px targets; dark theme through tokens. */
 .site-detail { display: grid; gap: var(--space-2); min-width: 0; }
 .site-detail p { margin: 0; color: var(--color-ink); overflow-wrap: anywhere; }
+.site-title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.site-title > .site-badge { flex: none; font-family: var(--font-ui); }
 .site-badge { display: inline-block; padding: 0 var(--space-2); border: 1px solid var(--color-line); border-radius: var(--radius-sm); font-size: var(--text-small); color: var(--color-ink-muted); white-space: nowrap; }
 .site-link { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; color: var(--color-primary); font-weight: var(--weight-semibold); text-decoration: underline; text-underline-offset: 3px; }
 .site-link:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
