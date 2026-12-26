@@ -4,7 +4,7 @@
 .clients .archive__head { flex-direction: row; align-items: center; gap: var(--space-3); }
 .clients .archive__title { flex: 1 1 auto; }
 .clients .archive__actions > .archive__cta { flex: 0 1 auto; }
-@media (max-width: 599px) { .clients .archive__actions { margin-inline-end: calc(var(--space-3) * -1); } }
+@media (max-width: 599px) { .clients .archive__actions:has(> .ui-menu) { margin-inline-end: calc(var(--space-3) * -1); } }
 @media (max-width: 359px) { .clients .archive__actions { flex: 1 1 100%; } .clients .archive__actions > .archive__cta { flex: 1; } }
 
 /* Facts on one line, told apart by space alone. */
