@@ -21,6 +21,7 @@
 .clients__bar > .archive__chips + .clients__tools::before, .clients__tools > .arch-select::before { content: ""; position: absolute; inset-inline-start: 0; inset-block-start: calc(50% - 14px); block-size: 28px; border-inline-start: 1px solid var(--color-line); pointer-events: none; }
 .clients__tools:first-child { flex: 1; margin: 0; }
 .clients__tools:first-child > .arch-search { flex: 1; }
+.clients__tools:first-child > .arch-select { margin-inline-start: auto; }
 .clients__tools > .arch-search { inline-size: 15rem; animation: clients-search var(--duration-base) var(--ease-out); }
 .clients__tools > .arch-search > .ui-input { min-height: var(--size-target); text-overflow: ellipsis; }
 .clients__tools > .clients__tool { border-color: transparent; background: transparent; padding-inline: var(--space-3); }
@@ -66,7 +67,7 @@
   .clients__bar { padding: var(--space-1); }
   .clients__bar > .archive__chips + .clients__tools { padding-inline-start: var(--space-1); }
   .clients__tool { position: relative; }
-  .clients__tool > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :is(.archive__chips + .clients__tools, [data-searching] > .clients__tools) > .clients__tool > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .clients__bar .clients__tool { min-inline-size: var(--size-target); padding-inline: var(--space-3); }
   /* One line for each choice: name on the left, value on the right. */
   .clients__filters { gap: var(--space-2); padding: var(--space-3); }
