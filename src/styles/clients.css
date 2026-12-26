@@ -428,3 +428,8 @@ button.client-story__about:hover { color: var(--color-ink); text-decoration: und
   .client-row__task { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--space-2); }
   .client-row__due { grid-column: 2; }
 }
+/* On a phone the count and the order fill the line; which filters are on is said by «Filtra», open above. */
+@media (max-width: 599px) {
+  .clients .archive__count.spaced { position: relative; }
+  .clients .archive__count.spaced > :nth-child(2) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+}
