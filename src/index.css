@@ -114,7 +114,7 @@ body,.studio,.welcome {background:var(--sheet);color:var(--ink);font-variant-num
 .mast>div {padding:14px 20px}
 .brand,.line,.action,.quiet,.entry,.entry button,.steps,.controls label {display:flex;align-items:center;gap:12px}
 .brand {font-size:24px;line-height:1;white-space:nowrap;gap:10px}
-.brand-lockup {display:block;flex:none;height:1.7em;width:auto;aspect-ratio:192/68;color:var(--color-brand)}
+.brand-lockup {display:block;flex:none;height:1.7em;width:auto;aspect-ratio:197/68;color:var(--color-brand)}
 .brand-lockup .brand-accent {stroke:var(--color-accent-fill)}
 html.dark .brand-lockup {color:inherit}
 .line {justify-content:space-between}
