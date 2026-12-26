@@ -4,6 +4,7 @@
 // &todo=full|ahead|calm|invite («ahead» = full plus the days to come): «Da fare» and the three numbers (#64, #66) with synthetic states.
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { CrmContext } from '../../src/contexts/CrmContext';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 import AppLayout from '../../src/components/AppLayout';
@@ -170,4 +171,4 @@ if (params.has('member')) {
 }
 // The header's sync strip reads this account's (empty, synthetic) local queue.
 void setUserScope(session.userId);
-createRoot(document.getElementById('root')!).render(<SessionContext.Provider value={session}><Fixture /></SessionContext.Provider>);
+createRoot(document.getElementById('root')!).render(<CrmContext.Provider value={!params.has('crmoff')}><SessionContext.Provider value={session}><Fixture /></SessionContext.Provider></CrmContext.Provider>);

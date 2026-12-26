@@ -9,6 +9,7 @@ import './services/outbox/shareOps';
 import './services/outbox/workSiteOps';
 import './services/outbox/clientNoteOps';
 import { customerMatches } from './domain/customer';
+import { CrmContext } from './contexts/CrmContext';
 import { useSession } from './contexts/SessionContext';
 import { deleteClientConfirmation, deleteQuoteConfirmation } from './domain/deleteConfirmation';
 import { matchKey, quoteKey, quoteLabel } from './domain/quote';
@@ -535,6 +536,7 @@ const Workspace: React.FC = () => {
   })();
 
   return (
+    <CrmContext.Provider value={companySettings.crm !== false}>
     <AppLayout section={router.section} onNavigate={goSection}>
       <main id="workspace-main" tabIndex={-1} className="workspace-main safe-main" data-route={route.name}>
         <FeatureErrorBoundary key={route.name === 'room' ? 'quote' : route.name} feature={featureLabel(route.name)}
@@ -584,6 +586,7 @@ const Workspace: React.FC = () => {
         onCancel={() => router.pending?.cancel()}
       />
     </AppLayout>
+    </CrmContext.Provider>
   );
 };
 

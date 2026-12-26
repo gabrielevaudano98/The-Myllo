@@ -14,6 +14,8 @@
 /* Situations on the left, «Cerca» and «Filtra» on the right; the open field takes the place of its button. */
 .clients__bar { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-block-start: var(--space-6); }
 .clients__tools { flex: none; display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-inline-start: auto; }
+.clients__tools:first-child { flex: 1; margin: 0; }
+.clients__tools:first-child > .arch-search { flex: 1; }
 .clients__tools > .arch-search { inline-size: 19rem; animation: clients-search var(--duration-base) var(--ease-out); }
 .clients__tools > .arch-search > .ui-input { min-height: var(--size-target); }
 .clients__tool[aria-expanded="true"], .clients__tool[data-active] { border-color: var(--color-primary); background: var(--color-selected); }
@@ -93,7 +95,7 @@
   .client-row .arch-row__aside { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-1); justify-content: flex-start; max-inline-size: none; }
   .client-row .arch-row__aside:empty, .client-row .arch-row__slot:empty::before { display: none; }
   .client-row .arch-row__amount { font-size: var(--text-small); }
-  .client-row .arch-row__menu { display: none; }
+  .client-row .arch-row__menu, .client-row__last { display: none; }
 }
 @media (max-width: 359px) {
   .client-row .arch-row__main { grid-template-columns: minmax(0, 1fr); }
@@ -195,21 +197,59 @@ html.dark .client-hero { outline: 1px solid var(--color-line); outline-offset: -
 @media (min-width: 600px) and (max-width: 1099px) { .client-sheet__details { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ---------- Sheet: notes ---------- */
-.client-notes__list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
-.client-note { display: flex; align-items: flex-start; }
-.client-note + .client-note { border-block-start: 1px solid var(--color-line); }
-.client-note__check { flex: none; display: grid; place-items: center; inline-size: var(--size-target); block-size: var(--size-target); margin-inline-start: calc(var(--space-3) * -1); cursor: pointer; }
-.client-note__check > input { inline-size: 22px; block-size: 22px; margin: 0; accent-color: var(--color-primary); cursor: inherit; }
-.client-note__body { flex: 1; display: grid; gap: 2px; min-width: 0; min-height: var(--size-target); align-content: center; padding: var(--space-2) 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-ink); font: inherit; line-height: var(--leading-snug); text-align: start; }
-button.client-note__body { cursor: pointer; }
-button.client-note__body:hover .client-note__text { text-decoration: underline; text-underline-offset: 3px; }
-.client-note__text { white-space: pre-line; overflow-wrap: anywhere; }
-.client-note[data-done] .client-note__text { color: var(--color-ink-muted); text-decoration: line-through; }
-.client-note__due { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-small); color: var(--color-ink-muted); }
-.client-note__due[data-tone="today"] { color: var(--color-warning); font-weight: var(--weight-semibold); }
-.client-note__due[data-tone="late"] { color: var(--color-danger); font-weight: var(--weight-semibold); }
-.client-notes__toggle { display: flex; align-items: center; gap: var(--space-1); min-height: var(--size-target); margin-block-start: var(--space-1); padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-ink-muted); font: inherit; font-size: var(--text-small); cursor: pointer; }
-.client-notes__toggle[aria-expanded="true"] > svg { rotate: 90deg; }
+.client-notes__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.client-notes__todo, .client-notes__saved { font-size: var(--text-small); color: var(--color-ink-muted); }
+.client-notes__saved { margin-inline-start: auto; }
+.note-tools { display: flex; gap: var(--space-1); margin-block: var(--space-3) var(--space-2); padding-block: var(--space-1); border-block: 1px solid var(--color-line); background: var(--color-surface); }
+.note-tools__kind { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-inline-size: 0; min-height: var(--size-target); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-ink-muted); font: inherit; font-size: var(--text-small); cursor: pointer; }
+.note-tools__kind:hover { background: var(--color-selected); color: var(--color-ink); }
+.note-tools__kind[aria-pressed="true"] { background: var(--color-selected); color: var(--color-primary); font-weight: var(--weight-semibold); }
+.note-tools__menu { margin-inline-start: auto; }
+@media (max-width: 599px) {
+  .note-tools__kind { flex: 1 1 0; flex-direction: column; gap: 2px; padding: var(--space-1) 0; }
+}
+.note-line { display: flex; align-items: flex-start; --line-pad: 6px; }
+.note-line__body { flex: 1; min-width: 0; }
+/* The hidden copy of the text gives the height: the field grows with it, without scripts. */
+.note-line__grow { display: grid; }
+.note-line__grow::after { content: attr(data-value) ' '; visibility: hidden; }
+.note-line__grow::after, .note-line__grow > textarea, .note-line__text { grid-area: 1 / 1; min-width: 0; margin: 0; padding: var(--line-pad) 0; border: 0; font: inherit; font-size: var(--text-body); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Stronger than the frame every field has in the app: here the page itself is the field. */
+.client-sheet .client-notes .note-line__grow > textarea:not([type]) { inline-size: 100%; min-height: 0; padding: var(--line-pad) 0; border: 0; border-radius: 0; box-shadow: none; outline: none; resize: none; overflow: hidden; background: transparent; color: var(--color-ink); }
+.note-line__grow > textarea::placeholder { color: var(--color-ink-muted); opacity: 1; }
+.note-line:has(textarea:focus) { border-radius: var(--radius-sm); background: var(--color-sunken); outline: 6px solid var(--color-sunken); }
+.note-line[data-kind="heading"] :is(textarea, .note-line__text), .note-line[data-kind="heading"] .note-line__grow::after { font-size: var(--text-lead); font-weight: var(--weight-semibold); line-height: 1.4; }
+.note-line[data-kind="heading"]:not(:first-child) { margin-block-start: var(--space-3); }
+.note-line[data-kind="task"] { --line-pad: 9px; }
+.note-line__dot { flex: none; inline-size: var(--space-5); padding-block: var(--line-pad); line-height: 1.6; text-align: center; color: var(--color-ink-muted); }
+.note-line__check { flex: none; display: grid; place-items: center; inline-size: var(--size-target); block-size: var(--size-target); margin-inline-start: calc(var(--space-3) * -1); cursor: pointer; }
+.note-line__check > input { inline-size: 22px; block-size: 22px; margin: 0; accent-color: var(--color-primary); cursor: inherit; }
+.client-sheet .client-notes .note-line[data-done] textarea:not([type]), .note-line[data-done] .note-line__text { color: var(--color-ink-muted); text-decoration: line-through; }
+.note-line__due { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--size-target); margin-block-start: calc(var(--space-3) * -1); padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-ink-muted); font: inherit; font-size: var(--text-small); }
+button.note-line__due { cursor: pointer; }
+button.note-line__due:hover { text-decoration: underline; text-underline-offset: 3px; }
+.note-line__due[data-tone="today"] { color: var(--color-warning); font-weight: var(--weight-semibold); }
+.note-line__due[data-tone="late"] { color: var(--color-danger); font-weight: var(--weight-semibold); }
+.note-line__add-due { flex: none; display: grid; place-items: center; inline-size: var(--size-target); block-size: var(--size-target); padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-ink-muted); cursor: pointer; }
+.note-line__add-due:hover { background: var(--color-selected); color: var(--color-ink); }
+.note-page__more { display: block; inline-size: 100%; min-height: var(--size-target); padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-ink-muted); font: inherit; text-align: start; cursor: text; }
+@media (pointer: coarse) { .note-line { --line-pad: 9px; } }
 .client-notes__status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-small); }
-.note-dialog, .note-dialog__due { display: grid; gap: var(--space-3); }
-.note-dialog__delete.myllo-button { margin-inline-end: auto; color: var(--color-danger); }
+.note-due { display: grid; gap: var(--space-3); }
+.note-due__remove.myllo-button { margin-inline-end: auto; }
+
+/* ---------- One line per text ---------- */
+/* What does not fit ends with an ellipsis instead of going on below. Whole on purpose: the notes and the contact
+   data, which are read nowhere else, and the sentences that explain something. */
+.client-row :is(.arch-row__title, .arch-row__meta), .clients__group-title > span, .clients .archive__count,
+.client-sheet :is(.client-sheet__name, .client-hero__about, .client-next__title, .client-next__since, .client-next__quote-text > span),
+.client-sheet .client-sheet__quotes :is(.arch-row__title, .arch-row__meta) {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; word-break: normal;
+}
+.client-row .spaced, .clients__group-title.spaced, .clients .archive__count.spaced, .client-hero__about.spaced, .client-sheet__quotes .arch-row__meta .spaced { flex-wrap: nowrap; }
+.client-row .spaced > *, .client-hero__about.spaced > *, .clients .archive__count.spaced > *, .client-sheet__quotes .arch-row__meta .spaced > * { overflow: hidden; text-overflow: ellipsis; }
+/* The situation or the date is said whole for as long as it can; what follows it gives way first. */
+.client-row .spaced > :not(:first-child), .clients__group-count { flex-shrink: 4; }
+.clients__group-count { flex: none; }
+.client-next__quote-text { min-width: 0; }
+.client-next__quote-text > span { min-width: 0; }

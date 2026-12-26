@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { CrmContext } from '../../src/contexts/CrmContext';
 import { Dashboard } from '../../src/pages/Dashboard';
 import { ClientDetails } from '../../src/pages/ClientDetails';
 import { readSort, persistSort, sortClients, type SortOption } from '../../src/domain/clientSort';
@@ -12,11 +13,12 @@ import type { CommercialData } from '../../src/hooks/useCommercialData';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 import { QuoteType, type Client, type ClientNote, type Quote } from '../../types';
-import { buildNote } from '../../src/domain/clientNotes';
+import { newNote } from '../../src/domain/clientNotes';
 import { followUpIn } from '../../src/domain/followUp';
 
 // Synthetic data only (no real customers). Query: ?view=quotes|sheet|empty|quotes-empty, ?theme=dark.
 // ?crm adds synthetic commercial states (without it the screens behave as on a server without them);
+// ?crmoff hides them as «Stati e richiami» in Impostazioni does;
 // ?sheet=<id> opens that client; ?demo is a realistic invented archive, with states.
 const params = new URLSearchParams(location.search);
 if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
@@ -67,10 +69,17 @@ const crm = (): CommercialData | null => params.has('crm') || params.has('demo')
 
 // Notes kept in memory: the real path (device copy and queue) is in mount.tsx?notes=1.
 const demoNotes = (): ClientNote[] => params.get('notes') === 'empty' ? [] : [
-  buildNote({ text: 'Chiavi dal portiere, chiedere di Mario', dueOn: followUpIn(1) }, { id: 'n1', clientId: 'd1' }),
-  buildNote({ text: 'Portare i campioni: bianco caldo e grigio perla' }, { id: 'n2', clientId: 'd1' }),
-  buildNote({ text: 'Misurare il soffitto del bagno', dueOn: followUpIn(-2) }, { id: 'n3', clientId: 'd1' }),
-  { ...buildNote({ text: 'Mandare foto del corridoio' }, { id: 'n4', clientId: 'd1' }), doneAt: today.toISOString() },
+  ...[
+    { kind: 'text', text: 'Conosciuta tramite il condominio. Preferisce essere chiamata dopo le 18, il figlio Luca studia a casa la mattina.' },
+    { kind: 'heading', text: 'Sopralluogo' },
+    { kind: 'bullet', text: 'Salotto bianco caldo, camera grigio perla' },
+    { kind: 'bullet', text: 'Il gatto non deve uscire: porta sempre chiusa' },
+    { kind: 'heading', text: 'Da fare' },
+    { kind: 'task', text: 'Misurare il soffitto del bagno', dueOn: followUpIn(-2) },
+    { kind: 'task', text: 'Chiavi dal portiere, chiedere di Mario', dueOn: followUpIn(1) },
+    { kind: 'task', text: 'Portare i campioni di colore' },
+    { kind: 'task', text: 'Mandare foto del corridoio', done: true },
+  ].map((line, index) => newNote(line as Parameters<typeof newNote>[0], { id: `n${index + 1}`, clientId: 'd1', position: (index + 1) * 1024 })),
 ];
 
 function Fixture() {
@@ -122,4 +131,4 @@ function Fixture() {
     <p data-testid="created" className="sr-only">{created}</p>
   </main></div>;
 }
-createRoot(document.getElementById('root')!).render(<Fixture />);
+createRoot(document.getElementById('root')!).render(<CrmContext.Provider value={!params.has('crmoff')}><Fixture /></CrmContext.Provider>);

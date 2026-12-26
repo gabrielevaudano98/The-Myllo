@@ -8,6 +8,7 @@
 //   ?link=1      with commerce: customer page on, profile complete, agreement accepted, private customer
 //   ?nophone=1   client without telephone
 //   ?interni=1   interior quote with one room and the room form · ?storage=1 photo storage known active
+//   ?crmoff      «Stati e richiami» hidden in Impostazioni
 //   ?notes=1     notes about the client (0017 known to be applied), saved on the device
 //   ?sites=1     two cantieri of the client (0016 known to be applied) · ?view=client the client sheet
 //   ?esterni=1   exterior quote with the measured surface and ?rows=N work rows
@@ -18,6 +19,7 @@ import '../../src/services/outbox/revisionOps';
 import '../../src/services/outbox/catalogOps';
 import '../../src/services/outbox/followUpOps';
 import '../../src/services/outbox/shareOps';
+import { CrmContext } from '../../src/contexts/CrmContext';
 import { QuoteEditor } from '../../src/pages/QuoteEditor';
 import { ClientDetails } from '../../src/pages/ClientDetails';
 import { SITE_KIND } from '../../src/services/outbox/workSiteOps';
@@ -129,4 +131,4 @@ function Fixture() {
 }
 
 void seed().finally(() => createRoot(document.getElementById('root')!).render(
-  <SessionContext.Provider value={session as never}><Fixture /></SessionContext.Provider>));
+  <SessionContext.Provider value={session as never}><CrmContext.Provider value={!params.has('crmoff')}><Fixture /></CrmContext.Provider></SessionContext.Provider>));

@@ -132,8 +132,9 @@ function ProfileNudge({ onOpen, onHide }: { onOpen: () => void; onHide: () => vo
 
 /** «Da fare» (#64) and the numbers (#66). null = no data or no quotes: nothing is shown. */
 function useHomeCommercial({ clients, commercial, onFollowUp, now }: Pick<HomeProps, 'clients' | 'commercial' | 'onFollowUp'> & { now: Date }) {
-  const { data, remind, canRemind } = useCommercialActions({ commercial, onFollowUp });
-  if (!data || !clients.some(client => client.quotes.length > 0)) return null;
+  const { data, recorded, remind, canRemind } = useCommercialActions({ commercial, onFollowUp });
+  const sent = [...recorded?.records.values() ?? []].some(record => !!record.lastSentAt);
+  if (!data || !clients.some(client => client.quotes.length > 0)) return { sent, view: null };
   const quotes = commercialQuotes(clients, data.records);
   const phones = new Map(clients.flatMap(({ info, quotes: own }) => info.phone?.trim() ? own.map(q => [q.id, info.phone.trim()] as const) : []));
   const snooze = (quoteId: string, until: SnoozeUntil) => {
@@ -152,9 +153,8 @@ function useHomeCommercial({ clients, commercial, onFollowUp, now }: Pick<HomePr
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
   const stats = commercialStats(quotes, now);
-  return {
+  return { sent, view: {
     stats,
-    sent: [...data.records.values()].some(record => !!record.lastSentAt),
     // Nothing sent yet, or the server not heard yet: «niente da fare» would be a guess.
     items: ((items: TodoItem[]) => items.length || (stats && !data.partial) ? items : null)(todoItems(quotes, data.deliveries, now)),
     upcoming: upcomingDays(quotes, now),
@@ -167,7 +167,7 @@ function useHomeCommercial({ clients, commercial, onFollowUp, now }: Pick<HomePr
     onSnooze: canRemind ? snooze : undefined,
     onDone: canRemind ? (quoteId: string) => remind(quoteId, null) : undefined,
     onAddToCalendar: canRemind ? addToCalendar : undefined,
-  };
+  } };
 }
 
 /** List while the archive opens (#58 C2): placeholders under the same heading, a quiet status line. */
@@ -184,7 +184,7 @@ export const Home: React.FC<HomeProps> = ({
   clients, settings, lastQuoteId, onboardingHidden, onHideOnboarding, onNewQuote, onNewClient,
   onOpenQuote, onOpenClient, onOpenProfile, onShowQuotes, onShowClients, onOpenStats, now = new Date(), commercial, onFollowUp, loading = false,
 }) => {
-  const view = useHomeCommercial({ clients, commercial, onFollowUp, now });
+  const { sent, view } = useHomeCommercial({ clients, commercial, onFollowUp, now });
   const last = pickResume(clients, lastQuoteId);
   // Quotes still to finish, the last one opened first. Already sent: not here, it stays in the lists with its state.
   // States not known: only the last one opened is offered.
@@ -198,7 +198,7 @@ export const Home: React.FC<HomeProps> = ({
   const firstRun = !last && !loading;
   const people = firstRun ? recentClients(clients, 3) : [];
   const profileDone = missingCompanyProfile(settings).length === 0;
-  const steps = onboardingHidden || loading ? null : firstSteps(clients, { profileDone, sent: !!view?.sent });
+  const steps = onboardingHidden || loading ? null : firstSteps(clients, { profileDone, sent });
   const nudge = !steps && !onboardingHidden && !loading && !profileDone;
   const newest = recentQuotes(clients, 1)[0]?.quote.id;
   const openNewest = newest ? () => onOpenQuote(newest) : undefined;

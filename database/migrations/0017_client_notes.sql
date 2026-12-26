@@ -1,5 +1,5 @@
--- 0017: note sul cliente. Appunti dell'impresa (testo, scadenza facoltativa, fatta/da fare) nella scheda del
--- cliente: mai nel preventivo, nel PDF o nella pagina del cliente.
+-- 0017: note sul cliente. Una pagina libera per cliente, fatta di righe (testo, titolo, elenco, attività con
+-- scadenza facoltativa): mai nel preventivo, nel PDF o nella pagina del cliente.
 -- Requires 0003 (myllo_bump_revision), 0004 (workspaces, myllo_my_workspaces, myllo_workspace_guard),
 -- 0007 (myllo_touch_updated_at). Additiva e idempotente: nessun dato esistente cambia.
 --
@@ -11,9 +11,11 @@ CREATE TABLE IF NOT EXISTS public.client_notes (
   workspace_id text NOT NULL REFERENCES public.workspaces (id) ON DELETE CASCADE,
   user_id text NOT NULL, -- autore
   client_id text NOT NULL REFERENCES public.clients (id) ON DELETE CASCADE,
-  body text NOT NULL CHECK (char_length(btrim(body)) > 0 AND char_length(body) <= 2000),
-  due_on date, -- giorno di calendario italiano
-  done_at timestamptz, -- NULL = da fare
+  kind text NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'heading', 'bullet', 'task')),
+  body text NOT NULL DEFAULT '' CHECK (char_length(body) <= 2000), -- vuoto = riga bianca
+  sort_order double precision NOT NULL DEFAULT 0, -- posto nella pagina
+  due_on date CHECK (due_on IS NULL OR kind = 'task'), -- giorno di calendario italiano
+  done_at timestamptz CHECK (done_at IS NULL OR kind = 'task'), -- NULL = da fare
   revision bigint NOT NULL DEFAULT 1,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()

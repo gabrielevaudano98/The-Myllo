@@ -27,7 +27,7 @@ const upsert: OutboxOperation<UpsertPayload, void> = {
   ackStores: ['entities'],
   onAcknowledged: (tx, payload) => markEntitySyncedInTx(tx, NOTE_KIND, payload.record.id, payload.record.updatedAt),
   record: payload => ({ kind: NOTE_KIND, id: payload.record.id }),
-  label: payload => `Nota: ${shortNote(payload.record)}`,
+  label: payload => payload.record.text.trim() ? `Nota: ${shortNote(payload.record)}` : 'Note del cliente',
 };
 const removal: OutboxOperation<IdPayload, void> = {
   type: DELETE_CLIENT_NOTE,

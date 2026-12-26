@@ -13,6 +13,7 @@ export const SETTINGS_PAGE_TITLES = {
   condizioni: 'IVA, validità e acconto',
   pdf: 'Condizioni e QR del PDF',
   email: 'Risposte alle email',
+  richiami: 'Stati e richiami',
   account: 'Account e accessi',
   app: 'Aspetto e spazio',
 } as const;

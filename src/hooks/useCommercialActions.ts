@@ -2,6 +2,7 @@
 // Same data (useCommercialData) and same queue as the editor (useQuoteCommerce.transition).
 import { useCallback, useContext, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
+import { useCrm } from '../contexts/CrmContext';
 import { SessionContext } from '../contexts/SessionContext';
 import { useCommercialData, type CommercialData } from './useCommercialData';
 import { statusView, type QuoteStatusView, type RejectReason } from '../domain/quoteLifecycle';
@@ -28,7 +29,9 @@ export function useCommercialActions({ commercial, onFollowUp, onOutcome }: Comm
   const own = useCommercialData(userId, session?.workspaceId ?? null, commercial === undefined && !!userId, !session?.provisional);
   const seenKey = userId ? `${userId}:${session?.workspaceId ?? ''}` : null;
   if (seenKey && own.data) lastSeen.set(seenKey, own.data);
-  const data = commercial !== undefined ? commercial : own.data ?? (seenKey ? lastSeen.get(seenKey) ?? null : null);
+  const recorded = commercial !== undefined ? commercial : own.data ?? (seenKey ? lastSeen.get(seenKey) ?? null : null);
+  // Turned off in Impostazioni: the screens behave as when nothing is known about states and reminders.
+  const data = useCrm() ? recorded : null;
   const statuses = useMemo((): Map<string, QuoteStatusView> | null =>
     data ? new Map([...data.records].map(([id, record]) => [id, statusView(record)])) : null, [data]);
 
@@ -58,5 +61,5 @@ export function useCommercialActions({ commercial, onFollowUp, onOutcome }: Comm
       .catch(error => toast.error(errorMessage(error)));
   }, []);
 
-  return { data, statuses, remind, mark, canRemind: !!data?.followUpAvailable };
+  return { data, recorded, statuses, remind, mark, canRemind: !!data?.followUpAvailable };
 }

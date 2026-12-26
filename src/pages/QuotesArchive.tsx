@@ -44,7 +44,7 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
   const setFilters = (next: QuoteFilters) => { setFiltersState(next); writeView(viewKey, { filters: next }); };
   const setSort = (next: QuoteSort) => { setSortState(next); persistQuoteSort(scope, next); };
 
-  const { data, statuses, remind, mark, canRemind } = useCommercialActions({ commercial, onFollowUp, onOutcome });
+  const { data, recorded, statuses, remind, mark, canRemind } = useCommercialActions({ commercial, onFollowUp, onOutcome });
   const [open, setOpen] = useState(() => hiddenFilterCount(filters) > 0);
   const [outcomeFor, setOutcomeFor] = useState<CommercialTarget | null>(null);
   const [remindFor, setRemindFor] = useState<CommercialTarget | null>(null);
@@ -54,7 +54,7 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
   const total = useMemo(() => clients.reduce((n, c) => n + c.quotes.length, 0), [clients]);
   // «Togli dalla lista» (#52): out of the list, still found by searching.
   const matching = useMemo(() => archiveRows(clients, searchTerm, { type: filters.type, period: filters.period }, sort)
-    .filter(({ quote }) => searchTerm.trim() || !statuses?.get(quote.id)?.archived), [clients, searchTerm, filters.type, filters.period, sort, statuses]);
+    .filter(({ quote }) => searchTerm.trim() || !recorded?.records.get(quote.id)?.archivedAt), [clients, searchTerm, filters.type, filters.period, sort, recorded]);
   const rows = statusOf && status !== 'all' ? matching.filter(({ quote }) => statusOf(quote.id) === status) : matching;
   const counts = STATUS_FILTERS.map(value => ({ value, label: STATUS_FILTER_LABELS[value],
     count: value === 'all' ? matching.length : matching.filter(({ quote }) => statusOf?.(quote.id) === value).length }));

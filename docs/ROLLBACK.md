@@ -80,7 +80,7 @@ annullare le migrazioni: la 0.0.3.1 lavora sullo schema migrato.
 
 | Down | Distruttivo | Si perde |
 | --- | --- | --- |
-| 0017 `client_notes` | sì | note sui clienti (testo, scadenza, fatta); clienti e preventivi restano uguali |
+| 0017 `client_notes` | sì | note sui clienti (testi e attività); clienti e preventivi restano uguali |
 | 0016 `work_sites` | sì | cantieri (nome, indirizzo, note, stato); i preventivi restano uguali, `workSite.siteId` diventa un campo ignorato |
 | 0015 `revision_pdf` | no | solo la RPC che collega il PDF inviato; chiavi già scritte e file restano |
 | 0014 `client_pdf_style` | no | la pagina del cliente e il suo PDF tornano all'aspetto Myllo; la scelta dell'impresa resta salvata |

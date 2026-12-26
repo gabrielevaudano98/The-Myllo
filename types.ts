@@ -234,6 +234,8 @@ export interface CompanySettings {
   pricingDefaults?: Pricing;
   /** 0.0.4 «Invio email»: where customer replies go (#60). Absent = the company email. */
   replyTo?: string;
+  /** «Stati e richiami»: false hides next steps, reminders and quote states in the whole app. Absent = shown. */
+  crm?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -422,11 +424,16 @@ export interface WorkSite {
 }
 
 /** Note of the painter about a customer (table client_notes): never on a quote, never seen by the customer. */
+export type ClientNoteKind = 'text' | 'heading' | 'bullet' | 'task';
 export interface ClientNote {
   id: string;
   clientId: string;
+  kind: ClientNoteKind;
+  /** One line of the page, empty for a blank one. */
   text: string;
-  /** Deadline, Italian calendar day (YYYY-MM-DD). */
+  /** Place in the page: lines are read from the smallest. */
+  position: number;
+  /** Deadline of a task, Italian calendar day (YYYY-MM-DD). */
   dueOn?: string;
   /** When it was ticked as done; absent = still to do. */
   doneAt?: string;

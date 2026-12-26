@@ -112,7 +112,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
       <header className="client-hero">
         <Strokes />
         <div className="client-hero__who">
-          <h1 className="archive__title client-sheet__name" data-long={info.name.length > 40 || undefined}>{info.name}</h1>
+          <h1 className="archive__title client-sheet__name" title={info.name} data-long={info.name.length > 40 || undefined}>{info.name}</h1>
           {about.length > 0 && <p className="client-hero__about spaced">{about.map(text => <span key={text}>{text}</span>)}</p>}
         </div>
         {clientItems.length > 0 && <Menu className="client-hero__menu" label={'Altre azioni per ' + info.name} items={clientItems} />}
@@ -169,11 +169,12 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
             </>}
           </section>
 
+          <ClientNotes key={info.id} clientId={info.id} source={notes ?? ownNotes} />
+
           {onOpenSites && <ClientSites client={client} onOpen={onOpenSites} />}
         </div>
 
         <div className="client-sheet__side">
-        <ClientNotes key={info.id} clientId={info.id} source={notes ?? ownNotes} />
         <section className="client-card client-sheet__info" aria-labelledby="client-info-title">
           <div className="client-sheet__info-head">
             <h2 id="client-info-title" className="client-sheet__info-title">Dati del cliente</h2>

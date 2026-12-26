@@ -19,6 +19,7 @@ import {
 } from '../domain/clientPipeline';
 import { BASIS_LABELS } from '../domain/commercialStats';
 import { money } from '../domain/quote';
+import { useCrm } from '../contexts/CrmContext';
 import { useCommercialActions, type CommercialOverrides } from '../hooks/useCommercialActions';
 import { getPreference, setPreference } from '../services/preferences';
 import { whatsappUrl } from '../services/shareLinks';
@@ -91,10 +92,11 @@ const ClientRow = memo<ClientRowProps>(({ client, situation, homonym, onQuote, o
   const last = situation ? null : latest(client);
   // One line for where things stand, in words; the town after it. The phone is the button beside the row.
   const places = homonym ? customerDescriptor(info).split(' · ') : [info.city?.trim()].filter(Boolean);
-  const history = quotes.length ? plural(quotes.length, 'preventivo', 'preventivi') + (last ? ', ultimo ' + displayDate(last) : '') : 'Nessun preventivo';
+  const history = quotes.length ? plural(quotes.length, 'preventivo', 'preventivi') : 'Nessun preventivo';
   const meta = <span className="spaced">
     {situation ? <span className="client-state" data-state={situation.state}>{situationText(situation)}</span> : <span>{history}</span>}
     {places.map(place => <span key={place}>{place}</span>)}
+    {last && <span className="client-row__last">Ultimo {displayDate(last)}</span>}
   </span>;
   const amount = situation?.amount?.cents ? situation.amount : null;
   return <ArchiveRow columns className="client-row" data={{ 'data-client-id': info.id }} leading={info.name} title={info.name} meta={meta}
@@ -162,6 +164,8 @@ const ClientArchive: React.FC<DashboardProps> = ({
   const showAll = () => { choose('all'); pick(NO_CLIENT_FILTERS); };
 
   // «Cerca» becomes the field; a search still on keeps it open on return.
+  // Without the situations beside it («Stati e richiami» off) there is room for the field: it is always open.
+  const crm = useCrm();
   const [searching, setSearching] = useState(!!searchTerm);
   const searchField = useRef<HTMLInputElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
@@ -220,12 +224,12 @@ const ClientArchive: React.FC<DashboardProps> = ({
           action={<Button id="new-client-action" iconStart={<Plus aria-hidden="true" size={18} />} onClick={onCreateClient}>Aggiungi il primo cliente</Button>}
           secondaryAction={onImportClients && <Button variant="outline" iconStart={<FileUp aria-hidden="true" size={18} />} onClick={onImportClients}>Importa clienti</Button>} />
       ) : <>
-        <div className="clients__bar" data-searching={searching || undefined}>
+        <div className="clients__bar" data-searching={searching || !crm || undefined}>
           {data && <FilterChips label="Filtra per situazione" value={filter} onChange={choose}
             options={CLIENT_FILTERS.map(value => ({ value, label: FILTER_LABELS[value], count: counts[value] }))} />}
           <div className="clients__tools">
-            {searching
-              ? <ArchiveSearch inputRef={searchField} value={searchTerm} onChange={setSearchTerm} onClose={closeSearch}
+            {searching || !crm
+              ? <ArchiveSearch inputRef={searchField} value={searchTerm} onChange={setSearchTerm} onClose={crm ? closeSearch : undefined}
                 label="Cerca cliente, città, telefono, oggetto o numero preventivo" placeholder="Nome, città o telefono" />
               : <Button ref={searchButton} variant="outline" className="clients__tool" iconStart={<Search aria-hidden="true" size={18} />} onClick={openSearch}><span>Cerca</span></Button>}
             <Button variant="outline" className="clients__tool" aria-expanded={filtersOpen} aria-controls="client-filters" data-active={active > 0 || undefined}

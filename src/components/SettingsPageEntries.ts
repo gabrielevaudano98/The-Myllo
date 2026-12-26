@@ -120,6 +120,10 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
       page('email', {
         summary: replyTo ? `Arrivano a ${replyTo}` : 'Scegli dove ti rispondono i clienti', words: 'invio posta mail risposta clienti mittente', parts: [],
       }),
+      page('richiami', {
+        summary: settings.crm === false ? 'Nascosti in tutta l’app' : 'Visibili in tutta l’app',
+        words: 'crm mini micro stato inviato accettato rifiutato attesa prossimo passo promemoria richiamare seguire esito semplice nascondi', parts: [],
+      }),
     ] },
     { label: 'Account e app', entries: [
       page('account', {

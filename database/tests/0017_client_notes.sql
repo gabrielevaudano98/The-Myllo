@@ -10,8 +10,8 @@ INSERT INTO public.clients (id, user_id, workspace_id, name) VALUES
 SET ROLE authenticated;
 SET app.uid = 't017-A';
 -- workspace_id omesso: lo decide il cliente.
-INSERT INTO public.client_notes (id, user_id, client_id, body, due_on)
-  VALUES ('00000000-0000-4000-8000-000000017001', 't017-A', 't017-c1', 'Chiavi dal portiere', '2026-12-30');
+INSERT INTO public.client_notes (id, user_id, client_id, kind, body, due_on)
+  VALUES ('00000000-0000-4000-8000-000000017001', 't017-A', 't017-c1', 'task', 'Chiavi dal portiere', '2026-12-30');
 DO $$
 DECLARE r public.client_notes;
 BEGIN
@@ -20,9 +20,20 @@ BEGIN
   UPDATE public.client_notes SET done_at = now(), revision = 99 WHERE id = r.id;
   ASSERT (SELECT revision = 2 AND done_at IS NOT NULL FROM public.client_notes WHERE id = r.id), 'revisione dal server';
   BEGIN
-    UPDATE public.client_notes SET body = '  ' WHERE id = r.id;
-    ASSERT false, 'nota vuota accettata';
+    UPDATE public.client_notes SET body = repeat('a', 2001) WHERE id = r.id;
+    ASSERT false, 'riga troppo lunga accettata';
   EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    UPDATE public.client_notes SET kind = 'altro' WHERE id = r.id;
+    ASSERT false, 'tipo di riga sconosciuto accettato';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN
+    UPDATE public.client_notes SET kind = 'text' WHERE id = r.id;
+    ASSERT false, 'scadenza su una riga di testo';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  INSERT INTO public.client_notes (id, user_id, client_id) VALUES ('00000000-0000-4000-8000-000000017003', 't017-A', 't017-c1');
+  ASSERT (SELECT kind = 'text' AND body = '' FROM public.client_notes WHERE id = '00000000-0000-4000-8000-000000017003'), 'riga bianca';
+  DELETE FROM public.client_notes WHERE id = '00000000-0000-4000-8000-000000017003';
   BEGIN
     INSERT INTO public.client_notes (id, user_id, client_id, body) VALUES (gen_random_uuid(), 't017-A', 't017-c2', 'x');
     ASSERT false, 'nota sul cliente di un''altra impresa';

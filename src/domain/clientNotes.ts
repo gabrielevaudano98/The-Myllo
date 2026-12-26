@@ -1,45 +1,85 @@
-// Notes about a customer (migration 0017). Pure: no storage, no network. Days are Italian calendar days.
-import type { ClientNote } from '../../types.ts';
+// Notes about a customer (migration 0017): one free page made of lines, each a row on the server.
+// Pure: no storage, no network. Days are Italian calendar days.
+import type { ClientNote, ClientNoteKind } from '../../types.ts';
 import { daysBetween } from './followUp.ts';
 import { formatDay, isIsoDate, romeDate } from './quoteLifecycle.ts';
 
 export const NOTE_MAX = 2000;
-export interface NoteDraft { text: string; dueOn?: string | null }
+export const NOTE_KINDS: readonly ClientNoteKind[] = ['text', 'heading', 'bullet', 'task'];
+export const NOTE_KIND_LABELS: Record<ClientNoteKind, string> = { text: 'Testo', heading: 'Titolo', bullet: 'Elenco', task: 'Attività' };
+export const isNoteKind = (value: unknown): value is ClientNoteKind => NOTE_KINDS.includes(value as ClientNoteKind);
 
-/** Error to show under the field, or null. */
-export function noteError(draft: NoteDraft): string | null {
-  const text = draft.text.trim();
-  if (!text) return 'Scrivi la nota.';
-  if (text.length > NOTE_MAX) return `La nota può avere al massimo ${NOTE_MAX} caratteri.`;
-  return null;
-}
+/** Room left between two lines, so that writing in the middle changes no other line. */
+const STEP = 1024;
+const SMALLEST = 1e-6;
 
-export function buildNote(draft: NoteDraft, base: { clientId: string; id?: string; previous?: ClientNote; now?: Date }): ClientNote {
+export interface NoteLine { kind: ClientNoteKind; text: string; done?: boolean }
+
+export const sortNotes = (notes: readonly ClientNote[]): ClientNote[] =>
+  [...notes].sort((a, b) => a.position - b.position || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+
+export function newNote(line: NoteLine & { dueOn?: string }, base: { clientId: string; position: number; id?: string; now?: Date }): ClientNote {
   const stamp = (base.now ?? new Date()).toISOString();
-  const { previous } = base;
+  const task = line.kind === 'task';
   return {
-    id: previous?.id ?? base.id ?? crypto.randomUUID(),
-    clientId: previous?.clientId ?? base.clientId,
-    text: draft.text.trim().slice(0, NOTE_MAX),
-    ...(isIsoDate(draft.dueOn) ? { dueOn: draft.dueOn } : {}),
-    ...(previous?.doneAt ? { doneAt: previous.doneAt } : {}),
-    createdAt: previous?.createdAt ?? stamp,
-    updatedAt: stamp,
+    id: base.id ?? crypto.randomUUID(), clientId: base.clientId, kind: line.kind, text: line.text.slice(0, NOTE_MAX), position: base.position,
+    ...(task && isIsoDate(line.dueOn) ? { dueOn: line.dueOn } : {}), ...(task && line.done ? { doneAt: stamp } : {}),
+    createdAt: stamp, updatedAt: stamp,
   };
 }
 
-export function markNote(note: ClientNote, done: boolean, now: Date = new Date()): ClientNote {
-  const { doneAt: _was, ...rest } = note;
-  return { ...rest, ...(done ? { doneAt: now.toISOString() } : {}), updatedAt: now.toISOString() };
+/** A changed line. Deadline and tick belong to tasks only: any other kind drops them. */
+export function changeNote(note: ClientNote, change: { text?: string; kind?: ClientNoteKind; dueOn?: string | null; done?: boolean; position?: number }, now: Date = new Date()): ClientNote {
+  const { dueOn, doneAt, ...rest } = note;
+  const kind = change.kind ?? note.kind;
+  const due = change.dueOn === undefined ? dueOn : change.dueOn;
+  const ticked = change.done === undefined ? doneAt : change.done ? now.toISOString() : undefined;
+  return {
+    ...rest, kind, text: (change.text ?? note.text).slice(0, NOTE_MAX), position: change.position ?? note.position,
+    ...(kind === 'task' && isIsoDate(due) ? { dueOn: due } : {}), ...(kind === 'task' && ticked ? { doneAt: ticked } : {}),
+    updatedAt: now.toISOString(),
+  };
 }
 
-/** To do: the nearest deadline first, then the ones without, newest first. Done: the last ticked first. */
-export function splitNotes(notes: readonly ClientNote[]): { open: ClientNote[]; done: ClientNote[] } {
-  const newest = (a: ClientNote, b: ClientNote) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
-  return {
-    open: notes.filter(note => !note.doneAt).sort((a, b) => (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999') || newest(a, b)),
-    done: notes.filter(note => note.doneAt).sort((a, b) => b.doneAt!.localeCompare(a.doneAt!) || newest(a, b)),
-  };
+/** Signs people already type at the start of a line: «# » title, «- » list, «[] » task. */
+export function readLine(text: string, otherwise: ClientNoteKind = 'text'): NoteLine {
+  const task = /^\s*(?:[-*]\s+)?\[( ?|[xX])\]\s+/.exec(text);
+  if (task) return { kind: 'task', text: text.slice(task[0].length), ...(/x/i.test(task[1]) ? { done: true } : {}) };
+  const heading = /^#{1,3}\s+/.exec(text);
+  if (heading) return { kind: 'heading', text: text.slice(heading[0].length) };
+  const bullet = /^\s*[-*•]\s+/.exec(text);
+  if (bullet) return { kind: 'bullet', text: text.slice(bullet[0].length) };
+  return { kind: otherwise, text };
+}
+
+/** After Enter a list goes on; after a title or a paragraph there is plain text. */
+export const kindAfter = (kind: ClientNoteKind): ClientNoteKind => kind === 'bullet' || kind === 'task' ? kind : 'text';
+
+/**
+ * New lines after `afterId` (null = at the end). Returns the new ones, and `moved`: the existing lines whose
+ * place had to change because no room was left between two of them.
+ */
+export function insertLines(page: readonly ClientNote[], afterId: string | null, lines: readonly NoteLine[], clientId: string, now?: Date): { added: ClientNote[]; moved: ClientNote[] } {
+  const at = afterId === null ? page.length - 1 : page.findIndex(note => note.id === afterId);
+  const from = page[at]?.position ?? 0;
+  const next = page[at + 1];
+  // Close to the line above: most writing goes downwards, and the room below lasts longer.
+  const gap = next ? (next.position - from) / (lines.length + 15) : STEP;
+  const added = lines.map((line, index) => newNote(line, { clientId, position: from + gap * (index + 1), now }));
+  if (!next || gap > SMALLEST) return { added, moved: [] };
+  const all = [...page.slice(0, at + 1), ...added, ...page.slice(at + 1)].map((note, index) => ({ ...note, position: (index + 1) * STEP }));
+  const fresh = new Set(added.map(note => note.id));
+  return { added: all.filter(note => fresh.has(note.id)), moved: all.filter(note => !fresh.has(note.id)) };
+}
+
+/** The two lines that swap places, or none at the ends of the page. */
+export function moveNote(page: readonly ClientNote[], id: string, direction: -1 | 1, now?: Date): ClientNote[] {
+  const at = page.findIndex(note => note.id === id);
+  const [note, other] = [page[at], page[at + direction]];
+  if (!note || !other) return [];
+  // Two devices can give the same place to two lines: then a swap would change nothing.
+  const [mine, theirs] = note.position === other.position ? [other.position + direction * SMALLEST, other.position] : [other.position, note.position];
+  return [changeNote(note, { position: mine }, now), changeNote(other, { position: theirs }, now)];
 }
 
 export type DueTone = 'late' | 'today' | 'later';
