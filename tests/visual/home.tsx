@@ -1,7 +1,7 @@
 // Home + navigation fixture (#41/#42) with synthetic data only, no auth.
 // /tests/visual/home.html?state=returning|empty|partial&theme=dark&dirty
 // &last=q6: the last quote opened on this device (default q3).
-// &todo=full|calm|invite: «Da fare» and the three numbers (#64, #66) with synthetic states.
+// &todo=full|ahead|calm|invite («ahead» = full plus the days to come): «Da fare» and the three numbers (#64, #66) with synthetic states.
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../src/index.css';
@@ -38,19 +38,29 @@ const quote = (id: string, subject: string, quoteNumber: string, date: string, t
 
 const names = ['Anna Esempio', 'Bruno Campione', 'Carla Prova', 'Dario Fittizio', 'Elena Modello', 'Franco Demo', 'Giulia Saggio', 'Luca Bozza'];
 function archive(): Client[] {
+  const ahead = params.get('todo') === 'ahead' ? AHEAD : [];
   if (state === 'empty') return [];
   if (state === 'partial') return [{ info: info('c1', 'Anna Esempio', 'Torino', '+39 011 000 0001', '2026-12-01T09:00:00Z'), quotes: [] }];
   return names.map((name, i) => ({
     info: info(`c${i + 1}`, name, ['Torino', 'Moncalieri', 'Chieri', 'Rivoli'][i % 4], `+39 011 000 00${10 + i}`, `2026-0${(i % 9) + 1}-02T09:00:00Z`),
-    quotes: i < 6 ? [quote(`q${i + 1}`, ['Tinteggiatura appartamento', 'Facciata condominio', 'Ripristino soffitto bagno', 'Rasatura pareti soggiorno', 'Verniciatura ringhiere', 'Cartongesso camera'][i],
-      `2026/${String(40 + i).padStart(3, '0')}`, `${String(12 - i).padStart(2, '0')}/12/2026`, [1840.5, 12650, 420, 2310.75, 980, 3150][i], `2026-12-${String(12 - i).padStart(2, '0')}T10:00:00Z`)] : [],
+    quotes: (i < 6 ? [quote(`q${i + 1}`, ['Tinteggiatura appartamento', 'Facciata condominio', 'Ripristino soffitto bagno', 'Rasatura pareti soggiorno', 'Verniciatura ringhiere', 'Cartongesso camera'][i],
+      `2026/${String(40 + i).padStart(3, '0')}`, `${String(12 - i).padStart(2, '0')}/12/2026`, [1840.5, 12650, 420, 2310.75, 980, 3150][i], `2026-12-${String(12 - i).padStart(2, '0')}T10:00:00Z`)] : []).concat(
+      ahead.flatMap(([subject, client], at) => client === i ? [quote(`a${at + 1}`, subject, `2026/0${20 + at}`, '20/11/2026', 900, '2026-11-20T10:00:00Z')] : [])),
   }));
 }
 
+/** Follow-ups and expiries after today, on older quotes so the recent list stays the same. */
+const AHEAD: [subject: string, client: number, followUpOn?: string, validUntil?: string][] = [
+  ['Pittura scale', 4, '2026-12-15'], ['Cancellata cortile', 5, '2026-12-15'], ['Stucchi ingresso', 6, '2026-12-17', '2026-12-17'],
+  ['Ufficio primo piano', 7, '2026-12-18'], ['Soffitto cantina', 1, undefined, '2026-12-21'], ['Persiane', 0, '2026-12-22'],
+  ['Box auto', 2, '2026-12-29'], ['Terrazzo', 3, undefined, '2027-01-08'],
+];
+
 /** null = nothing to show (server without commercial states). */
 function commercialFixture(): CommercialData | null {
-  const mode = params.get('todo');
-  if (!mode) return null;
+  const asked = params.get('todo');
+  if (!asked) return null;
+  const mode = asked === 'ahead' ? 'full' : asked;
   const records: CommercialRecord[] = mode === 'full' ? [
     { quoteId: 'q1', status: 'sent', lastSentAt: '2026-12-07T10:00:00Z', followUpOn: '2026-12-12' },
     { quoteId: 'q2', status: 'sent', lastSentAt: '2026-12-10T10:00:00Z', followUpOn: '2026-12-14', totals: { net: 1265000, gross: 1391500 } },
@@ -58,6 +68,7 @@ function commercialFixture(): CommercialData | null {
     { quoteId: 'q4', status: 'sent', lastSentAt: '2026-12-09T10:00:00Z' },
     { quoteId: 'q5', status: 'accepted', lastSentAt: '2026-12-01T10:00:00Z', statusChangedAt: '2026-12-05T10:00:00Z' },
   ] : mode === 'calm' ? [{ quoteId: 'q1', status: 'sent', lastSentAt: '2026-12-13T10:00:00Z' }] : [];
+  if (asked === 'ahead') records.push(...AHEAD.map(([, , followUpOn, validUntil], at): CommercialRecord => ({ quoteId: `a${at + 1}`, status: 'sent', lastSentAt: '2026-11-20T10:00:00Z', followUpOn, validUntil })));
   return {
     records: new Map(records.map(r => [r.quoteId, r])),
     deliveries: mode === 'full' ? [{ id: 'd1', quote_id: 'q4', status: 'bounced', created_at: '2026-12-09T10:00:00Z' }] : [],

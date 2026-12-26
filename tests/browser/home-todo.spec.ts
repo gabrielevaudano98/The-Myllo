@@ -104,20 +104,62 @@ test('recent quotes say their state; a sent quote is not offered to resume, a dr
   const recent = panel(page, /^Recenti/);
   await show(page, /^Recenti/);
   await expect(recent.getByRole('link', { name: /Ripristino soffitto bagno/ })).toContainText('Inviato');
-  await expect(page.getByRole('heading', { name: 'Riprendi' })).toHaveCount(0);
+  // The last one opened was sent: the draft is offered instead, alone, so there is nothing more to show.
+  await expect(page.getByRole('region', { name: 'Riprendi' }).getByRole('link')).toHaveText([/Cartongesso camera/]);
+  await expect(page.getByRole('button', { name: /^Mostra altro \(/ })).toHaveCount(0);
 
   await page.goto(`${fixture}?todo=full&last=q6`);
   const resume = page.getByRole('region', { name: 'Riprendi' });
   await expect(resume).toContainText('Cartongesso camera');
+  // Above the sections, and the whole card opens the quote.
+  const card = (await resume.boundingBox())!;
+  expect(card.y + card.height).toBeLessThan((await page.getByRole('tablist').boundingBox())!.y);
   await show(page, /^Recenti/);
   await expect(recent.getByRole('link', { name: /Ripristino soffitto bagno/ })).toBeVisible();
   await expect(recent.getByRole('link', { name: /Cartongesso camera/ })).toHaveCount(0);
-  await resume.getByRole('link').click();
+  await resume.click({ position: { x: 8, y: 8 } });
   await expect(page).toHaveURL(/preventivi\/q6$/);
 });
 
+test('«Recenti» counts the quotes in it that need attention, and the rows say why', async ({ page }) => {
+  await page.goto(`${fixture}?todo=full`);
+  await expect(tab(page, /^Recenti/)).toHaveText('Recenti 4');
+  await show(page, /^Recenti/);
+  const row = panel(page, /^Recenti/).getByRole('link', { name: /Tinteggiatura appartamento/ });
+  await expect(row).toContainText('in ritardo di 2 giorni');
+  await audit(page);
+  // Done from «Da fare»: the number follows.
+  await show(page, /^Da fare/);
+  await page.getByRole('button', { name: 'Fatto: richiamo di Anna Esempio' }).click();
+  await expect(tab(page, /^Recenti/)).toHaveText('Recenti 3');
+  await show(page, /^Recenti/);
+  await expect(row).not.toContainText('Da richiamare');
+});
+
+for (const theme of ['light', 'dark']) {
+  test(`more quotes to finish: the first in sight, the others on request (${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto(`${fixture}?todo=calm&theme=${theme}`);
+    const resume = page.getByRole('region', { name: 'Riprendi' });
+    const links = resume.getByRole('link');
+    await expect(links).toHaveText([/Ripristino soffitto bagno/]);
+    const more = resume.getByRole('button', { name: 'Mostra altro (4)' });
+    expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await more.click();
+    await expect(links).toHaveCount(5);
+    await expect(links.nth(1)).toBeFocused();
+    await audit(page);
+    await resume.getByRole('button', { name: 'Mostra meno' }).click();
+    await expect(links).toHaveCount(1);
+    await more.click();
+    await links.last().click();
+    await expect(page).toHaveURL(/preventivi\/q6$/);
+  });
+}
+
 test('sent quotes but nothing due: it says so', async ({ page }) => {
   await page.goto(`${fixture}?todo=calm`);
+  await expect(tab(page, /^Recenti/)).toHaveText('Recenti');
   await expect(panel(page, /^Da fare/)).toContainText('Niente da fare oggi');
 });
 
@@ -175,4 +217,77 @@ test('the menu of the last row is not cut by the section', async ({ page }) => {
     const box = node.getBoundingClientRect(), track = document.querySelector('.home-track')!.getBoundingClientRect();
     return box.bottom <= track.bottom;
   })).toBe(true);
+});
+
+test.describe('«Prossimi giorni»', () => {
+  const days = (page: Page) => panel(page, /^Da fare/).getByRole('heading', { level: 3 });
+  const toggle = (page: Page) => page.getByRole('button', { name: /^Prossimi giorni/ });
+
+  for (const theme of ['light', 'dark']) {
+    test(`closed at first, dated rows when open, axe at 320px (${theme})`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await page.goto(`${fixture}?todo=ahead&last=q6&theme=${theme}`);
+      await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+      await expect(days(page)).toHaveCount(0);
+      await toggle(page).click();
+      await expect(days(page)).toHaveText(['Domani, martedì 15 dicembre', 'Giovedì 17 dicembre', 'Venerdì 18 dicembre']);
+      await audit(page);
+      for (const control of await page.locator('.home-ahead button, .home-ahead a').all()) {
+        const box = (await control.boundingBox())!;
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      }
+      await toggle(page).click();
+      await expect(days(page)).toHaveCount(0);
+    });
+  }
+
+  test('scrolling down opens more days, up to the last', async ({ page }) => {
+    await page.goto(`${fixture}?todo=ahead`);
+    await toggle(page).click();
+    await expect(days(page)).toHaveCount(3);
+    await page.mouse.move(200, 400);
+    await expect(async () => {
+      await page.mouse.wheel(0, 300);
+      await expect(days(page)).toHaveCount(7, { timeout: 200 });
+    }).toPass();
+    await expect(days(page).last()).toHaveText('Venerdì 8 gennaio 2027');
+    await expect(page.getByRole('button', { name: /altr[io] giorn/ })).toHaveCount(0);
+  });
+
+  test('the button opens more days and moves there; back from a quote they are still open', async ({ page }) => {
+    await page.goto(`${fixture}?todo=ahead`);
+    await toggle(page).click();
+    await page.getByRole('button', { name: 'Mostra altri giorni' }).press('Enter');
+    await expect(days(page)).toHaveCount(6);
+    const row = panel(page, /^Da fare/).getByRole('button', { name: /Scade il preventivo · Soffitto cantina/ });
+    await expect(row).toBeFocused();
+    await row.click();
+    await expect(page).toHaveURL(/a5$/);
+    await page.goBack();
+    await expect(days(page)).toHaveCount(6);
+    // The browser puts the page back where it was: that is not a request for more days.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(300);
+    await expect(days(page)).toHaveCount(6);
+  });
+
+  test('a reminder can be moved or marked as done; a postponed one lands here', async ({ page }) => {
+    await page.goto(`${fixture}?todo=ahead`);
+    await toggle(page).click();
+    await page.getByRole('button', { name: 'Altre azioni per il richiamo di Elena Modello' }).click();
+    await page.getByRole('menuitem', { name: 'Cambia data' }).click();
+    await expect(page.getByLabel('Data')).toHaveValue('2026-12-15');
+    await page.getByLabel('Data').fill('2026-12-16');
+    await page.getByRole('dialog').getByRole('button', { name: 'Salva' }).click();
+    await expect(page.getByRole('region', { name: 'Mercoledì 16 dicembre' })).toContainText('Elena Modello');
+    const tomorrow = page.getByRole('region', { name: /^Domani/ });
+    await page.getByRole('button', { name: 'Altre azioni per il richiamo di Franco Demo' }).click();
+    await page.getByRole('menuitem', { name: 'Segna come fatto' }).click();
+    await expect(tomorrow).toHaveCount(0);
+    await page.getByRole('button', { name: 'Altre azioni per il richiamo di Bruno Campione' }).click();
+    await page.getByRole('menuitem', { name: 'Rimanda a domani' }).click();
+    await expect(tomorrow).toContainText('Bruno Campione');
+  });
 });

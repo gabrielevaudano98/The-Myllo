@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
 import { Check, CircleCheck, Phone } from 'lucide-react';
 import { Button, buttonClass, Dialog, Menu, TextField } from '../../components/ui';
-import { todoRows, type TodoItem } from '../domain/commercialStats';
+import { todoRows, type TodoItem, type UpcomingDay } from '../domain/commercialStats';
 import { followUpIn, type SnoozeUntil } from '../domain/followUp';
 import { HomeRows } from './HomeRows';
+import { UpcomingDays } from './UpcomingDays';
 import '../styles/home.css';
 
 export interface TodoListProps {
   /** [] = nothing to do: says so. */
   items: TodoItem[];
+  /** What comes after today, under the list. */
+  upcoming?: UpcomingDay[];
   onOpen: (quoteId: string) => void;
   /** The three follow-up actions are absent when the server cannot keep reminders. */
   onSnooze?: (quoteId: string, until: SnoozeUntil) => void;
@@ -23,8 +26,8 @@ export interface TodoListProps {
 const VISIBLE = 3;
 
 /** «Da fare» (#64, #220): one row per quote, most urgent first. Call and «Fatto» are in sight, the rest in the menu. */
-export const TodoList: React.FC<TodoListProps> = ({ items, onOpen, onSnooze, onDone, onAddToCalendar, phoneOf, now = new Date() }) => {
-  const [picking, setPicking] = useState<{ quoteId: string; date: string } | null>(null);
+export const TodoList: React.FC<TodoListProps> = ({ items, upcoming = [], onOpen, onSnooze, onDone, onAddToCalendar, phoneOf, now = new Date() }) => {
+  const [picking, setPicking] = useState<{ quoteId: string; date: string; ahead?: boolean } | null>(null);
   const rows = todoRows(items, now);
   const tomorrow = followUpIn(1, now);
 
@@ -58,10 +61,12 @@ export const TodoList: React.FC<TodoListProps> = ({ items, onOpen, onSnooze, onD
         </li>;
       }}
     </HomeRows>}
+    <UpcomingDays days={upcoming} onOpen={onOpen} onDone={onDone} onAddToCalendar={onAddToCalendar} phoneOf={phoneOf} now={now}
+      onMove={onSnooze && ((quoteId, date) => setPicking({ quoteId, date, ahead: true }))} />
     <Dialog open={!!picking} onClose={() => setPicking(null)} title="Quando lo richiami?" variant="sheet"
       footer={<>
         <Button variant="ghost" onClick={() => setPicking(null)}>Annulla</Button>
-        <Button disabled={!picking || picking.date < tomorrow} onClick={() => { if (picking) onSnooze?.(picking.quoteId, picking.date); setPicking(null); }}>Rimanda</Button>
+        <Button disabled={!picking || picking.date < tomorrow} onClick={() => { if (picking) onSnooze?.(picking.quoteId, picking.date); setPicking(null); }}>{picking?.ahead ? 'Salva' : 'Rimanda'}</Button>
       </>}>
       {picking && <TextField label="Data" type="date" min={tomorrow} value={picking.date}
         onChange={event => setPicking({ ...picking, date: event.target.value })} />}

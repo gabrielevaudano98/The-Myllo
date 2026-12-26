@@ -162,3 +162,32 @@ export function todoRows(items: readonly TodoItem[], now: Date | number = Date.n
   }
   return [...rows.values()];
 }
+
+export type UpcomingRow = Omit<TodoRow, 'overdue'>;
+export interface UpcomingDay {
+  /** YYYY-MM-DD, Italian day. */
+  on: string;
+  rows: UpcomingRow[];
+}
+
+/** What comes after today, by date: follow-ups already set, and offers whose expiry is not in «Da fare» yet. Empty days are left out. */
+export function upcomingDays(quotes: readonly CommercialQuote[], now: Date | number = Date.now()): UpcomingDay[] {
+  const today = romeDate(now);
+  const days = new Map<string, Map<string, UpcomingRow>>();
+  const add = (q: CommercialQuote, on: string, followUp: boolean, reason: string) => {
+    const rows = days.get(on) ?? new Map<string, UpcomingRow>();
+    const row = rows.get(q.quoteId);
+    rows.set(q.quoteId, {
+      quoteId: q.quoteId, clientName: q.clientName, ...(q.subject ? { subject: q.subject } : {}),
+      followUp: followUp || !!row?.followUp, reason: row ? `${row.reason} · ${reason}` : reason,
+    });
+    days.set(on, rows);
+  };
+  const waiting = quotes.filter(open);
+  for (const q of waiting) if (isIsoDate(q.record.followUpOn) && q.record.followUpOn > today) add(q, q.record.followUpOn, true, 'Da richiamare');
+  for (const q of waiting) {
+    const until = q.record.validUntil;
+    if (isIsoDate(until) && daysBetween(today, until) > EXPIRING_WITHIN_DAYS) add(q, until, false, 'Scade il preventivo');
+  }
+  return [...days].sort(([a], [b]) => a.localeCompare(b)).map(([on, rows]) => ({ on, rows: [...rows.values()] }));
+}
