@@ -410,9 +410,13 @@ test('on a phone «Nuovo cliente» is the first row, and drops above the thumb o
   expect(box.x + box.width).toBeLessThanOrEqual(call.x);
   const last = (await page.locator('.client-row').last().boundingBox())!;
   expect(last.y + last.height).toBeLessThanOrEqual(box.y);
+  // Back at the top it returns into the row, which is whole again; the next time it drops as before.
   await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(drop).toHaveAttribute('data-state', 'returning');
   await expect(drop).toBeHidden();
+  await expect(drop).toHaveAttribute('data-state', 'home');
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(drop).toHaveAttribute('data-state', 'away');
   await drop.click();
   await expect(page.getByTestId('created')).toHaveText('new-client');
 });

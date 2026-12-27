@@ -260,16 +260,32 @@ const ClientArchive: React.FC<DashboardProps> = ({
   // The open filters take 23rem from the page, and their count and the situations need the rest.
   const wide = useMediaQuery(filtersOpen ? '(min-width: 1500px)' : '(min-width: 1024px)');
   const phone = useMediaQuery('(max-width: 599px)');
-  // Scrolled past the first row, «Nuovo cliente» drops to the thumb; back at the top it goes home.
+  // Scrolled past the first row, «Nuovo cliente» drops to the thumb; back at the top the drop flies home into the row.
   const newRow = useRef<HTMLButtonElement>(null);
-  const [rowGone, setRowGone] = useState(false);
+  const drop = useRef<HTMLButtonElement>(null);
+  const [dropState, setDropState] = useState<'home' | 'away' | 'returning'>('home');
   useEffect(() => {
     const node = newRow.current;
-    if (!phone || !node) { setRowGone(false); return; }
-    const observer = new IntersectionObserver(([entry]) => setRowGone(!entry.isIntersecting && entry.boundingClientRect.top < 0));
+    if (!phone || !node) { setDropState('home'); return; }
+    const observer = new IntersectionObserver(([entry]) => setDropState(now =>
+      !entry.isIntersecting && entry.boundingClientRect.top < 0 ? 'away' : now === 'away' ? 'returning' : now));
     observer.observe(node);
     return () => observer.disconnect();
   }, [phone, empty]);
+  // The row keeps moving under the finger: the drop follows its «+» until it lands.
+  useLayoutEffect(() => {
+    if (dropState !== 'returning') return;
+    const aim = () => {
+      const mark = newRow.current?.firstElementChild?.getBoundingClientRect();
+      const node = drop.current;
+      if (!mark || !node) return;
+      node.style.setProperty('--home-x', `${mark.x + mark.width / 2 - (node.offsetLeft + node.offsetWidth / 2)}px`);
+      node.style.setProperty('--home-y', `${mark.y + mark.height / 2 - (node.offsetTop + node.offsetHeight / 2)}px`);
+    };
+    aim();
+    window.addEventListener('scroll', aim, { passive: true });
+    return () => window.removeEventListener('scroll', aim);
+  }, [dropState]);
   const order = <CompactSelect label="Ordina elenco" prefix="Ordina" value={sort} onChange={setSortOption}
     options={SORT_OPTIONS.filter(value => value !== 'follow' || data).map(value => ({ value, label: SORT_LABELS[value] }))} />;
   const announce = hidden ? `Mostrati ${mounted} di ${plural(count, 'cliente', 'clienti')}` : '';
@@ -312,7 +328,7 @@ const ClientArchive: React.FC<DashboardProps> = ({
           {!wide && order}
         </div>
         {/* On a phone it is the first row, on the list itself: the title keeps its line. */}
-        {phone && <button ref={newRow} type="button" id="new-client-action" className="clients__new" onClick={onCreateClient}>
+        {phone && <button ref={newRow} type="button" id="new-client-action" className="clients__new" data-landing={dropState === 'returning' || undefined} onClick={onCreateClient}>
           <span className="clients__new-mark" aria-hidden="true"><Plus size={22} /></span>Nuovo cliente
         </button>}
         {count ? <div ref={listRef} className="clients__list">
@@ -334,7 +350,8 @@ const ClientArchive: React.FC<DashboardProps> = ({
         )}
       </>}
 
-      {phone && !empty && <button type="button" className="clients__drop" data-shown={rowGone || undefined} onClick={onCreateClient}>
+      {phone && !empty && <button ref={drop} type="button" className="clients__drop" data-state={dropState} onClick={onCreateClient}
+        onAnimationEnd={event => { if (event.animationName === 'clients-return') setDropState(now => now === 'returning' ? 'home' : now); }}>
         <Plus aria-hidden="true" size={22} /><span>Nuovo cliente</span>
       </button>}
       <Dialog open={filtersOpen} onClose={() => setFiltersOpen(false)} variant="side" title="Filtra i clienti" closeLabel="Chiudi i filtri"

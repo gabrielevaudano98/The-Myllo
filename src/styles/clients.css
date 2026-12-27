@@ -99,16 +99,20 @@
 .clients__new + .clients__list > .arch-list > .client-row:first-child { border-start-start-radius: 0; border-start-end-radius: 0; }
 /* The same button once that row has scrolled away: a drop falls above the bottom bar, flattens and spreads into the button. */
 .clients__drop {
-  --drop: 52px; --drop-open: 11.75rem;
+  --fall: 850ms; --drop: 52px; --drop-open: 11.75rem;
   position: fixed; z-index: var(--z-sticky); inset-inline-start: calc(50% - var(--drop-open) / 2); inset-block-end: calc(var(--app-bottom-nav-height, 0px) + var(--space-4));
   display: flex; align-items: center; justify-content: center; gap: var(--space-2); inline-size: var(--drop-open); block-size: var(--drop); padding: 0; overflow: hidden;
   border: 0; border-radius: var(--radius-pill); background: var(--color-primary); color: var(--color-on-primary); box-shadow: var(--shadow-2);
   font: inherit; font-weight: var(--weight-semibold); white-space: nowrap; cursor: pointer;
-  visibility: hidden; opacity: 0; transform: translateY(24px) scale(.6); transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out), visibility 0s var(--duration-base);
+  visibility: hidden;
 }
 .clients__drop > svg { flex: none; }
-.clients__drop[data-shown] { visibility: visible; opacity: 1; transform: none; transition: none; animation: clients-drop 720ms var(--ease-out); }
-.clients__drop[data-shown] > span { animation: clients-drop-label 720ms var(--ease-out); }
+.clients__drop[data-state="away"] { visibility: visible; animation: clients-drop var(--fall) var(--ease-out); }
+.clients__drop[data-state="away"] > span { animation: clients-drop-label var(--fall) var(--ease-out); }
+/* The way back: the button gathers into a drop, stretches up to the row and is taken in; there the «+» springs out again. */
+.clients__drop[data-state="returning"] { visibility: visible; pointer-events: none; animation: clients-return var(--fall) var(--ease-out) forwards; }
+.clients__drop[data-state="returning"] > span { animation: clients-return-label var(--fall) var(--ease-out) forwards; }
+.clients__new[data-landing] > .clients__new-mark { animation: clients-landing 850ms var(--ease-out); }
 @keyframes clients-drop {
   0% { opacity: 0; inline-size: var(--drop); margin-inline-start: calc((var(--drop-open) - var(--drop)) / 2); transform: translateY(-150px) scale(.35, .45); animation-timing-function: ease-in; }
   15% { opacity: 1; }
@@ -118,7 +122,19 @@
   100% { inline-size: var(--drop-open); margin-inline-start: 0; transform: none; }
 }
 @keyframes clients-drop-label { 0%, 52% { max-inline-size: 0; margin-inline-start: calc(var(--space-2) * -1); opacity: 0; } 80%, 100% { max-inline-size: 9rem; margin-inline-start: 0; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .clients__drop, .clients__drop[data-shown], .clients__drop[data-shown] > span { animation: none; transition: none; } }
+@keyframes clients-return {
+  0% { inline-size: var(--drop-open); margin-inline-start: 0; transform: none; }
+  24% { inline-size: var(--drop); margin-inline-start: calc((var(--drop-open) - var(--drop)) / 2); transform: translateY(6px) scale(1.25, .74); animation-timing-function: ease-in-out; }
+  40% { transform: translate(0, -18px) scale(.8, 1.28); }
+  78% { opacity: 1; transform: translate(var(--home-x, 0), var(--home-y, 0)) scale(.66, .9); }
+  88%, 100% { opacity: 0; inline-size: var(--drop); margin-inline-start: calc((var(--drop-open) - var(--drop)) / 2); transform: translate(var(--home-x, 0), var(--home-y, 0)) scale(.77); }
+}
+@keyframes clients-return-label { 0% { max-inline-size: 9rem; opacity: 1; } 20%, 100% { max-inline-size: 0; margin-inline-start: calc(var(--space-2) * -1); opacity: 0; } }
+@keyframes clients-landing { 0%, 74% { transform: scale(0); } 88% { transform: scale(1.22); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .clients__drop, .clients__drop > span, .clients__new[data-landing] > .clients__new-mark { animation: none !important; }
+  .clients__drop[data-state="returning"] { visibility: hidden; }
+}
 /* Clear of the phones on the smallest screens. */
 @media (max-width: 359px) { .clients__drop { --drop-open: 10.75rem; } }
 /* The last row can always scroll above it. */
