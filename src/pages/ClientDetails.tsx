@@ -1,12 +1,13 @@
 import '../styles/registry.css';
 import '../styles/clients.css';
 import React, { useCallback, useState } from 'react';
-import { BellPlus, Check, CheckCheck, ChevronRight, FilePlus2, FileText, Mail, MapPin, MessageCircle, Pencil, Phone, Plus, Send, Trash2 } from 'lucide-react';
-import { Button, buttonClass, EmptyState, Menu, type MenuItem } from '../../components/ui';
+import { BellPlus, Check, CheckCheck, ChevronRight, ContactRound, Copy, FilePlus2, FileText, MapPin, MessageCircle, Pencil, Phone, Plus, Send, Trash2 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { Button, buttonClass, EmptyState, IconButton, Menu, type MenuItem } from '../../components/ui';
 import type { Cantiere, Client, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { compareQuotesNewest, money } from '../domain/quote';
 import { clientSituation, situationText } from '../domain/clientPipeline';
-import { BASIS_LABELS, commercialQuotes, sumByBasis, type Amount } from '../domain/commercialStats';
+import { BASIS_LABELS, commercialQuotes, sumByBasis } from '../domain/commercialStats';
 import { canTransition } from '../domain/quoteLifecycle';
 import { QuoteCollection, quoteTitle, useMediaQuery, type QuoteEntry } from '../components/ArchiveRow';
 import { FollowUpDialog, OutcomeDialog, type CommercialTarget } from '../components/CommercialDialogs';
@@ -14,17 +15,24 @@ import { NewQuoteDialog } from '../components/NewQuoteDialog';
 import { UnreadableQuoteRow } from '../components/UnreadableQuoteRow';
 import { BackLink } from '../components/BackLink';
 import { CantiereList } from '../components/CantiereList';
+import { ClientMessageDialog } from '../components/ClientMessageDialog';
 import { ClientNotes } from '../components/ClientNotes';
+import { ClientSections, type SheetSection } from '../components/ClientSections';
+import { ClientStory } from '../components/ClientStory';
 import { NoteTasks } from '../components/notes/NoteTasks';
 import { useNotes, useNotesAbout, type ClientNotesSource } from '../hooks/useClientNotes';
-import { useNotesPage } from '../hooks/useNotesPage';
+import { useNotesPage, useNotesView } from '../hooks/useNotesPage';
 import { useTeam, type TeamMember } from '../hooks/useTeam';
 import { useWorkSites } from '../hooks/useWorkSites';
-import { notePlace, reachableNotes } from '../domain/clientNotes';
+import { notePlace, noteTasks, reachableNotes } from '../domain/clientNotes';
+import { cardFileName, clientCard } from '../domain/clientCard';
+import { readyMessages } from '../domain/clientMessages';
+import { clientStory } from '../domain/clientStory';
 import { quotesOfSite } from '../domain/workSites';
 import { mapsPlatform, mapsUrl } from '../domain/workSite';
 import { useCommercialActions, type CommercialOverrides } from '../hooks/useCommercialActions';
-import { whatsappUrl } from '../services/shareLinks';
+import { copyText } from '../services/shareLinks';
+import { saveTextFile } from '../utils/downloadCsv';
 
 interface ClientDetailsProps extends CommercialOverrides {
   client?: Client | null;
@@ -42,6 +50,8 @@ interface ClientDetailsProps extends CommercialOverrides {
   onOpenSites?: (site?: Cantiere) => void;
   /** A cantiere by id, for a task written there. */
   onOpenSite?: (siteId: string) => void;
+  /** Signs the ready messages of «Scrivi». */
+  companyName?: string;
   /** Notes given by a preview; absent = the ones of the account. */
   notes?: ClientNotesSource;
   /** People given by a preview; absent = the ones of the impresa. */
@@ -50,7 +60,8 @@ interface ClientDetailsProps extends CommercialOverrides {
 
 const telHref = (phone: string) => 'tel:' + phone.replace(/[^\d+]/g, '');
 
-const sumText = (amounts: Amount[] | null) => (amounts ?? []).map(a => `${money(a.cents / 100)} ${BASIS_LABELS[a.basis]}`).join(' + ');
+/** Quotes shown before «Mostra tutti»: a condominio can have dozens. */
+const QUOTES_SHOWN = 6;
 
 /** The brush strokes of the brand mark, as on the home. */
 const Strokes = () => <span className="client-hero__art" aria-hidden="true">
@@ -60,8 +71,10 @@ const Strokes = () => <span className="client-hero__art" aria-hidden="true">
 </span>;
 
 /** Client sheet (#38): who and how to reach them, the one next step, the quotes, then the registry data. */
-export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDeleteClient, onDuplicateQuote, onOpenSites, onOpenSite, notes, team: givenTeam, commercial, onFollowUp, onOutcome }) => {
+export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDeleteClient, onDuplicateQuote, onOpenSites, onOpenSite, companyName, notes, team: givenTeam, commercial, onFollowUp, onOutcome }) => {
   const [creating, setCreating] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const [allQuotes, setAllQuotes] = useState(false);
   const [outcomeFor, setOutcomeFor] = useState<CommercialTarget | null>(null);
   const [remindFor, setRemindFor] = useState<CommercialTarget | null>(null);
   const { data, statuses, remind, mark, canRemind, canAssign } = useCommercialActions({ commercial, onFollowUp, onOutcome });
@@ -69,6 +82,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
   const subject = { clientId: client?.info.id ?? '' };
   const source = useNotesAbout(allNotes, subject);
   const page = useNotesPage(subject, source);
+  const { lines } = useNotesView(page);
   const ownTeam = useTeam(!givenTeam && (source.available || canAssign));
   const team = givenTeam ?? ownTeam;
   const nameOf = useCallback((userId: string) => team.find(member => member.userId === userId)?.name ?? 'Un collaboratore', [team]);
@@ -83,11 +97,11 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
   // A town alone is not a place to drive to.
   const platform = typeof navigator === 'undefined' ? 'web' : mapsPlatform(navigator.userAgent, navigator.maxTouchPoints);
   const maps = info.address?.trim() ? mapsUrl(address, platform) : null;
-  const details: { label: string; value?: string; maps?: string | null }[] = [
-    { label: 'Telefono', value: phone },
-    { label: 'Email', value: email },
-    { label: 'Indirizzo', value: address, maps },
-    { label: 'Partita IVA o codice fiscale', value: info.taxId?.trim() },
+  const details: { label: string; value?: string; copied?: string }[] = [
+    { label: 'Telefono', value: phone, copied: 'Telefono copiato' },
+    { label: 'Email', value: email, copied: 'Email copiata' },
+    { label: 'Indirizzo', value: address, copied: 'Indirizzo copiato' },
+    { label: 'Partita IVA o codice fiscale', value: info.taxId?.trim(), copied: 'Codice copiato' },
   ].filter(item => item.value);
   const empty = !quotes.length && !unreadable.length;
 
@@ -99,16 +113,17 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
   const sent = data ? commercialQuotes([client], data.records).filter(q => !q.record.archivedAt) : [];
   const totals = ([['Accettati', 'accepted'], ['In attesa', 'sent']] as const).map(([label, status]) => {
     const own = sent.filter(q => q.record.status === status);
-    return { label, count: own.length, value: sumText(sumByBasis(own)) };
-  }).filter(total => total.value);
+    return { label, count: own.length, sums: sumByBasis(own) ?? [] };
+  }).filter(total => total.sums.length);
   // With a next step the situation is said there, once.
   const about = [info.city?.trim(), situation && !step && situation.state !== 'none' ? situationText(situation) : ''].filter(Boolean);
-  const clientItems: MenuItem[] = onDeleteClient ? [
+  const clientItems: MenuItem[] = [
+    ...(phone || email ? [{ id: 'card', label: 'Salva in rubrica', icon: <ContactRound size={18} />, onSelect: () => saveTextFile(cardFileName(info.name), clientCard(info), 'text/vcard;charset=utf-8') }] : []),
     { id: 'edit', label: 'Modifica contatti', icon: <Pencil size={18} />, onSelect: onEditClient },
-    { id: 'delete', label: 'Elimina cliente', icon: <Trash2 size={18} />, tone: 'danger', separated: true, onSelect: onDeleteClient },
-  ] : [];
+    ...(onDeleteClient ? [{ id: 'delete', label: 'Elimina cliente', icon: <Trash2 size={18} />, tone: 'danger' as const, separated: true, onSelect: onDeleteClient }] : []),
+  ];
   // A sum of one quote only repeats the row below it.
-  const summed = totals.length > 0 && totals.some(total => total.count > 1);
+  const summed = sent.length > 1 && totals.length > 0;
   const next = situation ? situationText(situation) : '';
   const caller = current ? data?.records.get(current.id)?.followUpAssignee : null;
   const waitingOnly = step === 'waiting' && next.startsWith('Inviato');
@@ -121,12 +136,28 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
     ];
   };
 
+  const reachable = reachableNotes(allNotes.notes, [client]);
+  const elsewhere = reachable.filter(note => (note.quoteId || note.siteId) && note.kind === 'task');
+  const story = clientStory(client, data, source.available ? [...lines, ...elsewhere] : []);
+  const notesShown = source.available && (source.canWrite || lines.some(line => line.text));
+  const sections: SheetSection[] = [
+    ...(notesShown ? [{ id: 'note-tasks-title', label: 'Attività', count: noteTasks([...lines, ...elsewhere]).todo.length }] : []),
+    { id: 'client-quotes-title', label: 'Preventivi', count: quotes.length + unreadable.length },
+    ...(notesShown ? [{ id: 'client-notes-title', label: 'Note' }] : []),
+    ...(story.length ? [{ id: 'client-story-title', label: 'Storia' }] : []),
+    { id: 'client-info-title', label: 'Contatti' },
+  ];
+  const listed = allQuotes || quotes.length <= QUOTES_SHOWN ? quotes : quotes.slice(0, QUOTES_SHOWN);
+  const copy = async (value: string, done: string) => { if (await copyText(value)) toast.success(done); else toast.error('Copia non riuscita. Tieni premuto sul testo per copiarlo.'); };
+
   // Beside the page where there is room, otherwise before the quotes: never at the bottom.
   const tasks = <NoteTasks key={info.id} page={page} source={source} team={team} nameOf={nameOf} elsewhere={{
-    tasks: reachableNotes(allNotes.notes, [client]).filter(note => (note.quoteId || note.siteId) && note.kind === 'task'),
+    tasks: elsewhere,
     placeOf: note => notePlace(note, client.quotes) ?? '',
     onOpen: note => { if (note.quoteId) onOpenQuote(note.quoteId); else if (note.siteId) onOpenSite?.(note.siteId); },
   }} />;
+
+  const history = <ClientStory key={'story' + info.id} events={story} onOpenQuote={onOpenQuote} />;
 
   return (
     <div className="archive client-sheet">
@@ -140,13 +171,14 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
         </div>
         {clientItems.length > 0 && <Menu className="client-hero__menu" label={'Altre azioni per ' + info.name} items={clientItems} />}
         <div className="client-sheet__actions">
-          {phone ? <>
-            <a className={buttonClass('outline', 'lg')} href={telHref(phone)}><Phone aria-hidden="true" size={20} />Chiama</a>
-            <a className={buttonClass('outline', 'lg')} href={whatsappUrl(phone, '')} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden="true" size={20} />WhatsApp</a>
-          </> : <Button variant="outline" size="lg" iconStart={<Phone aria-hidden="true" size={20} />} onClick={onEditClient}>Aggiungi telefono</Button>}
-          {email && <a className={buttonClass('outline', 'lg')} href={'mailto:' + email}><Mail aria-hidden="true" size={20} />Email</a>}
+          {phone ? <a className={buttonClass('outline', 'lg')} href={telHref(phone)}><Phone aria-hidden="true" size={20} />Chiama</a>
+            : <Button variant="outline" size="lg" iconStart={<Phone aria-hidden="true" size={20} />} onClick={onEditClient}>Aggiungi telefono</Button>}
+          {(phone || email) && <Button variant="outline" size="lg" iconStart={<MessageCircle aria-hidden="true" size={20} />} onClick={() => setWriting(true)}>Scrivi</Button>}
+          {maps && <a className={buttonClass('outline', 'lg')} href={maps} aria-label="Apri in Mappe"
+            {...(platform === 'android' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}><MapPin aria-hidden="true" size={20} />Mappe</a>}
         </div>
       </header>
+      {!wide && <ClientSections sections={sections} />}
 
       <div className="client-sheet__body">
         <div className="client-sheet__main">
@@ -181,16 +213,17 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
               <h2 id="client-quotes-title" className="client-sheet__h2">Preventivi</h2>
               {!empty && <Button variant={step ? 'outline' : 'primary'} iconStart={<Plus aria-hidden="true" size={20} />} onClick={() => setCreating(true)}>Nuovo preventivo</Button>}
             </div>
-            {summed && <p className="archive__count">{totals.map(total => <span key={total.label} className="client-sheet__total">{total.label}: <span className="tabular">{total.value}</span></span>)}</p>}
+            {summed && <dl className="client-sheet__totals">{totals.map(total => <div key={total.label}><dt>{total.label}</dt>{total.sums.map(sum => <dd key={sum.basis}><strong className="tabular">{money(sum.cents / 100)}</strong><span>{BASIS_LABELS[sum.basis]}</span></dd>)}</div>)}</dl>}
             {empty ? (
               <EmptyState headingLevel={3} icon={<FileText size={28} />} title={`Nessun preventivo per ${info.name}`}
                 description="Scegli il tipo di lavoro e inserisci misure e lavorazioni. Il preventivo resta salvato anche senza rete."
                 action={<Button iconStart={<FilePlus2 aria-hidden="true" size={18} />} onClick={() => setCreating(true)}>Crea preventivo</Button>} />
             ) : <>
               {quotes.length > 0 && <QuoteCollection label={'Preventivi di ' + info.name} showDraft compact extraItems={extraItems}
-                entries={quotes.map(quote => ({ quote, clientId: info.id, clientName: info.name }))} statuses={statuses}
+                entries={listed.map(quote => ({ quote, clientId: info.id, clientName: info.name }))} statuses={statuses}
                 onOpen={entry => onOpenQuote(entry.quote.id)} onDelete={entry => onDeleteQuote(entry.quote.id)}
                 onDuplicate={onDuplicateQuote ? entry => onDuplicateQuote(entry.quote) : undefined} />}
+              {quotes.length > QUOTES_SHOWN && <Button variant="ghost" className="client-sheet__more" aria-expanded={allQuotes} onClick={() => setAllQuotes(value => !value)}>{allQuotes ? 'Mostra meno' : `Mostra tutti (${quotes.length})`}</Button>}
               {unreadable.length > 0 && <div className="client-sheet__unreadable">{unreadable.map(u => <UnreadableQuoteRow key={'u' + u.id} quote={u} />)}</div>}
             </>}
           </section>
@@ -198,6 +231,8 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
           <ClientNotes key={'notes' + info.id} page={page} source={source} team={team} nameOf={nameOf} />
 
           {onOpenSites && <ClientSites client={client} onOpen={onOpenSites} />}
+
+          {!wide && history}
         </div>
 
         <div className="client-sheet__side">
@@ -208,13 +243,16 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
             <Button id="edit-client-action" className="client-sheet__edit" variant="ghost" iconStart={<Pencil aria-hidden="true" size={18} />} onClick={onEditClient}>Modifica contatti</Button>
           </div>
           {details.length > 0 ? <dl className="client-sheet__details">
-            {details.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}{item.maps && <a className="client-sheet__maps" href={item.maps}
-              {...(platform === 'android' ? {} : { target: '_blank', rel: 'noopener noreferrer' })}><MapPin aria-hidden="true" size={18} />Apri in Mappe</a>}</dd></div>)}
+            {details.map(item => <div key={item.label}><dt>{item.label}</dt><dd><span>{item.value}</span>
+              <IconButton className="client-sheet__copy" label={'Copia ' + item.label.toLocaleLowerCase('it-IT').replace('partita iva', 'partita IVA')} icon={<Copy aria-hidden="true" size={18} />} onClick={() => void copy(item.value!, item.copied!)} /></dd></div>)}
           </dl> : <p className="client-sheet__none">Nessun telefono o email. Aggiungili per chiamare il cliente e inviargli i preventivi.</p>}
         </section>
+        {wide && history}
         </div>
       </div>
 
+      {writing && <ClientMessageDialog name={info.name} phone={phone} email={email} onClose={() => setWriting(false)}
+        messages={readyMessages({ state: situation?.state, quoteTitle: current && quoteTitle(current), sentAt: situation?.record?.lastSentAt, address: info.address, companyName })} />}
       <OutcomeDialog target={outcomeFor} onClose={() => setOutcomeFor(null)} onConfirm={mark} />
       <FollowUpDialog target={remindFor} onClose={() => setRemindFor(null)}
         // Moving an existing reminder counts as «Rimanda».

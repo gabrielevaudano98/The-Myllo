@@ -171,6 +171,15 @@ export function noteTasks(lines: readonly ClientNote[]): { todo: ClientNote[]; d
   };
 }
 
+/** For each customer, the first task to do and whether it is for today or late. */
+export interface NextTask { task: ClientNote; due: boolean }
+export function nextTasks(notes: readonly ClientNote[], now: Date | number = Date.now()): Map<string, NextTask> {
+  const today = romeDate(now);
+  const next = new Map<string, NextTask>();
+  for (const task of noteTasks(notes).todo) if (!next.has(task.clientId)) next.set(task.clientId, { task, due: !!task.dueOn && task.dueOn <= today });
+  return next;
+}
+
 export interface TaskGroup { id: 'late' | 'today' | 'next' | 'open'; label: string; tasks: ClientNote[] }
 
 /** Tasks to do, already in order, under the day they are for. Empty groups are left out. */

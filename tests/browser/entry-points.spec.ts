@@ -19,7 +19,10 @@ test('scheda cliente: i cantieri stanno tra «Preventivi» e «Dati del cliente�
   await page.goto(`${MOUNT}?view=client&sites=1`);
   const row = page.getByRole('button', { name: /Casa al mare/ });
   await expect(row).toContainText('1 preventivo');
-  await expect.poll(() => page.getByRole('heading', { level: 2 }).allTextContents()).toEqual(['Preventivi', 'Cantieri', 'Dati del cliente']);
+  // «Storia» is beside the page where there is room, otherwise before the contact data.
+  const wide = page.viewportSize()!.width >= 1100;
+  await expect.poll(() => page.getByRole('heading', { level: 2 }).allTextContents())
+    .toEqual(wide ? ['Preventivi', 'Cantieri', 'Dati del cliente', 'Storia'] : ['Preventivi', 'Cantieri', 'Storia', 'Dati del cliente']);
   await clean(page);
   await page.evaluate(() => document.documentElement.classList.add('dark'));
   await clean(page);

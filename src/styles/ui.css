@@ -122,6 +122,22 @@ textarea.ui-input { min-height: 6rem; resize: vertical; }
   }
   .ui-dialog--sheet[open] { animation-name: ui-sheet-in; animation-duration: var(--duration-slow); }
 }
+/* Side panel: the whole height at the end edge. From 1024px the page moves aside and stays readable while choosing. */
+.ui-dialog--side { --side-width: 23rem; inline-size: min(var(--side-width), 100vw); block-size: 100dvh; max-block-size: none; margin: 0 0 0 auto; border-width: 0 0 0 1px; border-radius: 0; }
+.ui-dialog--side[open] { animation: ui-side-in var(--duration-slow) var(--ease-out); }
+.ui-dialog--side > .ui-dialog__footer { padding-block-start: var(--space-4); border-block-start: 1px solid var(--color-line); flex-wrap: nowrap; }
+.ui-dialog--side > .ui-dialog__footer > .myllo-button { flex: 1 1 auto; min-width: 0; }
+@keyframes ui-side-in { from { transform: translateX(100%); } to { transform: none; } }
+@media (min-width: 1024px) {
+  .ui-dialog--side { box-shadow: none; }
+  .ui-dialog--side::backdrop { background: transparent; }
+  .workspace { transition: padding-inline-end var(--duration-slow) var(--ease-out); }
+  .workspace:has(.ui-dialog--side[open]) { padding-inline-end: 23rem; }
+}
+@media (max-width: 599px) {
+  .ui-dialog--side { inline-size: 100%; max-inline-size: 100%; border: 0; padding-block: var(--safe-top) var(--safe-bottom); }
+}
+@media (prefers-reduced-motion: reduce) { .ui-dialog--side[open] { animation: none; } .workspace { transition: none; } }
 @keyframes ui-sheet-in { from { transform: translateY(24px); opacity: .4; } to { transform: none; opacity: 1; } }
 
 /* ---------- Menu ---------- */

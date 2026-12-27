@@ -57,11 +57,10 @@ test('contact actions only for contacts that exist: call on the row, the rest in
   if (isPhone(page)) return; // WhatsApp and email are one tap away, in the client sheet
   await page.getByRole('button', { name: 'Altre azioni per Álvaro' }).click();
   const menu = page.getByRole('menu', { name: 'Altre azioni per Álvaro' });
-  await expect(menu.getByRole('menuitem', { name: 'Scrivi su WhatsApp' })).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: 'Scrivi email' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Scrivi un messaggio' })).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Altre azioni per Zeta' }).click();
-  await expect(page.getByRole('menu', { name: 'Altre azioni per Zeta' }).getByRole('menuitem', { name: 'Scrivi su WhatsApp' })).toHaveCount(0);
+  await expect(page.getByRole('menu', { name: 'Altre azioni per Zeta' }).getByRole('menuitem', { name: 'Scrivi un messaggio' })).toHaveCount(0);
 });
 
 test('empty archive and zero results are different states', async ({ page }) => {
@@ -85,8 +84,11 @@ test('client sheet: actionable contacts, registry data and quote rows with a del
   await page.goto(fixture + '?view=sheet');
   await expect(page.getByRole('heading', { level: 1, name: 'Álvaro' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Chiama/ })).toHaveAttribute('href', 'tel:+390141000000');
-  await expect(page.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/390141000000/);
-  await expect(page.getByRole('link', { name: 'Email' })).toHaveAttribute('href', 'mailto:alvaro@example.com');
+  await page.getByRole('button', { name: 'Scrivi', exact: true }).click();
+  const write = page.getByRole('dialog', { name: 'Scrivi un messaggio' });
+  await expect(write.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/390141000000/);
+  await expect(write.getByRole('link', { name: 'Email' })).toHaveAttribute('href', /^mailto:alvaro@example\.com\?subject=/);
+  await page.keyboard.press('Escape');
   await expect(page.getByText('Via Esempio 1, 14100 Asti (AT)')).toBeVisible();
   for (const link of await page.locator('.client-sheet__actions > *').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   // Registry data after the quotes on phones, beside them on desktop.
@@ -238,31 +240,61 @@ test('«Filtra» narrows by town and work, says so, and is kept when coming back
   const filters = page.getByRole('button', { name: /^Filtra/ }).filter({ hasNotText: 'situazione' });
   await expect(filters).toHaveAttribute('aria-expanded', 'false');
   await filters.click();
-  await page.getByRole('combobox', { name: 'Città' }).selectOption({ label: 'Torino' });
+  const panel = page.getByRole('dialog', { name: 'Filtra i clienti' });
+  await panel.getByRole('combobox', { name: 'Città' }).selectOption({ label: 'Torino' });
   await expect(page.locator('[data-client-id]')).toHaveCount(3);
-  await expect(page.getByRole('status').filter({ hasText: '3 di 6 clienti' })).toContainText('Torino');
+  await expect(panel.getByRole('button', { name: 'Mostra 3 clienti' })).toBeVisible();
+  await expect(page.locator('.archive__count')).toHaveText('3 di 6 clientiTorino');
   await expect(filters).toContainText('1');
-  await page.getByRole('combobox', { name: 'Ultimo preventivo' }).selectOption('never');
+  await panel.getByRole('group', { name: 'Ultimo preventivo' }).getByRole('button', { name: 'Nessun preventivo' }).click();
   await expect(page.locator('[data-client-id]')).toHaveCount(1);
+  await panel.getByRole('button', { name: 'Mostra 1 cliente' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(filters).toBeFocused();
   await page.getByText('Carla Prova').click();
   await page.getByRole('button', { name: 'Clienti', exact: true }).click();
   await expect(page.locator('[data-client-id]')).toHaveCount(1);
+  // On a phone the filters are taken off in the panel, elsewhere also beside the count.
+  if (isPhone(page)) await filters.click();
   await page.getByRole('button', { name: 'Togli filtri' }).click();
   await expect(page.locator('[data-client-id]')).toHaveCount(6);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
+test('the filters take the whole height: beside the page where there is room, the whole screen on a phone', async ({ page }) => {
+  await page.goto(fixture + '?demo');
+  const { width, height } = page.viewportSize()!;
+  const main = page.locator('#workspace-main');
+  const before = (await main.boundingBox())!;
+  await page.getByRole('button', { name: /^Filtra/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Filtra i clienti' });
+  await expect.poll(async () => { const box = (await panel.boundingBox())!; return Math.round(box.x + box.width); }).toBe(width);
+  const box = (await panel.boundingBox())!;
+  expect(Math.round(box.height)).toBe(height);
+  if (width < 600) expect(Math.round(box.width)).toBe(width);
+  if (width >= 1024) await expect.poll(async () => { const now = (await main.boundingBox())!; return now.x + now.width <= box.x + 1; }).toBe(true);
+  for (const button of await panel.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  if (width < 600) await panel.getByRole('button', { name: 'Chiudi i filtri' }).click();
+  // A tap outside only closes: the client under it is not opened.
+  else await page.mouse.click(200, 400);
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Clienti' })).toBeVisible();
+  await expect.poll(async () => (await main.boundingBox())!.width).toBe(before.width);
+});
+
 test('«Raggruppa per» puts every client under one heading and is remembered on the device', async ({ page }) => {
   await page.goto(fixture + '?demo');
   await page.getByRole('button', { name: /^Filtra/ }).click();
-  await page.getByRole('combobox', { name: 'Raggruppa per' }).selectOption('city');
+  await page.getByRole('group', { name: 'Raggruppa per' }).getByRole('button', { name: 'Città' }).click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.clients__group-title > :first-child')).toHaveText(['Chieri', 'Moncalieri', 'Rivoli', 'Torino']);
   await expect(page.getByRole('region', { name: 'Torino' }).locator('[data-client-id]')).toHaveCount(3);
   await expect(page.locator('[data-client-id]')).toHaveCount(6);
   await page.reload();
   await expect(page.getByRole('heading', { level: 2, name: /Moncalieri/ })).toBeVisible();
   await page.getByRole('button', { name: /^Filtra/ }).click();
-  await page.getByRole('combobox', { name: 'Raggruppa per' }).selectOption('none');
+  await page.getByRole('group', { name: 'Raggruppa per' }).getByRole('button', { name: 'Nessun gruppo' }).click();
   await expect(page.locator('.clients__group-title')).toHaveCount(0);
 });
 
@@ -302,4 +334,89 @@ test('a client without a phone has a different icon that adds the number in plac
   const link = row.getByRole('link', { name: 'Chiama Elena Modello' });
   await expect(link).toHaveAttribute('href', 'tel:+390110000004');
   await expect(link).toBeFocused();
+});
+
+test('«Scrivi» starts from the message that fits, keeps the corrections and sends nothing by itself', async ({ page }) => {
+  await page.goto(fixture + '?demo&sheet=d1');
+  await page.getByRole('button', { name: 'Scrivi', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Scrivi un messaggio' });
+  await expect(dialog.getByRole('button', { name: 'Chiedi una risposta' })).toHaveAttribute('aria-pressed', 'true');
+  const text = dialog.getByRole('textbox', { name: 'Testo' });
+  await expect(text).toHaveValue(/«Tinteggiatura appartamento»[^]*Imbianchino Prova$/);
+  await text.fill('Buonasera & grazie');
+  await dialog.getByRole('button', { name: 'Scrivi tu' }).click();
+  await expect(text).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Chiedi una risposta' }).click();
+  await expect(text).toHaveValue('Buonasera & grazie');
+  await expect(dialog.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', 'https://wa.me/390110000001?text=Buonasera%20%26%20grazie');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
+
+test('the story says what happened, newest first, and opens the quotes', async ({ page }) => {
+  await page.goto(fixture + '?demo&sheet=d1');
+  const story = page.getByRole('region', { name: 'Storia' });
+  await expect(story.getByRole('listitem')).toHaveCount(5);
+  await story.getByRole('button', { name: /^Mostra tutto/ }).click();
+  await expect(story.getByRole('listitem').last()).toContainText('Cliente aggiunto');
+  await story.getByRole('button', { name: 'Rasatura corridoio' }).first().click();
+  await expect(page.getByTestId('created')).toHaveText('open:d1b');
+});
+
+test('the parts of the sheet are one tap away on narrow screens', async ({ page }) => {
+  await page.goto(fixture + '?demo&sheet=d1');
+  const bar = page.getByRole('navigation', { name: 'Parti della scheda' });
+  if (page.viewportSize()!.width >= 1100) { await expect(bar).toHaveCount(0); return; }
+  await bar.getByRole('button', { name: 'Storia' }).click();
+  await expect(page.getByRole('heading', { name: 'Storia' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Storia' })).toBeInViewport();
+  await expect(bar).toBeInViewport();
+  await expect(bar.getByRole('button', { name: 'Storia' })).toHaveAttribute('aria-current', 'true');
+  for (const item of await bar.getByRole('button').all()) expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test('the list says the first thing to do for each client and filters on it', async ({ page }) => {
+  await page.goto(fixture + '?demo');
+  await expect(page.locator('[data-client-id="d1"]')).toContainText('Misurare il soffitto del bagno');
+  await page.getByRole('button', { name: /^Filtra/ }).click();
+  await page.getByRole('group', { name: 'Attività' }).getByRole('button', { name: 'Oggi o scadute' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-client-id]')).toHaveCount(2);
+  await expect(page.getByRole('status').filter({ hasText: '2 di 6 clienti' })).toBeVisible();
+  if (isPhone(page)) return;
+  await page.getByRole('button', { name: 'Altre azioni per Anna Esempio' }).click();
+  await page.getByRole('menuitem', { name: 'Segna l’esito' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Com’è andata?' });
+  await dialog.getByRole('button', { name: 'Accettato' }).click();
+  await dialog.getByRole('button', { name: 'Salva esito' }).click();
+  await expect(page.getByTestId('created')).toHaveText('outcome:d1a:accept:');
+});
+
+test('on a phone «Nuovo cliente» is the first row, and drops above the thumb once it has scrolled away', async ({ page }) => {
+  await page.goto(fixture + '?demo');
+  const buttons = page.getByRole('button', { name: 'Nuovo cliente' });
+  await expect(buttons).toHaveCount(1);
+  if (!isPhone(page)) { await expect(page.locator('.archive__head').getByRole('button', { name: 'Nuovo cliente' })).toBeVisible(); return; }
+  // Six clients: a short window, or there would be nothing to scroll.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 480 });
+  const drop = page.locator('.clients__drop');
+  await expect(drop).toBeHidden();
+  expect((await buttons.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(drop).toBeVisible();
+  await drop.evaluate(node => Promise.all(node.getAnimations({ subtree: true }).map(animation => animation.finished)));
+  // Never over the phone of a client, nor over the last row at the end of the list.
+  const box = (await drop.boundingBox())!;
+  const call = (await page.locator('.client-row .arch-row__call').last().boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(call.x);
+  const last = (await page.locator('.client-row').last().boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(box.y);
+  // Back at the top it returns into the row, which is whole again; the next time it drops as before.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(drop).toHaveAttribute('data-state', 'returning');
+  await expect(drop).toBeHidden();
+  await expect(drop).toHaveAttribute('data-state', 'home');
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(drop).toHaveAttribute('data-state', 'away');
+  await drop.click();
+  await expect(page.getByTestId('created')).toHaveText('new-client');
 });

@@ -422,6 +422,7 @@ const Workspace: React.FC = () => {
           filteredClients={filteredClients}
           clients={clients}
           preferenceScope={userId}
+          companyName={companySettings.name}
           onCreateQuote={handleCreateQuoteFor}
           onDeleteQuote={requestDeleteQuoteOf}
           onDuplicateQuote={handleDuplicateQuote}
@@ -453,6 +454,7 @@ const Workspace: React.FC = () => {
         return <ClientDetails
           client={selectedClient}
           backLabel={backLabel ?? 'Clienti'}
+          companyName={companySettings.name}
           onBack={() => back({ force: true })}
           onEditClient={() => navigate({ name: 'client-edit', clientId: selectedClient.info.id })}
           onCreateQuote={(type, subject, template) => handleCreateQuote(type, subject, template)}
