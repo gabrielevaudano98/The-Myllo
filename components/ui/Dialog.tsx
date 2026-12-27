@@ -15,8 +15,9 @@ export interface DialogProps {
   children?: React.ReactNode;
   /** Actions row. Order in markup: secondary first, primary last (primary ends up rightmost/top on mobile). */
   footer?: React.ReactNode;
-  /** `sheet` docks to the bottom edge under 600px (thumb reach); centred above. */
-  variant?: 'dialog' | 'sheet';
+  /** `sheet` docks to the bottom edge under 600px (thumb reach); centred above.
+   *  `side` takes the whole height at the end edge: it moves the page aside where there is room, covers it on tablets, fills the screen of a phone. */
+  variant?: 'dialog' | 'sheet' | 'side';
   size?: 'md' | 'wide';
   /** `alertdialog` for confirmations of destructive or irreversible actions. */
   role?: 'dialog' | 'alertdialog';
@@ -119,7 +120,7 @@ export const Dialog: React.FC<DialogProps> = ({
   }, [open]);
 
   if (!open) return null;
-  const classes = ['ui-dialog', variant === 'sheet' && 'ui-dialog--sheet', size === 'wide' && 'ui-dialog--wide', className].filter(Boolean).join(' ');
+  const classes = ['ui-dialog', variant !== 'dialog' && `ui-dialog--${variant}`, size === 'wide' && 'ui-dialog--wide', className].filter(Boolean).join(' ');
   return (
     <dialog ref={ref} id={id} role={role === 'alertdialog' ? 'alertdialog' : undefined} aria-modal="true"
       aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} className={classes}>

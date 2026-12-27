@@ -240,31 +240,61 @@ test('«Filtra» narrows by town and work, says so, and is kept when coming back
   const filters = page.getByRole('button', { name: /^Filtra/ }).filter({ hasNotText: 'situazione' });
   await expect(filters).toHaveAttribute('aria-expanded', 'false');
   await filters.click();
-  await page.getByRole('combobox', { name: 'Città' }).selectOption({ label: 'Torino' });
+  const panel = page.getByRole('dialog', { name: 'Filtra i clienti' });
+  await panel.getByRole('combobox', { name: 'Città' }).selectOption({ label: 'Torino' });
   await expect(page.locator('[data-client-id]')).toHaveCount(3);
-  await expect(page.getByRole('status').filter({ hasText: '3 di 6 clienti' })).toContainText('Torino');
+  await expect(panel.getByRole('button', { name: 'Mostra 3 clienti' })).toBeVisible();
+  await expect(page.locator('.archive__count')).toHaveText('3 di 6 clientiTorino');
   await expect(filters).toContainText('1');
-  await page.getByRole('combobox', { name: 'Ultimo preventivo' }).selectOption('never');
+  await panel.getByRole('group', { name: 'Ultimo preventivo' }).getByRole('button', { name: 'Nessun preventivo' }).click();
   await expect(page.locator('[data-client-id]')).toHaveCount(1);
+  await panel.getByRole('button', { name: 'Mostra 1 cliente' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(filters).toBeFocused();
   await page.getByText('Carla Prova').click();
   await page.getByRole('button', { name: 'Clienti', exact: true }).click();
   await expect(page.locator('[data-client-id]')).toHaveCount(1);
+  // On a phone the filters are taken off in the panel, elsewhere also beside the count.
+  if (isPhone(page)) await filters.click();
   await page.getByRole('button', { name: 'Togli filtri' }).click();
   await expect(page.locator('[data-client-id]')).toHaveCount(6);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
+test('the filters take the whole height: beside the page where there is room, the whole screen on a phone', async ({ page }) => {
+  await page.goto(fixture + '?demo');
+  const { width, height } = page.viewportSize()!;
+  const main = page.locator('#workspace-main');
+  const before = (await main.boundingBox())!;
+  await page.getByRole('button', { name: /^Filtra/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Filtra i clienti' });
+  await expect.poll(async () => { const box = (await panel.boundingBox())!; return Math.round(box.x + box.width); }).toBe(width);
+  const box = (await panel.boundingBox())!;
+  expect(Math.round(box.height)).toBe(height);
+  if (width < 600) expect(Math.round(box.width)).toBe(width);
+  if (width >= 1024) await expect.poll(async () => { const now = (await main.boundingBox())!; return now.x + now.width <= box.x + 1; }).toBe(true);
+  for (const button of await panel.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  if (width < 600) await panel.getByRole('button', { name: 'Chiudi i filtri' }).click();
+  // A tap outside only closes: the client under it is not opened.
+  else await page.mouse.click(200, 400);
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Clienti' })).toBeVisible();
+  await expect.poll(async () => (await main.boundingBox())!.width).toBe(before.width);
+});
+
 test('«Raggruppa per» puts every client under one heading and is remembered on the device', async ({ page }) => {
   await page.goto(fixture + '?demo');
   await page.getByRole('button', { name: /^Filtra/ }).click();
-  await page.getByRole('combobox', { name: 'Raggruppa per' }).selectOption('city');
+  await page.getByRole('group', { name: 'Raggruppa per' }).getByRole('button', { name: 'Città' }).click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.clients__group-title > :first-child')).toHaveText(['Chieri', 'Moncalieri', 'Rivoli', 'Torino']);
   await expect(page.getByRole('region', { name: 'Torino' }).locator('[data-client-id]')).toHaveCount(3);
   await expect(page.locator('[data-client-id]')).toHaveCount(6);
   await page.reload();
   await expect(page.getByRole('heading', { level: 2, name: /Moncalieri/ })).toBeVisible();
   await page.getByRole('button', { name: /^Filtra/ }).click();
-  await page.getByRole('combobox', { name: 'Raggruppa per' }).selectOption('none');
+  await page.getByRole('group', { name: 'Raggruppa per' }).getByRole('button', { name: 'Nessun gruppo' }).click();
   await expect(page.locator('.clients__group-title')).toHaveCount(0);
 });
 
@@ -348,7 +378,8 @@ test('the list says the first thing to do for each client and filters on it', as
   await page.goto(fixture + '?demo');
   await expect(page.locator('[data-client-id="d1"]')).toContainText('Misurare il soffitto del bagno');
   await page.getByRole('button', { name: /^Filtra/ }).click();
-  await page.getByRole('combobox', { name: 'Attività' }).selectOption('due');
+  await page.getByRole('group', { name: 'Attività' }).getByRole('button', { name: 'Oggi o scadute' }).click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('[data-client-id]')).toHaveCount(2);
   await expect(page.getByRole('status').filter({ hasText: '2 di 6 clienti' })).toBeVisible();
   if (isPhone(page)) return;

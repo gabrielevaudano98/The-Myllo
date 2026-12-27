@@ -11,7 +11,7 @@
 .spaced { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
 .spaced > * { min-width: 0; }
 
-/* One panel: situations on the left, «Cerca», «Filtra» and the order on the right, the filters below when open.
+/* One panel: situations on the left, «Cerca», «Filtra» and the order on the right. The filters open in a panel at the side.
    Inside it nothing has a border of its own; the open field takes the place of its button. */
 .clients__panel { margin-block-start: var(--space-6); border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); }
 .clients__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2); }
@@ -46,20 +46,23 @@
 .clients__group + .clients__group { margin-block-start: var(--space-6); }
 .clients__group-title { margin-block: var(--space-3) var(--space-2); align-items: baseline; font-family: inherit; font-size: var(--text-body); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .clients__group-count { font-size: var(--text-small); font-weight: var(--weight-regular); color: var(--color-ink-muted); }
-.clients__filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-4); padding: var(--space-4); border-block-start: 1px solid var(--color-line); }
-.clients__filters[hidden] { display: none; }
-.clients__filter { flex: 1 1 10rem; display: grid; gap: var(--space-1); min-width: 0; font-size: var(--text-small); color: var(--color-ink-muted); }
+.clients__filters { display: grid; gap: var(--space-6); padding-block: var(--space-2); }
+.clients__filter { display: grid; gap: var(--space-2); min-width: 0; }
+.clients__filter-name { font-size: var(--text-small); font-weight: var(--weight-semibold); }
+.clients__choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* How the list is arranged, not who is in it. */
+.clients__filter:last-child { padding-block-start: var(--space-6); border-block-start: 1px solid var(--color-line); }
 .archive.clients .clients__filter .arch-select > select.arch-select__control:not([multiple]) { padding-inline-start: 14px; field-sizing: fixed; }
 
 .clients .archive__chips { flex-wrap: nowrap; gap: var(--space-1); margin-block-start: 0; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .clients .archive__chips::-webkit-scrollbar { display: none; }
-.clients .filter-chip:focus-visible { outline-offset: -3px; }
-.clients .filter-chip { flex: none; padding-inline: var(--space-3); border-color: transparent; border-radius: var(--radius-md); background: transparent; white-space: nowrap; color: var(--color-ink-muted); }
-.clients .filter-chip:hover { background: var(--color-sunken); }
-.clients .filter-chip[aria-pressed="true"] { background: var(--color-selected); color: var(--color-ink); }
-.clients .filter-chip__count { min-width: 24px; margin-inline-end: calc(var(--space-1) * -1); padding: 2px 7px; border-radius: 12px; background: var(--color-sunken); color: var(--color-ink); font-weight: var(--weight-semibold); line-height: 20px; text-align: center; }
-.clients .filter-chip[aria-pressed="true"] .filter-chip__count { background: var(--color-surface); }
-.clients .filter-chip[data-filter="call"] .filter-chip__count { background: var(--color-warning-surface); color: var(--color-warning); }
+.clients .clients__bar .filter-chip:focus-visible { outline-offset: -3px; }
+.clients .clients__bar .filter-chip { flex: none; padding-inline: var(--space-3); border-color: transparent; border-radius: var(--radius-md); background: transparent; white-space: nowrap; color: var(--color-ink-muted); }
+.clients .clients__bar .filter-chip:hover { background: var(--color-sunken); }
+.clients .clients__bar .filter-chip[aria-pressed="true"] { background: var(--color-selected); color: var(--color-ink); }
+.clients .clients__bar .filter-chip__count { min-width: 24px; margin-inline-end: calc(var(--space-1) * -1); padding: 2px 7px; border-radius: 12px; background: var(--color-sunken); color: var(--color-ink); font-weight: var(--weight-semibold); line-height: 20px; text-align: center; }
+.clients .clients__bar .filter-chip[aria-pressed="true"] .filter-chip__count { background: var(--color-surface); }
+.clients .clients__bar .filter-chip[data-filter="call"] .filter-chip__count { background: var(--color-warning-surface); color: var(--color-warning); }
 /* A cut situation says there is more: they scroll sideways, beside the tools that stay put. */
 @media (max-width: 599px) {
   /* The two tools stay put on the right, icon only; the chips run under their edge. */
@@ -69,13 +72,13 @@
   .clients__tool { position: relative; }
   :is(.archive__chips + .clients__tools, [data-searching] > .clients__tools) > .clients__tool > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .clients__bar .clients__tool { min-inline-size: var(--size-target); padding-inline: var(--space-3); }
-  /* One line for each choice: name on the left, value on the right. */
-  .clients__filters { gap: var(--space-2); padding: var(--space-3); }
-  .clients__filter { flex-basis: 100%; grid-template-columns: 7.75rem minmax(0, 1fr); align-items: center; }
 }
 
 /* How many and in which order: read once, so quiet. */
 .clients .archive__status { margin-block: var(--space-3) var(--space-1); }
+.clients .archive__status > .clients__clear { margin-inline-end: auto; padding-inline: var(--space-2); }
+/* On a phone the line is for the count and the order: the filters are taken off where they are chosen. */
+@media (max-width: 599px) { .clients .archive__status > .clients__clear { display: none; } }
 .clients .archive__status[data-quiet] { min-height: 0; margin-block: var(--space-4) 0; }
 .clients .archive__status[data-quiet] > * { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .clients .archive__status > .arch-select { border-color: transparent; background: transparent; margin-inline-end: calc(var(--space-3) * -1); }
@@ -83,6 +86,8 @@
 .clients .archive__status .arch-select__prefix { display: inline; padding-inline-start: var(--space-3); }
 .archive.clients .arch-select > select.arch-select__control:not([multiple]) { padding-inline: var(--space-2) 36px; font-size: var(--text-small); field-sizing: content; }
 
+/* The rows follow the room they have: with the filters open beside them it is less than the window. */
+.clients__list { container: clients-list / inline-size; }
 .clients .arch-list { border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); }
 .client-row:first-child { border-start-start-radius: var(--radius-lg); border-start-end-radius: var(--radius-lg); }
 .client-row:last-child { border-end-start-radius: var(--radius-lg); border-end-end-radius: var(--radius-lg); }
@@ -114,11 +119,13 @@
   .client-row .arch-row__aside:empty, .client-row .arch-row__slot:empty::before { display: none; }
   .client-row .arch-row__amount { font-size: var(--text-small); }
   .client-row .arch-row__menu, .client-row__last { display: none; }
+  /* The situation is read whole («di 15 giorni»): a town that does not fit beside it steps out of the line. */
+  .client-row .arch-row__meta:not(.arch-row__detail) .spaced { flex-wrap: wrap; block-size: 1lh; overflow: hidden; }
+  .client-row .arch-row__meta:not(.arch-row__detail) .spaced > * { flex: none; max-inline-size: 100%; }
 }
 @media (max-width: 359px) {
   .client-row .arch-row__main { grid-template-columns: minmax(0, 1fr); }
   .client-row .arch-row__mark { display: none; }
-  .clients__filter { grid-template-columns: minmax(0, 1fr); }
   .client-row .arch-row__aside { grid-column: 1; }
 }
 
@@ -439,7 +446,7 @@ button.client-story__about:hover { color: var(--color-ink); text-decoration: und
 /* Six words at most in a row: the menu is as wide as they are. */
 .client-row .ui-menu__list { inline-size: max-content; max-inline-size: min(20rem, 80vw); }
 /* On a wide screen it has its own column, the same in every row. */
-@media (min-width: 1024px) {
+@container clients-list (min-width: 59rem) {
   .client-row .arch-row__text { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 17rem); column-gap: var(--space-6); align-items: center; }
   .client-row .arch-row__title, .client-row .arch-row__text > .arch-row__meta:not(.arch-row__detail) { grid-column: 1; }
   .client-row .arch-row__detail { grid-column: 2; grid-row: 1 / span 2; }

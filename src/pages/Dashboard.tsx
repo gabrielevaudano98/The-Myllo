@@ -1,7 +1,7 @@
 import { flushSync } from 'react-dom';
-import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BellPlus, CheckCheck, FilePlus2, FileUp, ListChecks, MessageCircle, Phone, Plus, Search, SearchX, SlidersHorizontal, Trash2, Users } from 'lucide-react';
-import { Button, EmptyState, Menu, type MenuItem } from '../../components/ui';
+import { Button, Dialog, EmptyState, Menu, type MenuItem } from '../../components/ui';
 import type { Client, ClientInfo, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { ArchiveList, ArchiveRow, ArchiveSearch, CompactSelect, FilterChips, quoteTitle, useMediaQuery } from '../components/ArchiveRow';
 import { ClientMessageDialog } from '../components/ClientMessageDialog';
@@ -75,6 +75,17 @@ const TYPE_OPTIONS: { value: QuoteTypeFilter; label: string }[] = [
   { value: 'all', label: 'Tutti i lavori' },
   ...(Object.keys(TYPE_LABELS) as QuoteType[]).map(value => ({ value, label: TYPE_LABELS[value] })),
 ];
+
+/** Every answer in sight, one tap each. */
+function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
+  const id = useId();
+  return <div className="clients__filter" role="group" aria-labelledby={id}>
+    <span id={id} className="clients__filter-name">{label}</span>
+    <div className="clients__choices">
+      {options.map(option => <button key={option.value} type="button" className="filter-chip" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>{option.label}</button>)}
+    </div>
+  </div>;
+}
 
 interface ClientRowProps {
   client: Client;
@@ -185,7 +196,7 @@ const ClientArchive: React.FC<DashboardProps> = ({
   }), [picked, cities, notes.available]);
   const pick = (change: Partial<ClientFilters>) => { const next = { ...filters, ...change }; setPicked(next); writeView(viewKey, { clientFilters: next }); };
   const active = activeFilterCount(filters);
-  const [filtersOpen, setFiltersOpen] = useState(active > 0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const matching = useMemo(() => filterClients(filteredClients, filters, undefined, tasks), [filteredClients, filters, tasks]);
   const counts = useMemo(() => countByFilter(matching, situations), [matching, situations]);
   const list = useMemo(() => {
@@ -246,7 +257,8 @@ const ClientArchive: React.FC<DashboardProps> = ({
     onOpenClient={onOpenClient} onDeleteClient={onDeleteClient} onAddPhone={onUpdateClient ? setPhoneFor : undefined}
     onWrite={setWriteTo} onOutcome={setOutcomeFor} onRemind={canRemind ? setRemindFor : undefined} next={tasks.get(client.info.id)} />;
   // One bar where there is room for it all; on narrow screens the order stays beside the count.
-  const wide = useMediaQuery('(min-width: 1024px)');
+  // The open filters take 23rem from the page, and their count and the situations need the rest.
+  const wide = useMediaQuery(filtersOpen ? '(min-width: 1500px)' : '(min-width: 1024px)');
   const order = <CompactSelect label="Ordina elenco" prefix="Ordina" value={sort} onChange={setSortOption}
     options={SORT_OPTIONS.filter(value => value !== 'follow' || data).map(value => ({ value, label: SORT_LABELS[value] }))} />;
   const announce = hidden ? `Mostrati ${mounted} di ${plural(count, 'cliente', 'clienti')}` : '';
@@ -276,31 +288,19 @@ const ClientArchive: React.FC<DashboardProps> = ({
               ? <ArchiveSearch inputRef={searchField} value={searchTerm} onChange={setSearchTerm} onClose={crm ? closeSearch : undefined}
                 label="Cerca cliente, città, telefono, oggetto o numero preventivo" placeholder="Nome, città o telefono" />
               : <Button ref={searchButton} variant="outline" className="clients__tool" iconStart={<Search aria-hidden="true" size={18} />} onClick={openSearch}><span>Cerca</span></Button>}
-            <Button variant="outline" className="clients__tool" aria-expanded={filtersOpen} aria-controls="client-filters" data-active={active > 0 || undefined}
-              iconStart={<SlidersHorizontal aria-hidden="true" size={18} />} onClick={() => setFiltersOpen(open => !open)}><span>Filtra</span>{active > 0 && <b className="clients__tool-count">{active}</b>}</Button>
+            <Button variant="outline" className="clients__tool" aria-haspopup="dialog" aria-expanded={filtersOpen} data-active={active > 0 || undefined}
+              iconStart={<SlidersHorizontal aria-hidden="true" size={18} />} onClick={() => setFiltersOpen(true)}><span>Filtra</span>{active > 0 && <b className="clients__tool-count">{active}</b>}</Button>
             {wide && order}
           </div>
-        </div>
-        <div id="client-filters" className="clients__filters" hidden={!filtersOpen}>
-          {cities.length > 1 && <div className="clients__filter"><span aria-hidden="true">Città</span>
-            <CompactSelect label="Città" value={filters.city} onChange={city => pick({ city })} options={[{ value: '', label: 'Tutte le città' }, ...cities]} /></div>}
-          <div className="clients__filter"><span aria-hidden="true">Lavoro</span>
-            <CompactSelect label="Tipo di lavoro" value={filters.type} onChange={type => pick({ type })} options={TYPE_OPTIONS} /></div>
-          <div className="clients__filter"><span aria-hidden="true">Ultimo preventivo</span>
-            <CompactSelect label="Ultimo preventivo" value={filters.last} onChange={last => pick({ last })} options={LAST_QUOTE.map(value => ({ value, label: LAST_QUOTE_LABELS[value] }))} /></div>
-          {notes.available && <div className="clients__filter"><span aria-hidden="true">Attività</span>
-            <CompactSelect label="Attività" value={filters.task ?? 'all'} onChange={task => pick({ task })} options={TASK_FILTERS.map(value => ({ value, label: TASK_FILTER_LABELS[value] }))} /></div>}
-          <div className="clients__filter clients__filter--group"><span aria-hidden="true">Raggruppa per</span>
-            <CompactSelect label="Raggruppa per" value={grouping} onChange={chooseGrouping} options={GROUPINGS.filter(value => value !== 'state' || data).map(value => ({ value, label: GROUPING_LABELS[value] }))} /></div>
-          {active > 0 && <Button variant="ghost" onClick={() => pick(NO_CLIENT_FILTERS)}>Togli filtri</Button>}
         </div>
         </div>
         {/* «Tutti» already counts them: said again only when the list is narrowed. */}
         <div className="archive__status" data-quiet={(wide && !!data && !narrowed) || undefined}>
           <p role="status" className="archive__count spaced"><span>{status}</span>{summary && <span>{summary}</span>}</p>
+          {active > 0 && <Button variant="ghost" className="clients__clear" onClick={() => pick(NO_CLIENT_FILTERS)}>Togli filtri</Button>}
           {!wide && order}
         </div>
-        {count ? <div ref={listRef}>
+        {count ? <div ref={listRef} className="clients__list">
           {visible.map(group => group.label ? <section key={group.key} className="clients__group" aria-label={group.label}>
             <h2 className="clients__group-title spaced"><span>{group.label}</span><span className="clients__group-count">{plural(group.total, 'cliente', 'clienti')}</span></h2>
             <ArchiveList label={'Clienti: ' + group.label}>{group.clients.map(row)}</ArchiveList>
@@ -319,6 +319,22 @@ const ClientArchive: React.FC<DashboardProps> = ({
         )}
       </>}
 
+      <Dialog open={filtersOpen} onClose={() => setFiltersOpen(false)} variant="side" title="Filtra i clienti" closeLabel="Chiudi i filtri"
+        footer={<>
+          {active > 0 && <Button variant="outline" onClick={() => pick(NO_CLIENT_FILTERS)}>Togli filtri</Button>}
+          <Button onClick={() => setFiltersOpen(false)}>{count ? 'Mostra ' + plural(count, 'cliente', 'clienti') : 'Chiudi'}</Button>
+        </>}>
+        <div className="clients__filters">
+          {/* The list behind is out of reach of screen readers while this is open. */}
+          <p role="status" className="sr-only">{status}</p>
+          {cities.length > 1 && <div className="clients__filter"><span className="clients__filter-name" aria-hidden="true">Città</span>
+            <CompactSelect label="Città" value={filters.city} onChange={city => pick({ city })} options={[{ value: '', label: 'Tutte le città' }, ...cities]} /></div>}
+          <Choice label="Lavoro" value={filters.type} onChange={type => pick({ type })} options={TYPE_OPTIONS} />
+          <Choice label="Ultimo preventivo" value={filters.last} onChange={last => pick({ last })} options={LAST_QUOTE.map(value => ({ value, label: LAST_QUOTE_LABELS[value] }))} />
+          {notes.available && <Choice label="Attività" value={filters.task ?? 'all'} onChange={task => pick({ task })} options={TASK_FILTERS.map(value => ({ value, label: TASK_FILTER_LABELS[value] }))} />}
+          <Choice label="Raggruppa per" value={grouping} onChange={chooseGrouping} options={GROUPINGS.filter(value => value !== 'state' || data).map(value => ({ value, label: GROUPING_LABELS[value] }))} />
+        </div>
+      </Dialog>
       {writeTo && (() => {
         const situation = situations.get(writeTo.info.id);
         return <ClientMessageDialog name={writeTo.info.name} phone={writeTo.info.phone?.trim()} email={writeTo.info.email?.trim()} onClose={() => setWriteTo(null)}
