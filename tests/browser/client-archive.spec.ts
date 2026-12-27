@@ -390,3 +390,29 @@ test('the list says the first thing to do for each client and filters on it', as
   await dialog.getByRole('button', { name: 'Salva esito' }).click();
   await expect(page.getByTestId('created')).toHaveText('outcome:d1a:accept:');
 });
+
+test('on a phone «Nuovo cliente» is the first row, and drops above the thumb once it has scrolled away', async ({ page }) => {
+  await page.goto(fixture + '?demo');
+  const buttons = page.getByRole('button', { name: 'Nuovo cliente' });
+  await expect(buttons).toHaveCount(1);
+  if (!isPhone(page)) { await expect(page.locator('.archive__head').getByRole('button', { name: 'Nuovo cliente' })).toBeVisible(); return; }
+  // Six clients: a short window, or there would be nothing to scroll.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 480 });
+  const drop = page.locator('.clients__drop');
+  await expect(drop).toBeHidden();
+  expect((await buttons.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(drop).toBeVisible();
+  await drop.evaluate(node => Promise.all(node.getAnimations({ subtree: true }).map(animation => animation.finished)));
+  // Never over the phone of a client, nor over the last row at the end of the list.
+  const box = (await drop.boundingBox())!;
+  const call = (await page.locator('.client-row .arch-row__call').last().boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(call.x);
+  const last = (await page.locator('.client-row').last().boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(box.y);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(drop).toBeHidden();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await drop.click();
+  await expect(page.getByTestId('created')).toHaveText('new-client');
+});

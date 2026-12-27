@@ -259,6 +259,17 @@ const ClientArchive: React.FC<DashboardProps> = ({
   // One bar where there is room for it all; on narrow screens the order stays beside the count.
   // The open filters take 23rem from the page, and their count and the situations need the rest.
   const wide = useMediaQuery(filtersOpen ? '(min-width: 1500px)' : '(min-width: 1024px)');
+  const phone = useMediaQuery('(max-width: 599px)');
+  // Scrolled past the first row, «Nuovo cliente» drops to the thumb; back at the top it goes home.
+  const newRow = useRef<HTMLButtonElement>(null);
+  const [rowGone, setRowGone] = useState(false);
+  useEffect(() => {
+    const node = newRow.current;
+    if (!phone || !node) { setRowGone(false); return; }
+    const observer = new IntersectionObserver(([entry]) => setRowGone(!entry.isIntersecting && entry.boundingClientRect.top < 0));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [phone, empty]);
   const order = <CompactSelect label="Ordina elenco" prefix="Ordina" value={sort} onChange={setSortOption}
     options={SORT_OPTIONS.filter(value => value !== 'follow' || data).map(value => ({ value, label: SORT_LABELS[value] }))} />;
   const announce = hidden ? `Mostrati ${mounted} di ${plural(count, 'cliente', 'clienti')}` : '';
@@ -267,8 +278,8 @@ const ClientArchive: React.FC<DashboardProps> = ({
     <section className="archive clients" aria-labelledby="clients-archive-title">
       <header className="archive__head">
         <h1 id="clients-archive-title" className="archive__title">Clienti</h1>
-        {!empty && <div className="archive__actions">
-          <Button id="new-client-action" size="lg" className="archive__cta" iconStart={<Plus aria-hidden="true" size={20} />} onClick={onCreateClient}>Nuovo cliente</Button>
+        {!empty && (!phone || onImportClients) && <div className="archive__actions">
+          {!phone && <Button id="new-client-action" size="lg" className="archive__cta" iconStart={<Plus aria-hidden="true" size={20} />} onClick={onCreateClient}>Nuovo cliente</Button>}
           {onImportClients && <Menu label="Altre azioni sui clienti" items={[{ id: 'import', label: 'Importa clienti', icon: <FileUp size={18} />, onSelect: onImportClients }]} />}
         </div>}
       </header>
@@ -300,6 +311,10 @@ const ClientArchive: React.FC<DashboardProps> = ({
           {active > 0 && <Button variant="ghost" className="clients__clear" onClick={() => pick(NO_CLIENT_FILTERS)}>Togli filtri</Button>}
           {!wide && order}
         </div>
+        {/* On a phone it is the first row, on the list itself: the title keeps its line. */}
+        {phone && <button ref={newRow} type="button" id="new-client-action" className="clients__new" onClick={onCreateClient}>
+          <span className="clients__new-mark" aria-hidden="true"><Plus size={22} /></span>Nuovo cliente
+        </button>}
         {count ? <div ref={listRef} className="clients__list">
           {visible.map(group => group.label ? <section key={group.key} className="clients__group" aria-label={group.label}>
             <h2 className="clients__group-title spaced"><span>{group.label}</span><span className="clients__group-count">{plural(group.total, 'cliente', 'clienti')}</span></h2>
@@ -319,6 +334,9 @@ const ClientArchive: React.FC<DashboardProps> = ({
         )}
       </>}
 
+      {phone && !empty && <button type="button" className="clients__drop" data-shown={rowGone || undefined} onClick={onCreateClient}>
+        <Plus aria-hidden="true" size={22} /><span>Nuovo cliente</span>
+      </button>}
       <Dialog open={filtersOpen} onClose={() => setFiltersOpen(false)} variant="side" title="Filtra i clienti" closeLabel="Chiudi i filtri"
         footer={<>
           {active > 0 && <Button variant="outline" onClick={() => pick(NO_CLIENT_FILTERS)}>Togli filtri</Button>}
