@@ -78,3 +78,5 @@
   .new-quote__form, .new-quote__job { gap: var(--space-4); }
   .new-quote__type { min-height: 56px; padding-block: var(--space-2); }
 }
+/* one-line.css keeps it on one line: the facts are told apart by space. */
+.new-quote__meta.spaced > span + span { margin-inline-start: var(--space-3); }

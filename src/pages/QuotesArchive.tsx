@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BellPlus, CheckCheck, FileText, Plus, SearchX } from 'lucide-react';
+import { BellPlus, FileText, MessageCircleQuestionMark, Plus, SearchX } from 'lucide-react';
 import { Button, Dialog, EmptyState, type MenuItem } from '../../components/ui';
 import type { Client, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { CompactSelect, FilterChips, QuoteCollection, quoteTitle, useMediaQuery, type QuoteEntry } from '../components/ArchiveRow';
@@ -85,7 +85,7 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
     if (!view || !canTransition(view.status, 'accepted')) return [];
     const target = { quoteId: entry.quote.id, clientName: entry.clientName, title: quoteTitle(entry.quote) };
     return [
-      { id: 'outcome', label: 'Segna l’esito', icon: <CheckCheck size={18} />, onSelect: () => setOutcomeFor(target) },
+      { id: 'outcome', label: 'Segna l’esito', icon: <MessageCircleQuestionMark size={18} />, onSelect: () => setOutcomeFor(target) },
       ...(canRemind ? [{ id: 'remind', label: 'Ricordami di richiamare', icon: <BellPlus size={18} />, onSelect: () => setRemindFor(target) }] : []),
     ];
   };

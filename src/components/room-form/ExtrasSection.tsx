@@ -200,7 +200,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
     }}>
       {inherit !== undefined && <option value="">{inherit}</option>}
       {!known && value && <option value={value}>{value}</option>}
-      {paints.map(p => <option key={p.name} value={p.name}>{p.name} · {money(p.price)}/m²</option>)}
+      {paints.map(p => <option key={p.name} value={p.name}>{p.name} ({money(p.price)}/m²)</option>)}
     </Select>;
   };
 

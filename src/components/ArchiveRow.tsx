@@ -1,6 +1,6 @@
 import { isQuoteShell } from '../domain/quoteIndex';
 import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { CheckCheck, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
+import { MessageCircleQuestionMark, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { Menu, type MenuItem } from '../../components/ui';
 import { money, quoteLabel } from '../domain/quote';
 import { displayDate, TYPE_LABELS } from '../domain/quoteArchive';
@@ -207,7 +207,7 @@ export const QuoteCollection: React.FC<{
           asideMeta={<><span className="quote-row__type">{TYPE_LABELS[q.type]}</span><span className="quote-row__date spaced">{q.subject?.trim() && <><span>{quoteLabel(q)}</span>{' '}</>}<span>{displayDate(q).replace(` ${new Date().getFullYear()}`, '')}</span></span></>}
           onOpen={() => onOpen(entry)} menuLabel={'Altre azioni per ' + title} menuItems={items(entry)}
           action={onOutcome && view && canTransition(view.status, 'accepted')
-            ? <button type="button" className="arch-row__call quote-row__outcome" aria-label={'Segna l’esito di ' + title} title="Segna l’esito" onClick={() => onOutcome(entry)}><CheckCheck aria-hidden="true" size={20} /></button>
+            ? <button type="button" className="arch-row__call quote-row__outcome" aria-label={'Segna l’esito di ' + title} title="Segna l’esito" onClick={() => onOutcome(entry)}><MessageCircleQuestionMark aria-hidden="true" size={20} /></button>
             : undefined} />;
       })}
     </ArchiveList>

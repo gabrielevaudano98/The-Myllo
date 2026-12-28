@@ -234,7 +234,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
                   <button type="button" className="quote-template" onClick={event => toggleTemplate(t, event.currentTarget)} disabled={busy} aria-pressed={isSelected}>
                     <span className="quote-template__check" aria-hidden="true">{isSelected && <Check size={16} strokeWidth={3} />}</span>
                     <span className="quote-template__title">{t.title}</span>{' '}
-                    <span className="quote-template__state">{copies > 1 ? `${copies} copie` : isSelected ? 'Nel preventivo' : 'Aggiungi'}</span>
+                    <span className={isSelected ? 'quote-template__state' : 'sr-only'}>{copies > 1 ? `${copies} copie` : isSelected ? 'Nel preventivo' : 'Aggiungi'}</span>
                   </button>
                 </li>
               );

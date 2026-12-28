@@ -270,6 +270,8 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
   .home-grid--single { grid-template-columns: minmax(0, 42rem); }
 }
 
+/* Tablets and phones on their side have the same fixed bar without the bottom navigation. */
+@media (min-width: 600px) and (max-width: 979px) { :root:has(.quote-stepbar) { scroll-padding-bottom: 100px; } }
 /* WCAG 2.4.11 Focus Not Obscured: keyboard focus scrolls clear of the phone bottom
    nav (64px + safe area) and of the screen's own sticky bar (~84px). */
 @media (max-width: 599px) {

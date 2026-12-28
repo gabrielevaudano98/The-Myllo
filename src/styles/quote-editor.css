@@ -53,8 +53,9 @@ html.dark .quote-hero { outline: 1px solid var(--color-line); outline-offset: -1
 
 /* ---------- Stepper ---------- */
 .quote-stepper { padding: 4px; border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); min-width: 0; }
-.quote-stepper ol { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.quote-stepper li { flex: 1 1 auto; min-width: 0; }
+/* Enlarged text: the steps and the bar go on a second line instead of being cut or covered. */
+.quote-stepper ol { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.quote-stepper li { flex: 1 1 auto; min-inline-size: 0; max-inline-size: 100%; }
 .quote-stepper button {
   display: flex; align-items: center; justify-content: center; gap: var(--space-2); inline-size: 100%; min-height: var(--size-target); padding-inline: var(--space-2);
   border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-ink-muted);
@@ -120,7 +121,7 @@ html.dark .quote-hero { outline: 1px solid var(--color-line); outline-offset: -1
 /* Step bar: fixed at the bottom on phones, with the live total. */
 .quote-stepbar {
   position: fixed; z-index: var(--z-sticky); inset-inline: 0; bottom: var(--app-bottom-nav-height, 0px);
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2) var(--space-3);
   padding: var(--space-3) max(var(--space-4), var(--safe-right, 0px)) max(var(--space-3), calc(var(--safe-bottom, 0px) - var(--app-bottom-nav-height, 0px))) max(var(--space-4), var(--safe-left, 0px));
   background: var(--color-surface); border-top: 1px solid var(--color-line); box-shadow: var(--shadow-1);
 }
@@ -144,7 +145,7 @@ html.dark .quote-hero { outline: 1px solid var(--color-line); outline-offset: -1
   .quote-layout { grid-template-columns: minmax(0, 1fr) minmax(340px, 30%); gap: var(--space-6); }
   .quote-side { position: sticky; top: var(--space-6); }
   .quote-side__status { display: block; }
-  .quote-stepbar { position: static; grid-template-columns: 1fr; padding: 0; background: transparent; border: 0; box-shadow: none; }
+  .quote-stepbar { position: static; display: grid; grid-template-columns: 1fr; padding: 0; background: transparent; border: 0; box-shadow: none; }
   .quote-stepbar__total { display: none; }
   /* Desktop column: the next step on its own full-width row, back as a quieter row under it. */
   .quote-stepbar__actions { display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -217,8 +218,6 @@ html.dark .quote-hero { outline: 1px solid var(--color-line); outline-offset: -1
 .quote-send__total { display: grid; gap: 2px; min-width: 0; }
 .quote-send__total strong { font-size: var(--text-amount); font-weight: var(--weight-bold); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .quote-send__total span { font-size: var(--text-small); color: var(--color-ink-muted); }
-/* Computers have the total in the side column. */
-@media (min-width: 980px) { .quote-send__total strong { display: none; } }
 .quote-send-empty { display: grid; justify-items: start; gap: var(--space-3); }
 @media (min-width: 720px) { .quote-send__total { justify-items: end; text-align: end; max-inline-size: 50%; } .quote-send__total .spaced { justify-content: flex-end; } }
 .quote-channels { display: flex; flex-wrap: wrap; gap: var(--space-2); }

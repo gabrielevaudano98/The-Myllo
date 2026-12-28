@@ -9,6 +9,7 @@ import { importWithRetry } from '../services/chunkRecovery';
 const TemplatePicker = React.lazy(() => importWithRetry(() => import('./TemplatePicker')).then(m => ({ default: m.TemplatePicker })));
 import { customerDescriptor, validCustomerName, validCustomerPhone } from '../domain/customer';
 import { DEFAULT_SUBJECT, NEW_QUOTE_TYPES, SUBJECT_MAX, suggestClients } from '../domain/newQuote';
+import { SpacedText } from './SpacedText';
 import '../styles/new-quote.css';
 
 /** Who the quote is for: a client of the archive, or a new one staged with name and optional phone. */
@@ -170,7 +171,7 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
             <div className="new-quote__chosen">
               <span className="new-quote__chosen-text">
                 <span className="new-quote__name">{chosen ? chosen.info.name : name}</span>
-                <span className="new-quote__meta">{chosen ? customerDescriptor(chosen.info) : 'Nuovo cliente'}</span>
+                <SpacedText className="new-quote__meta" text={chosen ? customerDescriptor(chosen.info) : 'Nuovo cliente'} />
               </span>
               <Button variant="ghost" onClick={change} disabled={busy}>Cambia</Button>
             </div>
@@ -294,7 +295,7 @@ function ClientPicker({ inputRef, clients, query, error, onQuery, onPick, onCrea
       <ul id={listId} role="listbox" aria-label={text ? 'Clienti trovati' : 'Clienti recenti'} className="new-quote__options" hidden={!open || !count}>
         {matches.map((client, index) => option(index, '', <span className="new-quote__chosen-text">
           <span className="new-quote__name">{client.info.name}</span>
-          <span className="new-quote__meta">{customerDescriptor(client.info)}</span>
+          <SpacedText className="new-quote__meta" text={customerDescriptor(client.info)} />
         </span>))}
         {text && option(matches.length, 'new-quote__option--new', <>
           <Plus aria-hidden="true" size={18} />

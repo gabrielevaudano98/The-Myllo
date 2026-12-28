@@ -814,7 +814,16 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     const room = latestQuote.current.rooms.find(item => item.id === id);
     if (!room) return;
     setAsk({ title: `Eliminare “${room.name}”?`, message: 'La stanza verrà rimossa dal preventivo.', confirmLabel: 'Elimina stanza', danger: true,
-      run: () => updateQuoteData({ rooms: latestQuote.current.rooms.filter(item => item.id !== id) }) });
+      run: () => {
+        const index = latestQuote.current.rooms.findIndex(item => item.id === id);
+        updateQuoteData({ rooms: latestQuote.current.rooms.filter(item => item.id !== id) });
+        toast.success(`«${room.name}» eliminata`);
+        // The menu that asked is gone with its row: on to the next room, or to «Aggiungi stanza».
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const rows = document.querySelectorAll<HTMLElement>('.rooms .room-row__open');
+          (rows[Math.min(index, rows.length - 1)] ?? document.querySelector<HTMLElement>('.rooms .myllo-button'))?.focus();
+        }));
+      } });
   });
   const duplicateRoomInQuote = (id: string) => runWhenSaved(() => {
     const rooms = latestQuote.current.rooms;
