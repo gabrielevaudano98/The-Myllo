@@ -27,7 +27,9 @@ export function collectPrecache(manifest, html) {
   };
   if (!manifest[APP_ENTRY]) throw new Error('App entry missing from the Vite manifest');
   visit(APP_ENTRY);
-  for (const [, url] of html.matchAll(/(?:href|src)="(\/(?!\/)[^"?#]+)"/g)) urls.add(url);
+  // iOS keeps the launch images itself when the app is installed: no other device needs them.
+  const page = html.replace(/<link rel="apple-touch-startup-image"[^>]*>/g, '');
+  for (const [, url] of page.matchAll(/(?:href|src)="(\/(?!\/)[^"?#]+)"/g)) urls.add(url);
   return [...urls].sort();
 }
 
