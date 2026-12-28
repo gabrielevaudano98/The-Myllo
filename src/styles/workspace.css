@@ -106,13 +106,13 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 }
 
 /* ---------- Sync status (#104) ----------
-   Every state is one icon button at the end of the header row; nothing takes a
-   row of its own. The panel with text, time and actions opens from the icon
-   (and on hover for quiet states). Warning/error states colour the icon and add
-   a badge dot. One element throughout, so the live region stays mounted. */
+   Only problems show: one icon button at the end of the header row, with a badge
+   dot, that opens a panel with text, time and actions. The wrapper is always
+   there, so the live region stays mounted; when all is well it takes no space. */
 .workspace-header .workspace-header-inner { flex-wrap: wrap; row-gap: var(--space-3); }
 .workspace-header-inner > .app-nav, .workspace-header-inner > .workspace-section { margin-inline-start: auto; }
 .workspace-sync { position: relative; flex: 0 0 auto; margin-inline: var(--space-2) -6px; color: var(--color-ink-muted); font-size: var(--text-caption); line-height: 1.35; }
+.workspace-header .workspace-sync[data-sync-visible="false"] { position: absolute; margin: 0; }
 .workspace-sync-icon { flex: 0 0 auto; }
 .workspace-sync-trigger {
   position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
@@ -143,11 +143,6 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 .workspace-sync[data-open="true"] .workspace-sync-panel {
   opacity: 1; visibility: visible; transform: none;
   transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
-}
-/* Quiet states: also a hover/focus tooltip, after a short delay. */
-.workspace-sync[data-sync-tone="quiet"]:is(:hover, :focus-within) .workspace-sync-panel {
-  opacity: 1; visibility: visible; transform: none;
-  transition: opacity var(--duration-fast) var(--ease-out) 250ms, transform var(--duration-fast) var(--ease-out) 250ms, visibility 0s 250ms;
 }
 .workspace-sync-detail { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
 .workspace-sync-time { font-size: var(--text-caption); color: var(--color-ink-muted); }

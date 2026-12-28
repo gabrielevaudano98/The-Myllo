@@ -164,16 +164,45 @@ test('queue status distinguishes unreadable, waiting, replay error and confirmed
   await expect(strip).not.toContainText('dati aggiornati');
   await expect(page.getByText('Cliente sintetico archivio', { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('queue-confirmed-empty.png') });
-  // The quiet state is a single icon: its status appears only on hover/focus.
-  const tooltip = strip.locator('.workspace-sync-panel');
+  // The open panel shows the outcome of the retry; once closed, nothing is left
+  // in the header while all is well. The live region stays mounted.
+  await expect(strip.locator('.workspace-sync-panel')).toContainText('Ultima sincronizzazione riuscita');
   await page.keyboard.press('Escape');
-  await page.mouse.move(0, 0);
-  await expect(tooltip).toBeHidden();
-  await strip.locator('.workspace-sync-trigger').focus();
-  await expect(tooltip).toBeVisible();
-  await expect(tooltip).toContainText('Sincronizzato');
-  await expect(tooltip).toContainText('Ultima sincronizzazione riuscita');
-  await page.screenshot({ path: test.info().outputPath('queue-confirmed-tooltip.png') });
+  await expect(strip.locator('.workspace-sync-trigger')).toHaveCount(0);
+  await expect(strip.locator('.workspace-sync-panel')).toHaveCount(0);
+  await expect(live).toHaveText('Sincronizzato');
+  expect(await live.evaluate(node => node === window.syncStatusProbe.liveNode)).toBe(true);
+
+  // A new problem brings the icon back.
+  await page.evaluate(() => { window.syncStatusProbe.failRead = true; });
+  await dispatchQueueChange(page);
+  await expect(strip.locator('.workspace-sync-trigger')).toBeVisible();
+});
+
+test('waiting edits stay out of the header until they are stuck', async ({ context, page }) => {
+  await installSyntheticSession(context);
+  const seed = await context.newPage();
+  await seed.goto(fixtureUrl);
+  await seed.waitForFunction(() => !!window.offlineRecovery);
+  await seed.evaluate(scope => window.offlineRecovery.seed(scope), scope);
+  await seed.close();
+  await page.clock.install();
+  await installQueueReadProbe(page);
+  await page.addInitScript(() => { window.syncStatusProbe.failRead = false; });
+  await page.goto('/');
+  const strip = page.locator('.workspace-sync');
+  const trigger = strip.locator('.workspace-sync-trigger');
+  await expect(strip).toHaveAttribute('data-sync-state', 'offline');
+  await expect(trigger).toBeVisible();
+  await page.evaluate(() => { window.syncStatusProbe.online = true; });
+  await dispatchQueueChange(page);
+  await expect(strip).toHaveAttribute('data-sync-state', 'pending');
+  await expect(trigger).toHaveCount(0);
+  await page.clock.runFor(121_000);
+  await expect(strip).toHaveAttribute('data-sync-state', 'pending');
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  await expect(strip.getByRole('button', { name: 'Sincronizza ora' })).toBeVisible();
 });
 
 test('#101 a newer-format outbox entry is kept and asks for an app update instead of being dropped', async ({ context, page }) => {
@@ -251,6 +280,7 @@ test('#29 a durable server wait is actionable without offering an early retry', 
   await expect(strip).toHaveAttribute('data-sync-state', 'pending');
   await expect(strip.getByRole('status')).toContainText('Il server chiede di attendere. Nuovo tentativo non prima del');
   await expect(strip.getByRole('status')).toContainText('Le modifiche restano sul dispositivo.');
+  await expect(strip.locator('.workspace-sync-trigger')).toBeVisible();
   await expect(strip.locator('.workspace-sync-panel button')).toHaveCount(0);
   expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await page.screenshot({ path: test.info().outputPath('queue-server-wait.png') });
