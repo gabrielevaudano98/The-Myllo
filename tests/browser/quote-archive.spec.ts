@@ -100,6 +100,12 @@ test('on a phone «Nuovo preventivo» leads the list and drops to the thumb when
   await expect(first).toHaveClass(/clients__new/);
   const drop = page.locator('.clients__drop');
   await expect(drop).toBeHidden();
+  // A button of its own, not a row of the list; on its way out it closes around the «+».
+  const gap = await first.evaluate(node => document.querySelector('.arch-list')!.getBoundingClientRect().top - node.getBoundingClientRect().bottom);
+  expect(gap).toBeGreaterThanOrEqual(12);
+  await expect(first).not.toHaveAttribute('data-gathering');
+  await first.evaluate(node => window.scrollTo(0, node.getBoundingClientRect().top + window.scrollY - 20));
+  await expect(first).toHaveAttribute('data-gathering');
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect(drop).toHaveAttribute('data-state', 'away');
   await expect(drop).toHaveText('Nuovo preventivo');

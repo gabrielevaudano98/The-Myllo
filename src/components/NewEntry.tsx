@@ -4,10 +4,10 @@ import type { useNewDrop } from '../hooks/useNewDrop';
 
 type Drop = ReturnType<typeof useNewDrop>;
 
-/** On a phone «Nuovo …» is the first row, on the list itself: the title keeps its line. */
+/** On a phone «Nuovo …» is a button of its own above the list: the title keeps its line. */
 export const NewRow: React.FC<{ entry: Drop; id: string; label: string; onClick: () => void }> = ({ entry: { newRow, dropState }, id, label, onClick }) => (
   <button ref={newRow} type="button" id={id} className="clients__new" data-landing={dropState === 'returning' || undefined} onClick={onClick}>
-    <span className="clients__new-mark" aria-hidden="true"><Plus size={22} /></span>{label}
+    <span className="clients__new-mark" aria-hidden="true"><Plus size={22} /></span><span className="clients__new-label">{label}</span>
   </button>
 );
 
