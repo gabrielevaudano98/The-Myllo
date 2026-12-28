@@ -100,7 +100,7 @@ function syncPresentation(view: SyncView) {
   };
   if (read.serverWaiting && read.serverRetryAt !== undefined && read.serverRetryAt > Date.now() &&
     (replay.state !== 'error' || replay.reason === 'remote')) return {
-    state: 'pending', Icon: Clock3,
+    state: 'pending', Icon: Clock3, held: true,
     text: `Il server chiede di attendere. Nuovo tentativo non prima del ${timeFormatter.format(read.serverRetryAt)}. Le modifiche restano sul dispositivo.`,
     ...(read.manualSendable ? { action: 'Sincronizza le altre' } : {}),
   };
@@ -113,9 +113,11 @@ function syncPresentation(view: SyncView) {
 }
 
 const timeFormatter = new Intl.DateTimeFormat('it-IT', { dateStyle: 'short', timeStyle: 'short' });
-// Quiet states need nothing from the user: their panel also opens on hover.
-// Attention states show a coloured badge on the icon and open on tap.
-const quietStates = new Set(['confirmed', 'unknown', 'syncing']);
+// The icon appears only when something is wrong. Edits waiting for their turn are
+// normal work and stay quiet too, unless the server holds them or they are still
+// waiting after STALLED_AFTER_MS: then they may not be leaving this device.
+const quietStates = new Set(['confirmed', 'unknown', 'syncing', 'pending']);
+const STALLED_AFTER_MS = 120_000;
 
 export function Header({ section, onNavigate }: { section: WorkspaceSection; onNavigate?: (section: WorkspaceSection) => void }) {
   const { userId } = useAuth();
@@ -235,9 +237,18 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
     : () => retryAction.current();
   const certainAt = view.replay.lastConfirmedAt ?? view.lastReadAt;
   const certainLabel = view.replay.lastConfirmedAt != null ? 'Ultima sincronizzazione riuscita' : 'Ultima verifica';
-  const quiet = quietStates.has(state);
+  const [stalled, setStalled] = React.useState(false);
+  React.useEffect(() => {
+    setStalled(false);
+    if (state !== 'pending') return;
+    const timer = setTimeout(() => setStalled(true), STALLED_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [state, userId]);
+  const quiet = quietStates.has(state) && !('held' in presentation) && !(state === 'pending' && stalled);
   const certainTitle = certainAt == null ? undefined : `${certainLabel}: ${timeFormatter.format(certainAt)}`;
   const [open, setOpen] = React.useState(false);
+  // A panel the user opened stays until they close it, so a retry can show its result.
+  const visible = !quiet || open;
   const rootRef = React.useRef<HTMLDivElement>(null);
   const panelId = React.useId();
   // The panel closes on Escape or a press outside it, like any popover.
@@ -252,20 +263,19 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
   return <header className="mast workspace-header"><div className="workspace-header-inner"><Brand/>
     {onNavigate ? <AppNav section={section} onNavigate={onNavigate}/>
       : <span className="workspace-section">{navSections.find(item => item.id === section)?.label}</span>}
-  {/* Every sync state is one icon near the end of the header (sign-out is last). Nothing takes a row
-      of its own: details and actions open from the icon (tap, click, Enter)
-      and quiet states also show them on hover. */}
-  <div ref={rootRef} className="workspace-sync" data-sync-state={state} data-sync-tone={quiet ? 'quiet' : 'attention'} data-open={open ? 'true' : 'false'}>
-    <button type="button" className="workspace-sync-trigger" aria-expanded={open} aria-controls={panelId}
+  {/* Sync problems are one icon near the end of the header (sign-out is last): details and
+      actions open from it (tap, click, Enter). When all is well only the live region is here. */}
+  <div ref={rootRef} className="workspace-sync" data-sync-state={state} data-sync-visible={visible ? 'true' : 'false'} data-open={open ? 'true' : 'false'}>
+    {visible && <button type="button" className="workspace-sync-trigger" aria-expanded={open} aria-controls={panelId}
       aria-label={['Stato della sincronizzazione', text, certainTitle].filter(Boolean).join('. ')}
       onClick={() => setOpen(value => !value)}>
       <Icon aria-hidden="true" size={18} className="workspace-sync-icon" />
       {!quiet && <span className="workspace-sync-badge" aria-hidden="true"/>}
-    </button>
+    </button>}
     {/* Keep the live region mounted; identical messages do not create a new
         announcement. It is visually hidden: the panel repeats it for sighted users. */}
     <span className="workspace-sync-live" role="status" aria-live="polite" aria-atomic="true">{text}</span>
-    <div id={panelId} className="workspace-sync-panel" role="group" aria-label="Dettagli sincronizzazione">
+    {visible && <div id={panelId} className="workspace-sync-panel" role="group" aria-label="Dettagli sincronizzazione">
       <strong aria-hidden="true">{text}</strong>
       <div className="workspace-sync-detail">
         <span className="workspace-sync-time">
@@ -287,7 +297,7 @@ export function Header({ section, onNavigate }: { section: WorkspaceSection; onN
           </li>;
         })}
       </ul>}
-    </div>
+    </div>}
   </div>
   {userId && <SignOutButton variant="icon" className="workspace-exit" />}
   </div>

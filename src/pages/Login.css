@@ -136,7 +136,7 @@
   .auth-intro { display: none; }
   .auth-main { flex: 1; align-items: center; justify-content: flex-start; padding: max(26px, env(safe-area-inset-top)) 24px max(36px, env(safe-area-inset-bottom)); }
   .auth-mobile-brand { display: block; width: min(100%, 440px); margin-bottom: 35px; }
-  .auth-mobile-brand .brand { font-size: 24px; }
+  .auth-mobile-brand .brand { font-size: 16px; }
   .auth-heading { margin-bottom: 23px; }
 }
 @media (max-width: 360px) {
@@ -150,3 +150,4 @@
 }
 /* On the petrol intro panel the logo takes the panel's light ink. */
 .auth-intro > .brand .brand-lockup { color: inherit; }
+html:not(.dark) .auth-intro > .brand .brand-tint { fill: color-mix(in srgb, var(--color-brand-tint) 62%, var(--color-on-brand)); }
