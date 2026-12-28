@@ -1,17 +1,18 @@
 // Brand lockup: own module so the sign-in screen does not pull the workspace header
 // (and with it the offline engine) into its first download (#58 C2).
 /* The mark is four paint samples, one of them a round ochre one; their corners follow the round
-   letters of the word. The word is outlines from Bagel Fat One (SIL OFL 1.1), spaced by eye: no font
-   is loaded. Ink comes from CSS to follow the light, dark and petrol surfaces. Keep the mark in step
-   with public/mark.svg (favicon and PWA icon) and the notification images in public/assets. */
+   letters of the word. The word is drawn with one round pen, after the shapes of Bagel Fat One at a
+   lighter weight: no font is loaded. Ink comes from CSS to follow the light, dark and petrol
+   surfaces. Keep the mark in step with public/mark.svg (favicon and PWA icon) and the notification
+   images in public/assets. */
 export function Brand() {
   return <div className="brand">
-    <svg className="brand-lockup" viewBox="0 -1 382 110" role="img" aria-label="Myllo">
+    <svg className="brand-lockup" viewBox="0 -1 393 108" role="img" aria-label="Myllo">
       <g fill="currentColor">
         <rect width="47" height="47" rx="14"/>
         <rect x="53" y="53" width="47" height="47" rx="14"/>
-        <path d="M140.4 85Q135.1 85 132.5 81.8Q130 78.7 130 73.4V26Q130 18.3 134.2 14.7Q138.4 11 144.3 11Q149.9 11 153.8 14.7Q157.8 18.3 159.6 26.2L167.5 60.7H170.2L178.1 26.2Q179.9 18.3 183.9 14.7Q187.9 11 193.5 11Q199.4 11 203.6 14.7Q207.9 18.3 207.9 26V73.4Q207.9 78.7 205.3 81.8Q202.7 85 197.4 85Q192.3 85 189.6 81.8Q186.8 78.7 186.8 73.4V46.1Q186.8 45 186.6 44.2Q186.3 43.3 185.2 43.3Q184.3 43.3 183.9 44.2Q183.5 45 183.3 46.1L179.4 71.7Q178.7 75.8 177.7 78.8Q176.8 81.8 174.7 83.4Q172.7 85 168.8 85Q165.1 85 163 83.4Q160.9 81.8 159.9 78.8Q159 75.8 158.4 71.7L154.4 46.1Q154.3 45 153.9 44.2Q153.5 43.3 152.5 43.3Q151.4 43.3 151.1 44.2Q150.8 45 150.8 46.1V73.4Q150.8 78.7 148.1 81.8Q145.4 85 140.4 85ZM235.1 105.9Q228.3 105.9 223.9 103.7Q219.6 101.5 217.2 97.8Q215.2 94.7 214.9 91.2Q214.7 87.7 216.2 84.8Q217.7 81.8 220.8 80.1Q223.9 78.4 227.1 78.8Q230.2 79.1 232.8 81.1Q235.5 83.1 236.9 86.2Q238.4 89.6 240 91.2Q241.6 92.7 244.1 91.8Q246.6 91 245.9 87.3Q245.2 83.7 243.2 78.7H239.4Q235.1 78.7 230.7 75.5Q226.3 72.4 223.4 65.6L215.1 46.3Q213.1 41.7 214.7 37.8Q216.3 34 220.4 32.2Q224.3 30.5 228.1 32Q231.8 33.6 234 38.5L241.7 56.5Q243.6 60.9 245.9 62.8Q248.2 64.8 250.7 63.5Q253 62.2 253.2 60Q253.4 57.9 251 54.7Q250 53.3 248.7 51.6Q247.3 49.8 246.2 47.5Q245.1 45.3 245.1 42.4Q245.1 37.6 248.4 34.5Q251.7 31.4 256.9 31.4Q261.7 31.4 264.6 34.5Q267.5 37.5 267.5 42.4Q267.5 45.9 266.7 50Q265.9 54.2 264.9 57.8L257.5 84.5Q255.9 90.5 253.3 95.4Q250.6 100.2 246.3 103.1Q241.9 105.9 235.1 105.9ZM283.7 85Q278.8 85 276.3 82.4Q273.8 79.7 273.8 75.8V16.8Q273.8 12.4 276.3 9.5Q278.8 6.6 283.7 6.6Q288.2 6.6 290.6 9.5Q293.1 12.4 293.1 16.6V75.8Q293.1 79.7 290.6 82.4Q288.2 85 283.7 85ZM311.5 85Q306.6 85 304.1 82.4Q301.6 79.7 301.6 75.8V16.8Q301.6 12.4 304.1 9.5Q306.6 6.6 311.5 6.6Q316 6.6 318.4 9.5Q320.9 12.4 320.9 16.6V75.8Q320.9 79.7 318.4 82.4Q316 85 311.5 85ZM354.1 85.2Q342.2 85.2 335.1 78.1Q328.1 71.1 328.1 58.2Q328.1 50.2 331.3 44.2Q334.6 38.2 340.4 34.8Q346.3 31.4 354.1 31.4Q362.8 31.4 368.6 34.8Q374.4 38.2 377.3 44.2Q380.2 50.2 380.2 58.2Q380.2 71.1 373.8 78.1Q367.3 85.2 354.1 85.2ZM340.2 56.4Q340.2 59.6 343.3 60.9Q346.5 62.1 354.1 62.1Q361.7 62.1 364.9 60.9Q368 59.6 368 56.4Q368 53.4 364.9 52.2Q361.7 51 354.1 51Q346.5 51 343.3 52.2Q340.2 53.4 340.2 56.4Z"/>
       </g>
+      <path className="brand-word" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" d="M151 79L151 33C151 13 166.3 13 170.6 27C173.2 40 177.5 73.5 184 73.5C190.5 73.5 194.8 40 197.4 27C201.7 13 217 13 217 33L217 79M236.5 36.6C244.5 47.6 249.5 62.9 270 64.6M274.5 36.6C278.5 47.6 275.5 59.5 272 72.2C267 97.7 245 100.2 239 87.5M297.5 13.5L297.5 79M320.5 13.5L320.5 79M386.5 57.8C386.5 71.4 377.9 79.8 364 79.8C350.1 79.8 341.5 71.4 341.5 57.8C341.5 44.2 350.1 35.8 364 35.8C377.9 35.8 386.5 44.2 386.5 57.8Z"/>
       <rect className="brand-tint" y="53" width="47" height="47" rx="14"/>
       <circle className="brand-accent" cx="76.5" cy="23.5" r="24"/>
     </svg>
