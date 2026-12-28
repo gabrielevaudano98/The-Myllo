@@ -19,12 +19,13 @@ export function QuoteStepper({ current, type, progress, onSelect }: Props) {
       <ol>
         {QUOTE_STEPS.map(step => {
           const { label } = stepCopy(step, type);
-          const done = step !== current && progress[step].done;
+          // Only what is behind is ticked: a step still ahead has not been looked at, whatever it already holds.
+          const done = step < current && progress[step].done;
           const state = step === current ? 'current' : done ? 'done' : step < current ? 'visited' : 'todo';
           return (
             <li key={step} data-state={state}>
               <button type="button" aria-current={step === current ? 'step' : undefined} onClick={() => onSelect(step)}>
-                <span className="quote-stepper__mark" aria-hidden="true">{done ? <Check size={14} strokeWidth={3} /> : step}</span>
+                <span className="quote-stepper__mark" aria-hidden="true">{done ? <Check size={13} strokeWidth={3} /> : step}</span>
                 <span className="sr-only">{step} </span>
                 <span className="quote-stepper__label">{label}</span>
                 {done && <span className="sr-only">, completato</span>}

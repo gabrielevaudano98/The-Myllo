@@ -1,8 +1,9 @@
 import React from 'react';
-import { Info, Pencil } from 'lucide-react';
+import { Info, Pencil, Plus } from 'lucide-react';
 import { QuoteType, type Quote } from '../../types';
 import { Button, Card, InlineStatus } from '../../components/ui';
 import { money } from '../domain/quote';
+import { SpacedText } from './SpacedText';
 import type { ReviewLine, SendIssue } from '../domain/quoteSteps';
 
 /** Part of the quote a «Modifica» leads back to. */
@@ -26,11 +27,14 @@ interface Props {
   warningAction: (issue: SendIssue) => string | null;
   /** PDF actions and channels. */
   delivery: React.ReactNode;
+  /** Empty quote: adds the first room or work. */
+  onAddWork: () => void;
   /** Emails, link and sent versions: each renders nothing until it exists. */
   sent?: React.ReactNode;
 }
 
 const MAX_LINES = 6;
+const MAX_PRICES = 3;
 const plain = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? '';
 
 function Row({ term, part, editLabel, onEdit, children }: { term: string; part: ReviewPart; editLabel: string; onEdit: (part: ReviewPart) => void; children: React.ReactNode }) {
@@ -48,34 +52,56 @@ function Row({ term, part, editLabel, onEdit, children }: { term: string; part: 
 }
 
 /** Step 3 (#134): what still has to be fixed (only if anything), how to send it, then a short check of the content. */
-export function QuoteSendStep({ quote, clientName, contacts, place, total, conditions, lines, issues, onEdit, onIssue, warningAction, delivery, sent }: Props) {
+export function QuoteSendStep({ quote, clientName, contacts, place, total, conditions, lines, issues, onEdit, onIssue, warningAction, delivery, onAddWork, sent }: Props) {
   const rooms = quote.type === QuoteType.INTERNI;
   const texts = quote.customModules ?? [];
   const notes = plain(quote.notes ?? '');
   const shown = lines.slice(0, MAX_LINES);
   const hidden = lines.length - shown.length;
+  const empty = lines.length === 0;
+  const errors = issues.errors.filter(issue => issue.id !== 'empty');
+  // Work that would go out at 0 €: said before the channels, not among the optional tips under them.
+  const prices = issues.warnings.filter(issue => issue.id.startsWith('price:'));
+  const unpriced = new Set(prices.map(issue => issue.itemId ?? issue.roomId));
+  const tips = issues.warnings.filter(issue => !issue.id.startsWith('price:'));
   return (
     <div className="quote-stack quote-send-step" data-testid="delivery-summary">
-      {issues.errors.length > 0 && (
+      {errors.length > 0 && (
         <InlineStatus id="quote-send-issues" tone="danger" live="off" title="Da sistemare prima dell’invio">
-          <ul className="quote-issues">{issues.errors.map(issue => <li key={issue.id}>
+          <ul className="quote-issues">{errors.map(issue => <li key={issue.id}>
             <span>{issue.message}</span>
             <Button variant="outline" onClick={() => onIssue(issue)}>Vai al campo<span className="sr-only">: {issue.message}</span></Button>
           </li>)}</ul>
         </InlineStatus>
       )}
+      {prices.length > 0 && (
+        <InlineStatus id="quote-price-issues" tone="warning" live="off" title={prices.length === 1 ? 'Controlla il prezzo' : 'Controlla i prezzi'}>
+          <ul className="quote-issues">{prices.slice(0, MAX_PRICES).map(issue => <li key={issue.id}>
+            <span>{issue.message}</span>
+            <Button variant="outline" onClick={() => onIssue(issue)}>{issue.target === 'discount' ? 'Controlla lo sconto' : 'Inserisci prezzo'}<span className="sr-only">: {issue.message}</span></Button>
+          </li>)}
+            {prices.length > MAX_PRICES && <li><span>{prices.length - MAX_PRICES === 1 ? 'E un’altra senza prezzo.' : `E altre ${prices.length - MAX_PRICES} senza prezzo.`}</span></li>}
+          </ul>
+        </InlineStatus>
+      )}
 
-      <section className="ui-card quote-send" aria-labelledby="delivery-summary-title">
+      {empty && <section className="ui-card quote-send-empty" aria-labelledby="quote-send-empty-title">
+        <h3 id="quote-send-empty-title" className="ui-card__title">Il preventivo è ancora vuoto</h3>
+        <p className="quote-muted">{rooms ? 'Aggiungi almeno una stanza: poi lo mandi da qui.' : 'Aggiungi almeno una lavorazione: poi lo mandi da qui.'}</p>
+        <Button className="quote-only-desktop" variant="outline" iconStart={<Plus size={18} aria-hidden />} onClick={onAddWork}>{rooms ? 'Aggiungi stanza' : 'Aggiungi lavorazione'}</Button>
+      </section>}
+
+      {!empty && <section className="ui-card quote-send" aria-labelledby="delivery-summary-title">
         <div className="quote-send__head">
           <div>
             <h3 id="delivery-summary-title" tabIndex={-1} className="ui-card__title">Invia a {clientName}</h3>
-            {contacts && <p className="quote-muted">{contacts}</p>}
+            {contacts && <SpacedText className="quote-muted" text={contacts} />}
           </div>
-          <p className="quote-send__total"><strong>{total}</strong><span>{conditions}</span></p>
+          <p className="quote-send__total"><strong>{total}</strong><SpacedText text={conditions} /></p>
         </div>
         {delivery}
-        {issues.warnings.length > 0 && <ul className="quote-tips" aria-label="Consigli facoltativi">
-          {issues.warnings.map(issue => {
+        {tips.length > 0 && <ul className="quote-tips" aria-label="Consigli facoltativi">
+          {tips.map(issue => {
             const action = warningAction(issue);
             return <li key={issue.id}>
               <Info size={18} aria-hidden />
@@ -84,9 +110,9 @@ export function QuoteSendStep({ quote, clientName, contacts, place, total, condi
             </li>;
           })}
         </ul>}
-      </section>
+      </section>}
 
-      <Card title="Cosa contiene" headingLevel={3} padding="none" className="quote-review-card">
+      {!empty && <Card title="Cosa contiene" headingLevel={3} padding="none" className="quote-review-card">
         <dl className="quote-review-list">
           <Row term="Lavoro" part="job" editLabel="titolo e luogo" onEdit={onEdit}>
             {quote.subject?.trim() || <span className="quote-review-muted">Titolo da scrivere</span>}
@@ -98,7 +124,7 @@ export function QuoteSendStep({ quote, clientName, contacts, place, total, condi
                 {shown.map(line => (
                   <li key={line.id}>
                     <span className="quote-review-lines__name">{line.name}{line.detail && <small>{line.detail}</small>}</span>
-                    <span className="quote-review-lines__amount">{line.amountCents === null ? 'Da completare' : money(line.amountCents / 100)}</span>
+                    <span className={`quote-review-lines__amount${line.amountCents ? '' : ' is-pending'}`}>{line.amountCents === null ? 'Da completare' : unpriced.has(line.id) ? 'Senza prezzo' : money(line.amountCents / 100)}</span>
                   </li>
                 ))}
                 {hidden > 0 && <li className="quote-review-muted">{hidden === 1 ? 'e un’altra' : `e altre ${hidden}`}</li>}
@@ -111,7 +137,7 @@ export function QuoteSendStep({ quote, clientName, contacts, place, total, condi
             {notes && <span className="quote-review-clamp">{notes}</span>}
           </Row>
         </dl>
-      </Card>
+      </Card>}
 
       <div className="quote-sent">{sent}</div>
     </div>

@@ -1,6 +1,8 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button, TextField, type ButtonVariant } from '../../components/ui';
+import { blurField, keepFocus } from '../utils/keepFocus';
+import { SpacedText } from './SpacedText';
 
 interface DiscountFieldProps {
   discountText: string;
@@ -45,7 +47,7 @@ export function QuoteSummaryPanel({ subtotal, discount, total, composition, opti
       <section className="quote-side__amounts">
         <div className="quote-side__head">
           <h2 id="quote-amounts-title">Importi</h2>
-          {composition && <p className="quote-side__meta">{composition}</p>}
+          {composition && <SpacedText className="quote-side__meta" text={composition} />}
         </div>
         {pricing ?? <>
           {discount && <dl className="quote-side__rows">
@@ -86,7 +88,7 @@ interface StepBarProps {
 const ActionButton = ({ action, className }: { action: StepAction; className: string }) => {
   const short = action.short && action.label.startsWith(action.short) ? action.short : null;
   return (
-    <Button className={className} variant={action.variant} size="lg" onClick={action.onClick} disabled={action.disabled} loading={action.loading} iconEnd={action.icon}>
+    <Button className={className} variant={action.variant} size="lg" {...keepFocus} onClick={() => { blurField(); action.onClick(); }} disabled={action.disabled} loading={action.loading} iconEnd={action.icon}>
       {short ? <span>{short}<span className="quote-stepbar__rest">{action.label.slice(short.length)}</span></span> : action.label}
     </Button>
   );

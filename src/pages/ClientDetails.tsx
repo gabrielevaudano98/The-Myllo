@@ -9,6 +9,7 @@ import { compareQuotesNewest, money } from '../domain/quote';
 import { clientSituation, situationText } from '../domain/clientPipeline';
 import { BASIS_LABELS, commercialQuotes, sumByBasis } from '../domain/commercialStats';
 import { canTransition } from '../domain/quoteLifecycle';
+import { HeroArt } from '../components/HeroArt';
 import { QuoteCollection, quoteTitle, useMediaQuery, type QuoteEntry } from '../components/ArchiveRow';
 import { FollowUpDialog, OutcomeDialog, type CommercialTarget } from '../components/CommercialDialogs';
 import { NewQuoteDialog } from '../components/NewQuoteDialog';
@@ -64,11 +65,6 @@ const telHref = (phone: string) => 'tel:' + phone.replace(/[^\d+]/g, '');
 const QUOTES_SHOWN = 6;
 
 /** The brush strokes of the brand mark, as on the home. */
-const Strokes = () => <span className="client-hero__art" aria-hidden="true">
-  <svg viewBox="0 0 150 120" preserveAspectRatio="xMaxYMid slice" focusable="false">
-    <path d="M12 120 58 0" strokeWidth="24" /><path d="M58 120 92 32" strokeWidth="13" /><path className="client-hero__accent" d="M92 120 138 0" strokeWidth="24" />
-  </svg>
-</span>;
 
 /** Client sheet (#38): who and how to reach them, the one next step, the quotes, then the registry data. */
 export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDeleteClient, onDuplicateQuote, onOpenSites, onOpenSite, companyName, notes, team: givenTeam, commercial, onFollowUp, onOutcome }) => {
@@ -164,7 +160,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
       <BackLink className="client-sheet__back" label={backLabel} onClick={onBack} />
 
       <header className="client-hero">
-        <Strokes />
+        <HeroArt />
         <div className="client-hero__who">
           <h1 className="archive__title client-sheet__name" title={info.name} data-long={info.name.length > 40 || undefined}>{info.name}</h1>
           {about.length > 0 && <p className="client-hero__about spaced">{about.map(text => <span key={text}>{text}</span>)}</p>}

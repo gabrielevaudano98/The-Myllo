@@ -17,8 +17,6 @@ export interface StepCopy {
   title: string;
   /** Verb-first name of the button that leads here from the previous step. */
   enter: string;
-  /** What to do first, shown only while the step is still empty. */
-  start?: string;
 }
 
 const WORK_TITLE: Record<QuoteType, string> = {
@@ -29,10 +27,7 @@ const WORK_TITLE: Record<QuoteType, string> = {
 
 export function stepCopy(step: QuoteStep, type: QuoteType): StepCopy {
   switch (step) {
-    case 1: return { label: 'Lavori', title: WORK_TITLE[type] ?? WORK_TITLE[QuoteType.GENERICA], enter: 'Torna ai lavori',
-      start: type === QuoteType.INTERNI ? 'Aggiungi una stanza alla volta: il totale si calcola da solo.'
-        : type === QuoteType.ESTERNI ? 'Indica i metri quadrati e aggiungi le lavorazioni: il totale si calcola da solo.'
-        : 'Aggiungi le lavorazioni con quantità e prezzo: il totale si calcola da solo.' };
+    case 1: return { label: 'Lavori', title: WORK_TITLE[type] ?? WORK_TITLE[QuoteType.GENERICA], enter: 'Torna ai lavori' };
     case 2: return { label: 'Prezzi e testi', title: 'Prezzi e testi', enter: 'Prosegui ai prezzi' };
     case 3: return { label: 'Invia', title: 'Controlla e invia', enter: 'Prosegui all’invio' };
   }
@@ -98,12 +93,30 @@ export const hasWork = (quote: Quote): boolean =>
 export const SUBJECT_REQUIRED = 'Manca il titolo del lavoro, ad esempio «Tinteggiatura appartamento».';
 
 /** What to fix before sending: the delivery checks plus the title of the job. */
-export interface SendIssue extends Omit<DeliveryIssue, 'target'> { target: DeliveryIssue['target'] | 'subject' }
+export interface SendIssue extends Omit<DeliveryIssue, 'target'> {
+  target: DeliveryIssue['target'] | 'subject' | 'price';
+  /** Work row the issue is about. */
+  itemId?: string;
+}
 export function sendIssues(checks: Pick<DeliveryChecks, 'errors' | 'warnings'>, subject: string | undefined): { errors: SendIssue[]; warnings: SendIssue[] } {
   const errors: SendIssue[] = [...checks.errors];
   if (!(subject ?? '').trim()) errors.unshift({ id: 'subject', severity: 'error', target: 'subject', message: SUBJECT_REQUIRED });
   // The missing address is asked where it is needed, inside the email channel.
   return { errors, warnings: checks.warnings.filter(issue => issue.target !== 'client-email') };
+}
+
+/**
+ * Work that would reach the client at 0 €. It can be meant (a free extra), so it never blocks: it is said
+ * before sending, with the way to fix it. `total` is what the client reads, null while it cannot be computed.
+ */
+export function priceWarnings(quote: Quote, total: number | null): SendIssue[] {
+  const unpriced: SendIssue[] = quote.type === QuoteType.INTERNI
+    ? (quote.rooms ?? []).filter(room => { const { totalCents, issues } = roomRows(room); return !issues.length && totalCents === 0; })
+      .map(room => ({ id: `price:${room.id}`, severity: 'warning', target: 'room', roomId: room.id, message: `«${room.name || 'Stanza senza nome'}» non ha un prezzo.` }))
+    : (quote.workItems ?? []).filter(item => !(item.price > 0))
+      .map(item => ({ id: `price:${item.id}`, severity: 'warning', target: 'price', itemId: item.id, message: `«${item.name?.trim() || 'Lavorazione senza descrizione'}» non ha un prezzo.` }));
+  if (unpriced.length || total !== 0 || !hasWork(quote)) return unpriced;
+  return [{ id: 'price:total', severity: 'warning', target: 'discount', message: 'Il totale è 0,00 €: controlla lo sconto.' }];
 }
 
 export interface StepProgress { done: boolean; summary: string }

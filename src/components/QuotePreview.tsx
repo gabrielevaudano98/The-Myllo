@@ -1,3 +1,4 @@
+import React from 'react';
 import { Copy, Plus, Trash2 } from 'lucide-react';
 import type { CalculatedRoom, Quote } from '../../types';
 import { money } from '../domain/quote';
@@ -17,6 +18,8 @@ interface QuotePreviewProps {
   onRemoveRoom: (id: string) => void;
   onDuplicateRoom?: (id: string) => void;
   onPhotoCommand: (command: PhotoCommand, removed: ReadonlySet<string>) => void;
+  /** Undo and redo, beside the title. */
+  tools?: React.ReactNode;
   // Amounts, discount and step actions live in the editor's summary; accepted and unused here.
   embedded?: boolean;
   onChange?: (patch: Partial<Quote>) => void;
@@ -35,17 +38,21 @@ const roomMeta = (room: CalculatedRoom) => {
     publicRoomNote(room) && 'nota per il cliente',
     hasPendingClientNote(room) && 'nota da confermare',
     room.internalNotes?.trim() && 'nota interna',
-  ].filter(Boolean).join(' · ');
+  ].filter((part): part is string => Boolean(part));
 };
 
 /** Interior quote: the rooms, one row each, and the job photos at the end. */
-export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onDuplicateRoom, onPhotoCommand, roomActionsDisabled }: QuotePreviewProps) {
+export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onDuplicateRoom, onPhotoCommand, roomActionsDisabled, tools }: QuotePreviewProps) {
   const add = <Button variant={quote.rooms.length ? 'outline' : 'primary'} size="lg" disabled={roomActionsDisabled} onClick={onAddRoom}
     iconStart={<Plus size={18} aria-hidden />}>Aggiungi stanza</Button>;
   return (
     <div className="quote-stack">
-      <section className="rooms measure-ui" aria-labelledby="rooms-title">
-        <h3 id="rooms-title" className="sr-only">Stanze</h3>
+      <section className="rooms measure-ui work-panel" aria-labelledby="rooms-title">
+        <header className="work-panel__header">
+          <h3 id="rooms-title" className="work-panel__title">Stanze</h3>
+          {quote.rooms.length > 0 && <p className="work-panel__meta">{quote.rooms.length === 1 ? '1 stanza' : `${quote.rooms.length} stanze`}</p>}
+          {tools}
+        </header>
         {quote.rooms.length === 0 ? <div className="rooms__empty">
           <p>Misura la prima stanza: superficie e prezzo si calcolano da soli.</p>
           {add}
@@ -57,7 +64,7 @@ export function QuotePreview({ quote, onAddRoom, onEditRoom, onRemoveRoom, onDup
                 <button className="room-row__open quote-room-open" type="button" disabled={roomActionsDisabled} onClick={() => onEditRoom(room)}>
                   <span className="room-row__text">
                     <span className="room-row__name">{room.name}</span>
-                    <span className="room-row__meta">{roomMeta(room)}</span>
+                    <span className="room-row__meta spaced">{roomMeta(room).map((part, index) => <React.Fragment key={part}>{index > 0 && ' '}<span>{part}</span></React.Fragment>)}</span>
                     {issues[0] && <span className="room-row__issue" role="alert">{issues[0]}</span>}
                   </span>
                   <span className={`room-row__amount ${issues.length ? 'is-pending' : ''}`}>{issues.length ? 'Da completare' : money(totalCents / 100)}</span>

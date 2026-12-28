@@ -60,7 +60,7 @@ for (const type of ['generic', 'external'] as const) {
         }
 
         // All three summaries fit within a compact list and actual numeric amounts are visible.
-        await page.getByRole('button', { name: 'Chiudi dettagli' }).click();
+        await page.getByRole('button', { name: /^Fine con/ }).click();
         await expect(summary(page, 3)).toBeFocused();
         await expect(page.locator('.quote-work-details:visible')).toHaveCount(0);
         await expect(summary(page, 3)).toContainText('60,00 €');
@@ -101,7 +101,7 @@ for (const type of ['generic', 'external'] as const) {
         await expect(page.locator('.quote-total strong')).toHaveText('117,50 €');
         await assertNoOverflow(page);
         await page.locator('.quote-work-panel').screenshot({ path: testInfo.outputPath(`rows-${width}-${dark ? 'dark' : 'light'}-edit.png`) });
-        await page.getByRole('button', { name: 'Chiudi dettagli' }).click();
+        await page.getByRole('button', { name: /^Fine con/ }).click();
         await expect(summary(page, 2)).toBeFocused();
         await summary(page, 3).click();
         const remove = page.getByRole('button', { name: 'Elimina Terza lavorazione, lavorazione 3' });

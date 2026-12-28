@@ -126,7 +126,8 @@ test('live total and save state stay visible while scrolling; desktop uses the s
   if (viewport.width < 980) {
     await expect(bar.locator('.quote-stepbar__total strong')).toHaveText('125,00 €');
     await expect(bar.locator('.quote-stepbar__total strong')).toBeVisible();
-    await expect(bar.locator('.quote-save')).toBeVisible();
+    // Nothing changed yet: said to screen readers only.
+    await expect(bar.locator('.quote-save')).toContainText('Nessuna modifica da salvare');
     await expect(bar.getByRole('button')).toHaveCount(1);
     const box = (await bar.boundingBox())!;
     expect(Math.round(box.y + box.height)).toBeGreaterThanOrEqual(viewport.height - 1);
@@ -147,6 +148,7 @@ test('live total and save state stay visible while scrolling; desktop uses the s
   await page.getByRole('button', { name: /Modifica lavorazione 1:/ }).click();
   await page.getByRole('textbox', { name: 'Quantità' }).fill('2');
   await expect(page.locator('.quote-total strong')).toHaveText('50,00 €');
+  if (viewport.width < 980) await expect(bar.locator('.quote-save > svg')).toBeVisible();
   await expect(bar.locator('.quote-stepbar__total strong')).toHaveText('50,00 €');
 });
 
@@ -281,7 +283,7 @@ test('the header names the job, the client and the document; the menu opens the 
   await page.goto('/tests/visual/quote.html');
   const header = page.locator('.quote-editor-header');
   await expect(header.getByRole('heading', { level: 1 })).toHaveText('Restauro pareti e porte');
-  await expect(header).toContainText('Cliente Sintetico · Preventivo 42 del 18/12/2026');
+  await expect(header).toContainText('Cliente Sintetico Preventivo 42 del 18/12/2026');
   await more(page, 'Apri scheda cliente');
   await expect(page.getByTestId('opened-client')).toHaveText('fixture-client');
 });
@@ -293,4 +295,43 @@ test('opening the client sheet with an invalid discount asks first', async ({ pa
   await more(page, 'Apri scheda cliente');
   await expect(page.getByRole('alertdialog', { name: 'Uscire senza salvare lo sconto?' })).toBeVisible();
   await expect(page.getByTestId('opened-client')).toHaveCount(0);
+});
+
+test('one tap on «Prosegui» is enough while a field has the focus', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?shell&commerce=1&catalog=1&demo=altri');
+  await page.locator('.quote-work-toggle').first().click();
+  await page.getByRole('textbox', { name: /^Quantità/ }).first().click();
+  const button = page.getByRole('group', { name: 'Azioni del passo' }).getByRole('button', { name: 'Prosegui ai prezzi' });
+  const box = (await button.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await expect(stepTitle(page)).toHaveText('Prezzi e testi');
+});
+
+test('work without a price is said before sending and leads to its price', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?commerce=1&catalog=1&demo=altri');
+  await phase(page, /^3 Invia/).click();
+  const summary = page.getByTestId('delivery-summary');
+  await expect(summary).toContainText('«Ripristino intonaco» non ha un prezzo.');
+  await expect(summary).toContainText('Senza prezzo');
+  // It may be meant: sending stays possible.
+  await expect(page.getByRole('group', { name: 'Canali di invio' }).getByRole('button', { name: 'Invia per email' })).toBeEnabled();
+  await summary.getByRole('button', { name: /^Inserisci prezzo/ }).click();
+  const price = page.getByRole('textbox', { name: 'Prezzo (€) lavorazione 3' });
+  await expect(price).toBeFocused();
+  await price.fill('30');
+  await page.getByRole('button', { name: 'Torna all’invio' }).click();
+  await expect(summary).not.toContainText('non ha un prezzo');
+});
+
+test('an empty quote offers the first work instead of the channels', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?commerce=1&catalog=1&demo=vuoto');
+  await phase(page, /^3 Invia/).click();
+  await expect(page.getByRole('heading', { name: 'Il preventivo è ancora vuoto' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Canali di invio' })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Azioni del passo' }).getByRole('button', { name: 'Aggiungi lavorazione' }).click();
+  await expect(stepTitle(page)).toHaveText('Lavori da fare');
+  await expect(page.getByRole('combobox', { name: 'Aggiungi lavorazione' })).toBeFocused();
 });

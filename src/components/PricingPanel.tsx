@@ -8,6 +8,7 @@ import {
   FORFETTARIO_DEFAULT_NOTE, FORFETTARIO_REVIEW_HINT, VAT_PRESETS, formatValidUntil,
   type PricingField, type PricingTotals,
 } from '../domain/pricing';
+import { SpacedText } from './SpacedText';
 import '../styles/pricing.css';
 
 /**
@@ -65,8 +66,8 @@ function moreLine(value: Pricing, totals: PricingTotals): string {
   if (value.roundTo !== undefined) parts.push(`arrotonda a ${euros(value.roundTo)}`);
   if (totals.depositCents !== null) parts.push(`acconto ${euros(totals.depositCents)}`);
   if (value.payment?.instalments?.trim()) parts.push('rate');
-  const text = parts.join(' · ');
-  return text ? text[0].toUpperCase() + text.slice(1) : 'Arrotondamento, acconto, rate';
+  const text = parts.map(part => part[0].toUpperCase() + part.slice(1)).join(' · ');
+  return text || 'Arrotondamento, acconto, rate';
 }
 
 export function PricingPanel({ value, totals, defaults, onChange, errors = {}, readOnly, defaultOpen, euroDiscount, showTotals = true }: PricingPanelProps) {
@@ -153,7 +154,7 @@ export function PricingPanel({ value, totals, defaults, onChange, errors = {}, r
         <button type="button" className="pricing__toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)}>
           <span className="pricing__toggle-text">
             <span className="pricing__title">Altre opzioni di prezzo</span>
-            {!open && <span className="pricing__summary">{moreLine(value, totals)}</span>}
+            {!open && <SpacedText className="pricing__summary" text={moreLine(value, totals)} />}
           </span>
           <ChevronDown aria-hidden="true" size={20} className={open ? 'pricing__chevron pricing__chevron--open' : 'pricing__chevron'} />
         </button>
@@ -190,7 +191,8 @@ export function PricingPanel({ value, totals, defaults, onChange, errors = {}, r
 /** «Imponibile · IVA 10% · Totale IVA inclusa · Acconto · Saldo», then the optional rows apart. */
 export function PricingBreakdownList({ totals }: { totals: PricingTotals }) {
   const rows: [string, string][] = [];
-  if (totals.discountCents > 0 || totals.roundingCents !== 0 || totals.vatCents !== null) rows.push(['Subtotale', euros(totals.subtotalCents)]);
+  // Alone, it would only repeat the next row.
+  if (totals.discountCents > 0 || totals.roundingCents !== 0) rows.push(['Subtotale', euros(totals.subtotalCents)]);
   if (totals.discountCents > 0) rows.push(['Sconto', `− ${euros(totals.discountCents)}`]);
   if (totals.roundingCents !== 0) rows.push(['Arrotondamento', `− ${euros(-totals.roundingCents)}`]);
   if (totals.vatCents !== null && totals.vatRowLabel) rows.push(['Imponibile', euros(totals.netCents)], [totals.vatRowLabel, euros(totals.vatCents)]);

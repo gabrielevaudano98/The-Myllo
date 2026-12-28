@@ -89,16 +89,27 @@ test('clauses: move up/down keeps focus, announces position and disables boundar
   const first = await order();
   expect(first).toHaveLength(2);
 
+  const menu = (name: string) => page.getByRole('button', { name: `Altre azioni per ${name}` });
+  const item = (name: string) => page.getByRole('menuitem', { name });
   // First item cannot move up; last cannot move down.
-  await expect(page.getByRole('button', { name: `Sposta sopra ${first[0]}` })).toBeDisabled();
-  await expect(page.getByRole('button', { name: `Sposta sotto ${first[1]}` })).toBeDisabled();
+  await menu(first[0]).click();
+  await expect(item('Sposta sopra')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await menu(first[1]).click();
+  await expect(item('Sposta sotto')).toBeDisabled();
 
-  // Move the second clause up: order persisted, focus on its own "Sposta sopra", live announcement.
-  await page.getByRole('button', { name: `Sposta sopra ${first[1]}` }).click();
+  // Move the second clause up: order persisted, focus back on its own menu, live announcement.
+  await item('Sposta sopra').click();
   await expect.poll(order).toEqual([first[1], first[0]]);
   await expect(page.getByText('Spostato in posizione 1 di 2', { exact: true })).toBeAttached();
-  await expect(page.getByRole('button', { name: `Sposta sopra ${first[1]}` })).toBeDisabled();
-  await expect(page.getByRole('button', { name: `Sposta sotto ${first[1]}` })).toBeFocused();
+  await expect(menu(first[1])).toBeFocused();
+
+  // «Rimuovi» asks nothing: «Annulla» puts the text back where it was.
+  await menu(first[1]).click();
+  await item('Rimuovi').click();
+  await expect.poll(order).toEqual([first[0]]);
+  await page.locator('.myllo-toast').getByRole('button', { name: 'Annulla' }).click();
+  await expect.poll(order).toEqual([first[1], first[0]]);
 
   // Reopening the step keeps the instance order (persisted in the quote, not the templates).
   await phase(page, /Lavori/).click();

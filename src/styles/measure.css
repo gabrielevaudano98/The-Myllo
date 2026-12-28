@@ -141,16 +141,16 @@
 .room-paint > .ui-field:has(select) { grid-column: 1 / -1; }
 .room-paint--ceiling { padding-block-start: var(--space-4); border-block-start: 1px solid var(--color-line); }
 /* Amount of a row: label and amount on top, the formula that produces it underneath (same grammar as .room-calc). */
-.room-work__result, .quote-work-result, .unit-dialog__result {
+.room-work__result, .unit-dialog__result {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label value" "formula formula";
   align-items: baseline; column-gap: var(--space-3); row-gap: 2px;
   padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-sunken);
   font-size: var(--text-small); font-variant-numeric: tabular-nums;
 }
-:is(.room-work__result, .quote-work-result, .unit-dialog__result) > :first-child { grid-area: label; color: var(--color-ink); font-weight: var(--weight-medium); }
-:is(.room-work__result, .quote-work-result, .unit-dialog__result) > strong { grid-area: value; font-size: var(--text-body); white-space: nowrap; text-align: end; }
-.room-work__formula, .quote-work-result__formula, .unit-dialog__formula { grid-area: formula; color: var(--color-ink-muted); overflow-wrap: anywhere; }
-:is(.room-work__formula, .quote-work-result__formula, .unit-dialog__formula):empty { display: none; }
+:is(.room-work__result, .unit-dialog__result) > :first-child { grid-area: label; color: var(--color-ink); font-weight: var(--weight-medium); }
+:is(.room-work__result, .unit-dialog__result) > strong { grid-area: value; font-size: var(--text-body); white-space: nowrap; text-align: end; }
+.room-work__formula, .unit-dialog__formula { grid-area: formula; color: var(--color-ink-muted); overflow-wrap: anywhere; }
+:is(.room-work__formula, .unit-dialog__formula):empty { display: none; }
 .room-work__done { display: flex; justify-content: flex-end; }
 #room-add-work { justify-self: start; }
 .room-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-3) var(--space-2); padding-block-end: var(--space-4); }
@@ -158,7 +158,7 @@
 .room-work__row > .myllo-button--icon { color: var(--color-ink-muted); }
 .room-work__row > .myllo-button--icon:hover { color: var(--color-danger); }
 /* one-line.css keeps these summaries on one line: the facts are told apart by space. */
-.room-work__meta.spaced > span + span, .room-disclosure__summary.spaced > span + span { margin-inline-start: var(--space-3); }
+.room-row__meta.spaced > span + span, .room-work__meta.spaced > span + span, .room-disclosure__summary.spaced > span + span { margin-inline-start: var(--space-3); }
 
 .room-picker__search { margin-block-end: var(--space-3); }
 .room-picker { list-style: none; margin: 0 calc(-1 * var(--space-2)); padding: 0; display: grid; }
@@ -262,11 +262,13 @@
 
 /* ---------- Exterior / generic work panels ---------- */
 .work-panel {
-  display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-5) var(--space-4);
+  display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-5);
   background: var(--color-surface); color: var(--color-ink); border: 1px solid var(--color-line); border-radius: var(--radius-lg);
 }
-@media (min-width: 600px) { .work-panel { padding: var(--space-6); } }
-.work-panel__header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.work-panel__header { display: flex; align-items: baseline; gap: var(--space-3); }
+.work-panel__meta { margin-inline-end: auto; }
+.work-panel__title:last-child { margin-inline-end: auto; }
+.work-panel__header > .quote-history { align-self: center; margin-inline-start: auto; }
 .work-panel__title { font-size: var(--text-lead); font-weight: var(--weight-semibold); line-height: var(--leading-snug); }
 .work-panel__meta, .work-panel__hint { font-size: var(--text-small); color: var(--color-ink-muted); }
 .work-panel__empty { display: grid; gap: var(--space-1); }
@@ -290,8 +292,7 @@
 .quote-work-name strong { font-weight: var(--weight-semibold); }
 .quote-work-name strong.is-placeholder { color: var(--color-ink-muted); font-weight: var(--weight-medium); }
 .quote-work-name small { font-size: var(--text-small); color: var(--color-ink-muted); }
-.quote-work-sub { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); min-width: 0; }
-.quote-work-sub > small + .quote-work-meta::before { content: "·"; margin-inline-end: var(--space-2); color: var(--color-ink-muted); }
+.quote-work-sub { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); min-width: 0; }
 .quote-work-meta { font-size: var(--text-small); color: var(--color-ink-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Phones: name and amount on the first line, context · formula across the full row below. */
 .quote-work-toggle { row-gap: 2px; }
@@ -319,7 +320,10 @@
 .quote-work-link { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-small); color: var(--color-ink); font-variant-numeric: tabular-nums; }
 .quote-work-link svg { color: var(--color-primary); flex: none; }
 .quote-work-link.is-off { color: var(--color-ink-muted); }
-.quote-work-actions { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.quote-work-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2) var(--space-3); }
+.quote-work-actions > :first-child { margin-inline-end: auto; }
+.quote-work-actions > .quote-work-remove { color: var(--color-danger); }
+@media (max-width: 479px) { .quote-work-actions > .myllo-button:not(.quote-work-remove, :last-child) { flex-basis: 100%; } .quote-work-actions > .quote-work-remove { margin-inline-end: auto; } }
 
 @container quote-rows (min-width: 34rem) {
   .quote-work-toggle, .quote-work-columns { grid-template-columns: minmax(0, 1.6fr) minmax(0, .7fr) minmax(0, .9fr) minmax(0, .9fr) 20px; }
@@ -351,6 +355,12 @@
 
 /* Frequent works: one tap each, wrapping on narrow screens */
 .work-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* Under a list already started they are a shortcut: one row that scrolls sideways on phones. */
+@media (max-width: 699px) {
+  .work-chips[data-row] { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * var(--space-5)); padding: 2px var(--space-5) var(--space-1); scrollbar-width: none; }
+  .work-chips[data-row]::-webkit-scrollbar { display: none; }
+  .work-chips[data-row] .work-chip { flex: none; }
+}
 .work-chips .work-chip { display: inline-flex; align-items: center; gap: var(--space-1); max-inline-size: 100%; text-align: start; }
 .work-chip > svg { flex: none; }
 .work-panel__add > * { flex: 1 1 auto; max-inline-size: 28rem; }
@@ -370,8 +380,6 @@
 .facades > .myllo-button { justify-self: start; }
 
 /* Interior quote: the list of rooms */
-.rooms { display: grid; gap: var(--space-3); min-width: 0; }
-.rooms__title { font-size: var(--text-lead); font-weight: var(--weight-semibold); color: var(--color-ink); }
 .rooms__list { margin: 0; padding: 0; list-style: none; border-block-end: 1px solid var(--color-line); }
 .room-row { display: flex; align-items: center; gap: var(--space-1); border-block-start: 1px solid var(--color-line); }
 .room-row .room-row__open {
@@ -384,10 +392,10 @@
 .room-row__name { font-weight: var(--weight-semibold); }
 .room-row__meta { font-size: var(--text-small); color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
 .room-row__issue { font-size: var(--text-small); color: var(--color-danger); }
-.room-row__amount { font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.room-row__amount { flex: none; font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .room-row__amount.is-pending { font-size: var(--text-small); color: var(--color-warning); }
 .rooms > .myllo-button { justify-self: stretch; }
-.rooms__empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-8) var(--space-4); text-align: center; border: 1px dashed var(--color-line-control); border-radius: var(--radius-lg); }
+.rooms__empty { display: grid; justify-items: center; gap: var(--space-3); padding-block: var(--space-4); text-align: center; }
 .rooms__empty p { font-size: var(--text-small); color: var(--color-ink-muted); max-inline-size: 32ch; }
 
 /* Narrowest phones: the work name keeps whole words; the row itself says it opens. */

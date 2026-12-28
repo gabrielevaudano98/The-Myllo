@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Mail, MapPin, Pencil, Phone } from 'lucide-react';
+import { Mail, MapPin, Phone } from 'lucide-react';
 import type { ClientInfo, Quote, WorkSite } from '../../types';
 import { Button, Select, TextField } from '../../components/ui';
 import { isValidEmail, normalizeEmail } from '../domain/deliveryChecks';
@@ -32,24 +32,9 @@ export function jobPlace(quote: Quote, client: ClientInfo): string {
   return (site && addressLine(site)) || clientPlace(client);
 }
 
-/** Place of the work (and the title, while missing) on top of the work step (#134): one line, edited in place, always autosaved. */
+/** Title, place and contacts of the job, open on top of the work step (#134); always autosaved. The header shows them closed. */
 export function QuoteJobDetails(props: Props) {
-  const { quote, client, open, onOpenChange } = props;
-  if (open) return <JobForm {...props} />;
-  const subject = quote.subject?.trim();
-  const place = jobPlace(quote, client);
-  return (
-    <div className="quote-job">
-      <p className="quote-job__line">
-        {/* Title and client are already in the header: here only what is missing there. */}
-        {!subject && <span className="quote-job__missing">Titolo da scrivere</span>}
-        {!subject && ' · '}{place || 'Indirizzo del lavoro non indicato'}
-      </p>
-      <Button id="quote-job-edit" variant="ghost" iconStart={<Pencil size={16} aria-hidden />} aria-expanded={false} onClick={() => onOpenChange(true)}>
-        Modifica<span className="sr-only"> i dati del lavoro</span>
-      </Button>
-    </div>
-  );
+  return props.open ? <JobForm {...props} /> : null;
 }
 
 function JobForm({ quote, client, onOpenChange, subjectError, onSubjectChange, onWorkSiteChange, onSaveContacts }: Props) {

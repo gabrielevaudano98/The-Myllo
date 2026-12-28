@@ -20,7 +20,8 @@ import { QuoteEditorHeader } from '../components/QuoteEditorHeader';
 import { jobPlace, QuoteJobDetails, type ClientContacts } from '../components/QuoteJobDetails';
 import { QuoteSendStep, type ReviewPart } from '../components/QuoteSendStep';
 import { Button, InlineStatus, TextAreaField, TextField, type MenuItem } from '../../components/ui';
-import { blockingIssue, hasWork, nextStep, parseStoredStep, resumeStep, previousStep, reviewLines, sendIssues, stepCopy, stepProgress, stepStorageKey, SUBJECT_REQUIRED, textsSummary, type QuoteStep, type SendIssue } from '../domain/quoteSteps';
+import { workPriceId } from '../components/QuoteWorkItems';
+import { blockingIssue, hasWork, nextStep, parseStoredStep, resumeStep, previousStep, priceWarnings, reviewLines, sendIssues, stepCopy, stepProgress, stepStorageKey, SUBJECT_REQUIRED, textsSummary, type QuoteStep, type SendIssue } from '../domain/quoteSteps';
 import { RoomForm, type RoomSaveOptions } from '../components/RoomForm';
 import { AlertTriangle, ArrowRight, BookmarkPlus, CheckCircle2, ClipboardPen, Download, Eye, History, Images, Info, Loader2, Redo2, SlidersHorizontal, Undo2, UserRound, WifiOff, XCircle } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
@@ -170,6 +171,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   }, [rememberStep, selectedQuote.id]);
   // Field (or the step heading) to focus once the requested step is on screen.
   const pendingFocus = useRef<string | null>(null);
+  /** Work row shown open when the first step comes back from «Inserisci prezzo». */
+  const [openItem, setOpenItem] = useState<string | null>(null);
   // Title, place and contacts on top of the work step; `subjectFlagged` after «Vai al campo» on a missing title.
   const [jobOpen, setJobOpen] = useState(false);
   const [subjectFlagged, setSubjectFlagged] = useState(false);
@@ -319,6 +322,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const target = document.getElementById(id);
       if (!target) return;
+      if (id === 'quote-work-add') { target.querySelector<HTMLElement>('input, button')?.focus(); return; }
       if (id === 'quote-step-title') document.querySelector('.quote-editor')?.scrollIntoView({ block: 'start' });
       target.focus({ preventScroll: id === 'quote-step-title' });
     }));
@@ -659,7 +663,13 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const roomFormActive = isRoomFormActive || !!editingRoomId;
   const isReady = writeStatus === 'ready' && !editingModule;
   const canFinalize = isReady && !discountValidationError;
-  const issues = sendIssues(deliveryChecks({ quote: localQuote, client: { email: clientEmail }, company: companySettings, discountTextError: discountValidationError }), localQuote.subject);
+  // #59: «Prezzi e IVA». A 0.0.3 document has no `pricing` and keeps its totals; the panel shows
+  // what it would be (initialPricing moves the euro discount in) and writes only on a change.
+  const pricingValue: Pricing = localQuote.pricing ?? initialPricing(localQuote.discount);
+  const pricingView = pricingTotals(quotePricing(localQuote.pricing ? localQuote : { ...localQuote, pricing: pricingValue }), pricingValue);
+  const checks = sendIssues(deliveryChecks({ quote: localQuote, client: { email: clientEmail }, company: companySettings, discountTextError: discountValidationError }), localQuote.subject);
+  const totalCents = discountValidationError ? null : localQuote.pricing ? pricingView.grossCents : Math.round(totalCost * 100);
+  const issues = { ...checks, warnings: [...priceWarnings(localQuote, totalCents), ...checks.warnings] };
   const progress = stepProgress(localQuote);
   const copy = stepCopy(step, localQuote.type);
   const stepInput = { discountError: localQuote.pricing ? null : discountValidationError };
@@ -677,6 +687,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const show = (target: QuoteStep, focus: string) => {
     pendingFocus.current = focus;
     if (target === 3) setReturnToSend(false);
+    if (target !== 1) setOpenItem(null);
     if (target === step) focusPending();
     else setStep(target);
   };
@@ -693,12 +704,24 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     show(1, 'quote-subject');
   });
   const showDiscount = () => leaveModuleEditor(() => show(2, latestQuote.current.pricing ? 'quote-pricing' : 'quote-discount'));
+  const isRooms = localQuote.type === QuoteType.INTERNI;
+  /** First room or work of an empty quote, from the last step. */
+  const addWork = () => {
+    if (isRooms) runWhenSaved(onAddRoom);
+    else leaveModuleEditor(() => show(1, 'quote-work-add'));
+  };
   const goToField = (issue: SendIssue) => {
+    if (issue.id === 'empty') { addWork(); return; }
     if (issue.target === 'company-profile') { onCompleteProfile?.(); return; }
     if (issue.target === 'client-email') return;
     setReturnToSend(true);
     if (issue.target === 'subject') { openJob(true); return; }
     if (issue.target === 'discount') { showDiscount(); return; }
+    if (issue.itemId) {
+      const itemId = issue.itemId;
+      leaveModuleEditor(() => { setOpenItem(itemId); show(1, workPriceId(itemId)); });
+      return;
+    }
     leaveModuleEditor(() => {
       show(1, 'quote-step-title');
       if (issue.target === 'room') {
@@ -804,10 +827,6 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   });
   const leaveEditor = () => leaveEditorTo(onBack);
 
-  // #59: «Prezzi e IVA». A 0.0.3 document has no `pricing` and keeps its totals; the panel shows
-  // what it would be (initialPricing moves the euro discount in) and writes only on a change.
-  const pricingValue: Pricing = localQuote.pricing ?? initialPricing(localQuote.discount);
-  const pricingView = pricingTotals(quotePricing(localQuote.pricing ? localQuote : { ...localQuote, pricing: pricingValue }), pricingValue);
   const pricingDefaults: Pricing = companySettings.pricingDefaults ?? { vat: { mode: 'esclusa' } };
   const totalText = discountValidationError ? 'Da verificare' : localQuote.pricing ? money(pricingView.grossCents / 100) : money(totalCost);
   const composition = [hasWork(localQuote) ? progress[1].summary : '', textsSummary(localQuote)].filter(Boolean).join(' · ');
@@ -834,9 +853,9 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     : save.tone === 'warning' ? AlertTriangle : save.tone === 'success' ? CheckCircle2
     : saveState.state === 'saving' ? Loader2 : Info;
   const saveStatus = <InlineStatus quiet live="polite" tone={save.tone}>{save.text}</InlineStatus>;
-  const barStatus = <span className="quote-save" data-tone={save.tone} role="status" aria-atomic="true">
+  const barStatus = <span className="quote-save" data-tone={save.tone} data-idle={saveState.state === 'idle' || undefined} role="status" aria-atomic="true">
     <SaveIcon size={14} aria-hidden className={saveState.state === 'saving' ? 'ui-spinner' : undefined} />
-    <span aria-hidden="true">{save.short}{save.time && <span className="quote-save__time"> · {save.time}</span>}</span>
+    <span aria-hidden="true">{save.short}{save.time && <span className="quote-save__time"> {save.time}</span>}</span>
     <span className="sr-only">{save.text}</span>
   </span>;
 
@@ -993,22 +1012,32 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
 
   // One action per step: go on, then send. In step 3 the desktop card already shows the channels, so the column opens the preview.
   const channel = primaryChannel(hasPhone, hasEmail);
+  const blocker = issues.errors.find(issue => issue.id === 'empty') ?? issues.errors[0];
   const primary = following
     ? { label: stepCopy(following, localQuote.type).enter, short: 'Prosegui', onClick: () => goTo(following), icon: <ArrowRight size={18} aria-hidden /> }
+    : blocker ? { label: hasWork(localQuote) ? 'Vai al campo da sistemare' : isRooms ? 'Aggiungi stanza' : 'Aggiungi lavorazione', short: hasWork(localQuote) ? 'Vai al campo' : undefined, onClick: () => goToField(blocker) }
     : { label: CHANNEL_LABEL[channel], onClick: () => shareBar.current?.share(channel), icon: channelIcon(channel),
       loading: isSendingEmail || (pdfBusy && pdfPurpose === channel), disabled: Boolean(shareBlocked) || pdfBusy };
-  const desktopPrimary = following ? undefined
+  const desktopPrimary = following || blocker ? undefined
     : { label: 'Anteprima PDF', variant: 'secondary' as const, onClick: () => openPreview(), icon: <Eye size={18} aria-hidden />, loading: pdfBusy && pdfPurpose === 'preview', disabled: !isReady || pdfBusy };
   const actions: MenuItem[] = [
     { id: 'job', label: 'Dati del lavoro', icon: <ClipboardPen size={18} />, onSelect: () => openJob() },
     ...(step !== 3 ? [{ id: 'pdf', label: 'Anteprima PDF', icon: <Eye size={18} />, disabled: !canFinalize || pdfBusy, onSelect: () => openPreview() }] : []),
     ...(onOpenClient ? [{ id: 'client', label: 'Apri scheda cliente', icon: <UserRound size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenClient) }] : []),
     ...(onOpenPhotos ? [{ id: 'photos', label: 'Prima e dopo', icon: <Images size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenPhotos) }] : []),
+    // On the work step undo and redo stand beside the title of the list.
+    ...(step === 2 && historyFlags.undo ? [{ id: 'undo', label: 'Annulla ultima modifica', icon: <Undo2 size={18} />, disabled: !isReady, onSelect: () => applyHistory('undo') }] : []),
+    ...(step === 2 && historyFlags.redo ? [{ id: 'redo', label: 'Ripeti modifica', icon: <Redo2 size={18} />, disabled: !isReady, onSelect: () => applyHistory('redo') }] : []),
     ...(commerce.revisionCount > 0 ? [{ id: 'revisions', label: 'Versioni inviate', icon: <History size={18} />, onSelect: () => leaveModuleEditor(() => {
       commerce.loadRevisions(); setRevisionsOpened(count => count + 1); show(3, 'quote-revisions');
     }) }] : []),
     ...(quoteTemplates.available ? [{ id: 'template', label: 'Salva come modello', icon: <BookmarkPlus size={18} />, disabled: !isReady, onSelect: () => setSavingTemplate(true) }] : []),
   ];
+
+  const historyTools = (historyFlags.undo || historyFlags.redo) && <div className="quote-history" role="group" aria-label="Cronologia modifiche">
+    <Button variant="ghost" disabled={!historyFlags.undo || !isReady} onClick={() => applyHistory('undo')} aria-keyshortcuts="Control+Z Meta+Z" iconStart={<Undo2 size={18} aria-hidden />}><span className="quote-history__label">Annulla</span></Button>
+    <Button variant="ghost" disabled={!historyFlags.redo || !isReady} onClick={() => applyHistory('redo')} aria-keyshortcuts="Control+Shift+Z Control+Y" iconStart={<Redo2 size={18} aria-hidden />}><span className="quote-history__label">Ripeti</span></Button>
+  </div>;
 
   return (
     // Fields keep their own text while typing: a recovered document (#4) mounts them again.
@@ -1020,6 +1049,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
           <QuoteEditorHeader backLabel={backLabel} onBack={leaveEditor} backDisabled={writeStatus !== 'ready'} actions={actions}
             title={localQuote.subject?.trim() ?? ''} clientName={selectedClientInfo.name}
             reference={`Preventivo ${quoteLabel(localQuote)}${localQuote.date ? ` del ${localQuote.date}` : ''}`}
+            place={jobPlace(localQuote, selectedClientInfo)} onEditJob={() => openJob()} editingJob={step === 1 && jobOpen}
             notes={<QuoteNotes subject={{ clientId: selectedClientInfo.id, quoteId: localQuote.id }} />}
             // SLOT-004: quote-status
             status={<QuoteStatusChip view={crm ? commerce.view : null} disabled={!userId}
@@ -1062,22 +1092,13 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                 onWorkSiteChange={workSite => updateQuoteData({ workSite })}
                 // The PDF prints the contacts: the next preview is generated again.
                 onSaveContacts={onUpdateClient && (async contacts => { const ok = await saveContacts(contacts); if (ok) setPdfVersion(null); return ok; })} />}
-              <div className="quote-step-head">
-                <div className="min-w-0">
-                  <h2 id="quote-step-title" tabIndex={-1}>{copy.title}</h2>
-                  {!hasWork(localQuote) && copy.start && <p>{copy.start}</p>}
-                </div>
-                {step !== 3 && (historyFlags.undo || historyFlags.redo) && <div className="quote-history" role="group" aria-label="Cronologia modifiche">
-                  <Button variant="ghost" disabled={!historyFlags.undo || !isReady} onClick={() => applyHistory('undo')} aria-keyshortcuts="Control+Z Meta+Z" iconStart={<Undo2 size={18} aria-hidden />}><span className="quote-history__label">Annulla</span></Button>
-                  <Button variant="ghost" disabled={!historyFlags.redo || !isReady} onClick={() => applyHistory('redo')} aria-keyshortcuts="Control+Shift+Z Control+Y" iconStart={<Redo2 size={18} aria-hidden />}><span className="quote-history__label">Ripeti</span></Button>
-                </div>}
-              </div>
+              <h2 id="quote-step-title" className="sr-only" tabIndex={-1}>{copy.title}</h2>
               {step === 1 ? (
                 localQuote.type === QuoteType.INTERNI ? (
                   <QuotePreview embedded quote={localQuote} onChange={updateQuoteData} onNext={() => goTo(2)} roomActionsDisabled={!isReady}
                     discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText}
                     onAddRoom={() => runWhenSaved(onAddRoom)} onEditRoom={room => runWhenSaved(() => onEditRoom(room))}
-                    onRemoveRoom={removeRoom} onDuplicateRoom={duplicateRoomInQuote} onPhotoCommand={applyPhotos} />
+                    onRemoveRoom={removeRoom} onDuplicateRoom={duplicateRoomInQuote} onPhotoCommand={applyPhotos} tools={historyTools} />
                 ) : (
                   <div className="quote-stack">
                     {localQuote.type === QuoteType.ESTERNI ? (
@@ -1087,9 +1108,9 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                           // #43: only per-m² rows still equal to the previous area follow it.
                           workItems: relinkAreaItems(localQuote.workItems ?? [], localQuote.externalArea, externalArea),
                         })}
-                        setWorkItems={workItems => updateQuoteData({ workItems })} catalog={catalog} />
+                        setWorkItems={workItems => updateQuoteData({ workItems })} catalog={catalog} initialOpenId={openItem} tools={historyTools} />
                     ) : (
-                      <GenericEditor workItems={localQuote.workItems} setWorkItems={workItems => updateQuoteData({ workItems })} catalog={catalog} />
+                      <GenericEditor workItems={localQuote.workItems} setWorkItems={workItems => updateQuoteData({ workItems })} catalog={catalog} initialOpenId={openItem} tools={historyTools} />
                     )}
                     <RenderingPhotosSection photos={localQuote.renderingPhotos || []} documentId={localQuote.id} onCommand={applyPhotos} />
                   </div>
@@ -1113,6 +1134,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                 </div>
               ) : (
                 <QuoteSendStep quote={localQuote} clientName={selectedClientInfo.name}
+                  onAddWork={addWork}
                   contacts={[selectedClientInfo.phone?.trim(), normalizeEmail(clientEmail)].filter(Boolean).join(' · ')}
                   place={jobPlace(localQuote, selectedClientInfo)} total={totalText} conditions={discountValidationError ? '' : pricingSummaryLine(pricingValue, pricingView)}
                   lines={reviewLines(localQuote)} issues={{ errors: issues.errors, warnings: linkSetup?.profile.length ? issues.warnings.filter(issue => issue.target !== 'company-profile') : issues.warnings }}

@@ -11,7 +11,7 @@
   .arch-row__title, .arch-clamp, .quote-row__client, .quote-row .client-state, .quote-row__number,
   .new-quote__name, .new-quote__meta,
   /* Quote editor */
-  .quote-editor-title, .quote-editor-subject, .quote-module__title, .quote-template__title, .quote-work-name > strong,
+  .quote-editor-title, .quote-job__line > span, .quote-module__title, .quote-template__title, .quote-work-name > strong,
   .room-row__name, .room-row__meta, .room-work__name, .room-work__meta:not(.is-error), .room-picker__name > span, .room-disclosure__summary, .work-chip > span,
   /* Prices, templates, sites, collaborators */
   .catalog-row__text > span, .site-title > span:first-child, .ba-pair__cell figcaption, .collaborators__who > *,

@@ -15,6 +15,7 @@ import { copyName, duplicateRoom, measureBreakdown } from '../domain/roomMeasure
 import { money } from '../domain/quote';
 import type { MeasureField } from '../utils/roomMeasures';
 import '../styles/clients.css'; // .spaced
+import { blurField, keepFocus } from '../utils/keepFocus';
 import '../styles/measure.css';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
@@ -98,19 +99,6 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
 };
 
 const newId = () => Math.random().toString(36).slice(2, 11);
-
-/*
- * The bar moves when a field loses focus (the phone navigation comes back), so a tap that blurred
- * first would miss the button: keep the focus until the click, then let it go.
- */
-const keepFocus = {
-  onPointerDown: (event: React.PointerEvent) => event.preventDefault(),
-  onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
-};
-const blurField = () => {
-  const field = document.activeElement;
-  if (field instanceof HTMLElement && field.matches('input, textarea, select')) field.blur();
-};
 
 type BodyProps = RoomFormProps & {
   draftScope: DraftScope | null;

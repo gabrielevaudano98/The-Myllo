@@ -133,7 +133,7 @@ test('3b · «Copia link»: il link si dichiara attivo solo dopo l’attivazione
 test('4 · forfettario con una voce facoltativa: fuori dal totale, mostrata a parte', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?forfettario=1&rows=2');
   await phase(page, /^1 Lavori/).click();
-  await expect(page.locator('.quote-work-item').filter({ hasText: 'Smalto ringhiera' })).toContainText('Facoltativa · fuori totale');
+  await expect(page.locator('.quote-work-item').filter({ hasText: 'Smalto ringhiera' })).toContainText('Facoltativa, fuori totale');
   await page.getByRole('button', { name: /Modifica lavorazione 2:/ }).click();
   await page.locator('.quote-work-item').nth(1).getByText('Altre opzioni').click();
   await page.getByRole('checkbox', { name: /Facoltativa lavorazione 2/ }).check();

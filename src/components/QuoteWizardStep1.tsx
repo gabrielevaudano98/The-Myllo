@@ -1,12 +1,14 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Trash2, Pencil, Check, X, Plus, Copy, ArrowUp, ArrowDown } from 'lucide-react';
-import { Button, Card, IconButton, InlineStatus, TextField } from '../../components/ui';
+import toast from 'react-hot-toast';
+import { Trash2, Check, X, Plus, Copy, ArrowUp, ArrowDown } from 'lucide-react';
+import { Button, Card, IconButton, InlineStatus, Menu, TextField } from '../../components/ui';
 import { QuoteModuleInstance, CustomModule, Quote } from '../../types';
 import { useRole } from '../hooks/useRole';
 import { canMoveInstance, duplicateInstance, moveInstance, planTemplateToggle, removeInstance as withoutInstance, templateInstances, toggleTemplate as toggledTemplate, type MoveDirection } from '../domain/modules';
 import { canConfirmDraft, initialModuleEditor, isDraftDirty, moduleEditorReducer, type ModuleDraft, type ModuleEditorAction, type ModuleEditorState } from '../domain/moduleEditor';
 import { RichTextEditor } from './RichTextEditor';
 import { ConfirmationModal } from './ConfirmationModal';
+import { showUndoToast } from './UndoToast';
 
 export interface ModuleEditingStatus { editing: boolean; dirty: boolean; canSave: boolean }
 export interface QuoteWizardStep1Handle {
@@ -27,6 +29,8 @@ interface Props {
   onChange: (updates: { customModules?: Quote['customModules'] }) => void;
 }
 
+const UNDO_ID = 'quote-text-undo';
+const UNDO_MS = 8000;
 const createModuleId = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2, 11);
 
 const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, templates, resumeDraft, onChange, onEditingChange }, ref) => {
@@ -40,7 +44,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
   const [pendingRemove, setPendingRemove] = useState<QuoteModuleInstance | null>(null);
   const newButtonRef = useRef<HTMLButtonElement>(null);
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
-  const moveButtons = useRef(new Map<string, HTMLButtonElement>());
+  const rows = useRef(new Map<string, HTMLLIElement>());
   const [moveAnnouncement, setMoveAnnouncement] = useState('');
   const selected = editor.items;
   const draft = editor.draft;
@@ -113,6 +117,23 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
     dispatch({ type: 'setItems', items: withoutInstance(editorRef.current.items, id) });
   };
 
+  /** From the menu of a text: no question, «Annulla» puts it back where it was. */
+  const removeWithUndo = (instance: QuoteModuleInstance) => {
+    const index = editorRef.current.items.findIndex(item => item.id === instance.id);
+    if (index < 0) return;
+    removeInstance(instance.id);
+    const next = editorRef.current.items[index] ?? editorRef.current.items[index - 1];
+    requestAnimationFrame(() => { if (next) editButtons.current.get(next.id)?.focus(); else newButtonRef.current?.focus(); });
+    showUndoToast(UNDO_ID, `Testo «${instance.title || 'Senza titolo'}» rimosso`, () => {
+      const items = editorRef.current.items;
+      if (items.some(item => item.id === instance.id)) return;
+      dispatch({ type: 'setItems', items: [...items.slice(0, index), instance, ...items.slice(index)] });
+    }, UNDO_MS);
+  };
+  // «Annulla» works on the open list: it goes away with it, and while a text is being written.
+  useEffect(() => () => toast.dismiss(UNDO_ID), [quote.id]);
+  useEffect(() => { if (draft) toast.dismiss(UNDO_ID); }, [draft !== null]);
+
   const duplicate = (id: string) => {
     setNotice('');
     const newId = createModuleId();
@@ -128,12 +149,8 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
     const next = dispatch({ type: 'setItems', items: moveInstance(before, id, direction) });
     const position = next.items.findIndex(item => item.id === id) + 1;
     setMoveAnnouncement(`Spostato in posizione ${position} di ${next.items.length}`);
-    // The same button keeps focus; at a boundary the button becomes disabled, so focus goes to the other arrow.
-    requestAnimationFrame(() => {
-      const same = moveButtons.current.get(`${id}:${direction}`);
-      const other = moveButtons.current.get(`${id}:${direction === 'up' ? 'down' : 'up'}`);
-      (same && !same.disabled ? same : other)?.focus();
-    });
+    // Moving the row in the page drops the focus: back to its menu, ready to move it again.
+    requestAnimationFrame(() => rows.current.get(id)?.querySelector<HTMLElement>('.ui-menu > button')?.focus());
   };
 
   const cancelEditing = () => { dispatch({ type: 'cancel' }); };
@@ -176,31 +193,31 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
         {selected.length > 0 && (
           <ol className="quote-module-list">
             {selected.map((s, idx) => (
-              <li key={s.id} className="quote-module" data-editing={editingInstanceId === s.id || undefined}>
+              <li key={s.id} className="quote-module" ref={element => { if (element) rows.current.set(s.id, element); else rows.current.delete(s.id); }} data-editing={editingInstanceId === s.id || undefined}>
                 {editingInstanceId === s.id ? moduleEditor('Modifica testo', false) : (
                   <>
-                    <span className="quote-module__index" aria-hidden="true">{idx + 1}</span>
-                    <div className="quote-module__text">
-                      <p className="quote-module__title">{s.title || 'Senza titolo'}</p>
-                      {s.edited && s.templateId && <p className="quote-module__flag">Modificato in questo preventivo</p>}
-                      {plainText(s.content) && <p className="quote-module__preview">{plainText(s.content)}</p>}
-                    </div>
-                    <div className="quote-module__actions">
-                      <IconButton ref={element => { if (element) moveButtons.current.set(`${s.id}:up`, element); else moveButtons.current.delete(`${s.id}:up`); }}
-                        onClick={() => move(s.id, 'up')} disabled={busy || !canMoveInstance(selected, s.id, 'up')} label={`Sposta sopra ${s.title || 'testo'}`} icon={<ArrowUp size={18} />} />
-                      <IconButton ref={element => { if (element) moveButtons.current.set(`${s.id}:down`, element); else moveButtons.current.delete(`${s.id}:down`); }}
-                        onClick={() => move(s.id, 'down')} disabled={busy || !canMoveInstance(selected, s.id, 'down')} label={`Sposta sotto ${s.title || 'testo'}`} icon={<ArrowDown size={18} />} />
-                      <IconButton ref={element => { if (element) editButtons.current.set(s.id, element); else editButtons.current.delete(s.id); }}
-                        onClick={() => startEditing(s)} disabled={busy} label={`Modifica ${s.title || 'testo'}`} icon={<Pencil size={18} />} />
-                      <IconButton onClick={() => duplicate(s.id)} disabled={busy} label={`Duplica ${s.title || 'testo'}`} icon={<Copy size={18} />} />
-                      <IconButton variant="danger" onClick={() => removeInstance(s.id)} disabled={busy} label={`Rimuovi ${s.title || 'testo'}`} icon={<Trash2 size={18} />} />
-                    </div>
+                    <button type="button" className="quote-module__open" aria-label={`Modifica ${s.title || 'testo'}`} disabled={busy} onClick={() => startEditing(s)}
+                      ref={element => { if (element) editButtons.current.set(s.id, element); else editButtons.current.delete(s.id); }}>
+                      <span className="quote-module__index" aria-hidden="true">{idx + 1}</span>
+                      <span className="quote-module__text">
+                        <span className="quote-module__title">{s.title || 'Senza titolo'}</span>
+                        {s.edited && s.templateId && <span className="quote-module__flag">Modificato in questo preventivo</span>}
+                        {plainText(s.content) && <span className="quote-module__preview">{plainText(s.content)}</span>}
+                      </span>
+                    </button>
+                    <Menu label={`Altre azioni per ${s.title || 'testo'}`} items={[
+                      { id: 'up', label: 'Sposta sopra', icon: <ArrowUp size={18} />, disabled: busy || !canMoveInstance(selected, s.id, 'up'), onSelect: () => move(s.id, 'up') },
+                      { id: 'down', label: 'Sposta sotto', icon: <ArrowDown size={18} />, disabled: busy || !canMoveInstance(selected, s.id, 'down'), onSelect: () => move(s.id, 'down') },
+                      { id: 'duplicate', label: 'Duplica', icon: <Copy size={18} />, disabled: busy, onSelect: () => duplicate(s.id) },
+                      { id: 'remove', label: 'Rimuovi', icon: <Trash2 size={18} />, tone: 'danger', separated: true, disabled: busy, onSelect: () => removeWithUndo(s) },
+                    ]} />
                   </>
                 )}
               </li>
             ))}
           </ol>
         )}
+        {templates.length > 0 && selected.length > 0 && <p className="quote-template-title">I tuoi testi</p>}
         {templates.length === 0 ? <p className="quote-muted">Non hai testi salvati per questo tipo di lavoro. {role === 'member' ? 'Li prepara il Titolare in Impostazioni.' : 'Puoi crearli in Impostazioni, alla voce «Testi pronti».'}</p> : (
           <ul className="quote-template-list">
             {templates.map(t => {
