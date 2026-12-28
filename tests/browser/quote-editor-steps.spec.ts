@@ -335,3 +335,11 @@ test('an empty quote offers the first work instead of the channels', async ({ pa
   await expect(stepTitle(page)).toHaveText('Lavori da fare');
   await expect(page.getByRole('combobox', { name: 'Aggiungi lavorazione' })).toBeFocused();
 });
+
+test('the state menu stays inside the screen', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?shell&commerce=1&demo=interni');
+  await page.getByRole('button', { name: /^Bozza|Stato del preventivo/ }).first().click();
+  const box = (await page.getByRole('menu').boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});

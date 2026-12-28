@@ -19,6 +19,12 @@ html.dark .quote-hero { outline: 1px solid var(--color-line); outline-offset: -1
 .quote-hero :is(.quote-editor-back, .quote-editor-header__actions > .myllo-button, .quote-editor-header__actions > .ui-menu > .myllo-button, .quote-job > .myllo-button) { color: var(--color-on-brand); }
 .quote-hero :is(.quote-editor-back, .quote-editor-header__actions > .myllo-button, .quote-editor-header__actions > .ui-menu > .myllo-button, .quote-job > .myllo-button):hover:not(:disabled) { background: color-mix(in srgb, var(--color-on-brand) 14%, transparent); color: var(--color-on-brand); }
 .quote-hero .ui-menu__list { --color-focus: var(--color-primary); }
+/* On a phone the state menu hangs from the right edge of the actions: from its own button it would leave the screen. */
+@media (max-width: 599px) {
+  .quote-hero .quote-editor-header__actions { position: relative; }
+  .quote-hero .quote-editor-header__actions > .ui-menu--start { position: static; }
+  .quote-hero .quote-editor-header__actions > .ui-menu--start > .ui-menu__list { inset-inline: auto 0; }
+}
 /* The name of the place shrinks before the buttons beside it. */
 .quote-editor-back { flex-shrink: 100; min-width: 0; }
 .quote-editor-header__actions { display: flex; align-items: center; gap: var(--space-1); min-width: 0; margin-inline-end: calc(-1 * var(--space-3)); }
