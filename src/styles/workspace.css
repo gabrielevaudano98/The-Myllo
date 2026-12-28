@@ -5,7 +5,7 @@
   padding: 14px 24px; margin: auto;
   display: flex; align-items: center; justify-content: space-between; gap: 24px;
 }
-.workspace-header .brand { font-size: 25px; }
+.workspace-header .brand { font-size: 18px; }
 /* ---------- Primary navigation (#41) ----------
    One <nav>: horizontal in the header from 600px, docked to the bottom edge
    below (thumb reach, NN/g + Material: 3–5 visible destinations). */
@@ -46,6 +46,8 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
    The list stays one <nav> in the same reading order; only the free space moves. */
 @media (min-width: 600px) {
   .workspace-header .workspace-header-inner { padding-block: 10px; }
+  /* Extra room so the logo does not read as part of the menu. */
+  .workspace--nav .workspace-header .brand { margin-inline-end: clamp(12px, 3vw, 28px); }
   .workspace--nav .app-nav { flex: 1 1 auto; min-width: 0; }
   .workspace--nav .app-nav li:last-child { margin-inline-start: auto; }
   .workspace--nav .workspace-sync { margin-inline-start: calc(var(--space-3) * -1); }
@@ -55,7 +57,7 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
   .workspace .workspace-main { padding: 24px 16px 40px; }
   .app-nav a { padding: 10px; }
 }
-/* The logo steps down where the header is tight: 26px tall on tablets, 22px on phones. */
+/* The logo is 28px tall on desktop, 26px on tablets and 22px on phones. */
 @media (max-width: 860px) { .workspace-header .brand { font-size: 17px; } }
 @media (max-width: 599px) { .workspace-header .brand { font-size: 14px; } }
 @media (min-width: 600px) and (max-width: 860px) {
