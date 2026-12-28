@@ -204,7 +204,7 @@ test('7b · una stanza nuova parte dal prezzo della propria tinteggiatura, senza
   const quick = page.getByRole('group', { name: 'Pittura e prezzo' });
   await expect(quick.getByRole('textbox', { name: /^Prezzo/ })).toHaveValue('9,5');
   // The products are the user's own paints.
-  await expect(quick.getByLabel('Pittura').locator('option')).toHaveText([/Idropittura lavabile · 7,00/]);
+  await expect(quick.getByLabel('Pittura').locator('option')).toHaveText([/Idropittura lavabile \(7,00/]);
   expect(await page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; })).toBe(false);
 });
 

@@ -353,7 +353,7 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
             <strong className={`room-form__total-amount ${amount === null ? 'is-pending' : ''}`}>{amount === null ? 'Da completare' : money(amount)}</strong>
           </p>
           <div className="room-form__actions">
-            {onSavedNext && <Button variant="outline" className="room-form__next" aria-label="Salva e aggiungi un’altra" iconStart={<Plus size={18} aria-hidden />}
+            {onSavedNext && <Button variant="outline" className="room-form__next" aria-label="Salva e aggiungi un’altra stanza" iconStart={<Plus size={18} aria-hidden />}
               {...keepFocus} onClick={() => { blurField(); void save(undefined, true); }} disabled={isSaving}>
               <span className="room-form__short">Altra<span className="room-form__word"> stanza</span></span><span className="room-form__long">Salva e aggiungi un’altra</span>
             </Button>}

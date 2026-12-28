@@ -41,14 +41,14 @@ for (const theme of ['light', 'dark']) {
   test(`quote rich text: readable targets, keyboard, selection and formatting (${theme})`, async ({ page }) => {
     await openQuoteModule(page);
     if (theme === 'dark') await page.evaluate(() => document.documentElement.classList.add('dark'));
-    const editor = page.getByRole('textbox', { name: 'Descrizione del lavoro' });
-    const toolbar = page.getByRole('toolbar', { name: 'Formattazione: Descrizione del lavoro' });
+    const editor = page.getByRole('textbox', { name: 'Testo', exact: true });
+    const toolbar = page.getByRole('toolbar', { name: 'Formattazione: Testo' });
     const bold = toolbar.getByRole('button', { name: 'Grassetto' });
     const italic = toolbar.getByRole('button', { name: 'Corsivo' });
     const heading = toolbar.getByRole('button', { name: 'Titolo' });
     const list = toolbar.getByRole('button', { name: 'Elenco puntato' });
 
-    await expect(page.getByText('Descrizione del lavoro', { exact: true })).toBeVisible();
+    await expect(page.getByText('Testo', { exact: true })).toBeVisible();
     await expect(editor).toHaveCSS('font-size', '16px');
     expect(await editor.evaluate(el => getComputedStyle(el).fontFamily)).toContain('Work Sans');
     for (const button of [bold, italic, heading, list]) {
