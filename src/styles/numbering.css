@@ -1,0 +1,26 @@
+/* Impostazioni › Numerazione: the next code in sight, then the choices. */
+.numbering-preview { display: grid; gap: var(--space-1); padding: var(--space-5) var(--space-4); border-radius: var(--radius-md); background: var(--color-sunken); }
+.numbering-preview__label, .numbering-preview__after { color: var(--color-ink-muted); font-size: var(--text-small); }
+.numbering-preview__code { font: 400 var(--text-headline)/1.2 var(--font-display); font-variant-numeric: lining-nums tabular-nums; overflow-wrap: anywhere; }
+.numbering-layouts { display: grid; }
+.numbering-layouts > p { margin-block-end: var(--space-2); }
+.numbering-layout {
+  display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: var(--space-2) var(--space-4); border: 1px solid var(--color-line); cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+.numbering-layout + .numbering-layout { border-top: 0; }
+.numbering-layout:first-of-type { border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.numbering-layout:last-of-type { border-radius: 0 0 var(--radius-md) var(--radius-md); }
+.numbering-layout:hover { background: var(--color-sunken); }
+.numbering-layout:has(input:checked) { background: var(--color-selected); }
+.numbering-layout input { flex: none; inline-size: 20px; block-size: 20px; min-block-size: 20px; padding: 0; accent-color: var(--color-primary); }
+.numbering-layout__name { flex: 1 1 auto; min-width: 0; font-weight: var(--weight-medium); }
+.numbering-layout__code { min-width: 0; color: var(--color-ink-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.numbering-layout:has(input:checked) .numbering-layout__code { color: var(--color-ink); }
+fieldset:disabled .numbering-layout { cursor: default; }
+/* On a phone the example goes under the name: it is what the person compares, never cut for lack of room. */
+@media (max-width: 520px) {
+  .numbering-layout { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); row-gap: 0; }
+  .numbering-layout input { grid-row: 1 / span 2; }
+  .numbering-layout__code { grid-column: 2; font-size: var(--text-small); }
+}

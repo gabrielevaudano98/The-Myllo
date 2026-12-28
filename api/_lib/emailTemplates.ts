@@ -61,7 +61,7 @@ export interface QuoteEmailInput {
 export function renderQuoteEmail({ brand, clientName, quoteNumber, shareUrl, logoContentId }: QuoteEmailInput): { subject: string; text: string; html: string } {
   const company = oneLine(brand.name, MAX_COMPANY_NAME);
   const client = oneLine(clientName);
-  const number = oneLine(quoteNumber, 20);
+  const number = oneLine(quoteNumber, 40);
   const phone = oneLine(brand.phone, 40);
   const reply = replyToAddress(brand.email);
   const quote = number ? `preventivo n. ${number}` : 'preventivo';

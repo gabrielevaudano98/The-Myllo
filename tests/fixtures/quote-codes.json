@@ -1,0 +1,10 @@
+[
+  { "prefix": "", "layout": "number", "separator": "/", "digits": 1, "number": 15, "day": "2026-12-28", "code": "15" },
+  { "prefix": "PREV-", "layout": "number", "separator": "-", "digits": 4, "number": 15, "day": "2026-12-28", "code": "PREV-0015" },
+  { "prefix": "", "layout": "year_number", "separator": "/", "digits": 1, "number": 7, "day": "2026-01-02", "code": "2026/7" },
+  { "prefix": "", "layout": "year_number", "separator": ".", "digits": 3, "number": 1234, "day": "2026-01-02", "code": "2026.1234" },
+  { "prefix": "N° ", "layout": "number_year", "separator": "-", "digits": 2, "number": 7, "day": "2026-01-02", "code": "N° 07-2026" },
+  { "prefix": "", "layout": "year_month_number", "separator": "/", "digits": 1, "number": 15, "day": "2026-12-28", "code": "2026/12-15" },
+  { "prefix": "", "layout": "year_month_number", "separator": ".", "digits": 1, "number": 15, "day": "2026-02-01", "code": "2026.02-15" },
+  { "prefix": "A", "layout": "year_month_number", "separator": "-", "digits": 3, "number": 15, "day": "2026-02-01", "code": "A2026-02/015" }
+]

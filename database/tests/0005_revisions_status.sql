@@ -21,19 +21,19 @@ RESET app.uid;
 
 -- 1. Numerazione per impresa sulla colonna esistente.
 DO $$
-DECLARE n bigint;
+DECLARE n text;
 BEGIN
   -- Il numero mandato dal client (999999) è ignorato: contatori indipendenti per impresa, da 1.
-  ASSERT (SELECT array_agg(quote_number ORDER BY quote_number) FROM public.quotes WHERE workspace_id = 't005-wa') = ARRAY[1, 2, 3]::bigint[], 'numeri A';
-  ASSERT (SELECT quote_number FROM public.quotes WHERE id = 't005-qb') = 1, 'contatore B indipendente';
+  ASSERT (SELECT array_agg(quote_number ORDER BY quote_number) FROM public.quotes WHERE workspace_id = 't005-wa') = ARRAY['1', '2', '3'], 'numeri A';
+  ASSERT (SELECT quote_number FROM public.quotes WHERE id = 't005-qb') = '1', 'contatore B indipendente';
   ASSERT (SELECT next_quote_no FROM public.workspace_counters WHERE workspace_id = 't005-wa') = 4, 'contatore A';
   -- Imprese preesistenti: contatore = max + 1, nessun numero cambiato (il runner confronta quote_number).
-  ASSERT NOT EXISTS (SELECT 1 FROM (SELECT workspace_id, max(quote_number) m FROM public.quotes GROUP BY workspace_id) q
+  ASSERT NOT EXISTS (SELECT 1 FROM (SELECT workspace_id, max(quote_number::bigint) m FROM public.quotes GROUP BY workspace_id) q
                       LEFT JOIN public.workspace_counters c USING (workspace_id) WHERE c.next_quote_no IS NULL OR c.next_quote_no <= q.m), 'contatori iniziali';
   -- Unicità: globale tolta, per impresa presente.
   ASSERT NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.quotes'::regclass AND conname = 'quotes_quote_number_key'), 'unicità globale rimasta';
   ASSERT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.quotes'::regclass AND conname = 'quotes_workspace_quote_number_key' AND contype = 'u'), 'unicità per impresa';
-  ASSERT (SELECT data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'quotes' AND column_name = 'quote_number') = 'bigint', 'R-04: stessa colonna, stesso tipo per send-quote';
+  ASSERT (SELECT data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'quotes' AND column_name = 'quote_number') = 'text', 'R-04: stessa colonna (testo dalla 0019)';
   -- Un inserimento annullato non consuma il numero (contiguità).
   BEGIN
     INSERT INTO public.quotes (id, client_id, user_id, workspace_id) VALUES ('t005-rb', 't005-ca', 't005-ua', 't005-wa');
@@ -41,10 +41,10 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN NULL;
   END;
   INSERT INTO public.quotes (id, client_id, user_id, workspace_id) VALUES ('t005-q4', 't005-ca', 't005-ua', 't005-wa') RETURNING quote_number INTO n;
-  ASSERT n = 4, 'contiguo dopo un annullamento: ' || n;
+  ASSERT n = '4', 'contiguo dopo un annullamento: ' || n;
   -- Il numero non si cambia dopo l'assegnazione.
   BEGIN
-    UPDATE public.quotes SET quote_number = 77 WHERE id = 't005-q4';
+    UPDATE public.quotes SET quote_number = '77' WHERE id = 't005-q4';
     RAISE EXCEPTION 'quote_number modificato';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;

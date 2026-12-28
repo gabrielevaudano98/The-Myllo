@@ -43,6 +43,7 @@ import { useSessionDraft } from '../hooks/useSessionDraft';
 import { quoteRevision } from '../domain/quoteRevision';
 import { recoveryVerdict, type QuoteRecovery } from '../domain/quoteRecovery';
 import type { ModuleDraft } from '../domain/moduleEditor';
+import { fileSafeCode } from '../domain/quoteNumbering';
 import { LEAVE_DISCARD_EVENT } from '../navigation/useWorkspaceRouter';
 import { saveStatusView, type SaveState } from '../services/errors';
 import { useSession } from '../contexts/SessionContext';
@@ -550,7 +551,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
         setPdfDoc(doc);
         setPdfVersion(version);
         setPdfDelivery({ quote: quoteSnapshot, client: clientSnapshot });
-        setPdfName(`Preventivo_${localQuote.quoteNumber || localQuote.id.slice(0, 6)}.pdf`);
+        setPdfName(`Preventivo_${fileSafeCode(localQuote.quoteNumber || localQuote.id.slice(0, 6))}.pdf`);
         if (run.preview !== false) setIsPdfModalOpen(true);
         const skipped = getSkippedPdfImages(doc);
         const untranslated = getUntranslatedBlocks(doc);
@@ -862,7 +863,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     if (!doc) return;
     try { doc.save(pdfFileName()); pdfExported(doc); } catch { toast.error('Non riesco a scaricare il PDF. Riprova.'); }
   };
-  const pdfFileName = () => `Preventivo_${localQuote.quoteNumber || localQuote.id.slice(0, 6)}.pdf`;
+  const pdfFileName = () => `Preventivo_${fileSafeCode(localQuote.quoteNumber || localQuote.id.slice(0, 6))}.pdf`;
   const shareText = (url?: string) => url
     ? shareMessage({ companyName: companySettings.name, subject: localQuote.subject, quoteRef: quoteLabel(localQuote), url })
     : `Buongiorno, le invio il preventivo ${localQuote.subject?.trim() ? `«${localQuote.subject.trim()}»` : quoteLabel(localQuote)}${companySettings.name?.trim() ? ` di ${companySettings.name.trim()}` : ''}. Lo trova in allegato.`;

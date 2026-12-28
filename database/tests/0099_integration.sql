@@ -20,7 +20,7 @@ INSERT INTO public.quotes (id, client_id, user_id) VALUES ('t099-q1', 't099-c1',
 RESET ROLE;
 DO $$
 BEGIN
-  ASSERT (SELECT array_agg(quote_number ORDER BY id) FROM public.quotes WHERE id IN ('t099-q1', 't099-q2')) = ARRAY[1, 2]::bigint[],
+  ASSERT (SELECT array_agg(quote_number ORDER BY id) FROM public.quotes WHERE id IN ('t099-q1', 't099-q2')) = ARRAY['1', '2'],
     'per-workspace numbering through the default trigger';
   ASSERT (SELECT bool_and(workspace_id = 'ws_t099-M') FROM public.quotes WHERE id IN ('t099-q1', 't099-q2')), 'default workspace';
 END $$;
@@ -34,7 +34,7 @@ INSERT INTO public.quotes (id, client_id, user_id, workspace_id) VALUES ('t099-q
 DO $$
 DECLARE n bigint;
 BEGIN
-  ASSERT (SELECT quote_number FROM public.quotes WHERE id = 't099-q3') = 3, 'collaborator uses the company counter';
+  ASSERT (SELECT quote_number FROM public.quotes WHERE id = 't099-q3') = '3', 'collaborator uses the company counter';
   DELETE FROM public.quotes WHERE id = 't099-q3';
   GET DIAGNOSTICS n = ROW_COUNT;
   ASSERT n = 0, 'member hard delete touches nothing';

@@ -4,7 +4,9 @@ import { Button, Card, InlineStatus, SegmentedControl, TextField } from '../../c
 import type { CompanyLogo, CompanySettings, Pricing } from '../../types';
 import { useSession } from '../contexts/SessionContext';
 import { useCollaborators, useWorkspaceList } from '../hooks/useMembers';
+import { useQuoteNumbering } from '../hooks/useNumbering';
 import { useRole } from '../hooks/useRole';
+import { formatQuoteCode, italianDay } from '../domain/quoteNumbering';
 import type { SaveOutcome, SettingsCommand } from '../domain/settingsSave';
 import { createDraftStore, pruneEdits, type SettingsEdits } from '../domain/settingsDraft';
 import { SECTION_KEYS, sectionEdits, sectionErrors, type SettingsSection } from '../domain/settingsValidation';
@@ -20,6 +22,7 @@ import { CollaboratorsSection } from './CollaboratorsSection';
 import { NotificationsPanel } from './NotificationsPanel';
 import { SettingsIndex, SettingsNav } from './SettingsNav';
 import { CompanyFields } from './SettingsPageCompany';
+import { NumberingPanel } from './SettingsPageNumbering';
 import { PdfFields } from './SettingsPagePdf';
 import { SettingsSearch } from './SettingsPageSearch';
 import { TermsFields } from './SettingsPageTerms';
@@ -53,6 +56,7 @@ const FORM_OF: Partial<Record<SettingsPageId, SettingsSection>> = { azienda: 'co
 const INTRO: Record<SettingsPageId, string> = {
   azienda: 'Compaiono in testa ai preventivi. Solo la ragione sociale è obbligatoria.',
   collaboratori: 'Chi lavora con te sugli stessi clienti e preventivi.',
+  numerazione: 'Il codice che ogni nuovo preventivo riceve da solo. Quelli già fatti tengono il loro.',
   condizioni: 'Come partono i nuovi preventivi. Quelli già fatti non cambiano, e puoi sempre modificarle nel singolo preventivo.',
   pdf: 'Cosa compare in fondo a ogni preventivo. È tutto facoltativo.',
   email: 'Le email partono da Myllo a nome della tua impresa. Qui scegli dove arrivano le risposte dei clienti.',
@@ -71,6 +75,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
   const collaborators = useCollaborators(settings.name);
+  const numbering = useQuoteNumbering();
   // The company belongs to the Titolare: a Collaboratore reads it (#55).
   const { role } = useRole();
   const readOnly = role !== null && role !== 'owner';
@@ -169,7 +174,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
   }
 
   const groups = settingsIndex({ settings, accountEmail: session?.user.email, theme, severalWorkspaces: workspaceList.workspaces.length > 1,
-    collaborators: { count: collaborators.members?.length ?? 1, invites: collaborators.invites.length, owner: !readOnly }, readOnly });
+    collaborators: { count: collaborators.members?.length ?? 1, invites: collaborators.invites.length, owner: !readOnly }, readOnly,
+    nextQuoteCode: numbering.value ? formatQuoteCode(numbering.value, numbering.value.next, italianDay()) : undefined });
 
   if (!page) {
     const unsaved = new Set<SettingsEntryId>((Object.keys(FORM_OF) as SettingsPageId[]).filter(id => sectionDirty(FORM_OF[id]!)));
@@ -223,6 +229,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
           onLogo={(logo: CompanyLogo | null) => edit({ logo })} />);
       case 'pdf':
         return form('pdf', <PdfFields values={values} error={visibleError('pdf')} onChange={change} onTouched={touch} />);
+      case 'numerazione':
+        return <NumberingPanel {...numbering} readOnly={readOnly} />;
       case 'condizioni':
         return form('terms', <TermsFields value={values.pricingDefaults} error={visibleError('terms')('pricingDefaults')}
           onChange={(next: Pricing | undefined) => edit({ pricingDefaults: next })} />);
@@ -278,7 +286,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
             <h1 ref={title}>{SETTINGS_PAGE_TITLES[page]}</h1>
             <p className="settings-intro">{INTRO[page]}</p>
           </div>
-          {readOnly && (FORM_OF[page] || page === 'richiami' || page === 'note') && <InlineStatus tone="info">Puoi leggere questi dati. Li cambia solo il Titolare dell’impresa.</InlineStatus>}
+          {readOnly && (FORM_OF[page] || page === 'richiami' || page === 'note' || page === 'numerazione') && <InlineStatus tone="info">Puoi leggere questi dati. Li cambia solo il Titolare dell’impresa.</InlineStatus>}
           {body()}
         </div>
       </div>

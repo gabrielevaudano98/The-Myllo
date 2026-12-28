@@ -29,6 +29,8 @@ export interface SettingsIndexInput {
   severalWorkspaces?: boolean;
   theme: 'light' | 'dark' | 'system';
   collaborators: { count: number; invites: number; owner: boolean };
+  /** The code of the next quote, once the server told it. */
+  nextQuoteCode?: string;
   /** A Collaboratore reads the company settings: nothing is left for them to complete. */
   readOnly?: boolean;
 }
@@ -69,7 +71,7 @@ function pdfStyleSummary(settings: CompanySettings): string {
 
 const THEME = { light: 'Tema chiaro', dark: 'Tema scuro', system: 'Tema come il dispositivo' } as const;
 
-export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme, collaborators, readOnly }: SettingsIndexInput): SettingsEntryGroup[] {
+export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme, collaborators, nextQuoteCode, readOnly }: SettingsIndexInput): SettingsEntryGroup[] {
   const page = (id: SettingsPageId, rest: Omit<SettingsEntry, 'id' | 'title' | 'route'>): SettingsEntry =>
     ({ id, title: SETTINGS_PAGE_TITLES[id], route: { name: 'settings', page: id }, ...rest });
   const missing = missingCompanyData(settings);
@@ -100,6 +102,14 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
         words: 'listino catalogo lavorazioni prezzo tariffe materiali tinteggiatura', parts: [] },
       { id: 'moduli', title: 'Testi pronti', summary: modules ? `${modules} ${modules === 1 ? 'testo' : 'testi'} da inserire nei preventivi` : 'Descrizioni e clausole da inserire nei preventivi',
         route: { name: 'modules' }, words: 'moduli modelli template clausole descrizioni', parts: [] },
+      page('numerazione', {
+        summary: nextQuoteCode ? `Il prossimo sarà ${nextQuoteCode}` : 'Come si scrive il codice dei preventivi',
+        words: 'numero numeri codice codici progressivo protocollo formato anno mese prefisso sigla contatore',
+        parts: [
+          { label: 'Prossimo numero', words: 'continua conto partenza inizio', target: 'numbering-next' },
+          { label: 'Testo iniziale del codice', words: 'prefisso sigla lettere', target: 'numbering-prefix' },
+        ],
+      }),
       page('condizioni', {
         summary: termsSummary(settings.pricingDefaults), words: 'iva pagamento commerciali documento',
         parts: [

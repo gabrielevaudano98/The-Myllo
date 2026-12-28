@@ -117,7 +117,7 @@ const derivedRevisionId = (seed: string) => {
 };
 
 type ClientRow = { id: string; name: string; email: string; address?: string; city?: string; zip?: string; province?: string; tax_id?: string; phone?: string; created_at?: string; pdf_language?: string };
-type QuoteRow = { id: string; user_id?: string; workspace_id?: string | null; quote_number: number; quote_data?: unknown };
+type QuoteRow = { id: string; user_id?: string; workspace_id?: string | null; quote_number: string | number; quote_data?: unknown };
 
 type Recorded = { kind: 'recorded'; id: string; revisionNo: number } | { kind: 'unavailable' } | { kind: 'failed' };
 

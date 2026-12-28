@@ -63,6 +63,8 @@ Niente `doc_number` accanto a `quote_number` (R-04: due numeri diversi per lo st
 
 **I numeri esistenti non cambiano**, nessuna build vede numeri diversi, `send-quote` resta invariato. Il numero si assegna alla prima sincronizzazione come oggi. Il formato «2026/045» è solo un'opzione di **visualizzazione** per i preventivi nuovi, memorizzata nello snapshot (Could, 0.0.5). Prenotare blocchi di numeri offline è rinviato.
 
+**Aggiornamento del 28 dicembre 2026 (migrazione 0019).** Il formato lo sceglie l'impresa in Impostazioni › Numerazione e non è solo visualizzazione: il server scrive il codice («2026/15») in `quote_number`, che diventa `text`. La colonna resta una sola (R-04), quindi le build già installate, i PDF e `send-quote` leggono lo stesso codice senza modifiche. Il trigger, il lock per impresa e l'immutabilità restano; si aggiungono la ripartenza per anno o mese (ora italiana, giorno in cui il preventivo arriva al server) e il salto dei codici già usati.
+
 ### 6. `schemaVersion: 2` e build vecchie in sola lettura
 
 - I documenti che usano funzioni economiche nuove (prezzi/IVA di #59, voci facoltative escluse dal totale) scrivono `schemaVersion: 2`. `sanitizeQuoteForDb` calcola `max(versione salvata, versione richiesta dalle funzioni usate)`: non abbassa mai la versione.
