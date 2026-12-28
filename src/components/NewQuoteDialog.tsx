@@ -97,6 +97,9 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
 
   const chosen = choice?.kind === 'existing' ? clients.find(c => c.info.id === choice.id) : undefined;
   const isNew = choice?.kind === 'new';
+  const split = !fixedClient && !emptyArchive;
+  // A name that matches nobody is a new client: its phone is asked right away, not after a second tap.
+  const unknownName = !choice && !!name.trim() && !suggestClients(clients, name).matches.length;
   const suggestedTitle = template?.content.subject?.slice(0, SUBJECT_MAX) || DEFAULT_SUBJECT[type];
   const title = ownTitle ?? suggestedTitle;
 
@@ -127,7 +130,7 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
       }
       // A written name that matches nobody is a new client; with matches the user has to say which.
       if (!isNew && suggestClients(clients, name).matches.length) {
-        refuse(`Tocca un cliente nell’elenco, oppure «Crea “${name.trim()}”»`);
+        refuse('Tocca un cliente nell’elenco, oppure «Nuovo cliente»');
         return;
       }
       if (!validCustomerPhone(phone)) {
@@ -154,7 +157,7 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
     enterKeyHint="done" error={phoneError || undefined} onChange={event => { setPhone(event.target.value); setPhoneError(''); }} />;
 
   return (
-    <Dialog open onClose={onClose} dismissible={!busy} variant="sheet" className="new-quote" title="Nuovo preventivo"
+    <Dialog open onClose={onClose} dismissible={!busy} variant="sheet" size={split ? 'wide' : 'md'} className={`new-quote ${split ? 'new-quote--split' : ''}`} title="Nuovo preventivo"
       description={fixedClient ? <>Per <strong className="new-quote__for">{fixedClient.name}</strong></> : undefined}
       footer={<>
         <Button variant="ghost" onClick={onClose} disabled={busy}>Annulla</Button>
@@ -182,9 +185,12 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
           </div>
         ) : (
           <ClientPicker inputRef={nameInput} clients={clients} query={name} error={clientError}
-            onQuery={typed} onPick={pick} onCreateNew={addNew} />
+            onQuery={typed} onPick={pick} onCreateNew={addNew}>
+            {unknownName && phoneField}
+          </ClientPicker>
         ))}
 
+        <div className="new-quote__job">
         <div className="new-quote__field">
           <span className="ui-field__label" id={`${formId}-type`}>Che lavoro è?</span>
           <div ref={typeGroup} className="new-quote__types" role="radiogroup" aria-labelledby={`${formId}-type`}>
@@ -224,6 +230,7 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
             onClick={() => setPickingTemplate(true)}>Da modello</Button>
         ))}
         {failure && <div ref={failureRef}><InlineStatus tone="danger">{failure}</InlineStatus></div>}
+        </div>
       </form>
     </Dialog>
   );
@@ -234,9 +241,9 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
  * nothing moves under the finger. While something is typed, Escape closes the list first (typing,
  * arrows or a tap open it again); on an empty field it closes the sheet like any dialog (#51).
  */
-function ClientPicker({ inputRef, clients, query, error, onQuery, onPick, onCreateNew }: {
+function ClientPicker({ inputRef, clients, query, error, onQuery, onPick, onCreateNew, children }: {
   inputRef: React.RefObject<HTMLInputElement>; clients: Client[]; query: string; error: string;
-  onQuery: (value: string) => void; onPick: (id: string) => void; onCreateNew: () => void;
+  onQuery: (value: string) => void; onPick: (id: string) => void; onCreateNew: () => void; children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(true);
   const [active, setActive] = useState(() => query.trim() ? 0 : -1);
@@ -268,10 +275,10 @@ function ClientPicker({ inputRef, clients, query, error, onQuery, onPick, onCrea
 
   // Keeps the focus (and the phone keyboard) on the field while an option is tapped or clicked.
   const keepFocus = (event: React.MouseEvent) => event.preventDefault();
-  const option = (index: number, extra: string, children: React.ReactNode) => (
-    <li id={optionId(index)} key={index < matches.length ? matches[index].info.id : 'new'} role="option" aria-selected={current === index}
+  const option = (index: number, extra: string, content: React.ReactNode, label?: string) => (
+    <li id={optionId(index)} key={index < matches.length ? matches[index].info.id : 'new'} role="option" aria-selected={current === index} aria-label={label}
       className={`new-quote__option ${extra} ${current === index ? 'is-active' : ''}`} onMouseDown={keepFocus} onClick={() => choose(index)}>
-      {children}
+      {content}
     </li>
   );
 
@@ -291,11 +298,15 @@ function ClientPicker({ inputRef, clients, query, error, onQuery, onPick, onCrea
         </span>))}
         {text && option(matches.length, 'new-quote__option--new', <>
           <Plus aria-hidden="true" size={18} />
-          <span className="new-quote__name">Crea «{text}» come nuovo cliente</span>
-        </>)}
+          <span className="new-quote__chosen-text">
+            <span className="new-quote__name">Crea «<span className="new-quote__typed">{text}</span>»</span>
+            <span className="new-quote__meta">Nuovo cliente</span>
+          </span>
+        </>, `Crea «${text}» come nuovo cliente`)}
       </ul>
       {open && more > 0 && <p className="new-quote__meta">Altri {more}: scrivi qualche lettera in più.</p>}
       <p className="sr-only" role="status">{text ? `${matches.length + more} ${matches.length + more === 1 ? 'cliente trovato' : 'clienti trovati'}` : ''}</p>
+      {children}
     </div>
   );
 }

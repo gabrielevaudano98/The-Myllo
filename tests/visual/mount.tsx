@@ -12,8 +12,9 @@
 //   ?crmoff      «Stati e richiami» hidden in Impostazioni
 //   ?notes=1     notes about the client (0017 known to be applied), saved on the device
 //   ?sites=1     two cantieri of the client (0016 known to be applied) · ?view=client the client sheet
+//   ?demo=interni|esterni|altri|vuoto  realistic invented quote · ?shell the app around it · ?theme=dark
 //   ?esterni=1   exterior quote with the measured surface and ?rows=N work rows
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'react-hot-toast';
 import '../../src/services/outbox/revisionOps';
@@ -33,8 +34,9 @@ import { CATALOG_KIND } from '../../src/services/outbox/catalogOps';
 import { setPreference } from '../../src/services/preferences';
 import { buildItem } from '../../src/domain/catalog';
 import { AGREEMENT_VERSION } from '../../src/domain/clientLinkRules';
+import AppLayout from '../../src/components/AppLayout';
 import { priced } from '../../src/domain/quote';
-import { QuoteType, type CalculatedRoom, type ClientInfo, type Quote, type WorkItem } from '../../types';
+import { QuoteType, SurfaceType, type CalculatedRoom, type ClientInfo, type Quote, type WorkItem } from '../../types';
 import '../../src/index.css';
 import '../../src/styles/workspace.css';
 
@@ -58,6 +60,37 @@ const room: CalculatedRoom = {
   extras: [{ id: 'e1', name: 'Protezione', kind: 'custom', price: 100, type: 'fixed', quantity: 1 }],
 };
 
+// Realistic invented quotes for looking at the screens: long and short names, notes, texts, an optional row.
+const surface = (length: number, width: number, height: number) => ({ dimensions: { length, width, height }, areaWalls: Math.round(2 * (length + width) * height * 100) / 100, areaCeiling: length * width });
+const demoRoom = (id: string, name: string, size: [number, number, number], extras: CalculatedRoom['extras'], extra: Partial<CalculatedRoom> = {}): CalculatedRoom => {
+  const { dimensions, areaWalls, areaCeiling } = surface(...size);
+  return { id, name, surfaceType: SurfaceType.ALL, priceMode: 'unified', paintType: '', paintCostPerSqm: 0, dimensions, areaWalls, areaCeiling,
+    totalArea: Math.round((areaWalls + areaCeiling) * 100) / 100, roomTotalCost: 0, extras, ...extra };
+};
+const paint = (id: string, price = 9): CalculatedRoom['extras'][number] => ({ id, name: 'Tinteggiatura', kind: 'custom', type: 'per_sqm', price } as CalculatedRoom['extras'][number]);
+const fixed = (id: string, name: string, price: number, quantity = 1): CalculatedRoom['extras'][number] => ({ id, name, kind: 'custom', type: 'fixed', price, quantity } as CalculatedRoom['extras'][number]);
+const demoTexts = [
+  { id: 't1', templateId: 'cond', title: 'Condizioni di pagamento', content: '<p>Acconto alla conferma, saldo a fine lavori con bonifico.</p>' },
+  { id: 't2', templateId: 'prep', title: 'Preparazione delle superfici', content: '<p>Protezione di pavimenti e arredi, stuccatura di fori e crepe, carteggiatura.</p>' },
+] as unknown as Quote['customModules'];
+const demos: Record<string, Partial<Quote>> = {
+  interni: { subject: 'Tinteggiatura appartamento', type: QuoteType.INTERNI, workItems: undefined, customModules: demoTexts, notes: 'Lavori in circa 6 giorni.',
+    rooms: [
+      demoRoom('d1', 'Soggiorno', [5.2, 4.1, 2.8], [paint('p1'), fixed('f1', 'Stuccatura crepe', 120)], { internalNotes: 'Parete divano in verde salvia' }),
+      demoRoom('d2', 'Camera matrimoniale', [4.2, 3.8, 2.8], [paint('p2')]),
+      demoRoom('d3', 'Bagno', [2.6, 1.9, 2.8], [paint('p3', 12), fixed('f3', 'Trattamento antimuffa', 90)]),
+      demoRoom('d4', 'Corridoio', [6, 1.2, 2.8], [paint('p4')]),
+    ], pricing: { vat: { mode: 'rate', ratePct: 10 }, validityDays: 30, payment: { depositPct: 30 } } },
+  esterni: { subject: 'Facciata e balconi del condominio', type: QuoteType.ESTERNI, externalArea: 320, workItems: [
+    { id: 'e1', name: 'Ponteggio', qty: 1, price: 2800, billing: 'fixed' }, { id: 'e2', name: 'Lavaggio facciata', qty: 320, price: 4, billing: 'per_sqm' },
+    { id: 'e3', name: 'Pittura ai silicati, due mani', qty: 320, price: 16, billing: 'per_sqm' }, { id: 'e4', name: 'Verniciatura ringhiere', qty: 6, price: 85, billing: 'fixed', optional: true }] },
+  altri: { subject: 'Porte e termosifoni', workItems: [
+    { id: 'a1', name: 'Smalto su porte interne', title: 'Zona notte', qty: 5, price: 95, billing: 'fixed' }, { id: 'a2', name: 'Verniciatura termosifoni', title: 'Tutta la casa', qty: 7, price: 45, billing: 'fixed' },
+    { id: 'a3', name: 'Ripristino intonaco', qty: 6, price: 0, billing: 'per_sqm' }] },
+  vuoto: { subject: 'Tinteggiatura interni', type: params.has('esterni') ? QuoteType.ESTERNI : params.has('interni') ? QuoteType.INTERNI : QuoteType.GENERICA, workItems: [], rooms: [], pricing: undefined },
+};
+if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
+
 const initial: Quote = priced({
   id: 'mount-quote', quoteNumber: '7', type: QuoteType.GENERICA, date: '18/12/2026', subject: 'Tinteggiatura appartamento',
   rooms: [], totalCost: 0, discount: 0, customModules: [], workItems: rows(), pdfLanguage: 'it',
@@ -65,6 +98,7 @@ const initial: Quote = priced({
   ...(params.has('forfettario') ? { pricing: { vat: { mode: 'forfettario' as const } } } : {}),
   ...(params.has('esterni') ? { type: QuoteType.ESTERNI, externalArea: Number(params.get('area') ?? 0) } : {}),
   ...(params.has('interni') ? { type: QuoteType.INTERNI, rooms: [room], workItems: undefined } : {}),
+  ...demos[params.get('demo') ?? ''],
 });
 
 async function seed() {
@@ -109,8 +143,9 @@ function Fixture() {
         onCreateQuote={() => {}} onOpenQuote={() => {}} onDeleteQuote={() => {}} onOpenSites={site => setOpened(site ? `site:${site.id}` : 'sites')} />
     </main>
   </div>;
+  const shell = (page: ReactNode) => params.has('shell') ? <AppLayout section="quotes" onNavigate={() => {}}>{page}</AppLayout> : page;
   return <div className="workspace studio">
-    <main className="workspace-main">
+    {shell(<main id="workspace-main" className="workspace-main">
       <output className="sr-only" data-testid="opened">{opened}</output>
       <output className="sr-only" data-testid="stored">{JSON.stringify({
         workSite: quote.workSite ?? null,
@@ -126,7 +161,7 @@ function Fixture() {
         editingRoomId={editing} isRoomFormActive={!!editing} onAddRoom={() => setEditing('new')} onEditRoom={item => setEditing(item.id)} onCancelRoom={() => setEditing(null)}
         onSaveRoom={(updated, options) => { setQuote(updated); if (options?.close !== false) setEditing(null); return true; }} rememberStep={false}
         onUpdateQuote={async updated => { setQuote(updated); return true; }} />
-    </main>
+    </main>)}
     {/* Same place as in index.tsx: at the top it would cover the quote header. */}
     <Toaster position="bottom-center" containerStyle={{ bottom: 'calc(16px + var(--app-toast-bottom, env(safe-area-inset-bottom, 0px)))' }} />
   </div>;

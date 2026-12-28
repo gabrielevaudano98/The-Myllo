@@ -57,11 +57,12 @@ const COMMON_PAINTS = paintProducts();
 const newId = () => Math.random().toString(36).slice(2, 11);
 
 /** One-line formula of a room row, from the same rows used for totals and PDF. */
-const rowLine = (row: RoomRow) => {
-  const surface = row.surface === 'walls' ? 'Pareti · ' : row.surface === 'ceiling' ? 'Soffitto · ' : '';
+const rowSurface = (row: RoomRow) => row.surface === 'walls' ? 'Pareti' : row.surface === 'ceiling' ? 'Soffitto' : '';
+const rowFormula = (row: RoomRow) => {
   const unit = row.unit === 'mq' ? 'm²' : row.unit === 'h' ? 'h' : row.unit === 'm' ? 'm' : row.unit === 'cad' ? 'cad.' : 'pz';
-  return `${surface}${formatQty(row.qty)} ${unit} × ${money(row.price)}`;
+  return `${formatQty(row.qty)} ${unit} × ${money(row.price)}`;
 };
+const rowLine = (row: RoomRow) => [rowSurface(row), rowFormula(row)].filter(Boolean).join(' ');
 
 /** Quantity proposed when an extra changes unit; null when nothing needs confirming. */
 const unitChangeQty = (extra: ExtraItem, to: Billing) => {
@@ -181,7 +182,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
   const pendingPainting = pending ? pending === selectedExtras[paintIndex] : false;
   const appliedLabel = (surface: Applied) => surface === 'custom'
     ? 'Superficie a mano'
-    : `${SURFACE_WORDS[surface]} · ${formatMeasure(surface === 'walls' ? areaWalls : surface === 'ceiling' ? areaCeiling : totalArea, 'm²')}`;
+    : `${SURFACE_WORDS[surface]} (${formatMeasure(surface === 'walls' ? areaWalls : surface === 'ceiling' ? areaCeiling : totalArea, 'm²')})`;
   const surfaceOptions = (extra: ExtraItem) => (['all', 'walls', 'ceiling', 'custom'] as Applied[])
     .filter(surface => surface === 'custom' || surface === (extra.appliedSurface ?? 'all')
       || (surface === 'all' && surfaceType === SurfaceType.ALL)
@@ -231,7 +232,9 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
                     ? <span className="room-work__meta is-error">{issue}</span>
                     : waiting
                       ? <span className="room-work__meta">{extra.appliedSurface === 'custom' ? 'Inserisci la superficie' : 'Si calcola con le misure'}</span>
-                      : extraRows.map((row, rowIndex) => <span key={rowIndex} className="room-work__meta">{rowLine(row)}</span>)}
+                      : extraRows.map((row, rowIndex) => <span key={rowIndex} className="room-work__meta spaced">
+                        {rowSurface(row) && <span>{rowSurface(row)}</span>}<span>{rowFormula(row)}</span>
+                      </span>)}
                 </span>
                 <span className={`room-work__amount ${waiting ? 'is-waiting' : ''}`}>{issue ? 'Da completare' : waiting ? '—' : money(amountCents / 100)}</span>
                 <ChevronDown size={18} aria-hidden className="room-work__chevron" />

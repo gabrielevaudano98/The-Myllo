@@ -60,6 +60,10 @@ const seed: Client[] = params.has('demo') ? demo() : params.get('view') === 'emp
 const many = Math.min(2000, Number(params.get('many')) || 0);
 for (let i = 0; i < many; i++) seed.push(mk(`m${i}`, i === many - 1 ? 'Ultimo Nascosto' : `Prova Sintetica ${i}`, new Date(Date.UTC(2024, 0, 1) - i * 86400000).toISOString()));
 
+// ?stock=N appends N synthetic quotes to one client, older than the others.
+const stock = Math.min(2000, Number(params.get('stock')) || 0);
+if (stock) seed[1]?.quotes.push(...Array.from({ length: stock }, (_, i) => quote(`s${i}`, `Lavoro sintetico ${i}`, QuoteType.INTERNI, 100, 200 + i)));
+
 const isoAgo = (n: number) => new Date(today.getTime() - n * 86_400_000).toISOString();
 const crm = (): CommercialData | null => params.has('crm') || params.has('demo') ? {
   records: new Map<string, CommercialRecord>(([

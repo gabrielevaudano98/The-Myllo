@@ -68,7 +68,7 @@ export const InternalSection: React.FC<InternalSectionProps> = (props) => {
   const summary = [
     ...filled,
     referencePhotos.length === 1 ? '1 foto' : referencePhotos.length > 1 ? `${referencePhotos.length} foto` : '',
-  ].filter(Boolean).join(' · ') || 'Facoltative: nota per il PDF, appunti, foto';
+  ].filter(Boolean);
 
   return (
     <section className="room-section room-notes" aria-labelledby="room-notes-title">
@@ -76,7 +76,9 @@ export const InternalSection: React.FC<InternalSectionProps> = (props) => {
         <button id="room-notes-title" type="button" className="room-disclosure" aria-expanded={open} aria-controls="room-notes-body" onClick={() => setOpen(v => !v)}>
           <span className="room-disclosure__text">
             <span>Note e foto</span>
-            <span className="room-disclosure__summary">{summary}</span>
+            <span className="room-disclosure__summary spaced">
+              {summary.length ? summary.map(item => <span key={item}>{item}</span>) : 'Facoltative: nota per il PDF, appunti, foto'}
+            </span>
           </span>
           <ChevronDown size={20} aria-hidden className="room-disclosure__chevron" />
         </button>

@@ -187,6 +187,40 @@
   .client-row .arch-row__aside { grid-column: 1; }
 }
 
+/* ---------- Quote rows: the client rows, with number and date in a column of their own ---------- */
+.quote-row__when, .quote-row__date { font-variant-numeric: tabular-nums; }
+.quote-row .arch-row__detail, .quote-row__date { display: none; }
+.quote-row .arch-row__slot:empty::before { display: none; }
+.quote-row__outcome { padding: 0; border: 0; background: transparent; cursor: pointer; }
+.quote-row .arch-row__meta .spaced { flex-wrap: nowrap; }
+.quote-row .client-state { flex: 0 1 auto; }
+.quote-row__client { flex: 1 1 0; }
+.client-row.quote-row .arch-row__meta .spaced > :first-child { min-inline-size: 0; }
+@container clients-list (min-width: 56rem) {
+  /* Client names line up under each other, like the towns of the clients. */
+  .client-row.quote-row .arch-row__meta .spaced > :first-child:not(:only-child) { min-inline-size: 9rem; }
+}
+@container clients-list (min-width: 38rem) {
+  .quote-row .arch-row__text { grid-template-columns: minmax(0, 1fr) 7rem; column-gap: var(--space-4); align-items: center; }
+  .quote-row .arch-row__title, .quote-row .arch-row__text > .arch-row__meta:not(.arch-row__detail) { grid-column: 1; }
+  .quote-row .arch-row__detail { display: block; grid-column: 2; grid-row: 1 / span 2; }
+  .quote-row__when { display: grid; gap: 2px; white-space: nowrap; }
+  .quote-row__number { color: var(--color-ink); }
+}
+/* On a phone: title, state and client, amount and date; «…» and the outcome one above the other, so the words keep the width. */
+@media (max-width: 599px) {
+  .client-row.quote-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px; grid-template-rows: 1fr 1fr; }
+  .client-row.quote-row .arch-row__main { grid-row: 1 / -1; grid-column: 1; align-content: center; padding-inline: var(--space-3) 0; column-gap: var(--space-3); }
+  .quote-row .arch-row__menu { display: block; grid-column: 2; grid-row: 1; justify-self: center; align-self: end; }
+  .client-row.quote-row .arch-row__slot { grid-column: 2; grid-row: 2; inline-size: auto; align-self: start; }
+  .quote-row .arch-row__menu::before, .quote-row .arch-row__slot::before { display: none; }
+  .quote-row__type { display: none; }
+  .quote-row__date { display: inline; margin-inline-start: var(--space-2); }
+  .quote-row .arch-row__meta:not(.arch-row__detail) .spaced > * { flex: 0 1 auto; min-inline-size: 0; }
+  .quote-row .arch-row__meta:not(.arch-row__detail) .spaced > .client-state { flex: 0 0 auto; }
+  .quote-row .arch-row__meta:not(.arch-row__detail) .spaced > .quote-row__client { flex: 1 1 0; }
+}
+
 /* ---------- Sheet: who and how to reach them ---------- */
 .client-sheet__back { margin-block-end: var(--space-2); }
 .client-hero {

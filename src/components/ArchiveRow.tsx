@@ -1,12 +1,13 @@
 import { isQuoteShell } from '../domain/quoteIndex';
 import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
+import { CheckCheck, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { Menu, type MenuItem } from '../../components/ui';
 import { money, quoteLabel } from '../domain/quote';
 import { displayDate, TYPE_LABELS } from '../domain/quoteArchive';
 import type { Quote } from '../../types';
 import { QuoteStatusChip } from './QuoteStatusChip';
-import { statusView, type QuoteStatusView } from '../domain/quoteLifecycle';
+import { canTransition, statusView, type QuoteStatusView } from '../domain/quoteLifecycle';
+import { clientSituation, situationText, type PipelineData } from '../domain/clientPipeline';
 import '../styles/registry.css';
 
 /**
@@ -134,83 +135,80 @@ export const quoteTitle = (q: Quote) => q.subject?.trim() || 'Preventivo ' + quo
 
 export interface QuoteEntry { quote: Quote; clientId: string; clientName: string }
 
+/** Where one quote stands, in the words of the client list. */
+function quoteState(quote: Quote, data: PipelineData | null | undefined) {
+  const record = data?.records.get(quote.id);
+  if (!data) return null;
+  // «Togli dalla lista» is said beside the state: it does not hide it.
+  const records = record?.archivedAt ? new Map(data.records).set(quote.id, { ...record, archivedAt: null }) : data.records;
+  const situation = clientSituation({ quotes: [quote] }, { ...data, records });
+  if (!situation) return null;
+  // The dates have their own place in the row: a closed or unsent quote is said in one word.
+  const { state } = situation;
+  const byClient = situation.record?.statusBy === 'client' ? ' dal cliente' : '';
+  const text = state === 'draft' ? 'Bozza' : state === 'accepted' ? 'Accettato' + byClient : state === 'rejected' ? 'Rifiutato' + byClient : situationText(situation);
+  return { state, text, archived: !!record?.archivedAt };
+}
+
 /**
- * Quote list: rows on phones and tablets, a real table from 980px (scannable columns).
- * `showClient` adds the client column/meta (archive); the client sheet omits it.
+ * Quote list. In the archive the rows speak the language of the client list, at every width;
+ * `compact` is the panel of the client sheet, with the state under the amount.
  */
 export const QuoteCollection: React.FC<{
   entries: QuoteEntry[];
   showClient?: boolean;
   label: string;
-  sortColumn?: 'date' | 'client' | 'amount';
-  sortDirection?: 'ascending' | 'descending';
   onOpen: (entry: QuoteEntry) => void;
   onOpenClient?: (entry: QuoteEntry) => void;
   onDelete?: (entry: QuoteEntry) => void;
   /** «Duplica preventivo» (#54): a new draft for the same client, prices and rooms included. */
   onDuplicate?: (entry: QuoteEntry) => void;
-  /** Slot quote-status (read only). Drafts show no chip: the list stays as in 0.0.3 until something is sent. */
+  /** Slot quote-status (read only). */
   statuses?: Map<string, QuoteStatusView> | null;
   /** The client sheet names drafts too (no record = draft). */
   showDraft?: boolean;
   /** «Segna l’esito», «Ricordami di richiamare»: first in the menu. */
   extraItems?: (entry: QuoteEntry) => MenuItem[];
-  /** Rows at every width, with the state under the amount: for a panel beside another one (client sheet). */
+  /** Rows of a panel beside another one (client sheet). */
   compact?: boolean;
-}> = ({ entries, showClient, label, sortColumn, sortDirection = 'descending', onOpen, onOpenClient, onDelete, onDuplicate, statuses, showDraft, extraItems, compact }) => {
+  /** Commercial data: the archive rows say the state in words. */
+  data?: PipelineData | null;
+  /** «Segna l’esito» beside a row whose quote waits for an answer. */
+  onOutcome?: (entry: QuoteEntry) => void;
+}> = ({ entries, showClient, label, onOpen, onOpenClient, onDelete, onDuplicate, statuses, showDraft, extraItems, compact, data, onOutcome }) => {
   const chip = (q: Quote) => {
     const view = statuses?.get(q.id) ?? (showDraft && statuses ? statusView(null) : undefined);
     return view && (showDraft || view.status !== 'draft' || view.archived) ? <> <QuoteStatusChip view={view} size="sm" short={compact} /></> : null;
   };
-  const wide = useMediaQuery('(min-width: 980px)');
   const items = (entry: QuoteEntry): MenuItem[] => [
     ...(extraItems?.(entry) ?? []),
     ...(onDuplicate && !isQuoteShell(entry.quote) ? [{ id: 'duplicate', label: 'Duplica preventivo', onSelect: () => onDuplicate(entry) }] : []),
     ...(showClient && onOpenClient ? [{ id: 'client', label: 'Apri cliente', onSelect: () => onOpenClient(entry) }] : []),
     ...(onDelete ? [{ id: 'delete', label: 'Elimina preventivo', tone: 'danger' as const, separated: true, onSelect: () => onDelete(entry) }] : []),
   ];
-  const sortOf = (column: 'date' | 'client' | 'amount') => sortColumn === column ? sortDirection : undefined;
-  if (wide && !compact) return (
-    <table className="arch-table">
-      <caption className="sr-only">{label}</caption>
-      <thead><tr>
-        <th scope="col">Oggetto</th>
-        {showClient && <th scope="col" aria-sort={sortOf('client')}>Cliente</th>}
-        <th scope="col">Numero</th>
-        <th scope="col" aria-sort={sortOf('date')}>Data</th>
-        <th scope="col">Tipo</th>
-        <th scope="col" className="arch-table__num" aria-sort={sortOf('amount')}>Importo</th>
-        <th scope="col"><span className="sr-only">Azioni</span></th>
-      </tr></thead>
-      <tbody>{entries.map(entry => {
-        const q = entry.quote;
-        return <tr key={q.id} data-quote-id={q.id}>
-          <td className="arch-table__title"><button type="button" onClick={() => onOpen(entry)}>{quoteTitle(q)}</button>{chip(q)}</td>
-          {showClient && <td className="arch-table__wrap"><span className="arch-clamp" title={entry.clientName}>{entry.clientName}</span></td>}
-          <td className="arch-table__nowrap">{quoteLabel(q)}</td>
-          <td className="arch-table__nowrap">{displayDate(q)}</td>
-          <td className="arch-table__type">{TYPE_LABELS[q.type] ?? ''}</td>
-          <td className="arch-table__num">{money(q.totalCost)}</td>
-          <td className="arch-table__menu"><Menu label={'Altre azioni per ' + quoteTitle(q)} items={items(entry)} /></td>
-        </tr>;
-      })}</tbody>
-    </table>
-  );
   return (
     <ArchiveList label={label}>
       {entries.map(entry => {
         const q = entry.quote;
-        const when = [q.subject?.trim() ? quoteLabel(q) : '', displayDate(q)].filter(Boolean).join(' · ');
-        // The client gets its own single line (ellipsis for very long names) so number and date stay readable.
-        const status = chip(q);
-        if (compact) return <ArchiveRow key={q.id} data={{ 'data-quote-id': q.id }} title={quoteTitle(q)}
-          meta={<span className="spaced">{q.subject?.trim() && <span>{quoteLabel(q)}</span>}<span>{displayDate(q)}</span>{TYPE_LABELS[q.type] && <span className="client-sheet__type">{TYPE_LABELS[q.type]}</span>}</span>} aside={money(q.totalCost)} asideMeta={status ?? undefined}
-          onOpen={() => onOpen(entry)} menuLabel={'Altre azioni per ' + quoteTitle(q)} menuItems={items(entry)} />;
-        return <ArchiveRow key={q.id} data={{ 'data-quote-id': q.id }} title={quoteTitle(q)}
-          meta={showClient ? <span className="arch-row__client" title={entry.clientName}>{entry.clientName}</span> : status ? <>{when}{status}</> : when}
-          detail={showClient ? (status ? <>{when}{status}</> : when) : undefined}
-          aside={money(q.totalCost)} asideMeta={TYPE_LABELS[q.type]} onOpen={() => onOpen(entry)}
-          menuLabel={'Altre azioni per ' + quoteTitle(q)} menuItems={items(entry)} />;
+        const title = quoteTitle(q);
+        if (compact) return <ArchiveRow key={q.id} data={{ 'data-quote-id': q.id }} title={title}
+          meta={<span className="spaced">{q.subject?.trim() && <span>{quoteLabel(q)}</span>}<span>{displayDate(q)}</span>{TYPE_LABELS[q.type] && <span className="client-sheet__type">{TYPE_LABELS[q.type]}</span>}</span>} aside={money(q.totalCost)} asideMeta={chip(q) ?? undefined}
+          onOpen={() => onOpen(entry)} menuLabel={'Altre azioni per ' + title} menuItems={items(entry)} />;
+        const status = quoteState(q, data);
+        const view = statuses?.get(q.id);
+        const meta = <span className="spaced">
+          {status && <span className="client-state" data-state={status.state}>{status.text}</span>}
+          {status?.archived && <span>fuori lista</span>}
+          {showClient && <span className="quote-row__client" title={entry.clientName}>{entry.clientName}</span>}
+        </span>;
+        return <ArchiveRow key={q.id} columns className="client-row quote-row" data={{ 'data-quote-id': q.id }} leading={entry.clientName} title={title} meta={meta}
+          detail={<span className="quote-row__when"><span className="quote-row__number">{quoteLabel(q)}</span><span>{displayDate(q)}</span></span>}
+          aside={money(q.totalCost)}
+          asideMeta={<><span className="quote-row__type">{TYPE_LABELS[q.type]}</span><span className="quote-row__date">{displayDate(q)}</span></>}
+          onOpen={() => onOpen(entry)} menuLabel={'Altre azioni per ' + title} menuItems={items(entry)}
+          action={onOutcome && view && canTransition(view.status, 'accepted')
+            ? <button type="button" className="arch-row__call quote-row__outcome" aria-label={'Segna l’esito di ' + title} title="Segna l’esito" onClick={() => onOutcome(entry)}><CheckCheck aria-hidden="true" size={20} /></button>
+            : undefined} />;
       })}
     </ArchiveList>
   );

@@ -72,8 +72,25 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
     );
   };
 
+  // «Avanti» on the phone keyboard walks the measures in order; the last one closes the keyboard.
+  const order: MeasureField[] = calcMode === 'auto'
+    ? (hasWalls ? ['length', 'width', 'height'] : ['length', 'width'])
+    : [...(hasWalls ? ['manualWalls' as const] : []), ...(hasCeiling ? ['manualCeiling' as const] : [])];
+  const keys = (field: MeasureField) => {
+    const next = order[order.indexOf(field) + 1];
+    return {
+      enterKeyHint: next ? 'next' as const : 'done' as const,
+      onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        if (next) document.getElementById(measureFieldId(next))?.focus();
+        else event.currentTarget.blur();
+      },
+    };
+  };
+
   const measure = (field: 'length' | 'width' | 'height', label: string, hint?: string) => (
-    <NumberField id={measureFieldId(field)} label={label} unit="m" unitName="in metri" hint={hint}
+    <NumberField id={measureFieldId(field)} {...keys(field)} label={label} unit="m" unitName="in metri" hint={hint}
       value={dims[field]} emptyValue={NaN} showZero error={errors[field]} onBlur={() => onTouch(field)}
       onChange={value => setDims({ ...dims, [field]: value })} />
   );
@@ -90,10 +107,10 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
         </div>
       ) : (
         <div className="room-measures room-measures--two">
-          {hasWalls && <NumberField id={measureFieldId('manualWalls')} label="Superficie pareti" unit="m²" unitName="in metri quadrati"
+          {hasWalls && <NumberField id={measureFieldId('manualWalls')} {...keys('manualWalls')} label="Superficie pareti" unit="m²" unitName="in metri quadrati"
             hint="Al netto di porte e finestre" value={manualWalls} emptyValue={NaN} showZero error={errors.manualWalls}
             onBlur={() => onTouch('manualWalls')} onChange={setManualWalls} />}
-          {hasCeiling && <NumberField id={measureFieldId('manualCeiling')} label="Superficie soffitto" unit="m²" unitName="in metri quadrati"
+          {hasCeiling && <NumberField id={measureFieldId('manualCeiling')} {...keys('manualCeiling')} label="Superficie soffitto" unit="m²" unitName="in metri quadrati"
             value={manualCeiling} emptyValue={NaN} showZero error={errors.manualCeiling}
             onBlur={() => onTouch('manualCeiling')} onChange={setManualCeiling} />}
         </div>
