@@ -39,7 +39,9 @@
 .arch-row__call:hover { background: var(--color-selected); }
 .outcome { display: grid; gap: var(--space-5); }
 .outcome__answers { display: grid; gap: var(--space-2); }
-@media (min-width: 600px) { .outcome__answers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); } }
+/* Wide enough for the longest answer on one line, in two columns. */
+@media (min-width: 600px) { .outcome-dialog.outcome-dialog { inline-size: min(44rem, calc(100vw - 32px)); } }
+@media (min-width: 720px) { .outcome__answers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); } }
 .outcome__answer {
   --tone: var(--color-primary); --tone-surface: var(--color-selected);
   position: relative; display: flex; align-items: center; gap: var(--space-3); min-width: 0; min-height: 72px; padding: var(--space-3) var(--space-4);
@@ -54,6 +56,9 @@
 .outcome__answer:has(input:checked) { border-color: var(--tone); background: var(--tone-surface); outline: 1px solid var(--tone); }
 .outcome__answer:has(input:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .outcome__text { display: grid; min-width: 0; }
+@media (max-width: 359px) { .outcome__answer { gap: var(--space-2); padding-inline: var(--space-3); } .outcome__name { font-size: var(--text-small); } }
+.outcome__note { display: grid; gap: var(--space-2); min-width: 0; }
+.outcome__name, .outcome__line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .outcome__name { font-weight: var(--weight-semibold); color: var(--color-ink); }
 .outcome__line { font-size: var(--text-small); color: var(--color-ink-muted); }
 .outcome__when { display: grid; gap: var(--space-3); }

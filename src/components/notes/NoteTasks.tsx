@@ -35,7 +35,7 @@ export const NoteTasks: React.FC<{ page: NotesPage; source: ClientNotesSource; t
       {todo.length > 0 && <span className="note-tasks__count">{todo.length === 1 ? '1 da fare' : `${todo.length} da fare`}</span>}
     </div>
     {todo.length > 0 ? <ul className="note-tasks__list">{todo.map(row)}</ul>
-      : <p className="client-sheet__none">{done.length ? 'Tutto fatto.' : 'Qui trovi le cose da fare per questo cliente, anche quelle scritte nelle note.'}</p>}
+      : <p className="client-sheet__none">{done.length ? 'Tutto fatto.' : 'Qui trovi le cose da fare per questo cliente, anche quelle scritte nelle note interne.'}</p>}
     {canWrite && <form className="note-tasks__add" onSubmit={event => {
       event.preventDefault();
       if (!text.trim()) return;

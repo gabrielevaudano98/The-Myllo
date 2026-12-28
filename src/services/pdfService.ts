@@ -62,7 +62,9 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   /** false: the professional's texts are printed as written (the customer page has no translation service). */
   translate?: boolean;
   /** Called with the empty document before anything is drawn (the settings preview records the drawing). */
-  onDocument?: (doc: jsPDF) => void } & PdfGenerationOptions): Promise<jsPDF> => {
+  onDocument?: (doc: jsPDF) => void;
+  /** Where each part starts and ends, in millimetres: the document step makes them clickable. */
+  onBlock?: (id: string, edge: 'start' | 'end', page: number, y: number) => void } & PdfGenerationOptions): Promise<jsPDF> => {
   const signal = options?.signal;
   const throwIfAborted = () => { if (signal?.aborted) throw new TranslationAbortError(); };
   throwIfAborted();
@@ -212,6 +214,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   } catch { /* metadata is optional */ }
 
   let currentY = 18;
+  const mark = (id: string, edge: 'start' | 'end') => options?.onBlock?.(id, edge, doc.getCurrentPageInfo().pageNumber, currentY);
   const newPage = () => { doc.addPage(); currentY = continuationTop; };
   const reserve = (height: number) => {
     if (currentY + height > pageBottom) newPage();
@@ -484,15 +487,21 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     heading(title);
     for (const mod of mods) {
       reserve(13);
+      mark(`text:${mod.id}`, 'start');
       if (mod.title) { flow(await safeTranslate(mod.title), sizes.body + .5, 'bold', COLORS.ink); currentY += .6; }
       const contentHtml = await mapWords(mod.content, safeTranslate);
       currentY = renderHtmlBlock(doc, contentHtml, margin, currentY, contentWidth, FONT, sizes, COLORS.ink, bottomMargin);
+      mark(`text:${mod.id}`, 'end');
       currentY += 5;
     }
   };
+  mark('job', 'end');
   await clauses('start', label('DESCRIPTION_WORKS'));
+  mark('place:start', 'end');
 
   // ---- Price table: one section per room (interiors) or one list (other quotes) ----
+  reserve(38);
+  mark('works', 'start');
   heading(label('ECONOMIC_DETAIL'), 24);
   const right = { halign: 'right' as const };
   const tableHead = [[
@@ -604,6 +613,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   drawTable(tableBody);
 
   currentY = (doc as any).lastAutoTable.finalY + 6;
+  mark('works', 'end');
 
   // ---- Totals: right column, aligned with the amount column ----
   const totalsWidth = 84;
@@ -636,6 +646,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     newPage();
     heading(label('SUMMARY'), totalsHeight);
   }
+  mark('totals', 'start');
   for (const [name, value] of totalRows) {
     type(sizes.body, 'normal', COLORS.muted).text(fitted(name, sizes.body, 'normal', totalsWidth * .5), totalsX, currentY);
     const shown = fitted(value, sizes.body, 'bold', totalsWidth * .48);
@@ -673,6 +684,7 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     currentY -= 6;
   }
   currentY += 7;
+  mark('totals', 'end');
 
   const instalments = explicit ? quote.pricing?.payment?.instalments?.trim() : '';
   if (instalments) {
@@ -708,14 +720,18 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
   }
 
   await clauses('end', label('MORE_INFO'));
+  mark('place:end', 'end');
 
   const formattedNotes = quote.notesHtml && richNote(quote.notes, quote.notesHtml) === quote.notesHtml ? quote.notesHtml : '';
   if (quote.notes || formattedNotes) {
+    reserve(24);
+    mark('notes', 'start');
     heading(label('NOTES'));
     if (formattedNotes) {
       currentY = renderHtmlBlock(doc, await mapWords(formattedNotes, safeTranslate), margin, currentY, contentWidth, FONT, sizes, COLORS.ink, bottomMargin);
       currentY += 5;
     } else await plainBlock(quote.notes!);
+    mark('notes', 'end');
   }
 
   if (settings.disclaimer || settings.footnote) {

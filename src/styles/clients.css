@@ -202,9 +202,13 @@
 /* A draft is not a finished sheet yet: dashed all round, on the paper of the page. */
 .quote-row[data-state="draft"] { background: var(--color-canvas); }
 .quote-row[data-state="draft"]:hover { background: var(--color-sunken); }
-.quote-row[data-state="draft"]::after { content: ""; position: absolute; inset: 4px; border: 1.5px dashed var(--color-line-strong); border-radius: var(--radius-md); pointer-events: none; }
+/* The dashes take the place of the solid line around the list and between the rows: one border only. */
+.clients .arch-list > .quote-row[data-state="draft"] { outline: 1px solid var(--color-canvas); border-block-start-color: transparent; }
+.clients .arch-list > .quote-row[data-state="draft"] + .arch-row { border-block-start-color: transparent; }
+.quote-row[data-state="draft"]::after { content: ""; position: absolute; z-index: 1; inset: -1px; border: 1.5px dashed var(--color-line-strong); border-radius: inherit; pointer-events: none; }
+.quote-row[data-state="draft"] + .quote-row[data-state="draft"]::after { border-block-start: 0; }
 .quote-row[data-state="draft"] .arch-row__mark { background: transparent; border: 1.5px dashed var(--color-line-strong); color: var(--color-ink-muted); }
-.quote-row .client-state[data-state="draft"] { color: var(--color-accent); }
+.quote-row .client-state[data-state="draft"] { color: var(--color-ink-muted); }
 .quote-row[data-state="accepted"] { --edge: var(--color-success); }
 .quote-row[data-state="rejected"] { --edge: var(--color-danger); }
 .quote-row:is([data-state="waiting"], [data-state="call"], [data-state="accepted"], [data-state="rejected"])::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 5px; background: var(--edge); pointer-events: none; }

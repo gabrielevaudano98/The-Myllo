@@ -156,14 +156,14 @@ function Fixture() {
         onUpdateClient={info => setClients(list => list.map(item => item.info.id === info.id ? { ...item, info } : item))}
         onDeleteQuote={(client, id) => setCreated(`delete:${client}:${id}`)}
         onDuplicateQuote={(client, source) => setCreated(`duplicate:${client}:${source.id}`)}
-        onEditClient={id => setCreated(`edit:${id}`)} onRenameQuote={rename}
+        onEditClient={id => setCreated(`edit:${id}`)} onNewClientForQuote={() => setCreated('new-client-for-quote')} onRenameQuote={rename}
         onCreateQuote={(target, type, subject) => {
           if (target.kind === 'new') setClients(list => [{ info: inlineClientInfo(target.id, target.name, target.phone), quotes: [] } as unknown as Client, ...list]);
           setCreated(`${target.kind === 'new' ? 'new:' + target.name + (target.phone ? ' tel ' + target.phone : '') : target.clientId}:${type}:${subject ?? ''}`);
         }} />}
     {!params.has('shot') && <p><button type="button" className="myllo-button myllo-button--ghost" onClick={() => { setSheet(null); setDocuments(!documents); }}>Clienti / Preventivi</button></p>}
     <p data-testid="deleted" className="sr-only">{deleted.join(',')}</p>
-    <p data-testid="created" className="sr-only">{created}</p>
+    <p data-testid="created" className="sr-only">{created}</p><output data-testid="stored-notes" hidden>{JSON.stringify(notes)}</output>
   </main></div>;
 }
 createRoot(document.getElementById('root')!).render(<CrmContext.Provider value={!params.has('crmoff')}><NotesContext.Provider value={!params.has('notesoff')}><Fixture /></NotesContext.Provider></CrmContext.Provider>);

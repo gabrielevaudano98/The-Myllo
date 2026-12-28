@@ -54,8 +54,8 @@ export function termsSummary(terms: CompanySettings['pricingDefaults']): string 
 }
 
 function pdfSummary(settings: CompanySettings): string {
-  const set = [has(settings.disclaimer) && 'condizioni', has(settings.footnote) && 'nota finale', has(settings.website) && 'QR del sito'].filter((item): item is string => Boolean(item));
-  if (!set.length) return 'Condizioni, nota finale e QR del sito';
+  const set = [has(settings.disclaimer) && 'condizioni', has(settings.footnote) && 'testo finale', has(settings.website) && 'QR del sito'].filter((item): item is string => Boolean(item));
+  if (!set.length) return 'Condizioni, testo finale e QR del sito';
   const text = list(set);
   return `Nel PDF: ${text}`;
 }
@@ -112,7 +112,7 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
         summary: pdfSummary(settings), words: 'documento stampa fondo',
         parts: [
           { label: 'Termini e condizioni', words: 'clausole disclaimer', target: 'settings-disclaimer' },
-          { label: 'Nota finale', words: 'footer piè di pagina ringraziamento', target: 'settings-footnote' },
+          { label: 'Testo finale', words: 'nota footer piè di pagina ringraziamento', target: 'settings-footnote' },
           { label: 'Sito web per il QR code', words: 'link internet codice', target: 'settings-website' },
         ],
       }),

@@ -140,7 +140,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
   const sections: SheetSection[] = [
     ...(notesShown ? [{ id: 'note-tasks-title', label: 'Attività', count: noteTasks([...lines, ...elsewhere]).todo.length }] : []),
     { id: 'client-quotes-title', label: 'Preventivi', count: quotes.length + unreadable.length },
-    ...(notesShown ? [{ id: 'client-notes-title', label: 'Note' }] : []),
+    ...(notesShown ? [{ id: 'client-notes-title', label: 'Note interne' }] : []),
     ...(story.length ? [{ id: 'client-story-title', label: 'Storia' }] : []),
     { id: 'client-info-title', label: 'Contatti' },
   ];

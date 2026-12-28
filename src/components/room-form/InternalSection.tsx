@@ -36,7 +36,7 @@ const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8MB
 /** Notes and photos of the room: optional, behind one disclosure whose summary says what is inside. */
 export const InternalSection: React.FC<InternalSectionProps> = (props) => {
   const { internalNotes, internalNotesHtml, setInternalNotes, clientNotes = '', clientNotesHtml, setClientNotes, clientNotesReviewed, legacyClientNote, setClientNotesReviewed, referencePhotos, setReferencePhotos } = props;
-  const filled = [clientNotes.trim() && 'nota per il cliente', internalNotes.trim() && 'nota interna'].filter(Boolean) as string[];
+  const filled = [clientNotes.trim() && 'note per il cliente', internalNotes.trim() && 'note interne'].filter(Boolean) as string[];
   const [open, setOpen] = useState(filled.length > 0 || referencePhotos.length > 0);
   // The two editors are loaded the first time the section is opened, and stay.
   const [written, setWritten] = useState(open);
@@ -86,14 +86,14 @@ export const InternalSection: React.FC<InternalSectionProps> = (props) => {
           <span className="room-disclosure__text">
             <span>Note e foto</span>
             <span className="room-disclosure__summary spaced">
-              {summary.length ? summary.map(item => <span key={item}>{item}</span>) : 'Facoltative: nota per il PDF, appunti, foto'}
+              {summary.length ? summary.map(item => <span key={item}>{item}</span>) : 'Facoltative: per il cliente, interne, foto'}
             </span>
           </span>
           <ChevronDown size={20} aria-hidden className="room-disclosure__chevron" />
         </button>
       </h2>
       <div id="room-notes-body" className="room-notes__body" hidden={!open}>
-        {written && <NoteField id="room-client-notes" label="Nota per il cliente" hint="Il cliente la legge nel PDF, sotto questa stanza." minHeight="96px"
+        {written && <NoteField id="room-client-notes" label="Note per il cliente" hint="Il cliente le legge nel PDF, sotto questa stanza." minHeight="96px"
           text={clientNotes} html={clientNotesHtml} onChange={setClientNotes} />}
         {legacyClientNote && clientNotes.trim() && (
           <label className="room-check">
@@ -101,7 +101,7 @@ export const InternalSection: React.FC<InternalSectionProps> = (props) => {
             <span>Questa nota è precedente alla distinzione e finora non è mai stata nel PDF. Ho verificato il testo: pubblicalo nel PDF. Senza conferma resta interna.</span>
           </label>
         )}
-        {written && <NoteField id="room-internal-notes" label="Nota interna" hint="Un promemoria per te e la tua squadra, ad esempio «chiavi dal portiere». Il cliente non la vede mai." minHeight="96px"
+        {written && <NoteField id="room-internal-notes" label="Note interne" hint="Un promemoria per te e la tua squadra, ad esempio «chiavi dal portiere». Il cliente non le vede mai." minHeight="96px"
           text={internalNotes} html={internalNotesHtml} onChange={setInternalNotes} />}
 
         <div className="room-photos" role="group" aria-labelledby="room-photos-title">

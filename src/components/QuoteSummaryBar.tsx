@@ -36,7 +36,7 @@ interface PanelProps {
 /**
  * Live summary (#44): a sticky column on desktop. On phones only the step bar (children) stays,
  * fixed at the bottom with the total. Read only: amounts come computed from domain/quote and are
- * changed in «Prezzi e testi».
+ * changed in «Prezzi».
  */
 export function QuoteSummaryPanel({ subtotal, discount, total, optional, pricing, children }: PanelProps) {
   return (

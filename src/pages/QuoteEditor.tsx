@@ -23,7 +23,7 @@ import { jobPlace, QuoteJobDetails, type ClientContacts } from '../components/Qu
 import { QuoteSendStep, type ReviewPart } from '../components/QuoteSendStep';
 import { Button, InlineStatus, TextField, type MenuItem } from '../../components/ui';
 import { workPriceId } from '../components/QuoteWorkItems';
-import { blockingIssue, hasWork, nextStep, parseStoredStep, resumeStep, previousStep, priceWarnings, reviewLines, sendIssues, stepCopy, stepProgress, stepStorageKey, SUBJECT_REQUIRED, type QuoteStep, type SendIssue } from '../domain/quoteSteps';
+import { blockingIssue, DOCUMENT_STEP, hasWork, nextStep, parseStoredStep, resumeStep, SEND_STEP, previousStep, priceWarnings, reviewLines, sendIssues, stepCopy, stepProgress, stepStorageKey, SUBJECT_REQUIRED, type QuoteStep, type SendIssue } from '../domain/quoteSteps';
 import { RoomForm, type RoomSaveOptions } from '../components/RoomForm';
 import { AlertTriangle, ArrowRight, BookmarkPlus, CheckCircle2, ClipboardPen, Download, Eye, History, Images, Info, Loader2, Redo2, SlidersHorizontal, Undo2, UserRound, WifiOff, XCircle } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
@@ -398,8 +398,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     if (text !== null) { discountTextRef.current = text; setDiscountText(text); }
     if (kept.module) {
       // A new module puts the focus in its own title.
-      if (!kept.module.isNew) { pendingFocus.current = 'quote-step-title'; if (step === 2) focusPending(); }
-      setStep(2);
+      if (!kept.module.isNew) { pendingFocus.current = 'quote-step-title'; if (step === DOCUMENT_STEP) focusPending(); }
+      setStep(DOCUMENT_STEP);
       setModuleStatus({ editing: true, dirty: true, canSave: Boolean(kept.module.title.trim()) });
     }
     setRecovered(previous => ({ serial: (previous?.serial ?? 0) + 1, module: kept.module }));
@@ -696,7 +696,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   };
   const show = (target: QuoteStep, focus: string) => {
     pendingFocus.current = focus;
-    if (target === 3) setReturnToSend(false);
+    if (target === SEND_STEP) setReturnToSend(false);
     if (target !== 1) setOpenItem(null);
     if (target === step) focusPending();
     else setStep(target);
@@ -743,7 +743,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const editPart = (part: ReviewPart) => {
     setReturnToSend(true);
     if (part === 'job') openJob();
-    else leaveModuleEditor(() => show(part === 'work' ? 1 : 2, part === 'work' ? 'quote-step-title' : 'quote-texts'));
+    else leaveModuleEditor(() => show(part === 'work' ? 1 : DOCUMENT_STEP, part === 'work' ? 'quote-step-title' : 'quote-texts'));
   };
 
   /** Everything that must be right before a PDF exists; says what is wrong and leads to it. */
@@ -950,7 +950,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   // #52: printed, handed over or sent from another app. Same revision and state as a send from here.
   const canMarkSent = Boolean(crm && commerce.view && (commerce.view.status === 'draft' || commerce.view.unsentChanges));
   const markSent = (channel: 'manual' | 'pdf') => leaveModuleEditor(() => {
-    if (issues.errors.length) { show(3, 'quote-step-title'); toast('Prima sistema i punti indicati, poi segna il preventivo come inviato.'); return; }
+    if (issues.errors.length) { show(SEND_STEP, 'quote-step-title'); toast('Prima sistema i punti indicati, poi segna il preventivo come inviato.'); return; }
     if (!canFinalize) { toast('Attendi il salvataggio, poi riprova.'); return; }
     setAsk({
       title: 'L’hai già mandato al cliente?', danger: false, confirmLabel: 'Sì, segna come inviato',
@@ -1028,7 +1028,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     </div>}
   </>;
 
-  // One action per step: go on, then send. In step 3 the desktop card already shows the channels, so the column opens the preview.
+  // One action per step: go on, then send. In the last step the desktop card already shows the channels, so the column opens the preview.
   const channel = primaryChannel(hasPhone, hasEmail);
   const blocker = issues.errors.find(issue => issue.id === 'empty') ?? issues.errors[0];
   const primary = following
@@ -1040,14 +1040,14 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     : { label: 'Anteprima PDF', variant: 'outline' as const, onClick: () => openPreview(), icon: <Eye size={18} aria-hidden />, loading: pdfBusy && pdfPurpose === 'preview', disabled: !isReady || pdfBusy };
   const actions: MenuItem[] = [
     { id: 'job', label: 'Dati del lavoro', icon: <ClipboardPen size={18} />, onSelect: () => openJob() },
-    ...(step !== 3 ? [{ id: 'pdf', label: 'Anteprima PDF', icon: <Eye size={18} />, disabled: !canFinalize || pdfBusy, onSelect: () => openPreview() }] : []),
+    ...(step !== SEND_STEP ? [{ id: 'pdf', label: 'Anteprima PDF', icon: <Eye size={18} />, disabled: !canFinalize || pdfBusy, onSelect: () => openPreview() }] : []),
     ...(onOpenClient ? [{ id: 'client', label: 'Apri scheda cliente', icon: <UserRound size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenClient) }] : []),
     ...(onOpenPhotos ? [{ id: 'photos', label: 'Prima e dopo', icon: <Images size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenPhotos) }] : []),
     // On the work step undo and redo stand beside the title of the list.
-    ...(step === 2 && historyFlags.undo ? [{ id: 'undo', label: 'Annulla ultima modifica', icon: <Undo2 size={18} />, disabled: !isReady, onSelect: () => applyHistory('undo') }] : []),
-    ...(step === 2 && historyFlags.redo ? [{ id: 'redo', label: 'Ripeti modifica', icon: <Redo2 size={18} />, disabled: !isReady, onSelect: () => applyHistory('redo') }] : []),
+    ...((step === 2 || step === DOCUMENT_STEP) && historyFlags.undo ? [{ id: 'undo', label: 'Annulla ultima modifica', icon: <Undo2 size={18} />, disabled: !isReady, onSelect: () => applyHistory('undo') }] : []),
+    ...((step === 2 || step === DOCUMENT_STEP) && historyFlags.redo ? [{ id: 'redo', label: 'Ripeti modifica', icon: <Redo2 size={18} />, disabled: !isReady, onSelect: () => applyHistory('redo') }] : []),
     ...(commerce.revisionCount > 0 ? [{ id: 'revisions', label: 'Versioni inviate', icon: <History size={18} />, onSelect: () => leaveModuleEditor(() => {
-      commerce.loadRevisions(); setRevisionsOpened(count => count + 1); show(3, 'quote-revisions');
+      commerce.loadRevisions(); setRevisionsOpened(count => count + 1); show(SEND_STEP, 'quote-revisions');
     }) }] : []),
     ...(quoteTemplates.available ? [{ id: 'template', label: 'Salva come modello', icon: <BookmarkPlus size={18} />, disabled: !isReady, onSelect: () => setSavingTemplate(true) }] : []),
   ];
@@ -1098,8 +1098,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
               action={<Button variant="outline" onClick={showDiscount}>{localQuote.pricing ? 'Correggi prezzi' : 'Correggi sconto'}</Button>}>
               {localQuote.pricing ? discountValidationError : 'Lo sconto non è valido: correggilo per completare il preventivo.'}
             </InlineStatus>}
-            {step !== 3 && returnToSend && <div className="quote-return">
-              <Button variant="outline" iconEnd={<ArrowRight size={18} aria-hidden />} onClick={() => goTo(3)}>Torna all’invio</Button>
+            {step !== SEND_STEP && returnToSend && <div className="quote-return">
+              <Button variant="outline" iconEnd={<ArrowRight size={18} aria-hidden />} onClick={() => goTo(SEND_STEP)}>Torna all’invio</Button>
             </div>}
           </div>
           <div className="quote-layout">
@@ -1142,16 +1142,19 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                       euroDiscount={localQuote.pricing ? undefined : <QuoteDiscountInput discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText} />}
                       onChange={changePricing} />
                   </div>
-                  <div id="quote-texts" tabIndex={-1} className="quote-pricing-slot">
-                    <QuoteWizardStep1 resumeDraft={recovered?.module} ref={step1Ref} quote={localQuote} templates={templatesForQuote(companySettings.savedModules, localQuote)} onChange={updateQuoteData} onEditingChange={updateModuleStatus} />
-                  </div>
-                  <section className="ui-card quote-final-notes">
-                    <NoteField key={localQuote.id} id="quote-notes" label="Note finali" optional minHeight="120px" placeholder="Ad esempio: lavori in circa 6 giorni"
-                      hint={`Valgono per tutto il preventivo${localQuote.type === QuoteType.INTERNI ? ', non per una sola stanza' : ''}. Nel PDF stanno in fondo, dopo i costi e prima della firma.`}
-                      text={localQuote.notes} html={localQuote.notesHtml} maxImages={TEXT_IMAGES_MAX - countImages(...(localQuote.customModules ?? []).map(item => item.content))}
-                      onChange={note => updateQuoteData({ notes: note.text, notesHtml: note.html })} />
-                    {localQuote.type === QuoteType.INTERNI && <p className="quote-muted">Per una nota su una stanza sola, apri la stanza e scrivi in «Nota per il cliente».</p>}
-                  </section>
+                </div>
+              ) : step === DOCUMENT_STEP ? (
+                <div id="quote-texts" tabIndex={-1} className="quote-pricing-slot">
+                  <QuoteWizardStep1 resumeDraft={recovered?.module} ref={step1Ref} quote={localQuote} client={selectedClientInfo} settings={companySettings}
+                    templates={templatesForQuote(companySettings.savedModules, localQuote)} onChange={updateQuoteData} onEditingChange={updateModuleStatus}
+                    onPart={part => part === 'job' ? openJob() : goTo(part === 'works' ? 1 : 2)}
+                    notes={<section className="ui-card quote-final-notes">
+                          <NoteField key={localQuote.id} id="quote-notes" label="Note per il cliente" optional minHeight="120px" placeholder="Ad esempio: lavori in circa 6 giorni"
+                            hint={`Valgono per tutto il preventivo${localQuote.type === QuoteType.INTERNI ? ', non per una sola stanza' : ''}. Il cliente le legge in fondo al PDF, prima della firma.`}
+                            text={localQuote.notes} html={localQuote.notesHtml} maxImages={TEXT_IMAGES_MAX - countImages(...(localQuote.customModules ?? []).map(item => item.content))}
+                            onChange={note => updateQuoteData({ notes: note.text, notesHtml: note.html })} />
+                          {localQuote.type === QuoteType.INTERNI && <p className="quote-muted">Per una nota su una stanza sola, apri la stanza e scrivi nelle «Note per il cliente» di quella stanza.</p>}
+                        </section>} />
                 </div>
               ) : (
                 <QuoteSendStep quote={localQuote} clientName={selectedClientInfo.name}

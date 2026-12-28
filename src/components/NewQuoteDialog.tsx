@@ -293,14 +293,16 @@ function ClientPicker({ inputRef, clients, query, error, onQuery, onPick, onCrea
 
   return (
     <div className="new-quote__client">
-      <Field label="Per chi è il lavoro?" error={error || undefined}>
+      {/* First thing in the sheet: whoever has a new customer finds it before the list. */}
+      <span className="ui-field__label" aria-hidden="true">Per chi è il lavoro?</span>
+      {onNewClient && <Button className="new-quote__add" iconStart={<UserPlus aria-hidden="true" size={18} />} onClick={onNewClient}>Aggiungi nuovo cliente</Button>}
+      <Field label={onNewClient ? 'Oppure cerca fra i tuoi clienti' : 'Cerca fra i tuoi clienti'} error={error || undefined}>
         {control => <input ref={inputRef} {...control} className="ui-input" type="text" role="combobox" aria-autocomplete="list"
           aria-expanded={open && count > 0} aria-controls={listId} aria-activedescendant={current >= 0 ? optionId(current) : undefined}
           value={query} maxLength={120} autoComplete="off" autoCapitalize="words" spellCheck={false} enterKeyHint="next"
           placeholder="Nome, città o telefono" data-autofocus onKeyDownCapture={onKeyDown} onClick={() => setOpen(true)}
           onChange={event => { onQuery(event.target.value); setOpen(true); setActive(event.target.value.trim() ? 0 : -1); }} />}
       </Field>
-      {onNewClient && <Button className="new-quote__add" iconStart={<UserPlus aria-hidden="true" size={18} />} onClick={onNewClient}>Nuovo cliente</Button>}
       <ul id={listId} role="listbox" aria-label={text ? 'Clienti trovati' : 'Clienti recenti'} className="new-quote__options" hidden={!open || !count}>
         {matches.map((client, index) => option(index, '', <span className="new-quote__chosen-text">
           <span className="new-quote__name">{client.info.name}</span>

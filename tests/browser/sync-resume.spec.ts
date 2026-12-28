@@ -202,8 +202,8 @@ test('wake without online event replays pending saves once and keeps the open ed
   await openQuote(page);
   await fillSubject(page, updatedSubject);
   await expect.poll(async () => (await localSnapshot(page)).queue.length).toBe(3);
-  // #134: ready texts live in step 2 (Prezzi e testi); the subject stays in the saved quote checked below.
-  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Prezzi e testi/ }).click();
+  // #134: ready texts live in step 3 (Documento); the subject stays in the saved quote checked below.
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Documento/ }).click();
   await page.getByRole('button', { name: 'Scrivi un testo nuovo' }).click();
   const title = page.getByRole('textbox', { name: 'Titolo del testo' });
   await title.fill('Modulo ancora in modifica');

@@ -14,7 +14,7 @@ export const SETTINGS_PAGE_TITLES = {
   pdf: 'Condizioni e QR del PDF',
   email: 'Risposte alle email',
   richiami: 'Stati e richiami',
-  note: 'Note e attività',
+  note: 'Note interne e attività',
   notifiche: 'Notifiche',
   account: 'Account e accessi',
   app: 'Aspetto e spazio',

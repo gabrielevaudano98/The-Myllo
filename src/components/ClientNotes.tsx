@@ -29,7 +29,7 @@ export const ClientNotes: React.FC<{ page: NotesPage; source: ClientNotesSource;
   if (!available || (!canWrite && !lines.some(line => line.text))) return null;
   return <section className={embedded ? 'client-notes client-notes--embedded' : 'client-card client-notes'} aria-labelledby="client-notes-title">
     <div className="client-notes__head">
-      <h2 id="client-notes-title" className={embedded ? 'sr-only' : 'client-sheet__h2'}>Note</h2>
+      <h2 id="client-notes-title" className={embedded ? 'sr-only' : 'client-sheet__h2'}>Note interne</h2>
       <span role="status" className="client-notes__saved">{saving === 'saved' ? 'Salvato' : ''}</span>
       {canWrite && Editor && <NoteDictation voice={voice} onEnd={() => void page.flush()} />}
     </div>
@@ -38,8 +38,8 @@ export const ClientNotes: React.FC<{ page: NotesPage; source: ClientNotesSource;
       <NoteLines lines={lines} nameOf={nameOf} />
     </>}
     {(saving === 'failed' || failed) && <div role="status" className="client-notes__status">
-      {saving === 'failed' ? <><span>Note non salvate.</span><Button variant="ghost" onClick={() => void page.flush()}>Riprova</Button></>
-        : <><span>Per scrivere le note serve la rete.</span><Button variant="ghost" onClick={() => setFailed(false)}>Riprova</Button></>}
+      {saving === 'failed' ? <><span>Note interne non salvate.</span><Button variant="ghost" onClick={() => void page.flush()}>Riprova</Button></>
+        : <><span>Per scrivere le note interne serve la rete.</span><Button variant="ghost" onClick={() => setFailed(false)}>Riprova</Button></>}
     </div>}
   </section>;
 };

@@ -1,6 +1,8 @@
 import type { jsPDF } from 'jspdf';
-import type { CompanySettings, PdfStyle, Quote } from '../../types';
+import type { ClientInfo, CompanySettings, PdfStyle, Quote } from '../../types';
 import { QuoteType } from '../../types';
+import type { ModulePlace } from '../domain/modules';
+import { BODY_BOTTOM, BODY_TOP, blocksFrom, type PageBlock } from '../domain/pageBlocks';
 import { loadPdfService } from './pdfLoader';
 
 /**
@@ -16,14 +18,15 @@ export type PreviewShape =
 
 const PT = 25.4 / 72;
 
-/** Records the drawing calls on page 1; every call still reaches the document. */
-export function recordFirstPage(doc: jsPDF): PreviewShape[] {
-  const shapes: PreviewShape[] = [];
+/** Records the drawing calls, page by page; every call still reaches the document. */
+export function recordPages(doc: jsPDF): PreviewShape[][] {
+  const pages: PreviewShape[][] = [];
+  const shapes = { push: (shape: PreviewShape) => { (pages[doc.getCurrentPageInfo().pageNumber - 1] ??= []).push(shape); } };
   const target = doc as unknown as Record<string, (...args: any[]) => any>;
   const wrap = (name: string, record: (...args: any[]) => void) => {
     const original = target[name];
     target[name] = function (this: unknown, ...args: any[]) {
-      if (doc.getCurrentPageInfo().pageNumber === 1) record(...args);
+      record(...args);
       return original.apply(doc, args);
     };
   };
@@ -50,7 +53,7 @@ export function recordFirstPage(doc: jsPDF): PreviewShape[] {
   wrap('addImage', (href: unknown, _format: string, x: number, y: number, width: number, height: number) => {
     if (typeof href === 'string') shapes.push({ kind: 'image', href, x, y, width, height });
   });
-  return shapes;
+  return pages;
 }
 
 /** Invented quote shown in the preview and in the sample PDF. */
@@ -76,9 +79,24 @@ export function sampleQuote(): Quote {
 }
 
 export async function buildPreview(settings: CompanySettings, style: PdfStyle, signal?: AbortSignal): Promise<{ doc: jsPDF; shapes: PreviewShape[] }> {
-  let shapes: PreviewShape[] = [];
+  let pages: PreviewShape[][] = [];
   const { generatePDF } = await loadPdfService();
   const doc = await generatePDF(sampleQuote(), { name: 'Maria Rossi', address: 'Via Garibaldi 10', zip: '10122', city: 'Torino', province: 'TO' } as never,
-    { ...settings, name: settings.name?.trim() || 'La tua impresa', pdfStyle: style }, { signal, translate: false, onDocument: created => { shapes = recordFirstPage(created); } });
-  return { doc, shapes };
+    { ...settings, name: settings.name?.trim() || 'La tua impresa', pdfStyle: style }, { signal, translate: false, onDocument: created => { pages = recordPages(created); } });
+  return { doc, shapes: pages[0] ?? [] };
+}
+
+export interface DocumentPreview { pages: PreviewShape[][]; blocks: PageBlock[]; /** Where a new text would go. */ places: Record<ModulePlace, { page: number; y: number }> }
+
+/** The pages of this quote as the PDF prints them, without photos and without translating the texts. */
+export async function buildDocumentPreview(quote: Quote, client: ClientInfo, settings: CompanySettings, signal?: AbortSignal): Promise<DocumentPreview> {
+  let pages: PreviewShape[][] = [];
+  const marks: Parameters<typeof blocksFrom>[0] = [];
+  const { generatePDF } = await loadPdfService();
+  await generatePDF(quote, client, settings, {
+    signal, translate: false, showImages: false, onDocument: created => { pages = recordPages(created); },
+    onBlock: (id, edge, page, y) => { marks.push({ id, edge, page, y }); },
+  });
+  const place = (id: ModulePlace) => { const found = marks.find(mark => mark.id === `place:${id}`); return { page: found?.page ?? 1, y: Math.min(found?.y ?? BODY_TOP, BODY_BOTTOM) }; };
+  return { pages: Array.from(pages, page => page ?? []), blocks: blocksFrom(marks), places: { start: place('start'), end: place('end') } };
 }

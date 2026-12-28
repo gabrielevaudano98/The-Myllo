@@ -1,10 +1,12 @@
 // «Segna l'esito» and «Ricordami di richiamare», from the lists and the client sheet.
-import React, { useId, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { CircleCheck, CircleX, FilePen, PhoneMissed } from 'lucide-react';
-import { Button, Dialog, Select, TextAreaField, TextField } from '../../components/ui';
+import { Button, Dialog, InlineStatus, Select, TextField } from '../../components/ui';
 import { REJECT_REASONS, type RejectReason } from '../domain/quoteLifecycle';
 import { followUpIn } from '../domain/followUp';
-import { isAbout, newNote, NOTE_MAX } from '../domain/clientNotes';
+import { isAbout, newNote } from '../domain/clientNotes';
+import { noteLinesFromHtml } from '../domain/noteFromHtml';
+import { RichTextEditor } from './RichTextEditor';
 import type { ClientNotesSource } from '../hooks/useClientNotes';
 import type { Outcome } from '../hooks/useCommercialActions';
 import type { TeamMember } from '../hooks/useTeam';
@@ -51,6 +53,8 @@ const OutcomeSheet: React.FC<OutcomeDialogProps & { target: Target }> = ({ targe
   const [note, setNote] = useState('');
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Lines already kept when a later one failed: a second try writes the same rows. */
+  const lineIds = useRef<string[]>([]);
   const group = useId();
   const canNote = !!notes?.available && notes.canWrite && !!target.clientId;
   const answers = ANSWERS.filter(({ id }) => id === 'later' ? !!onRemind : id === 'change' ? !!onChange : true);
@@ -58,13 +62,20 @@ const OutcomeSheet: React.FC<OutcomeDialogProps & { target: Target }> = ({ targe
   const ready = !!answer && (answer !== 'later' || (!!on && on >= tomorrow));
   const confirm = async () => {
     if (!answer || !ready || busy) return;
-    const text = note.trim();
-    if (canNote && text) {
+    const lines = canNote ? noteLinesFromHtml(note) : [];
+    if (lines.length) {
       const about = { clientId: target.clientId!, quoteId: target.quoteId };
       const last = notes!.notes.filter(other => isAbout(other, about)).reduce((max, other) => Math.max(max, other.position), 0);
       setBusy(true);
       // The note first: if it cannot be kept, nothing else is done and the text stays here.
-      try { await notes!.save(newNote({ kind: 'text', text }, { ...about, position: last + 1024 }), true); }
+      try {
+        for (const [index, line] of lines.entries()) {
+          const kept = index < lineIds.current.length;
+          const id = kept ? lineIds.current[index] : crypto.randomUUID();
+          await notes!.save(newNote(line, { ...about, id, position: last + 1024 * (index + 1) }), !kept);
+          if (!kept) lineIds.current.push(id);
+        }
+      }
       catch { setFailed(true); setBusy(false); return; }
     }
     if (answer === 'later') onRemind!(target.quoteId, on);
@@ -101,9 +112,11 @@ const OutcomeSheet: React.FC<OutcomeDialogProps & { target: Target }> = ({ targe
         <TextField label="Oppure scegli la data" type="date" min={tomorrow} value={on} onChange={event => setOn(event.target.value)} />
       </div>}
       {answer === 'change' && <p className="outcome__label">Si apre una copia da modificare. Questo preventivo resta in attesa, finché non segni com’è andata.</p>}
-      {canNote && <TextAreaField label="Nota" optional rows={3} maxLength={NOTE_MAX} value={note} placeholder="Es. Vuole iniziare a marzo"
-        hint="La ritrovi nelle note del preventivo." error={failed ? 'Nota non salvata. Riprova.' : undefined}
-        onChange={event => { setNote(event.target.value); setFailed(false); }} />}
+      {canNote && <div className="outcome__note">
+        <RichTextEditor label="Note interne" optional minHeight="96px" divider={false} content={note} placeholder="Es. Vuole iniziare a marzo"
+          hint="Restano a te, il cliente non le vede. Le ritrovi nel preventivo, alla voce «Note interne»." onChange={html => { setNote(html); setFailed(false); }} />
+        {failed && <InlineStatus tone="danger">Note non salvate. Riprova.</InlineStatus>}
+      </div>}
     </div>
   </Dialog>;
 };

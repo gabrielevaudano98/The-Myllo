@@ -128,7 +128,7 @@ export function QuoteSendStep({ quote, clientName, contacts, place, total, condi
               </ul>
             )}
           </Row>
-          <Row term="Testi e note" part="texts" editLabel="testi e note" onEdit={onEdit}>
+          <Row term="Testi e note per il cliente" part="texts" editLabel="testi e note per il cliente" onEdit={onEdit}>
             {texts.length === 0 && !notes && <span className="quote-review-muted">Nessuno</span>}
             {texts.length > 0 && <ol className="quote-review-modules">{texts.map(item => <li key={item.id}>{item.title || 'Senza titolo'}</li>)}</ol>}
             {notes && <span className="quote-review-clamp">{notes}</span>}

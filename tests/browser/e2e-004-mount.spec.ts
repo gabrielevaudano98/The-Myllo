@@ -33,7 +33,7 @@ const shared = (page: Page) => page.evaluate(() => (window as unknown as { __sha
 
 test('1 · imbianchino da solo, offline: il PDF parte su WhatsApp senza passaggi in più', async ({ page }) => {
   await page.goto('/tests/visual/mount.html');
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   // No customer area and no 0005 on this device: two channels, no «Copia link», no status chip.
   for (const name of ['Invia su WhatsApp', 'Invia per email']) await expect(channel(page, name)).toBeVisible();
   await expect(channel(page, 'Copia link')).toHaveCount(0);
@@ -80,7 +80,7 @@ test('3 · 60 righe, IVA 10% e acconto: invio registrato, promemoria e revisione
   await expect(totals).toContainText('600,00');
   await expect(totals).toContainText('6.600,00');
   await expect(totals).toContainText('1.980,00');
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   await expect(page.getByTestId('delivery-summary')).toContainText('6.600,00');
   // Nothing sent yet: no history on the page.
   await expect(page.locator('.quote-sent')).toBeEmpty();
@@ -110,7 +110,7 @@ test('3 · 60 righe, IVA 10% e acconto: invio registrato, promemoria e revisione
 test('3b · «Copia link»: il link si dichiara attivo solo dopo l’attivazione e la risposta del server', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/tests/visual/mount.html?commerce=1&link=1');
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   for (const name of ['Invia su WhatsApp', 'Copia link', 'Invia per email']) await expect(channel(page, name)).toBeVisible();
   await channel(page, 'Copia link').click();
   const dialog = page.getByRole('dialog', { name: 'Attivare il link per il cliente?' });

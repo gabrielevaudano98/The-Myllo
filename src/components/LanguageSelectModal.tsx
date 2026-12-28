@@ -123,7 +123,7 @@ export const LanguageSelectModal: React.FC<Props> = ({ isOpen, onClose, onConfir
             </button>
           ))}
         </div>
-        {selected !== 'it' && <p className="pdf-options__hint">Titolo, lavorazioni e note vengono tradotti in automatico: rileggi il PDF prima di inviarlo.</p>}
+        {selected !== 'it' && <p className="pdf-options__hint">Titolo, lavorazioni e note per il cliente vengono tradotti in automatico: rileggi il PDF prima di inviarlo.</p>}
       </section>
 
       <section className="pdf-options__section" aria-labelledby={`${dialogId}-content`}>

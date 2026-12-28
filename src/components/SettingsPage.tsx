@@ -236,9 +236,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
           'Vedi «Inviato», «Accettato», il prossimo passo di ogni cliente e i promemoria per richiamare.',
           'Vedi solo clienti, preventivi, importi e note. Niente è andato perso: se li mostri di nuovo ritrovi tutto aggiornato.');
       case 'note':
-        return visibility('notes', 'Note e attività', 'Note e attività sono visibili', 'Note e attività sono nascoste',
-          'Trovi una pagina di note in ogni cliente, cantiere e preventivo, e tutte le attività insieme dalla Home. Il cliente non le vede mai.',
-          'Le note restano salvate e tornano come prima quando le mostri di nuovo. Finché sono nascoste non ricevi avvisi sulle attività.');
+        return visibility('notes', 'Note interne e attività', 'Note interne e attività sono visibili', 'Note interne e attività sono nascoste',
+          'Trovi una pagina di note interne in ogni cliente, cantiere e preventivo, e tutte le attività insieme dalla Home. Il cliente non le vede mai.',
+          'Le note interne restano salvate e tornano come prima quando le mostri di nuovo. Finché sono nascoste non ricevi avvisi sulle attività.');
       case 'collaboratori':
         return <CollaboratorsSection {...collaborators} />;
       case 'notifiche':

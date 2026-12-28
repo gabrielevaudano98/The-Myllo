@@ -35,9 +35,9 @@ const roomMeta = (room: CalculatedRoom) => {
   return [
     formatQuantity(room.totalArea, 'm²'),
     works === 1 ? '1 lavorazione' : `${works} lavorazioni`,
-    publicRoomNote(room) && 'nota per il cliente',
-    hasPendingClientNote(room) && 'nota da confermare',
-    room.internalNotes?.trim() && 'nota interna',
+    publicRoomNote(room) && 'note per il cliente',
+    hasPendingClientNote(room) && 'note da confermare',
+    room.internalNotes?.trim() && 'note interne',
   ].filter((part): part is string => Boolean(part));
 };
 

@@ -5,7 +5,7 @@ test.beforeEach(({ page, baseURL }) => mockSyntheticAccount(page, baseURL));
 
 async function openQuoteModule(page: Page) {
   await page.goto('/tests/visual/quote.html?modules=1');
-  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Prezzi e testi/ }).click();
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Documento/ }).click();
   await page.getByRole('button', { name: 'Scrivi un testo nuovo' }).click();
   await page.getByRole('textbox', { name: 'Titolo del testo' }).fill('Garanzia sintetica');
 }

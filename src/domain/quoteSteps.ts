@@ -4,14 +4,17 @@ import { workLine } from './quote.ts';
 import type { DeliveryChecks, DeliveryIssue } from './deliveryChecks.ts';
 
 /**
- * Quote editor path (#44, #134): the same three steps for every quote type.
+ * Quote editor path (#44, #134): the same four steps for every quote type.
  * Pure rules only (labels, per-step validation, resume); amounts come from domain/quote.
  */
-export type QuoteStep = 1 | 2 | 3;
-export const QUOTE_STEPS: readonly QuoteStep[] = [1, 2, 3];
+export type QuoteStep = 1 | 2 | 3 | 4;
+export const QUOTE_STEPS: readonly QuoteStep[] = [1, 2, 3, 4];
+/** The page of the PDF with its texts, and the last step. */
+export const DOCUMENT_STEP: QuoteStep = 3;
+export const SEND_STEP: QuoteStep = 4;
 
 export interface StepCopy {
-  /** Short stepper label (fits three columns at 320px). */
+  /** Short stepper label (fits four columns at 320px). */
   label: string;
   /** Step heading inside the editor. */
   title: string;
@@ -28,8 +31,9 @@ const WORK_TITLE: Record<QuoteType, string> = {
 export function stepCopy(step: QuoteStep, type: QuoteType): StepCopy {
   switch (step) {
     case 1: return { label: 'Lavori', title: WORK_TITLE[type] ?? WORK_TITLE[QuoteType.GENERICA], enter: 'Torna ai lavori' };
-    case 2: return { label: 'Prezzi e testi', title: 'Prezzi e testi', enter: 'Prosegui ai prezzi' };
-    case 3: return { label: 'Invia', title: 'Controlla e invia', enter: 'Prosegui all’invio' };
+    case 2: return { label: 'Prezzi', title: 'Prezzi', enter: 'Prosegui ai prezzi' };
+    case 3: return { label: 'Documento', title: 'Documento', enter: 'Prosegui al documento' };
+    case 4: return { label: 'Invia', title: 'Controlla e invia', enter: 'Prosegui all’invio' };
   }
 }
 
@@ -65,17 +69,17 @@ export function blockingIssue(from: QuoteStep, to: QuoteStep, input: StepInput):
   return null;
 }
 
-export const nextStep = (step: QuoteStep): QuoteStep | null => (step < 3 ? (step + 1) as QuoteStep : null);
+export const nextStep = (step: QuoteStep): QuoteStep | null => (step < SEND_STEP ? (step + 1) as QuoteStep : null);
 export const previousStep = (step: QuoteStep): QuoteStep | null => (step > 1 ? (step - 1) as QuoteStep : null);
 
 /**
  * Device-only UI state: the last step per document, never document data. New prefix since the
- * path has three steps: a value 1–4 kept by an older version would open the wrong one.
+ * path has four steps with the document: a value kept by an older version would open the wrong one.
  */
-export const stepStorageKey = (quoteId: string) => `myllo:quote-passo:${quoteId}`;
+export const stepStorageKey = (quoteId: string) => `myllo:quote-fase:${quoteId}`;
 export function parseStoredStep(raw: string | null | undefined): QuoteStep {
   const value = Number(raw);
-  return value === 2 || value === 3 ? value : 1;
+  return value === 2 || value === 3 || value === 4 ? value : 1;
 }
 
 /**
@@ -138,7 +142,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 /** «2 testi pronti e note»; empty when there are none. */
 function textsSummary(quote: Quote): string {
   const texts = (quote.customModules ?? []).length;
-  return [texts ? plural(texts, 'testo pronto', 'testi pronti') : '', (quote.notes ?? '').trim() ? 'note' : ''].filter(Boolean).join(' e ');
+  return [texts ? plural(texts, 'testo pronto', 'testi pronti') : '', (quote.notes ?? '').trim() ? 'note per il cliente' : ''].filter(Boolean).join(' e ');
 }
 
 /** Whether each step already holds what it asks for, with a short summary for the stepper and the amounts. */
@@ -152,8 +156,9 @@ export function stepProgress(quote: Quote): Record<QuoteStep, StepProgress> {
     1: { done: workCount > 0 && !incomplete,
       summary: workCount === 0 ? (isRooms ? 'Nessuna stanza' : 'Nessuna lavorazione')
         : isRooms ? plural(workCount, 'stanza', 'stanze') : plural(workCount, 'lavorazione', 'lavorazioni') },
-    2: { done: Boolean(quote.pricing) || Boolean(texts), summary: texts || 'Facoltativi' },
-    3: { done: false, summary: '' },
+    2: { done: Boolean(quote.pricing), summary: '' },
+    3: { done: Boolean(texts), summary: texts || 'Facoltativi' },
+    4: { done: false, summary: '' },
   };
 }
 

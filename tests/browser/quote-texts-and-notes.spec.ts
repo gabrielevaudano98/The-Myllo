@@ -24,7 +24,7 @@ async function newText(page: Page, title: string) {
 
 test('a ready text is placed before the costs or at the end, from the row and while writing it', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?modules=1');
-  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Prezzi e testi/ }).click();
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Documento/ }).click();
   const start = page.getByRole('region', { name: 'Prima dei costi' });
   const end = page.getByRole('region', { name: 'Alla fine' });
   await expect(start).toContainText('Nessun testo qui');
@@ -32,8 +32,9 @@ test('a ready text is placed before the costs or at the end, from the row and wh
   await page.getByRole('button', { name: 'Conferma testo' }).click();
   await expect(start.getByRole('button', { name: 'Modifica Garanzia' })).toBeVisible();
 
-  await start.getByRole('button', { name: 'Metti alla fine: Garanzia' }).click();
-  await expect(end.getByRole('button', { name: 'Metti prima dei costi: Garanzia' })).toBeFocused();
+  await start.getByRole('button', { name: 'Altre azioni per Garanzia' }).click();
+  await page.getByRole('menuitem', { name: 'Metti alla fine' }).click();
+  await expect(end.getByRole('button', { name: 'Altre azioni per Garanzia' })).toBeFocused();
   await expect(start).toContainText('Nessun testo qui');
   await expect.poll(() => storedModules(page)).toMatchObject([{ title: 'Garanzia', place: 'end' }]);
 
@@ -45,9 +46,46 @@ test('a ready text is placed before the costs or at the end, from the row and wh
   await noOverflow(page);
 });
 
+test('the real pages are the editor: a tap opens a text, a drag moves it, «+ Testo» writes one there', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?shell&commerce=1&catalog=1&demo=interni');
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Documento/ }).click();
+  const sheet = page.locator('.doc-paper');
+  const text = (id = '') => sheet.locator(`.doc-block--text${id}`);
+  await expect(sheet.locator('.doc-page')).toHaveCount(2);
+  await expect(text()).toHaveCount(2);
+  const names = () => page.locator('.quote-module__open').evaluateAll(list => list.map(row => row.textContent!.slice(1)));
+  const [first, second] = await names();
+
+  // The drag: below the second text, before the costs.
+  // In the middle of the screen: near the edges the pages scroll by themselves.
+  await text().nth(1).evaluate(node => node.scrollIntoView({ block: 'center' }));
+  const grip = (await sheet.locator('.doc-block__grip').first().boundingBox())!;
+  const lower = (await text().nth(1).boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 30, lower.y + lower.height + 4, { steps: 6 });
+  await expect(sheet.locator('.doc-drop')).toBeVisible();
+  await page.mouse.up();
+  await expect.poll(names).toEqual([second, first]);
+
+  // A tap opens the text in the panel and shows where it is on the page.
+  await text().first().locator('.doc-block__open').click();
+  await expect(page.getByRole('textbox', { name: 'Titolo del testo' })).toBeVisible();
+  await expect(sheet.locator('[data-current]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+
+  await sheet.locator('.doc-add').first().click();
+  await page.getByRole('textbox', { name: 'Titolo del testo' }).fill('Orari di cantiere');
+  await page.getByRole('button', { name: 'Conferma testo' }).click();
+  await expect(page.getByRole('region', { name: 'Prima dei costi' })).toContainText('Orari di cantiere');
+  await expect(text()).toHaveCount(3);
+  await sheet.getByRole('button', { name: 'Ingrandisci' }).click();
+  await noOverflow(page);
+});
+
 test('links, numbered lists and images are written into a text and can be changed', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?modules=1');
-  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Prezzi e testi/ }).click();
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Documento/ }).click();
   await newText(page, 'Materiali');
   const editor = page.getByRole('textbox', { name: 'Testo', exact: true });
   const tools = page.getByRole('toolbar', { name: 'Formattazione: Testo' });
@@ -92,10 +130,10 @@ test('the room keeps a paint written by hand and formatted notes, and compares b
   await expect(paint.getByRole('button', { name: 'Salva nei miei prezzi' })).toBeVisible();
 
   await page.getByRole('button', { name: /Note e foto/ }).click();
-  const note = page.getByRole('textbox', { name: 'Nota interna' });
+  const note = page.getByRole('textbox', { name: 'Note interne' });
   await note.fill('Chiavi dal portiere');
   await note.press('Control+a');
-  await page.getByRole('toolbar', { name: 'Formattazione: Nota interna' }).getByRole('button', { name: 'Grassetto' }).click();
+  await page.getByRole('toolbar', { name: 'Formattazione: Note interne' }).getByRole('button', { name: 'Grassetto' }).click();
 
   const picked = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Foto prima' }).click();
@@ -114,8 +152,8 @@ test('the room keeps a paint written by hand and formatted notes, and compares b
 
 test('final notes keep the space being typed and their formatting', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?shell&commerce=1&catalog=1&demo=interni');
-  await page.getByRole('button', { name: /Prezzi e testi/ }).first().click();
-  const notes = page.getByRole('textbox', { name: 'Note finali' });
+  await page.getByRole('button', { name: /Documento/ }).first().click();
+  const notes = page.getByRole('textbox', { name: 'Note per il cliente' });
   await expect(page.getByText(/Valgono per tutto il preventivo, non per una sola stanza/)).toBeVisible();
   await notes.fill('');
   await notes.click();
@@ -150,7 +188,7 @@ test('a quote waiting for its new customer comes back with what was chosen', asy
   await page.locator('#new-quote-action').first().click();
   const sheet = page.getByRole('dialog', { name: 'Nuovo preventivo' });
   await sheet.getByRole('radio', { name: /Esterni/ }).click();
-  await sheet.getByRole('button', { name: 'Nuovo cliente', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Aggiungi nuovo cliente' }).click();
   await expect(page).toHaveURL(/clienti\/nuovo/);
   await expect(page.getByRole('button', { name: 'Torna al preventivo da fare' })).toBeVisible();
   await page.getByRole('textbox', { name: /Nome/ }).first().fill('Cliente Sintetico Nuovo');

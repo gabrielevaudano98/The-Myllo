@@ -84,8 +84,8 @@ test('un PDF scaricato prima di una modifica non viene conservato con la version
   await button.click();
   await saving;
   await preview.getByRole('button', { name: 'Chiudi anteprima' }).click();
-  await page.getByRole('button', { name: /Prezzi e testi/ }).first().click();
-  await page.getByRole('textbox', { name: 'Note finali' }).fill('Consegna entro marzo');
+  await page.getByRole('button', { name: /Documento/ }).first().click();
+  await page.getByRole('textbox', { name: 'Note per il cliente' }).fill('Consegna entro marzo');
   await page.waitForTimeout(1500);
   await markSent(page);
   expect(await keptPdfs(page)).toHaveLength(0);

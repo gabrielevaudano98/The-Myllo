@@ -20,6 +20,8 @@ export interface RichTextEditorProps {
   minHeight?: string;
   /** Images this text may hold. 0 = none, and no button. */
   maxImages?: number;
+  /** False where the text becomes lines of notes, which have no rule. */
+  divider?: boolean;
 }
 
 /**
@@ -27,7 +29,7 @@ export interface RichTextEditorProps {
  * The engine is loaded on demand; the label and the space it takes are there from the start.
  */
 export const RichTextEditor: React.FC<RichTextEditorProps> = ({
-  content, onChange, id, label = DEFAULT_LABEL, hint, optional, placeholder, minHeight = '200px', maxImages = 0,
+  content, onChange, id, label = DEFAULT_LABEL, hint, optional, placeholder, minHeight = '200px', maxImages = 0, divider = true,
 }) => {
   const labelId = useId();
   const hintId = useId();
@@ -46,7 +48,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       <p className="ui-field__label"><span id={labelId}>{label}</span>{optional && <span className="ui-field__optional">(facoltativo)</span>}</p>
       {hint && <p id={hintId} className="ui-field__hint">{hint}</p>}
       {Area ? <Area id={id} content={content} onChange={onChange} label={label} labelId={labelId} hintId={hint ? hintId : undefined}
-        placeholder={placeholder} minHeight={minHeight} maxImages={maxImages} />
+        placeholder={placeholder} minHeight={minHeight} maxImages={maxImages} divider={divider} />
         : <div className="rich-text__surface rich-text__surface--waiting" style={{ minHeight }} role="status">
           {failed ? <><span>Per scrivere questo testo serve la rete.</span><Button variant="outline" onClick={() => setFailed(false)}>Riprova</Button></> : <span className="sr-only">Carico il testo…</span>}
         </div>}

@@ -133,6 +133,17 @@ export function placeInstance(items: QuoteModuleInstance[], id: string, place: M
   return byPlace([...items.filter(entry => entry.id !== id), withPlace(item, place)]);
 }
 
+/** Drops a clause in front of another one, or at the end of a list (`before` null). */
+export function placeBefore(items: QuoteModuleInstance[], id: string, place: ModulePlace, before: string | null): QuoteModuleInstance[] {
+  const item = items.find(entry => entry.id === id);
+  if (!item || before === id) return items;
+  const rest = items.filter(entry => entry.id !== id);
+  const at = before === null ? -1 : rest.findIndex(entry => entry.id === before);
+  const moved = withPlace(item, place);
+  const next = byPlace(at < 0 ? [...rest, moved] : [...rest.slice(0, at), moved, ...rest.slice(at)]);
+  return placeOf(item) === place && next.every((entry, index) => entry.id === items[index].id) ? items : next;
+}
+
 /** Adds one instance, or removes exactly the single linked instance (by instance ID). */
 export function toggleTemplate(items: QuoteModuleInstance[], template: CustomModule, newId: string): QuoteModuleInstance[] {
   const plan = planTemplateToggle(items, template.id);

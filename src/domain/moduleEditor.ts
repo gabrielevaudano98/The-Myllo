@@ -29,7 +29,7 @@ export interface ModuleEditorState {
 export type ModuleEditorAction =
   | { type: 'reset'; items: QuoteModuleInstance[] }
   | { type: 'setItems'; items: QuoteModuleInstance[] }
-  | { type: 'startNew'; id: string }
+  | { type: 'startNew'; id: string; place?: ModulePlace }
   | { type: 'startEdit'; id: string }
   | { type: 'resume'; draft: ModuleDraft }
   | { type: 'title'; value: string }
@@ -54,6 +54,14 @@ export function isDraftDirty(draft: ModuleDraft | null): boolean {
     || normalizedModuleContent(draft.content) !== normalizedModuleContent(draft.initialContent);
 }
 
+/** The texts of the document with the one being written in its place: what the page shows meanwhile. */
+export function itemsWithDraft({ items, draft }: Pick<ModuleEditorState, 'items' | 'draft'>): QuoteModuleInstance[] {
+  if (!draft) return items;
+  const base = items.find(item => item.id === draft.instanceId) ?? { id: draft.instanceId };
+  const written = withPlace<QuoteModuleInstance>({ ...base, title: draft.title.trim() || 'Nuovo testo', content: draft.content }, draft.place ?? 'start');
+  return confirmModule(items, written, !items.some(item => item.id === draft.instanceId));
+}
+
 export const canConfirmDraft = (draft: ModuleDraft | null) => Boolean(draft?.title.trim());
 
 export function moduleEditorReducer(state: ModuleEditorState, action: ModuleEditorAction): ModuleEditorState {
@@ -64,7 +72,7 @@ export function moduleEditorReducer(state: ModuleEditorState, action: ModuleEdit
       return state.draft ? state : { ...state, items: action.items, focus: null };
     case 'startNew':
       if (state.draft) return state;
-      return { ...state, focus: null, draft: { instanceId: action.id, isNew: true, initialTitle: '', initialContent: '', title: '', content: '', initialPlace: 'start', place: 'start' } };
+      return { ...state, focus: null, draft: { instanceId: action.id, isNew: true, initialTitle: '', initialContent: '', title: '', content: '', initialPlace: action.place ?? 'start', place: action.place ?? 'start' } };
     case 'startEdit': {
       if (state.draft) return state;
       const item = state.items.find(entry => entry.id === action.id);

@@ -7,7 +7,7 @@ import { quoteDay } from './quoteArchive.ts';
 export const NEW_QUOTE_TYPES = [
   { type: QuoteType.INTERNI, label: 'Interni', line: 'Stanza per stanza, con le misure' },
   { type: QuoteType.ESTERNI, label: 'Esterni', line: 'Facciate a metro quadro' },
-  { type: QuoteType.GENERICA, label: 'Altri lavori', line: 'Lavorazioni libere: a corpo, a ore, a m²' },
+  { type: QuoteType.GENERICA, label: 'Altri lavori', line: 'A corpo, a ore o a metro quadro' },
 ] as const;
 
 export const DEFAULT_SUBJECT: Record<QuoteType, string> = {

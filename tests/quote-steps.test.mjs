@@ -12,9 +12,9 @@ const room = (id, price = 8, patch = {}) => ({
 });
 const quote = (patch = {}) => ({ id: 'q', type: 'GENERICA', date: '01/01/2026', rooms: [], workItems: [], totalCost: 0, discount: 0, ...patch });
 
-test('same three steps and labels for every quote type', () => {
+test('same four steps and labels for every quote type', () => {
   for (const type of ['INTERNI', 'ESTERNI', 'GENERICA']) {
-    assert.deepEqual(QUOTE_STEPS.map(step => stepCopy(step, type).label), ['Lavori', 'Prezzi e testi', 'Invia']);
+    assert.deepEqual(QUOTE_STEPS.map(step => stepCopy(step, type).label), ['Lavori', 'Prezzi', 'Documento', 'Invia']);
   }
   assert.equal(stepCopy(1, 'INTERNI').title, 'Stanze e misure');
   assert.equal(stepCopy(1, 'GENERICA').title, 'Lavori da fare');
@@ -25,12 +25,13 @@ test('only a wrong discount stops a forward move; backward moves never block', (
   assert.equal(stepIssue(1, { discountError: 'x' }), null);
   assert.deepEqual(stepIssue(2, { discountError: 'Sconto troppo alto' }), { step: 2, field: 'quote-discount', message: 'Sconto troppo alto' });
   assert.equal(stepIssue(3, { discountError: 'x' }), null);
+  assert.equal(stepIssue(4, { discountError: 'x' }), null);
   assert.equal(blockingIssue(1, 2, { discountError: 'x' }), null);
-  // Jumping from 1 to 3 stops at the failing step.
-  assert.equal(blockingIssue(1, 3, { discountError: 'x' }).step, 2);
-  assert.equal(blockingIssue(1, 3, { discountError: null }), null);
-  assert.equal(blockingIssue(3, 1, { discountError: 'x' }), null);
-  assert.equal(nextStep(3), null);
+  // Jumping from 1 to 4 stops at the failing step.
+  assert.equal(blockingIssue(1, 4, { discountError: 'x' }).step, 2);
+  assert.equal(blockingIssue(1, 4, { discountError: null }), null);
+  assert.equal(blockingIssue(4, 1, { discountError: 'x' }), null);
+  assert.equal(nextStep(4), null);
   assert.equal(previousStep(1), null);
   assert.equal(nextStep(2), 3);
 });
@@ -38,10 +39,11 @@ test('only a wrong discount stops a forward move; backward moves never block', (
 test('resume: only valid stored steps, new key without document data, no work opens on Lavori', () => {
   assert.equal(parseStoredStep('3'), 3);
   assert.equal(parseStoredStep(null), 1);
-  assert.equal(parseStoredStep('4'), 1);
+  assert.equal(parseStoredStep('4'), 4);
+  assert.equal(parseStoredStep('5'), 1);
   assert.equal(parseStoredStep('abc'), 1);
-  // Not «myllo:quote-step:»: its values belong to the old four steps.
-  assert.equal(stepStorageKey('uuid-1'), 'myllo:quote-passo:uuid-1');
+  // Not «myllo:quote-step:» or «myllo:quote-passo:»: their values belong to the older paths.
+  assert.equal(stepStorageKey('uuid-1'), 'myllo:quote-fase:uuid-1');
   assert.equal(resumeStep(3, { hasWork: true }), 3);
   assert.equal(resumeStep(3, { hasWork: false }), 1);
   assert.equal(resumeStep(3, { hasWork: true, discountError: 'x' }), 2);
@@ -67,10 +69,10 @@ test('before sending: a missing title is the first error; the email is asked in 
 test('progress summaries per type', () => {
   const generic = stepProgress(quote({ workItems: [{ id: 'a', name: 'A', price: 10, qty: 2, billing: 'fixed' }], customModules: [{ id: 'm', title: 'G', content: '' }], notes: 'Chiavi' }));
   assert.deepEqual(generic[1], { done: true, summary: '1 lavorazione' });
-  assert.deepEqual(generic[2], { done: true, summary: '1 testo pronto e note' });
+  assert.deepEqual(generic[3], { done: true, summary: '1 testo pronto e note per il cliente' });
   const empty = stepProgress(quote({ type: 'INTERNI' }));
   assert.deepEqual(empty[1], { done: false, summary: 'Nessuna stanza' });
-  assert.deepEqual(empty[2], { done: false, summary: 'Facoltativi' });
+  assert.deepEqual(empty[3], { done: false, summary: 'Facoltativi' });
   const incomplete = stepProgress(quote({ type: 'INTERNI', rooms: [room('a'), room('b', Number.NaN)] }));
   assert.deepEqual(incomplete[1], { done: false, summary: '2 stanze' });
 });

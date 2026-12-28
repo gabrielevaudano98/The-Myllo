@@ -77,12 +77,20 @@ test('a row says the state in words and records the outcome from its own button'
   await button.click();
   const dialog = page.getByRole('dialog', { name: 'Com’è andata?' });
   await dialog.getByRole('radio', { name: /^Accettato/ }).click();
+  // The note is formatted and lands in the internal notes of the quote.
+  await expect(dialog.getByText(/Restano a te, il cliente non le vede/)).toBeVisible();
+  const note = dialog.getByRole('textbox', { name: /^Note interne/ });
+  await note.fill('Inizio a marzo');
+  await note.press('Control+a');
+  await dialog.getByRole('button', { name: 'Grassetto' }).click();
   await dialog.getByRole('button', { name: 'Salva esito' }).click();
   await expect(page.getByTestId('created')).toHaveText('outcome:d2a:accept:');
   await expect(row('d2a').locator('.client-state')).toHaveText('Accettato');
   await expect(button).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 700 });
   await noOverflow(page);
+  const saved = JSON.parse((await page.getByTestId('stored-notes').textContent())!) as { text: string; quoteId?: string; runs?: { marks?: string[] }[] }[];
+  expect(saved.find(entry => entry.text === 'Inizio a marzo')).toMatchObject({ quoteId: 'd2a', runs: [{ marks: ['bold'] }] });
 });
 
 test('on a phone «Nuovo preventivo» leads the list and drops to the thumb when scrolled away', async ({ page }) => {
@@ -161,7 +169,7 @@ test('new quote in one step: inline new client with phone, type and suggested ti
   await page.goto(fixture + '?view=quotes');
   await page.getByRole('button', { name: 'Nuovo preventivo' }).click();
   const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
-  const who = dialog.getByRole('combobox', { name: 'Per chi è il lavoro?' });
+  const who = dialog.getByRole('combobox', { name: /cerca fra i tuoi clienti/i });
   await expect(who).toBeFocused();
   await dialog.getByRole('button', { name: 'Crea preventivo' }).click();
   await expect(dialog.getByText('Scegli un cliente o scrivi il nome di quello nuovo')).toBeVisible();
@@ -192,7 +200,7 @@ test('a name that matches no client shows the phone at once, checks it and saves
   await page.goto(fixture + '?view=quotes');
   await page.getByRole('button', { name: 'Nuovo preventivo' }).click();
   const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
-  const who = dialog.getByRole('combobox', { name: 'Per chi è il lavoro?' });
+  const who = dialog.getByRole('combobox', { name: /cerca fra i tuoi clienti/i });
   const phone = dialog.getByRole('textbox', { name: /^Telefono/ });
   await expect(phone).toHaveCount(0);
   await who.fill('Zeno Sintetico');
@@ -212,7 +220,7 @@ test('new quote for an existing client with the keyboard; Escape closes the shee
   const opener = page.getByRole('button', { name: 'Nuovo preventivo' });
   await opener.click();
   const dialog = page.getByRole('dialog', { name: 'Nuovo preventivo' });
-  const who = dialog.getByRole('combobox', { name: 'Per chi è il lavoro?' });
+  const who = dialog.getByRole('combobox', { name: /cerca fra i tuoi clienti/i });
   await expect(dialog.getByRole('option')).toHaveCount(3);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);

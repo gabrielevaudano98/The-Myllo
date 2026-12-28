@@ -14,7 +14,7 @@ test('a quote has its own page of notes, saved on the device and never in the do
   await fits(page);
   const open = page.getByRole('button', { name: /^Note/ });
   await open.click();
-  const dialog = page.getByRole('dialog', { name: 'Note del preventivo' });
+  const dialog = page.getByRole('dialog', { name: 'Note interne del preventivo' });
   await expect(dialog).toContainText('non compaiono nel PDF');
   await dialog.getByRole('textbox', { name: 'Note' }).click();
   await page.keyboard.type('[] Chiedere lo sconto al colorificio');
@@ -59,15 +59,15 @@ test('tasks written elsewhere are listed with their place and open there', async
 
 test('hidden in Impostazioni: no notes and no tasks anywhere', async ({ page }) => {
   await page.goto('/tests/visual/regression.html?view=settings&page=note');
-  await expect(page.getByRole('heading', { level: 1, name: 'Note e attività' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Note interne e attività' })).toBeVisible();
   await page.getByRole('radio', { name: 'Nascondi' }).check({ force: true });
-  await expect(page.getByText('Note e attività sono nascoste')).toBeVisible();
+  await expect(page.getByText('Note interne e attività sono nascoste')).toBeVisible();
 
   await page.goto('/tests/visual/client-archive.html?shot&demo&sheet=d1&notesoff');
   await expect(page.getByRole('heading', { name: 'Preventivi' })).toBeVisible();
   await expect(page.getByRole('region', { name: /^(Note|Attività)$/ })).toHaveCount(0);
   await page.goto('/tests/visual/client-archive.html?shot&demo&view=tasks&notesoff');
-  await expect(page.getByText('Note e attività sono nascoste.')).toBeVisible();
+  await expect(page.getByText('Note interne e attività sono nascoste.')).toBeVisible();
   await page.goto('/tests/visual/home.html?todo=full&tasks&notesoff');
   await expect(page.getByRole('tab', { name: /Da fare/ })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Attività' })).toHaveCount(0);

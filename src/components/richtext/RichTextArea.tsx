@@ -21,6 +21,7 @@ export interface RichTextAreaProps {
   minHeight: string;
   /** Images this text may hold; 0 = no image button. */
   maxImages: number;
+  divider?: boolean;
 }
 
 /** An image or a rule, with a line to go on writing. The items of a list hold words only: there it goes after the list. */
@@ -74,7 +75,7 @@ const keys = (letter: string) => apple ? ` (⌘${letter})` : ` (Ctrl+${letter})`
 
 interface Tool { name: string; hint?: string; icon: React.ReactNode; pressed?: boolean; disabled?: boolean; run: () => void; group?: boolean }
 
-const Toolbar: React.FC<{ editor: Editor; label: string; onLink: () => void; onPicture?: () => void }> = ({ editor, label, onLink, onPicture }) => {
+const Toolbar: React.FC<{ editor: Editor; label: string; onLink: () => void; onPicture?: () => void; divider: boolean }> = ({ editor, label, onLink, onPicture, divider }) => {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const [stop, setStop] = useState(0);
   const state = useEditorState({ editor, selector: ({ editor }) => ({
@@ -105,7 +106,7 @@ const Toolbar: React.FC<{ editor: Editor; label: string; onLink: () => void; onP
     { name: 'Elenco numerato', icon: <ListOrdered size={18} />, pressed: state.number, run: list('orderedList') },
     { name: 'Collegamento', icon: <Link2 size={18} />, pressed: state.link, run: onLink, group: true },
     ...(onPicture ? [{ name: 'Immagine', icon: <ImagePlus size={18} />, pressed: state.image, run: onPicture }] : []),
-    { name: 'Linea di separazione', icon: <Minus size={18} />, run: () => { insertBlock(editor, { type: 'horizontalRule' }); } },
+    ...(divider ? [{ name: 'Linea di separazione', icon: <Minus size={18} />, run: () => { insertBlock(editor, { type: 'horizontalRule' }); } }] : []),
     { name: 'Annulla modifica', hint: keys('Z'), icon: <Undo2 size={18} />, disabled: !state.undo, run: () => { editor.chain().focus().undo().run(); }, group: true },
     { name: 'Ripeti modifica', icon: <Redo2 size={18} />, disabled: !state.redo, run: () => { editor.chain().focus().redo().run(); } },
   ];
@@ -125,7 +126,7 @@ const Toolbar: React.FC<{ editor: Editor; label: string; onLink: () => void; onP
 };
 
 /** The editor itself, loaded only when a text is opened. */
-export const RichTextArea: React.FC<RichTextAreaProps> = ({ id, content, onChange, label, labelId, hintId, placeholder = '', minHeight, maxImages }) => {
+export const RichTextArea: React.FC<RichTextAreaProps> = ({ id, content, onChange, label, labelId, hintId, placeholder = '', minHeight, maxImages, divider = true }) => {
   const [link, setLink] = useState<{ href: string; words: string } | null>(null);
   const [picture, setPicture] = useState<PictureDraft | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -217,7 +218,7 @@ export const RichTextArea: React.FC<RichTextAreaProps> = ({ id, content, onChang
 
   return <>
     <div className="rich-text__surface">
-      <Toolbar editor={editor} label={label} onLink={openLink} onPicture={maxImages > 0 ? openPicture : undefined} />
+      <Toolbar editor={editor} label={label} onLink={openLink} onPicture={maxImages > 0 ? openPicture : undefined} divider={divider} />
       <EditorContent editor={editor} />
     </div>
     {maxImages > 0 && <input ref={fileInput} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden="true" data-testid="rich-text-image"

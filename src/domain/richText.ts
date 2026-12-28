@@ -31,7 +31,7 @@ export async function mapWords(html: string, change: (part: string) => Promise<s
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-const decode = (text: string) => text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
+export const decodeEntities = (text: string) => text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
   if (name[0] !== '#') return ENTITIES[name.toLowerCase()] ?? whole;
   const code = name[1].toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1));
   return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
@@ -48,7 +48,7 @@ export function htmlToText(html: string | undefined): string {
   const close = () => { if (line !== null) lines.push(item + line); line = null; item = ''; };
   for (const token of html.match(/<[^>]*>|[^<]+/g) ?? []) {
     if (token[0] !== '<') {
-      const text = decode(token);
+      const text = decodeEntities(token);
       if (line !== null || text.trim()) line = (line ?? '') + text;
       continue;
     }
