@@ -89,7 +89,7 @@ test('a row says the state in words and records the outcome from its own button'
   await expect(button).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 700 });
   await noOverflow(page);
-  const saved = JSON.parse((await page.getByTestId('stored-notes').textContent())!) as { text: string; quoteId?: string; runs?: { marks?: string[] }[] }[];
+  const saved = JSON.parse((await page.getByTestId('stored-notes').getAttribute('data-notes'))!) as { text: string; quoteId?: string; runs?: { marks?: string[] }[] }[];
   expect(saved.find(entry => entry.text === 'Inizio a marzo')).toMatchObject({ quoteId: 'd2a', runs: [{ marks: ['bold'] }] });
 });
 

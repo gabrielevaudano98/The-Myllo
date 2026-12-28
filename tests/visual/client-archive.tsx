@@ -163,7 +163,7 @@ function Fixture() {
         }} />}
     {!params.has('shot') && <p><button type="button" className="myllo-button myllo-button--ghost" onClick={() => { setSheet(null); setDocuments(!documents); }}>Clienti / Preventivi</button></p>}
     <p data-testid="deleted" className="sr-only">{deleted.join(',')}</p>
-    <p data-testid="created" className="sr-only">{created}</p><output data-testid="stored-notes" hidden>{JSON.stringify(notes)}</output>
+    <p data-testid="created" className="sr-only">{created}</p><output data-testid="stored-notes" data-notes={JSON.stringify(notes)} hidden />
   </main></div>;
 }
 createRoot(document.getElementById('root')!).render(<CrmContext.Provider value={!params.has('crmoff')}><NotesContext.Provider value={!params.has('notesoff')}><Fixture /></NotesContext.Provider></CrmContext.Provider>);
