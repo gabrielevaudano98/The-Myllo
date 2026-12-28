@@ -37,6 +37,7 @@
   --color-on-primary: #fffefa;
   --color-accent: #995a1c;       /* ochre text/icons, 5.4:1 on surface */
   --color-accent-fill: #e7ae62;  /* ochre highlight fill, ink on it 7.3:1 */
+  --color-brand-tint: #3e8c7a;   /* logo only: the lighter sample in the mark */
   --color-on-accent: #132e2a;
   --color-focus: #b0601a;        /* focus ring, 4.6:1 on surface, 4.2:1 on canvas */
 
@@ -154,6 +155,7 @@ html.dark {
   --color-primary-hover: #bee4d7;
   --color-on-primary: #0a2925;
   --color-accent: #eab074;       /* 8.1:1 on surface */
+  --color-brand-tint: #7fbfae;
   --color-accent-fill: #eab074;
   --color-on-accent: #1d1408;
   --color-focus: #f2b66f;        /* 8.7:1 on surface */
