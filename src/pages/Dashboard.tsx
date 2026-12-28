@@ -9,7 +9,7 @@ import { NewDrop, NewRow } from '../components/NewEntry';
 import { ClientMessageDialog } from '../components/ClientMessageDialog';
 import { FollowUpDialog, OutcomeDialog, type CommercialTarget } from '../components/CommercialDialogs';
 import { PhoneDialog, PhonePlus } from '../components/PhoneDialog';
-import { NewQuoteDialog, type NewQuoteTarget } from '../components/NewQuoteDialog';
+import { NewQuoteDialog, type NewQuoteDraft, type NewQuoteTarget } from '../components/NewQuoteDialog';
 import { SORT_OPTIONS, type SortOption as Sort } from '../domain/clientSort';
 import { customerDescriptor, homonymIds } from '../domain/customer';
 import { displayDate, plural, quoteDay, readView, TYPE_LABELS, writeView, type QuoteTypeFilter } from '../domain/quoteArchive';
@@ -56,6 +56,10 @@ interface DashboardProps extends CommercialOverrides {
   onUpdateClient?: (info: ClientInfo) => Promise<void> | void;
   onDeleteQuote?: (clientId: string, quoteId: string) => void;
   onDuplicateQuote?: (clientId: string, quote: Quote) => void;
+  /** «Rinomina preventivo» in the row; false = not saved. */
+  onRenameQuote?: (clientId: string, quoteId: string, subject: string) => Promise<boolean>;
+  onEditClient?: (clientId: string) => void;
+  onNewClientForQuote?: (draft: NewQuoteDraft) => void;
   /** Direct quote creation (#39); without it the quote CTA is hidden. */
   onCreateQuote?: (target: NewQuoteTarget, type: QuoteType, subject?: string, template?: QuoteTemplate) => Promise<void> | void;
   /** Account scope for archive preferences and the session view. */
@@ -102,7 +106,7 @@ const ClientRow = memo<ClientRowProps>(({ client, situation, homonym, onQuote, o
   const phone = info.phone?.trim();
   const tel = phone ? 'tel:' + phone.replace(/[^\d+]/g, '') : '';
   const waiting = situation?.quote && (situation.state === 'call' || situation.state === 'waiting') ? situation.quote : null;
-  const sent: CommercialTarget | null = waiting && { quoteId: waiting.id, clientName: info.name, title: quoteTitle(waiting) };
+  const sent: CommercialTarget | null = waiting && { quoteId: waiting.id, clientId: info.id, clientName: info.name, title: quoteTitle(waiting) };
   const items: MenuItem[] = [
     ...(onQuote ? [{ id: 'quote', label: 'Nuovo preventivo', icon: <FilePlus2 size={18} />, onSelect: () => onQuote(info.id, info.name) }] : []),
     ...(phone || info.email?.trim() ? [{ id: 'write', label: 'Scrivi un messaggio', icon: <MessageCircle size={18} />, onSelect: () => onWrite(client) }] : []),
@@ -139,6 +143,7 @@ export const Dashboard: React.FC<DashboardProps> = props => {
   if (props.documents) {
     return <QuotesArchive clients={props.clients ?? props.filteredClients} searchTerm={props.searchTerm} setSearchTerm={props.setSearchTerm}
       scope={props.preferenceScope} commercial={props.commercial} onFollowUp={props.onFollowUp} onOutcome={props.onOutcome} onOpenQuote={props.onOpenQuote} onOpenClient={props.onOpenClient}
+      onRenameQuote={props.onRenameQuote} onEditClient={props.onEditClient} onUpdateClient={props.onUpdateClient} companyName={props.companyName} onNewClientForQuote={props.onNewClientForQuote} notes={props.notes}
       onDeleteQuote={props.onDeleteQuote} onDuplicateQuote={props.onDuplicateQuote} onCreateQuote={props.onCreateQuote ?? (() => {})} />;
   }
   return <ClientArchive {...props} />;
@@ -147,7 +152,7 @@ export const Dashboard: React.FC<DashboardProps> = props => {
 /** Client archive (#38): search, persistent sort, rows with contacts in a menu, distinct empty and no-results states. */
 const ClientArchive: React.FC<DashboardProps> = ({
   filteredClients, clients, searchTerm, setSearchTerm, sortOption, setSortOption,
-  onCreateClient, onImportClients, onOpenClient, onDeleteClient, onUpdateClient, onCreateQuote, preferenceScope, commercial, onFollowUp, onOutcome, companyName, notes: givenNotes, team: givenTeam,
+  onCreateClient, onImportClients, onOpenClient, onDeleteClient, onUpdateClient, onCreateQuote, onDuplicateQuote, preferenceScope, commercial, onFollowUp, onOutcome, companyName, notes: givenNotes, team: givenTeam,
 }) => {
   const [writeTo, setWriteTo] = useState<Client | null>(null);
   const [outcomeFor, setOutcomeFor] = useState<CommercialTarget | null>(null);
@@ -297,7 +302,12 @@ const ClientArchive: React.FC<DashboardProps> = ({
         return <ClientMessageDialog name={writeTo.info.name} phone={writeTo.info.phone?.trim()} email={writeTo.info.email?.trim()} onClose={() => setWriteTo(null)}
           messages={readyMessages({ state: situation?.state, quoteTitle: situation?.quote && quoteTitle(situation.quote), sentAt: situation?.record?.lastSentAt, address: writeTo.info.address, companyName })} />;
       })()}
-      <OutcomeDialog target={outcomeFor} onClose={() => setOutcomeFor(null)} onConfirm={mark} />
+      <OutcomeDialog target={outcomeFor} onClose={() => setOutcomeFor(null)} onConfirm={mark} notes={notes}
+        onRemind={canRemind ? (quoteId, on) => remind(quoteId, on, !!data?.records.get(quoteId)?.followUpOn) : undefined}
+        onChange={onDuplicateQuote ? ({ quoteId, clientId }) => {
+          const quote = everyone.find(client => client.info.id === clientId)?.quotes.find(item => item.id === quoteId);
+          if (quote && clientId) onDuplicateQuote(clientId, quote);
+        } : undefined} />
       <FollowUpDialog target={remindFor} onClose={() => setRemindFor(null)}
         onPick={(quoteId, on, assignee) => remind(quoteId, on, !!data?.records.get(quoteId)?.followUpOn, assignee)}
         team={canAssign ? team : undefined} assignee={remindFor && data?.records.get(remindFor.quoteId)?.followUpAssignee} />

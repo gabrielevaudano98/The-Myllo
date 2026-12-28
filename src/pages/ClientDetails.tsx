@@ -47,6 +47,7 @@ interface ClientDetailsProps extends CommercialOverrides {
   /** «Elimina cliente» in the menu of the header; the caller asks for confirmation. */
   onDeleteClient?: () => void;
   onDuplicateQuote?: (quote: Quote) => void;
+  onRenameQuote?: (quoteId: string, subject: string) => Promise<boolean>;
   /** A cantiere of this client, or the list where one is added. Absent: no «Cantieri» section. */
   onOpenSites?: (site?: Cantiere) => void;
   /** A cantiere by id, for a task written there. */
@@ -67,7 +68,7 @@ const QUOTES_SHOWN = 6;
 /** The brush strokes of the brand mark, as on the home. */
 
 /** Client sheet (#38): who and how to reach them, the one next step, the quotes, then the registry data. */
-export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDeleteClient, onDuplicateQuote, onOpenSites, onOpenSite, companyName, notes, team: givenTeam, commercial, onFollowUp, onOutcome }) => {
+export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, backLabel = 'Clienti', onEditClient, onCreateQuote, onOpenQuote, onDeleteQuote, onDeleteClient, onDuplicateQuote, onRenameQuote, onOpenSites, onOpenSite, companyName, notes, team: givenTeam, commercial, onFollowUp, onOutcome }) => {
   const [creating, setCreating] = useState(false);
   const [writing, setWriting] = useState(false);
   const [allQuotes, setAllQuotes] = useState(false);
@@ -104,7 +105,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
   const situation = clientSituation(client, data);
   const current = situation?.quote ?? null;
   const step = situation && current && (situation.state === 'draft' || situation.state === 'waiting' || situation.state === 'call') ? situation.state : null;
-  const targetOf = (quote: Quote): CommercialTarget => ({ quoteId: quote.id, clientName: info.name, title: quoteTitle(quote) });
+  const targetOf = (quote: Quote): CommercialTarget => ({ quoteId: quote.id, clientId: info.id, clientName: info.name, title: quoteTitle(quote) });
   // Accepted and awaiting apart, and never one figure across different VAT bases.
   const sent = data ? commercialQuotes([client], data.records).filter(q => !q.record.archivedAt) : [];
   const totals = ([['Accettati', 'accepted'], ['In attesa', 'sent']] as const).map(([label, status]) => {
@@ -218,6 +219,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
               {quotes.length > 0 && <QuoteCollection label={'Preventivi di ' + info.name} showDraft compact extraItems={extraItems}
                 entries={listed.map(quote => ({ quote, clientId: info.id, clientName: info.name }))} statuses={statuses}
                 onOpen={entry => onOpenQuote(entry.quote.id)} onDelete={entry => onDeleteQuote(entry.quote.id)}
+                onRename={onRenameQuote ? (entry, subject) => onRenameQuote(entry.quote.id, subject) : undefined}
                 onDuplicate={onDuplicateQuote ? entry => onDuplicateQuote(entry.quote) : undefined} />}
               {quotes.length > QUOTES_SHOWN && <Button variant="ghost" className="client-sheet__more" aria-expanded={allQuotes} onClick={() => setAllQuotes(value => !value)}>{allQuotes ? 'Mostra meno' : `Mostra tutti (${quotes.length})`}</Button>}
               {unreadable.length > 0 && <div className="client-sheet__unreadable">{unreadable.map(u => <UnreadableQuoteRow key={'u' + u.id} quote={u} />)}</div>}
@@ -249,7 +251,12 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
 
       {writing && <ClientMessageDialog name={info.name} phone={phone} email={email} onClose={() => setWriting(false)}
         messages={readyMessages({ state: situation?.state, quoteTitle: current && quoteTitle(current), sentAt: situation?.record?.lastSentAt, address: info.address, companyName })} />}
-      <OutcomeDialog target={outcomeFor} onClose={() => setOutcomeFor(null)} onConfirm={mark} />
+      <OutcomeDialog target={outcomeFor} onClose={() => setOutcomeFor(null)} onConfirm={mark} notes={allNotes}
+        onRemind={canRemind ? (quoteId, on) => remind(quoteId, on, !!data?.records.get(quoteId)?.followUpOn) : undefined}
+        onChange={onDuplicateQuote ? ({ quoteId }) => {
+          const quote = client.quotes.find(item => item.id === quoteId);
+          if (quote) onDuplicateQuote(quote);
+        } : undefined} />
       <FollowUpDialog target={remindFor} onClose={() => setRemindFor(null)}
         // Moving an existing reminder counts as «Rimanda».
         onPick={(quoteId, on, assignee) => remind(quoteId, on, !!data?.records.get(quoteId)?.followUpOn, assignee)}

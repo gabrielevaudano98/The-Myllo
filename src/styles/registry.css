@@ -37,7 +37,27 @@
   border-radius: var(--radius-md); color: var(--color-primary);
 }
 .arch-row__call:hover { background: var(--color-selected); }
-.outcome { display: grid; gap: var(--space-4); }
+.outcome { display: grid; gap: var(--space-5); }
+.outcome__answers { display: grid; gap: var(--space-2); }
+@media (min-width: 600px) { .outcome__answers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); } }
+.outcome__answer {
+  --tone: var(--color-primary); --tone-surface: var(--color-selected);
+  position: relative; display: flex; align-items: center; gap: var(--space-3); min-width: 0; min-height: 72px; padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line-control); border-radius: var(--radius-lg); background: var(--color-surface); cursor: pointer;
+}
+.outcome__answer[data-answer="accept"] { --tone: var(--color-success); --tone-surface: var(--color-success-surface); }
+.outcome__answer[data-answer="reject"] { --tone: var(--color-danger); --tone-surface: var(--color-danger-surface); }
+.outcome__answer[data-answer="later"] { --tone: var(--color-warning); --tone-surface: var(--color-warning-surface); }
+.outcome__answer > input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.outcome__answer > svg { flex: none; color: var(--tone); }
+.outcome__answer:hover { border-color: var(--color-line-strong); }
+.outcome__answer:has(input:checked) { border-color: var(--tone); background: var(--tone-surface); outline: 1px solid var(--tone); }
+.outcome__answer:has(input:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.outcome__text { display: grid; min-width: 0; }
+.outcome__name { font-weight: var(--weight-semibold); color: var(--color-ink); }
+.outcome__line { font-size: var(--text-small); color: var(--color-ink-muted); }
+.outcome__when { display: grid; gap: var(--space-3); }
+.outcome__when > .outcome__label { margin: 0; }
 .outcome__label { margin-block-end: var(--space-2); font-size: var(--text-small); color: var(--color-ink-muted); }
 .archive__status > .arch-select { flex: 0 1 auto; }
 

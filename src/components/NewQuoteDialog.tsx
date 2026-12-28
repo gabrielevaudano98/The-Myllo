@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { DoorOpen, House, LayoutTemplate, PaintRoller, Plus } from 'lucide-react';
+import { DoorOpen, House, LayoutTemplate, PaintRoller, Plus, UserPlus } from 'lucide-react';
 import { Button, Dialog, Field, InlineStatus, TextField } from '../../components/ui';
 import { QuoteType, type Client, type QuoteTemplate } from '../../types';
 import { useQuoteTemplates } from '../hooks/useQuoteTemplates';
@@ -20,6 +20,9 @@ const TYPE_ICONS = { [QuoteType.INTERNI]: DoorOpen, [QuoteType.ESTERNI]: House, 
 const COUNTER_FROM = SUBJECT_MAX - 10;
 const newId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
 
+/** What was already chosen for a quote while its client is written in the full form. */
+export interface NewQuoteDraft { name: string; type: QuoteType; title: string | null; template: QuoteTemplate | null }
+
 export interface NewQuoteDialogProps {
   open: boolean;
   onClose: () => void;
@@ -29,6 +32,10 @@ export interface NewQuoteDialogProps {
   clientId?: string | null;
   /** Client sheet / row menu mode: the client is already known and not shown as a choice. */
   fixedClient?: { id: string; name: string };
+  /** «Nuovo cliente»: the full client form, which then comes back here. */
+  onNewClient?: (draft: NewQuoteDraft) => void;
+  /** What was chosen before going to the client form. */
+  draft?: NewQuoteDraft | null;
   /** Creates the quote (and the client if new) and opens the editor. Rejects on failure. */
   onCreate: (target: NewQuoteTarget, type: QuoteType, subject?: string, template?: QuoteTemplate) => Promise<void> | void;
 }
@@ -67,16 +74,16 @@ function useKeyboardInset() {
 
 type Choice = { kind: 'existing'; id: string } | { kind: 'new' } | null;
 
-const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], clientId = null, fixedClient, onCreate }) => {
+const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], clientId = null, fixedClient, onNewClient, draft, onCreate }) => {
   // An empty archive needs a name field only; decided once, so a staged client cannot swap the form.
   const [emptyArchive] = useState(() => clients.length === 0);
   const [choice, setChoice] = useState<Choice>(() => clientId && clients.some(c => c.info.id === clientId) ? { kind: 'existing', id: clientId }
     : clients.length ? null : { kind: 'new' });
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [type, setType] = useState<QuoteType>(QuoteType.INTERNI);
+  const [type, setType] = useState<QuoteType>(draft?.type ?? QuoteType.INTERNI);
   /** What the user wrote as title; null until the field is touched. */
-  const [ownTitle, setOwnTitle] = useState<string | null>(null);
+  const [ownTitle, setOwnTitle] = useState<string | null>(draft?.title ?? null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
   // On a short screen the message is below the fold, next to a button that seems to do nothing.
@@ -86,7 +93,7 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
   const [phoneError, setPhoneError] = useState('');
   // «Da modello» (#54): only once the impresa has saved a template.
   const { templates } = useQuoteTemplates(true);
-  const [template, setTemplate] = useState<QuoteTemplate | null>(null);
+  const [template, setTemplate] = useState<QuoteTemplate | null>(draft?.template ?? null);
   const [pickingTemplate, setPickingTemplate] = useState(false);
   const submitting = useRef(false);
   const attemptId = useRef(newId());
@@ -186,7 +193,8 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
           </div>
         ) : (
           <ClientPicker inputRef={nameInput} clients={clients} query={name} error={clientError}
-            onQuery={typed} onPick={pick} onCreateNew={addNew}>
+            onQuery={typed} onPick={pick} onCreateNew={addNew}
+            onNewClient={onNewClient ? () => onNewClient({ name: name.trim(), type, title: ownTitle, template }) : undefined}>
             {unknownName && phoneField}
           </ClientPicker>
         ))}
@@ -242,9 +250,9 @@ const NewQuoteSheet: React.FC<NewQuoteDialogProps> = ({ onClose, clients = [], c
  * nothing moves under the finger. While something is typed, Escape closes the list first (typing,
  * arrows or a tap open it again); on an empty field it closes the sheet like any dialog (#51).
  */
-function ClientPicker({ inputRef, clients, query, error, onQuery, onPick, onCreateNew, children }: {
+function ClientPicker({ inputRef, clients, query, error, onQuery, onPick, onCreateNew, onNewClient, children }: {
   inputRef: React.RefObject<HTMLInputElement>; clients: Client[]; query: string; error: string;
-  onQuery: (value: string) => void; onPick: (id: string) => void; onCreateNew: () => void; children?: React.ReactNode;
+  onQuery: (value: string) => void; onPick: (id: string) => void; onCreateNew: () => void; onNewClient?: () => void; children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(true);
   const [active, setActive] = useState(() => query.trim() ? 0 : -1);
@@ -292,6 +300,7 @@ function ClientPicker({ inputRef, clients, query, error, onQuery, onPick, onCrea
           placeholder="Nome, città o telefono" data-autofocus onKeyDownCapture={onKeyDown} onClick={() => setOpen(true)}
           onChange={event => { onQuery(event.target.value); setOpen(true); setActive(event.target.value.trim() ? 0 : -1); }} />}
       </Field>
+      {onNewClient && <Button className="new-quote__add" iconStart={<UserPlus aria-hidden="true" size={18} />} onClick={onNewClient}>Nuovo cliente</Button>}
       <ul id={listId} role="listbox" aria-label={text ? 'Clienti trovati' : 'Clienti recenti'} className="new-quote__options" hidden={!open || !count}>
         {matches.map((client, index) => option(index, '', <span className="new-quote__chosen-text">
           <span className="new-quote__name">{client.info.name}</span>

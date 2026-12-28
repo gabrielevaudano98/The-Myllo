@@ -1,10 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Edit, Plus, Trash2 } from 'lucide-react';
 import { CustomModule, QuoteType } from '../../types';
+import { countImages, TEMPLATE_IMAGES_MAX, TEXT_IMAGES_MAX } from '../domain/richText';
 import { RichTextEditor } from './RichTextEditor';
 import { ConfirmationModal } from './ConfirmationModal';
-import { Button, Card, EmptyState, IconButton, TextField } from '../../components/ui';
-import { ALL_QUOTE_TYPES, isDestinationSelected, moduleDestinationLabel, moduleQuoteTypes, toggleModuleDestination } from '../domain/modules';
+import { Button, Card, EmptyState, IconButton, SegmentedControl, TextField } from '../../components/ui';
+import { ALL_QUOTE_TYPES, isDestinationSelected, moduleDestinationLabel, moduleQuoteTypes, placeOf, toggleModuleDestination, withPlace, type ModulePlace } from '../domain/modules';
+
+const PlaceControl = SegmentedControl<ModulePlace>;
 
 interface Props {
   savedModules: CustomModule[];
@@ -95,7 +98,11 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
             }}>{label}</button>)}
           </div>
         </div>
-        <RichTextEditor key={draft.id} label="Contenuto del testo" content={draft.content} onChange={content => setDraft(previous => previous ? { ...previous, content } : previous)}/>
+        <RichTextEditor key={draft.id} label="Contenuto del testo" content={draft.content}
+          maxImages={Math.min(TEXT_IMAGES_MAX, TEMPLATE_IMAGES_MAX - countImages(...savedModules.filter(module => module.id !== draft.id).map(module => module.content)))}
+          onChange={content => setDraft(previous => previous ? { ...previous, content } : previous)}/>
+        <PlaceControl label="Dove va nel PDF" value={placeOf(draft)} onChange={place => setDraft(withPlace(draft, place))}
+          options={[{ value: 'start', label: 'Prima dei costi' }, { value: 'end', label: 'Alla fine' }]} />
         <div className="module-actions">
           <Button variant="outline" onClick={close}>Annulla</Button>
           <Button disabled={!draft.title?.trim()} onClick={confirm}>Conferma testo</Button>

@@ -12,6 +12,8 @@ import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '.
 import QuoteWizardStep1, { type ModuleEditingStatus, type QuoteWizardStep1Handle } from '../components/QuoteWizardStep1';
 import { ModuleLeaveDialog } from '../components/ModuleLeaveDialog';
 import { ConfirmationModal } from '../components/ConfirmationModal';
+import { NoteField } from '../components/NoteField';
+import { countImages, TEXT_IMAGES_MAX } from '../domain/richText';
 import { templatesForQuote } from '../domain/modules';
 import { QuotePreview } from '../components/QuotePreview';
 import { QuoteStepper } from '../components/QuoteStepper';
@@ -19,9 +21,9 @@ import { QuoteDiscountInput, QuoteStepBar, QuoteSummaryPanel } from '../componen
 import { QuoteEditorHeader } from '../components/QuoteEditorHeader';
 import { jobPlace, QuoteJobDetails, type ClientContacts } from '../components/QuoteJobDetails';
 import { QuoteSendStep, type ReviewPart } from '../components/QuoteSendStep';
-import { Button, InlineStatus, TextAreaField, TextField, type MenuItem } from '../../components/ui';
+import { Button, InlineStatus, TextField, type MenuItem } from '../../components/ui';
 import { workPriceId } from '../components/QuoteWorkItems';
-import { blockingIssue, hasWork, nextStep, parseStoredStep, resumeStep, previousStep, priceWarnings, reviewLines, sendIssues, stepCopy, stepProgress, stepStorageKey, SUBJECT_REQUIRED, textsSummary, type QuoteStep, type SendIssue } from '../domain/quoteSteps';
+import { blockingIssue, hasWork, nextStep, parseStoredStep, resumeStep, previousStep, priceWarnings, reviewLines, sendIssues, stepCopy, stepProgress, stepStorageKey, SUBJECT_REQUIRED, type QuoteStep, type SendIssue } from '../domain/quoteSteps';
 import { RoomForm, type RoomSaveOptions } from '../components/RoomForm';
 import { AlertTriangle, ArrowRight, BookmarkPlus, CheckCircle2, ClipboardPen, Download, Eye, History, Images, Info, Loader2, Redo2, SlidersHorizontal, Undo2, UserRound, WifiOff, XCircle } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
@@ -846,8 +848,6 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
 
   const pricingDefaults: Pricing = companySettings.pricingDefaults ?? { vat: { mode: 'esclusa' } };
   const totalText = discountValidationError ? 'Da verificare' : localQuote.pricing ? money(pricingView.grossCents / 100) : money(totalCost);
-  // The work step already counts them beside its title.
-  const composition = [hasWork(localQuote) && step !== 1 ? progress[1].summary : '', textsSummary(localQuote)].filter(Boolean).join(' · ');
   const savedDiscount = totals(localQuote).discount;
   // Euro discount of a 0.0.3 document → panel: a text that is not an amount must not outlive its field.
   const changePricing = (next: Pricing) => {
@@ -1145,9 +1145,12 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                   <div id="quote-texts" tabIndex={-1} className="quote-pricing-slot">
                     <QuoteWizardStep1 resumeDraft={recovered?.module} ref={step1Ref} quote={localQuote} templates={templatesForQuote(companySettings.savedModules, localQuote)} onChange={updateQuoteData} onEditingChange={updateModuleStatus} />
                   </div>
-                  <section className="ui-card">
-                    <TextAreaField id="quote-notes" label="Note finali" optional hint="Compaiono alla fine del PDF"
-                      value={localQuote.notes || ''} onChange={event => updateQuoteData({ notes: event.target.value })} rows={4} />
+                  <section className="ui-card quote-final-notes">
+                    <NoteField key={localQuote.id} id="quote-notes" label="Note finali" optional minHeight="120px" placeholder="Ad esempio: lavori in circa 6 giorni"
+                      hint={`Valgono per tutto il preventivo${localQuote.type === QuoteType.INTERNI ? ', non per una sola stanza' : ''}. Nel PDF stanno in fondo, dopo i costi e prima della firma.`}
+                      text={localQuote.notes} html={localQuote.notesHtml} maxImages={TEXT_IMAGES_MAX - countImages(...(localQuote.customModules ?? []).map(item => item.content))}
+                      onChange={note => updateQuoteData({ notes: note.text, notesHtml: note.html })} />
+                    {localQuote.type === QuoteType.INTERNI && <p className="quote-muted">Per una nota su una stanza sola, apri la stanza e scrivi in «Nota per il cliente».</p>}
                   </section>
                 </div>
               ) : (
@@ -1160,7 +1163,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
               )}
             </section>
             <QuoteSummaryPanel subtotal={money(totals(localQuote).subtotal)} discount={!discountValidationError && savedDiscount > 0 ? money(savedDiscount) : null} total={totalText}
-              composition={composition} optional={pricingView.optionalCents > 0 ? money(pricingView.optionalCents / 100) : null}
+              optional={pricingView.optionalCents > 0 ? money(pricingView.optionalCents / 100) : null}
               pricing={localQuote.pricing && !discountValidationError ? <PricingBreakdownList totals={pricingView} /> : undefined}>
               <div className="quote-side__status">{saveStatus}</div>
               <QuoteStepBar total={totalText} primary={primary} desktopPrimary={desktopPrimary} status={barStatus}

@@ -7,7 +7,7 @@ import { usePhotoStates } from '../hooks/usePhotoStates';
 import { preparePhotos } from '../services/attachments/migrator';
 import { uploadSummary } from '../domain/photoCommands';
 import { withPhase, type PhotoPhase } from '../domain/beforeAfter';
-import { PhotoPhaseToggle } from './BeforeAfterGallery';
+import { PhotoPhaseToggle, RoomBeforeAfter } from './BeforeAfterGallery';
 
 export interface SlotPhoto { id: string; dataUrl: string; attachmentId?: string; visibility?: 'client' | 'internal'; phase?: PhotoPhase }
 
@@ -41,12 +41,12 @@ export default function PhotoAttachments<T extends SlotPhoto>({ kind, photos, qu
   }));
   const patch = (id: string, change: object) => update.current(list => list.map(photo => photo.id === id ? { ...photo, ...change } : photo));
 
-  const add = async (files: File[]) => {
+  const add = async (files: File[], phase?: PhotoPhase) => {
     const outcomes = await preparePhotos(files, ({ dataUrl, name }) => {
       if (!alive.current) return;
       const photo = {
         id: crypto.randomUUID(), dataUrl, visibility: kind === 'reference' ? 'internal' : 'client',
-        ...(kind === 'reference' ? { name } : { description: '' }),
+        ...(kind === 'reference' ? { name } : { description: '' }), ...(phase ? { phase } : {}),
       } as unknown as T;
       update.current(list => [...list, photo]);
     });
@@ -59,7 +59,9 @@ export default function PhotoAttachments<T extends SlotPhoto>({ kind, photos, qu
   return (
     <>
       <AttachmentUploader kind={kind} items={items} storageAvailable
-        onAdd={files => void add(files)}
+        onAdd={(files, phase) => void add(files, phase)}
+        phases={kind === 'reference'}
+        renderAfter={kind === 'reference' ? pick => <RoomBeforeAfter photos={photos} urls={Object.fromEntries(urls)} onAdd={pick} /> : undefined}
         onCaptionChange={(id, caption) => patch(id, { [captionKey]: caption })}
         onVisibilityChange={(id, visibility) => patch(id, { visibility })}
         onRemove={id => update.current(list => list.filter(photo => photo.id !== id))}

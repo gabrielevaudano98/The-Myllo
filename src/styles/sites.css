@@ -12,6 +12,14 @@
 .ba-pair__cell figcaption { font-size: var(--text-small); color: var(--color-ink-muted); overflow-wrap: anywhere; }
 .ba-photo { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-sunken); color: var(--color-ink-muted); font-size: var(--text-small); text-align: center; }
 .ba-photo img { width: 100%; height: 100%; object-fit: cover; }
+.ba-photo--add { align-content: center; gap: var(--space-1); padding: var(--space-2); border-style: dashed; border-color: var(--color-line-strong); font: inherit; font-size: var(--text-small); cursor: pointer; }
+.ba-photo--add strong { color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
+.ba-photo--add:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.ba-room { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-md); background: var(--color-sunken); }
+.ba-room h4 { font-size: var(--text-small); font-weight: var(--weight-semibold); }
+.ba-room .ba-photo { background: var(--color-surface); }
+.photo-add { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+@media (max-width: 479px) { .photo-add:has(> :nth-of-type(2)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .photo-add > :first-child:not(:last-of-type) { grid-column: 1 / -1; } }
 .ba-mark { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--space-3); align-items: center; padding: var(--space-2) 0; border-bottom: 1px solid var(--color-line); }
 .ba-mark__text { display: grid; gap: var(--space-2); min-width: 0; }
 .ba-mark__label { margin: 0; color: var(--color-ink); overflow-wrap: anywhere; }

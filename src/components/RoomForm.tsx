@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalculatedRoom } from '../../types';
 import { ROOM_PRESETS } from '../constants/rooms';
-import { Copy, Plus, X } from 'lucide-react';
+import { ChevronRight, Copy, Plus, X } from 'lucide-react';
 import { Button, Dialog, IconButton, InlineStatus, Menu, TextField } from '../../components/ui';
 import { useRoomFormLogic, type RoomCarry } from '../hooks/useRoomFormLogic';
 import { DimensionsSection, measureFieldId } from './room-form/DimensionsSection';
@@ -18,6 +18,7 @@ import '../styles/clients.css'; // .spaced
 import { blurField, keepFocus } from '../utils/keepFocus';
 import '../styles/measure.css';
 import toast from 'react-hot-toast';
+import { useMoreChips } from '../hooks/useMoreChips';
 import { useAuth } from '../hooks/useAuth';
 import { roomSavedMessage, toSaveOutcome, type SaveOutcome } from '../domain/saveOutcome';
 import { createDraftWriter, discardRoomDraft, idbDraftStorage, loadRoomDraft, type RoomDraft } from '../services/roomDrafts';
@@ -126,6 +127,7 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
   const visibleErrors = useMemo(() => Object.fromEntries(Object.entries(measureErrors)
     .filter(([field]) => submitted || touched.has(field) || field === 'openings')) as Partial<Record<MeasureField, string>>,
   [measureErrors, submitted, touched]);
+  const { bar: names, moreChips, showMoreChips } = useMoreChips(undefined, undefined, '.room-presets');
   const [openWork, setOpenWork] = useState<string | null>(null);
 
   const roomName = state.name === 'Altro' ? state.customName : state.name;
@@ -300,10 +302,13 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
             <h2 id="room-name-title" className="sr-only">Stanza</h2>
             <TextField id="room-name" label="Nome stanza" value={roomName} placeholder="Ad esempio Cucina"
               autoComplete="off" onChange={event => setRoomName(event.target.value)} />
-            <div className="room-presets" role="group" aria-label="Nomi frequenti">
-              {ROOM_PRESETS.map(item => (
-                <button key={item} type="button" className="room-chip" aria-label={`Seleziona stanza ${item}`} aria-pressed={item === roomName} onClick={() => setRoomName(item)}>{item}</button>
-              ))}
+            <div ref={names} className="room-presets-row" data-more={moreChips || undefined}>
+              <div className="room-presets" role="group" aria-label="Nomi frequenti">
+                {ROOM_PRESETS.map(item => (
+                  <button key={item} type="button" className="room-chip" aria-label={`Seleziona stanza ${item}`} aria-pressed={item === roomName} onClick={() => setRoomName(item)}>{item}</button>
+                ))}
+              </div>
+              {moreChips && <button type="button" className="room-presets__more" tabIndex={-1} aria-hidden="true" onClick={showMoreChips}><ChevronRight size={20} /></button>}
             </div>
           </section>
 
@@ -332,8 +337,10 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
           />
 
           <InternalSection
-            internalNotes={state.internalNotes} setInternalNotes={setters.setInternalNotes}
-            clientNotes={state.clientNotes} setClientNotes={setters.setClientNotes}
+            internalNotes={state.internalNotes} internalNotesHtml={state.internalNotesHtml}
+            setInternalNotes={note => { setters.setInternalNotes(note.text); setters.setInternalNotesHtml(note.html); }}
+            clientNotes={state.clientNotes} clientNotesHtml={state.clientNotesHtml}
+            setClientNotes={note => { setters.setClientNotes(note.text); setters.setClientNotesHtml(note.html); }}
             clientNotesReviewed={state.clientNotesReviewed} legacyClientNote={state.legacyClientNote}
             setClientNotesReviewed={setters.setClientNotesReviewed}
             referencePhotos={state.referencePhotos} setReferencePhotos={setters.setReferencePhotos}

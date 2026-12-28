@@ -1,13 +1,15 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
-import { Trash2, Check, X, Plus, Copy, ArrowUp, ArrowDown } from 'lucide-react';
-import { Button, Card, IconButton, InlineStatus, Menu, TextField } from '../../components/ui';
+import { Trash2, Check, X, Plus, Copy, ArrowUp, ArrowDown, ArrowDownToLine, ArrowUpToLine } from 'lucide-react';
+import { Button, Card, IconButton, InlineStatus, Menu, SegmentedControl, TextField } from '../../components/ui';
 import { QuoteModuleInstance, CustomModule, Quote } from '../../types';
 import { useRole } from '../hooks/useRole';
-import { canMoveInstance, duplicateInstance, moveInstance, planTemplateToggle, removeInstance as withoutInstance, templateInstances, toggleTemplate as toggledTemplate, type MoveDirection } from '../domain/modules';
+import { canMoveInstance, duplicateInstance, moveInstance, placeInstance, placeOf, planTemplateToggle, removeInstance as withoutInstance, templateInstances, toggleTemplate as toggledTemplate, type ModulePlace, type MoveDirection } from '../domain/modules';
 import { canConfirmDraft, initialModuleEditor, isDraftDirty, moduleEditorReducer, type ModuleDraft, type ModuleEditorAction, type ModuleEditorState } from '../domain/moduleEditor';
+import { countImages, htmlToText, TEXT_IMAGES_MAX } from '../domain/richText';
 import { RichTextEditor } from './RichTextEditor';
+import { TextsMap } from './TextsMap';
 import { ConfirmationModal } from './ConfirmationModal';
 import { showUndoToast } from './UndoToast';
 
@@ -32,6 +34,12 @@ interface Props {
 
 const UNDO_ID = 'quote-text-undo';
 const UNDO_MS = 8000;
+const PlaceControl = SegmentedControl<ModulePlace>;
+const PLACES: { id: ModulePlace; title: string; hint: string }[] = [
+  { id: 'start', title: 'Prima dei costi', hint: 'Il cliente li legge prima della tabella dei prezzi.' },
+  { id: 'end', title: 'Alla fine', hint: 'Il cliente li legge dopo il totale, prima di firmare.' },
+];
+const TOO_MANY_IMAGES = `Un preventivo può avere al massimo ${TEXT_IMAGES_MAX} immagini nei testi: togline una prima di aggiungere questo testo.`;
 const createModuleId = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2, 11);
 
 const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, templates, resumeDraft, onChange, onEditingChange }, ref) => {
@@ -96,6 +104,8 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
     else editButtons.current.get(focus.instanceId)?.focus();
   }, [editor.focus]);
 
+  const usedImages = countImages(quote.notesHtml, ...selected.map(item => item.content));
+
   const toggleTemplate = (tmpl: CustomModule, button: HTMLElement) => {
     // «Annulla» would add a second copy of a text put back by hand.
     toast.dismiss(UNDO_ID);
@@ -109,6 +119,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
       setPendingRemove(plan.instance);
       return;
     }
+    if (plan.kind === 'add' && usedImages + countImages(tmpl.content) > TEXT_IMAGES_MAX) { setNotice(TOO_MANY_IMAGES); return; }
     setNotice('');
     // The text appears above this list: the row just touched stays under the finger.
     const top = button.getBoundingClientRect().top;
@@ -141,6 +152,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
   useEffect(() => { if (draft) toast.dismiss(UNDO_ID); }, [draft !== null]);
 
   const duplicate = (id: string) => {
+    if (usedImages + countImages(editorRef.current.items.find(item => item.id === id)?.content) > TEXT_IMAGES_MAX) { setNotice(TOO_MANY_IMAGES); return; }
     setNotice('');
     const newId = createModuleId();
     const next = dispatch({ type: 'setItems', items: duplicateInstance(editorRef.current.items, id, newId) });
@@ -153,10 +165,18 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
     if (!canMoveInstance(before, id, direction)) return;
     setNotice('');
     const next = dispatch({ type: 'setItems', items: moveInstance(before, id, direction) });
-    const position = next.items.findIndex(item => item.id === id) + 1;
-    setMoveAnnouncement(`Spostato in posizione ${position} di ${next.items.length}`);
+    const list = next.items.filter(item => placeOf(item) === placeOf(next.items.find(other => other.id === id)!));
+    setMoveAnnouncement(`Spostato in posizione ${list.findIndex(item => item.id === id) + 1} di ${list.length}`);
     // Moving the row in the page drops the focus: back to its menu, ready to move it again.
     requestAnimationFrame(() => rows.current.get(id)?.querySelector<HTMLElement>('.ui-menu > button')?.focus());
+  };
+
+  /** From one list to the other: the focus follows the text. */
+  const place = (id: string, to: ModulePlace) => {
+    setNotice('');
+    dispatch({ type: 'setItems', items: placeInstance(editorRef.current.items, id, to) });
+    setMoveAnnouncement(to === 'end' ? 'Spostato alla fine del PDF' : 'Spostato prima dei costi');
+    requestAnimationFrame(() => rows.current.get(id)?.querySelector<HTMLElement>('.quote-module__place')?.focus());
   };
 
   const cancelEditing = () => { dispatch({ type: 'cancel' }); };
@@ -167,7 +187,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
   const setEditingTitle = (value: string) => { dispatch({ type: 'title', value }); };
   const setEditingContent = (value: string) => { dispatch({ type: 'content', value }); };
 
-  const plainText = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? '';
+  const plainText = (html: string) => htmlToText(html).replace(/\s+/g, ' ');
   const busy = Boolean(editingInstanceId);
   const newButton = (
     <Button ref={newButtonRef} variant="outline" onClick={addCustomInstance} disabled={busy}
@@ -181,7 +201,10 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
       </div>
       <TextField label="Titolo del testo" autoFocus={isNew} value={editingTitle} maxLength={120}
         onChange={event => setEditingTitle(event.target.value)} placeholder="Ad esempio «Garanzia»" />
-      <RichTextEditor label="Testo" content={editingContent} onChange={setEditingContent} minHeight="160px" />
+      <RichTextEditor label="Testo" content={editingContent} onChange={setEditingContent} minHeight="160px"
+        maxImages={TEXT_IMAGES_MAX - usedImages + countImages(selected.find(item => item.id === draft?.instanceId)?.content)} />
+      <PlaceControl label="Dove va nel PDF" value={draft?.place ?? 'start'} onChange={value => { dispatch({ type: 'place', value }); }}
+        options={PLACES.map(({ id, title }) => ({ value: id, label: title }))} />
       <div className="quote-module-editor__actions">
         <Button variant="ghost" onClick={cancelEditing}>Annulla</Button>
         <Button variant="secondary" onClick={saveEditedInstance} disabled={!editingTitle.trim()} iconStart={<Check size={18} aria-hidden />}>Conferma testo</Button>
@@ -192,38 +215,52 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
   return (
     <div className="quote-modules">
       <Card title="Testi pronti" headingLevel={3}
-        description="Garanzia, pagamenti, tempi: compaiono nel PDF dopo i lavori, in quest’ordine.">
+        description="Garanzia, tempi, pagamenti: testi che valgono per tutto il preventivo. Per ognuno scegli se il cliente lo legge prima dei costi o alla fine.">
         {notice && <InlineStatus tone="info" className="quote-modules__notice">{notice}</InlineStatus>}
         <p aria-live="polite" className="sr-only">{moveAnnouncement}</p>
         {draft?.isNew && moduleEditor('Testo nuovo, solo per questo preventivo', true)}
-        {selected.length > 0 && (
-          <ol className="quote-module-list">
-            {selected.map((s, idx) => (
-              <li key={s.id} className="quote-module" ref={element => { if (element) rows.current.set(s.id, element); else rows.current.delete(s.id); }} data-editing={editingInstanceId === s.id || undefined}>
-                {editingInstanceId === s.id ? moduleEditor('Modifica testo', false) : (
-                  <>
-                    <button type="button" className="quote-module__open" disabled={busy} onClick={() => startEditing(s)}
-                      ref={element => { if (element) editButtons.current.set(s.id, element); else editButtons.current.delete(s.id); }}>
-                      <span className="quote-module__index" aria-hidden="true">{idx + 1}</span>
-                      <span className="quote-module__text">
-                        <span className="sr-only">Modifica </span><span className="quote-module__title">{s.title || 'Senza titolo'}</span>
-                        {s.edited && s.templateId && <span className="quote-module__flag">Modificato in questo preventivo</span>}
-                        {plainText(s.content) && <span className="quote-module__preview">{plainText(s.content)}</span>}
-                      </span>
-                    </button>
-                    <Menu label={`Altre azioni per ${s.title || 'testo'}`} items={[
-                      { id: 'up', label: 'Sposta sopra', icon: <ArrowUp size={18} />, disabled: busy || !canMoveInstance(selected, s.id, 'up'), onSelect: () => move(s.id, 'up') },
-                      { id: 'down', label: 'Sposta sotto', icon: <ArrowDown size={18} />, disabled: busy || !canMoveInstance(selected, s.id, 'down'), onSelect: () => move(s.id, 'down') },
-                      { id: 'duplicate', label: 'Duplica', icon: <Copy size={18} />, disabled: busy, onSelect: () => duplicate(s.id) },
-                      { id: 'remove', label: 'Rimuovi', icon: <Trash2 size={18} />, tone: 'danger', separated: true, disabled: busy, onSelect: () => removeWithUndo(s) },
-                    ]} />
-                  </>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
-        {templates.length > 0 && selected.length > 0 && <p className="quote-template-title">I tuoi testi</p>}
+        <div className="quote-texts">
+          <TextsMap items={selected} notes={Boolean(quote.notes?.trim())} />
+          <div className="quote-texts__lists">
+            {PLACES.map(zone => {
+              const texts = selected.filter(item => placeOf(item) === zone.id);
+              return <section key={zone.id} className="quote-texts__zone" aria-labelledby={`quote-texts-${zone.id}`}>
+                <h4 id={`quote-texts-${zone.id}`}>{zone.title}</h4>
+                <p className="quote-muted">{zone.hint}</p>
+                {texts.length === 0 ? <p className="quote-texts__empty">Nessun testo qui</p> : <ol className="quote-module-list">
+                  {texts.map((s, idx) => (
+                    <li key={s.id} className="quote-module" ref={element => { if (element) rows.current.set(s.id, element); else rows.current.delete(s.id); }} data-editing={editingInstanceId === s.id || undefined}>
+                      {editingInstanceId === s.id ? moduleEditor('Modifica testo', false) : (
+                        <>
+                          <button type="button" className="quote-module__open" disabled={busy} onClick={() => startEditing(s)}
+                            ref={element => { if (element) editButtons.current.set(s.id, element); else editButtons.current.delete(s.id); }}>
+                            <span className="quote-module__index" aria-hidden="true">{idx + 1}</span>
+                            <span className="quote-module__text">
+                              <span className="sr-only">Modifica </span><span className="quote-module__title">{s.title || 'Senza titolo'}</span>
+                              {s.edited && s.templateId && <span className="quote-module__flag">Modificato in questo preventivo</span>}
+                              {plainText(s.content) && <span className="quote-module__preview">{plainText(s.content)}</span>}
+                            </span>
+                          </button>
+                          <button type="button" className="quote-module__place" disabled={busy} aria-label={`${zone.id === 'end' ? 'Metti prima dei costi' : 'Metti alla fine'}: ${s.title || 'testo'}`} onClick={() => place(s.id, zone.id === 'end' ? 'start' : 'end')}>
+                            {zone.id === 'end' ? <ArrowUpToLine size={16} aria-hidden /> : <ArrowDownToLine size={16} aria-hidden />}
+                            {zone.id === 'end' ? 'Metti prima dei costi' : 'Metti alla fine'}
+                          </button>
+                          <Menu label={`Altre azioni per ${s.title || 'testo'}`} items={[
+                            { id: 'up', label: 'Sposta sopra', icon: <ArrowUp size={18} />, disabled: busy || !canMoveInstance(selected, s.id, 'up'), onSelect: () => move(s.id, 'up') },
+                            { id: 'down', label: 'Sposta sotto', icon: <ArrowDown size={18} />, disabled: busy || !canMoveInstance(selected, s.id, 'down'), onSelect: () => move(s.id, 'down') },
+                            { id: 'duplicate', label: 'Duplica', icon: <Copy size={18} />, disabled: busy, onSelect: () => duplicate(s.id) },
+                            { id: 'remove', label: 'Rimuovi', icon: <Trash2 size={18} />, tone: 'danger', separated: true, disabled: busy, onSelect: () => removeWithUndo(s) },
+                          ]} />
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ol>}
+              </section>;
+            })}
+          </div>
+        </div>
+        {templates.length > 0 && <p className="quote-template-title">Aggiungi dai tuoi testi</p>}
         {templates.length === 0 ? <p className="quote-muted">Non hai testi salvati per questo tipo di lavoro. {role === 'member' ? 'Li prepara il Titolare in Impostazioni.' : 'Puoi crearli in Impostazioni, alla voce «Testi pronti».'}</p> : (
           <ul className="quote-template-list">
             {templates.map(t => {

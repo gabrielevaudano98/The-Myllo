@@ -80,3 +80,5 @@
 }
 /* one-line.css keeps it on one line: the facts are told apart by space. */
 .new-quote__meta.spaced > span + span { margin-inline-start: var(--space-3); }
+
+.new-quote__add { inline-size: 100%; }

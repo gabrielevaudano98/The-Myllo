@@ -16,7 +16,7 @@ import { deleteClientConfirmation, deleteQuoteConfirmation } from './domain/dele
 import { matchKey, quoteKey, quoteLabel } from './domain/quote';
 import { persistSort, readSort, sortClients, type SortOption } from './domain/clientSort';
 import { inlineClientInfo } from './domain/quoteArchive';
-import type { NewQuoteTarget } from './components/NewQuoteDialog';
+import type { NewQuoteDraft, NewQuoteTarget } from './components/NewQuoteDialog';
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, type Cantiere, type ClientNote, type QuoteTemplate } from '../types';
@@ -111,6 +111,8 @@ const Workspace: React.FC = () => {
     handleDeleteClient: deleteClient,
     handleCreateQuote: createQuote,
     handleUpdateQuote: updateQuote,
+    handleRenameQuote: renameQuote,
+    quoteDocument,
     handleDeleteQuote: deleteQuote,
     loadQuoteDetail,
   } = useClientData(handleSettingsLoaded, ARCHIVE_ROUTES.has(route.name));
@@ -123,7 +125,18 @@ const Workspace: React.FC = () => {
 
   const [lastQuoteId, setLastQuoteId] = useState(() => readLastQuote(userId));
   const [onboardingHidden, setOnboardingHidden] = useState(() => readOnboardingHidden(userId));
-  const [newQuote, setNewQuote] = useState<{ open: boolean; clientId: string | null }>({ open: false, clientId: null });
+  const [newQuote, setNewQuote] = useState<{ open: boolean; clientId: string | null; draft?: NewQuoteDraft }>({ open: false, clientId: null });
+  /** The quote that waits while its client is written in the full form. */
+  const [waitingQuote, setWaitingQuote] = useState<{ draft: NewQuoteDraft; from: string; clientId: string | null } | null>(null);
+  const waitingRef = useRef(waitingQuote);
+  waitingRef.current = waitingQuote;
+  // Back where it was started, however the form was left: the sheet opens again with what was chosen.
+  useEffect(() => {
+    const waiting = waitingRef.current;
+    if (!waiting || route.name === 'client-new') return;
+    setWaitingQuote(null);
+    if (route.name === waiting.from) setNewQuote({ open: true, clientId: waiting.clientId, draft: waiting.draft });
+  }, [route.name]);
 
   const [modalConfig, setModalConfig] = useState<{
     isOpen: boolean;
@@ -270,6 +283,16 @@ const Workspace: React.FC = () => {
   // «Salva e fai il preventivo»: same save, then the new-quote sheet with that client already chosen.
   const handleCreateClientAndQuote = async (info: ClientInfo) => openNewQuote(await handleCreateClient(info));
 
+  const handleNewClientForQuote = (draft: NewQuoteDraft) => {
+    setWaitingQuote({ draft, from: route.name, clientId: null });
+    setNewQuote({ open: false, clientId: null });
+    navigate({ name: 'client-new' }, { force: true });
+  };
+  const returnToQuote = (clientId: string | null) => {
+    setWaitingQuote(waiting => waiting && { ...waiting, clientId });
+    back({ force: true });
+  };
+
   const handleUpdateClient = async (info: ClientInfo) => {
     await updateClient(info);
     back({ force: true });
@@ -312,7 +335,9 @@ const Workspace: React.FC = () => {
   };
 
   // «Duplica preventivo» (#54): same client, new number and date; status starts from draft.
-  const handleDuplicateQuote = async (clientId: string, source: Quote) => {
+  const handleDuplicateQuote = async (clientId: string, listed: Quote) => {
+    const source = await quoteDocument(clientId, listed.id);
+    if (!source) return;
     const { duplicateQuote } = await importWithRetry(() => import('./domain/templates'));
     const { id: _id, createdAt: _created, date: _date, ...body } = duplicateQuote(source, { sameClient: true });
     const created = await createQuote(clientId, source.type, body.subject, undefined, body);
@@ -426,6 +451,9 @@ const Workspace: React.FC = () => {
           onCreateQuote={handleCreateQuoteFor}
           onDeleteQuote={requestDeleteQuoteOf}
           onDuplicateQuote={handleDuplicateQuote}
+          onRenameQuote={renameQuote}
+          onEditClient={clientId => navigate({ name: 'client-edit', clientId })}
+          onNewClientForQuote={handleNewClientForQuote}
           searchTerm={searchTerm}
           setSearchTerm={setSearchTerm}
           sortOption={sortOption}
@@ -442,10 +470,14 @@ const Workspace: React.FC = () => {
           <ClientForm
             initialData={route.name === 'client-edit' && selectedClient ? selectedClient.info : undefined}
             existingClients={clientInfos}
-            onSave={route.name === 'client-edit' ? handleUpdateClient : async info => { await handleCreateClient(info); }}
-            onSaveAndQuote={route.name === 'client-edit' ? undefined : handleCreateClientAndQuote}
+            onSave={route.name === 'client-edit' ? handleUpdateClient
+              : waitingQuote ? async info => { const client = await createClient(info); setSearchTerm(''); returnToQuote(client.id); }
+              : async info => { await handleCreateClient(info); }}
+            initialName={waitingQuote?.draft.name}
+            backLabel={waitingQuote && route.name === 'client-new' ? 'Torna al preventivo da fare' : undefined}
+            onSaveAndQuote={route.name === 'client-edit' || waitingQuote ? undefined : handleCreateClientAndQuote}
             // The form confirms unsaved changes itself; the duplicate replaces the form in history.
-            onOpenExisting={client => navigate({ name: 'client', clientId: client.id }, { replace: true, force: true })}
+            onOpenExisting={client => waitingQuote ? returnToQuote(client.id) : navigate({ name: 'client', clientId: client.id }, { replace: true, force: true })}
             onCancel={() => back({ force: true })}
           />
         </div>;
@@ -462,6 +494,7 @@ const Workspace: React.FC = () => {
           onDeleteQuote={requestDeleteQuote}
           onDeleteClient={() => requestDeleteClient(selectedClient.info.id)}
           onDuplicateQuote={selectedClient ? quote => handleDuplicateQuote(selectedClient.info.id, quote) : undefined}
+          onRenameQuote={(quoteId, subject) => renameQuote(selectedClient.info.id, quoteId, subject)}
           onOpenSites={site => navigate(site ? { name: 'site', clientId: site.clientId, siteId: site.id } : { name: 'client-sites', clientId: selectedClient.info.id })}
           onOpenSite={siteId => navigate({ name: 'site', clientId: selectedClient.info.id, siteId })}
         />;
@@ -563,7 +596,7 @@ const Workspace: React.FC = () => {
         </FeatureErrorBoundary>
       </main>
 
-      <NewQuoteDialog open={newQuote.open} clients={clients} clientId={newQuote.clientId}
+      <NewQuoteDialog open={newQuote.open} clients={clients} clientId={newQuote.clientId} draft={newQuote.draft} onNewClient={handleNewClientForQuote}
         onClose={() => setNewQuote({ open: false, clientId: null })} onCreate={handleCreateQuoteFor} />
 
       <ConfirmationModal

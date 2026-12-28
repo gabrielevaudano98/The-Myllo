@@ -1,34 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mockSyntheticAccount, openSyntheticApp } from './synthetic-account';
 
-const scope = 'synthetic-rich-text';
-const timestamp = '2025-01-01T00:00:00.000Z';
-
-// Both quote and template editors: synthetic fixtures/isolated local app.
-// Never send a request to an actual provider.
-test.beforeEach(async ({ page, baseURL }) => {
-  await page.route('**/*', route => {
-    const url = new URL(route.request().url());
-    const req = route.request();
-    if (['blob:', 'data:'].includes(url.protocol)) return route.continue();
-    if (url.origin === baseURL && !url.pathname.startsWith('/api/')) return route.continue();
-    if (url.hostname === 'auth.example.invalid') {
-      const headers = {
-        'Access-Control-Allow-Origin': baseURL!,
-        'Access-Control-Allow-Credentials': 'true',
-        'Access-Control-Allow-Headers': req.headers()['access-control-request-headers'] || '*',
-        'Access-Control-Allow-Methods': 'GET, OPTIONS',
-      };
-      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-      if (req.method() === 'GET' && /\/get-session\/?$/.test(url.pathname)) {
-        return route.fulfill({ status: 200, headers, json: {
-          user: { id: scope, name: 'Account sintetico', email: 'template@example.invalid', emailVerified: true, createdAt: timestamp, updatedAt: timestamp },
-          session: { id: 'synthetic-session', userId: scope, token: 'synthetic-token', expiresAt: '2099-01-01T00:00:00.000Z', createdAt: timestamp, updatedAt: timestamp },
-        } });
-      }
-    }
-    return route.abort();
-  });
-});
+test.beforeEach(({ page, baseURL }) => mockSyntheticAccount(page, baseURL));
 
 async function openQuoteModule(page: Page) {
   await page.goto('/tests/visual/quote.html?modules=1');
@@ -45,7 +18,7 @@ for (const theme of ['light', 'dark']) {
     const toolbar = page.getByRole('toolbar', { name: 'Formattazione: Testo' });
     const bold = toolbar.getByRole('button', { name: 'Grassetto' });
     const italic = toolbar.getByRole('button', { name: 'Corsivo' });
-    const heading = toolbar.getByRole('button', { name: 'Titolo' });
+    const heading = toolbar.getByRole('button', { name: 'Titolo', exact: true });
     const list = toolbar.getByRole('button', { name: 'Elenco puntato' });
 
     await expect(page.getByText('Testo', { exact: true })).toBeVisible();
@@ -65,7 +38,7 @@ for (const theme of ['light', 'dark']) {
     await page.keyboard.press('ArrowRight');
     await expect(italic).toBeFocused();
     await page.keyboard.press('End');
-    await expect(list).toBeFocused();
+    await expect(toolbar.getByRole('button', { name: 'Ripeti modifica' })).toBeFocused();
     await page.keyboard.press('Home');
     await expect(bold).toBeFocused();
     await expect(bold).toHaveCSS('outline-style', 'solid');
@@ -85,13 +58,7 @@ for (const theme of ['light', 'dark']) {
 }
 
 test('reusable settings templates: shared confirmations restore focus and preserve the draft on cancel', async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
-  // Seed the existing isolated fixture with a synthetic IDB archive, so a failed
-  // real first fetch is not misrepresented as an empty collection.
-  await page.goto('/tests/visual/offline-recovery.html');
-  await page.waitForFunction(() => !!window.offlineRecovery);
-  await page.evaluate(scope => window.offlineRecovery.seed(scope), scope);
-  await page.goto('/#/impostazioni/moduli');
+  await openSyntheticApp(page, '/#/impostazioni/moduli');
   await expect(page.getByRole('heading', { name: 'Testi pronti', exact: true })).toBeVisible();
 
   const first = page.getByRole('button', { name: 'Elimina Protezione degli ambienti' });

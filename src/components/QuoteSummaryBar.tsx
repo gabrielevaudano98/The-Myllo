@@ -2,7 +2,6 @@ import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button, TextField, type ButtonVariant } from '../../components/ui';
 import { blurField, keepFocus } from '../utils/keepFocus';
-import { SpacedText } from './SpacedText';
 
 interface DiscountFieldProps {
   discountText: string;
@@ -27,8 +26,6 @@ interface PanelProps {
   discount: string | null;
   /** Formatted total, or «Da verificare» while an amount is invalid. */
   total: string;
-  /** Short composition, e.g. «3 lavorazioni · 2 testi pronti». */
-  composition: string;
   /** Amount of the optional rows, kept out of the total. */
   optional?: string | null;
   /** #59: breakdown of a document with «Prezzi e IVA»; replaces subtotal, discount and total. */
@@ -41,13 +38,12 @@ interface PanelProps {
  * fixed at the bottom with the total. Read only: amounts come computed from domain/quote and are
  * changed in «Prezzi e testi».
  */
-export function QuoteSummaryPanel({ subtotal, discount, total, composition, optional, pricing, children }: PanelProps) {
+export function QuoteSummaryPanel({ subtotal, discount, total, optional, pricing, children }: PanelProps) {
   return (
     <aside className="quote-summary quote-side" aria-labelledby="quote-amounts-title">
       <section className="quote-side__amounts">
         <div className="quote-side__head">
           <h2 id="quote-amounts-title">Importi</h2>
-          {composition && <SpacedText className="quote-side__meta" text={composition} />}
         </div>
         {pricing ?? <>
           {discount && <dl className="quote-side__rows">

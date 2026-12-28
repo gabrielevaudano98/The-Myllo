@@ -1,5 +1,5 @@
 import type { QuoteModuleInstance } from '../../types.ts';
-import { confirmModule } from './modules.ts';
+import { confirmModule, placeOf, withPlace, type ModulePlace } from './modules.ts';
 
 /**
  * Editing a module of a quote (#88): the temporary copy stays separate from the document items until
@@ -12,6 +12,9 @@ export interface ModuleDraft {
   initialContent: string;
   title: string;
   content: string;
+  /** Absent in a draft kept by an earlier version. */
+  initialPlace?: ModulePlace;
+  place?: ModulePlace;
 }
 
 /** Element to focus after the editor closes: an instance, or the "Nuovo modulo" button. */
@@ -31,6 +34,7 @@ export type ModuleEditorAction =
   | { type: 'resume'; draft: ModuleDraft }
   | { type: 'title'; value: string }
   | { type: 'content'; value: string }
+  | { type: 'place'; value: ModulePlace }
   | { type: 'cancel' }
   | { type: 'confirm' };
 
@@ -46,7 +50,7 @@ export function normalizedModuleContent(html: string | undefined): string {
 
 export function isDraftDirty(draft: ModuleDraft | null): boolean {
   if (!draft) return false;
-  return draft.title.trim() !== draft.initialTitle.trim()
+  return draft.title.trim() !== draft.initialTitle.trim() || draft.place !== draft.initialPlace
     || normalizedModuleContent(draft.content) !== normalizedModuleContent(draft.initialContent);
 }
 
@@ -60,14 +64,15 @@ export function moduleEditorReducer(state: ModuleEditorState, action: ModuleEdit
       return state.draft ? state : { ...state, items: action.items, focus: null };
     case 'startNew':
       if (state.draft) return state;
-      return { ...state, focus: null, draft: { instanceId: action.id, isNew: true, initialTitle: '', initialContent: '', title: '', content: '' } };
+      return { ...state, focus: null, draft: { instanceId: action.id, isNew: true, initialTitle: '', initialContent: '', title: '', content: '', initialPlace: 'start', place: 'start' } };
     case 'startEdit': {
       if (state.draft) return state;
       const item = state.items.find(entry => entry.id === action.id);
       if (!item) return state;
       const title = item.title || '';
       const content = item.content || '';
-      return { ...state, focus: null, draft: { instanceId: item.id, isNew: false, initialTitle: title, initialContent: content, title, content } };
+      const place = placeOf(item);
+      return { ...state, focus: null, draft: { instanceId: item.id, isNew: false, initialTitle: title, initialContent: content, title, content, initialPlace: place, place } };
     }
     case 'resume': {
       if (state.draft) return state;
@@ -79,6 +84,8 @@ export function moduleEditorReducer(state: ModuleEditorState, action: ModuleEdit
       return state.draft ? { ...state, draft: { ...state.draft, title: action.value } } : state;
     case 'content':
       return state.draft ? { ...state, draft: { ...state.draft, content: action.value } } : state;
+    case 'place':
+      return state.draft ? { ...state, draft: { ...state.draft, place: action.value } } : state;
     case 'cancel':
       if (!state.draft) return state;
       return { ...state, draft: null, focus: state.draft.isNew ? 'new' : { instanceId: state.draft.instanceId } };
@@ -87,13 +94,15 @@ export function moduleEditorReducer(state: ModuleEditorState, action: ModuleEdit
       if (!draft || !canConfirmDraft(draft)) return state;
       const title = draft.title.trim();
       if (draft.isNew) {
-        const instance: QuoteModuleInstance = { id: draft.instanceId, title, content: draft.content };
+        const instance: QuoteModuleInstance = withPlace<QuoteModuleInstance>({ id: draft.instanceId, title, content: draft.content }, draft.place ?? 'start');
         return { items: confirmModule(state.items, instance, true), draft: null, focus: { instanceId: draft.instanceId } };
       }
       const existing = state.items.find(item => item.id === draft.instanceId);
       if (!existing) return { ...state, draft: null, focus: null };
       if (!isDraftDirty(draft)) return { ...state, draft: null, focus: { instanceId: draft.instanceId } };
-      const updated: QuoteModuleInstance = { ...existing, title, content: draft.content, edited: true };
+      // Only moved: the text is still the one of the template.
+      const rewritten = title !== draft.initialTitle.trim() || normalizedModuleContent(draft.content) !== normalizedModuleContent(draft.initialContent);
+      const updated: QuoteModuleInstance = withPlace({ ...existing, title, content: draft.content, ...(rewritten ? { edited: true } : {}) }, draft.place ?? placeOf(existing));
       return { items: confirmModule(state.items, updated, false), draft: null, focus: { instanceId: draft.instanceId } };
     }
   }

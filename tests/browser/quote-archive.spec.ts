@@ -69,14 +69,14 @@ test('a row says the state in words and records the outcome from its own button'
   await expect(row('d4a').locator('.client-state')).toHaveText('Accettato');
   await expect(row('d5a').locator('.client-state')).toHaveText('Rifiutato');
   // Only a quote waiting for an answer has the button; every row keeps the menu, on phones too.
-  await expect(page.getByRole('button', { name: /^Segna l’esito di/ })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /^Com’è andata\?/ })).toHaveCount(2);
   await expect(page.getByRole('button', { name: /^Altre azioni per/ })).toHaveCount(6);
-  const button = page.getByRole('button', { name: 'Segna l’esito di Facciata e balconi' });
+  const button = page.getByRole('button', { name: 'Com’è andata? Facciata e balconi' });
   const size = (await button.boundingBox())!;
   expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
   await button.click();
   const dialog = page.getByRole('dialog', { name: 'Com’è andata?' });
-  await dialog.getByRole('button', { name: 'Accettato' }).click();
+  await dialog.getByRole('radio', { name: /^Accettato/ }).click();
   await dialog.getByRole('button', { name: 'Salva esito' }).click();
   await expect(page.getByTestId('created')).toHaveText('outcome:d2a:accept:');
   await expect(row('d2a').locator('.client-state')).toHaveText('Accettato');
@@ -275,10 +275,10 @@ test('the state is the main filter and the row menu records the outcome', async 
   await chips.getByRole('button', { name: 'In attesa 2' }).click();
   await expect(rows(page)).toHaveCount(2);
   await page.getByRole('button', { name: 'Altre azioni per Facciata e balconi' }).click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Segna l’esito', 'Ricordami di richiamare', 'Apri cliente', 'Elimina preventivo']);
+  await expect(page.getByRole('menuitem')).toHaveText(['Apri cliente', 'Aggiungi telefono', 'Modifica contatti', 'Nuovo preventivo', 'Rinomina preventivo', 'Segna l’esito', 'Ricordami di richiamare', 'Duplica preventivo', 'Elimina preventivo']);
   await page.getByRole('menuitem', { name: 'Segna l’esito' }).click();
   const dialog = page.getByRole('dialog', { name: 'Com’è andata?' });
-  await dialog.getByRole('button', { name: 'Accettato' }).click();
+  await dialog.getByRole('radio', { name: /^Accettato/ }).click();
   await dialog.getByRole('button', { name: 'Salva esito' }).click();
   await expect(page.getByTestId('created')).toHaveText('outcome:q2:accept:');
   await expect(rows(page)).toHaveCount(1);

@@ -1,13 +1,13 @@
-import { isQuoteShell } from '../domain/quoteIndex';
-import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { MessageCircleQuestionMark, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
-import { Menu, type MenuItem } from '../../components/ui';
+import React, { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Bell, Check, ChevronDown, ChevronRight, CircleCheck, CircleX, Copy, Pencil, PencilLine, Search, Send, Trash2, UserRound, X } from 'lucide-react';
+import { Button, IconButton, Menu, type MenuItem } from '../../components/ui';
+import { SUBJECT_MAX } from '../domain/newQuote';
 import { money, quoteLabel } from '../domain/quote';
 import { displayDate, TYPE_LABELS } from '../domain/quoteArchive';
 import type { Quote } from '../../types';
 import { QuoteStatusChip } from './QuoteStatusChip';
 import { canTransition, statusView, type QuoteStatusView } from '../domain/quoteLifecycle';
-import { clientSituation, situationText, type PipelineData } from '../domain/clientPipeline';
+import { clientSituation, situationText, type ClientState, type PipelineData } from '../domain/clientPipeline';
 import '../styles/registry.css';
 
 /**
@@ -36,17 +36,45 @@ export interface ArchiveRowProps {
   action?: React.ReactNode;
   data?: Record<`data-${string}`, string>;
   className?: string;
+  /** The title is being changed in its place: the row does not open meanwhile. */
+  titleEditor?: React.ReactNode;
 }
 
-export const ArchiveRow: React.FC<ArchiveRowProps> = ({ title, meta, detail, aside, asideMeta, leading, onOpen, openLabel, menuLabel, menuItems, action, data, columns, className = '' }) => {
+/** The title of a quote, changed on its own row. Enter saves, Escape leaves it as it was. */
+const TitleEditor: React.FC<{ quote: Quote; onSave: (subject: string) => Promise<boolean>; onClose: () => void }> = ({ quote, onSave, onClose }) => {
+  const [title, setTitle] = useState(quote.subject ?? '');
+  const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
+  const field = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => { field.current?.focus(); field.current?.select(); }, []);
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (state === 'saving') return;
+    setState('saving');
+    if (await onSave(title.trim()).catch(() => false)) onClose();
+    else { setState('failed'); field.current?.focus(); }
+  };
+  return <form className="title-editor" onSubmit={event => { void save(event); }}
+    onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); onClose(); } }}>
+    {/* Titles longer than the limit exist already: they are not cut. */}
+    <input ref={field} className="ui-input" aria-label="Titolo del preventivo" value={title} maxLength={Math.max(SUBJECT_MAX, quote.subject?.length ?? 0)}
+      placeholder={'Preventivo ' + quoteLabel(quote)} autoComplete="off" enterKeyHint="done" readOnly={state === 'saving'}
+      aria-invalid={state === 'failed' || undefined} onChange={event => setTitle(event.target.value)} />
+    <IconButton type="submit" variant="primary" label="Salva titolo" icon={<Check size={20} />} disabled={state === 'saving'} />
+    <IconButton label="Annulla" icon={<X size={20} />} onClick={onClose} />
+    {state === 'failed' && <p role="alert" className="title-editor__error">Titolo non salvato. Riprova.</p>}
+  </form>;
+};
+
+export const ArchiveRow: React.FC<ArchiveRowProps> = ({ title, meta, detail, aside, asideMeta, leading, onOpen, openLabel, menuLabel, menuItems, action, data, columns, className = '', titleEditor }) => {
   const hasMenu = !!menuItems?.length && !!menuLabel;
+  const Main = titleEditor ? 'div' : 'button';
   return (
-    <li className={`arch-row ${className}`} {...data}>
-      <button type="button" className="arch-row__main" onClick={onOpen} aria-label={openLabel}>
+    <li className={`arch-row ${className}`} data-editing={titleEditor ? true : undefined} {...data}>
+      <Main className="arch-row__main" {...(titleEditor ? {} : { type: 'button' as const, onClick: onOpen, 'aria-label': openLabel })}>
         {leading && <span className="arch-row__mark" aria-hidden="true">{leading.slice(0, 1)}</span>}
         <span className="arch-row__text">
           {/* Two lines at most, like the quote rows; the full name is in the accessible name and tooltip. */}
-          <span className="arch-row__title arch-clamp" title={typeof title === 'string' ? title : undefined}>{title}</span>
+          {titleEditor ?? <span className="arch-row__title arch-clamp" title={typeof title === 'string' ? title : undefined}>{title}</span>}
           {meta && <span className="arch-row__meta">{meta}</span>}
           {detail && <span className="arch-row__meta arch-row__detail">{detail}</span>}
         </span>
@@ -55,7 +83,7 @@ export const ArchiveRow: React.FC<ArchiveRowProps> = ({ title, meta, detail, asi
           {asideMeta && <span className="arch-row__meta">{asideMeta}</span>}
         </span>}
         {!hasMenu && <ChevronRight aria-hidden="true" size={18} className="arch-row__chevron" />}
-      </button>
+      </Main>
       {columns ? <span className="arch-row__slot">{action}</span> : action}
       {hasMenu && <Menu label={menuLabel!} items={menuItems!} className="arch-row__menu" />}
     </li>
@@ -150,6 +178,15 @@ function quoteState(quote: Quote, data: PipelineData | null | undefined) {
   return { state, text, archived: !!record?.archivedAt };
 }
 
+/** The states with a coloured edge also have a sign, so the colour is never alone. */
+const STATE_MARKS: Partial<Record<ClientState, React.ReactNode>> = {
+  draft: <PencilLine aria-hidden="true" size={16} />,
+  waiting: <Send aria-hidden="true" size={16} />,
+  call: <Bell aria-hidden="true" size={16} />,
+  accepted: <CircleCheck aria-hidden="true" size={16} />,
+  rejected: <CircleX aria-hidden="true" size={16} />,
+};
+
 /**
  * Quote list. In the archive the rows speak the language of the client list, at every width;
  * `compact` is the panel of the client sheet, with the state under the amount.
@@ -160,6 +197,10 @@ export const QuoteCollection: React.FC<{
   label: string;
   onOpen: (entry: QuoteEntry) => void;
   onOpenClient?: (entry: QuoteEntry) => void;
+  /** More on the client of the row, after «Apri cliente». */
+  clientItems?: (entry: QuoteEntry) => MenuItem[];
+  /** «Rinomina preventivo»: the title is changed on the row; false = not saved. */
+  onRename?: (entry: QuoteEntry, subject: string) => Promise<boolean>;
   onDelete?: (entry: QuoteEntry) => void;
   /** «Duplica preventivo» (#54): a new draft for the same client, prices and rooms included. */
   onDuplicate?: (entry: QuoteEntry) => void;
@@ -175,39 +216,55 @@ export const QuoteCollection: React.FC<{
   data?: PipelineData | null;
   /** «Segna l’esito» beside a row whose quote waits for an answer. */
   onOutcome?: (entry: QuoteEntry) => void;
-}> = ({ entries, showClient, label, onOpen, onOpenClient, onDelete, onDuplicate, statuses, showDraft, extraItems, compact, data, onOutcome }) => {
+}> = ({ entries, showClient, label, onOpen, onOpenClient, clientItems, onRename, onDelete, onDuplicate, statuses, showDraft, extraItems, compact, data, onOutcome }) => {
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const closeEditor = (id: string) => {
+    setRenaming(null);
+    // Back to the menu it was opened from.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-quote-id="${CSS.escape(id)}"] .arch-row__menu > button`)?.focus());
+  };
   const chip = (q: Quote) => {
     const view = statuses?.get(q.id) ?? (showDraft && statuses ? statusView(null) : undefined);
     return view && (showDraft || view.status !== 'draft' || view.archived) ? <> <QuoteStatusChip view={view} size="sm" short={compact} /></> : null;
   };
-  const items = (entry: QuoteEntry): MenuItem[] => [
-    ...(extraItems?.(entry) ?? []),
-    ...(onDuplicate && !isQuoteShell(entry.quote) ? [{ id: 'duplicate', label: 'Duplica preventivo', onSelect: () => onDuplicate(entry) }] : []),
-    ...(showClient && onOpenClient ? [{ id: 'client', label: 'Apri cliente', onSelect: () => onOpenClient(entry) }] : []),
-    ...(onDelete ? [{ id: 'delete', label: 'Elimina preventivo', tone: 'danger' as const, separated: true, onSelect: () => onDelete(entry) }] : []),
-  ];
+  const items = (entry: QuoteEntry): MenuItem[] => {
+    const about: MenuItem[] = showClient ? [
+      ...(onOpenClient ? [{ id: 'client', label: 'Apri cliente', icon: <UserRound size={18} />, onSelect: () => onOpenClient(entry) }] : []),
+      ...(clientItems?.(entry) ?? []),
+    ] : [];
+    const own: MenuItem[] = [
+      ...(onRename ? [{ id: 'rename', label: 'Rinomina preventivo', icon: <Pencil size={18} />, onSelect: () => setRenaming(entry.quote.id) }] : []),
+      ...(extraItems?.(entry) ?? []),
+      ...(onDuplicate ? [{ id: 'duplicate', label: 'Duplica preventivo', icon: <Copy size={18} />, onSelect: () => onDuplicate(entry) }] : []),
+      ...(onDelete ? [{ id: 'delete', label: 'Elimina preventivo', icon: <Trash2 size={18} />, tone: 'danger' as const, separated: true, onSelect: () => onDelete(entry) }] : []),
+    ];
+    // Two names only where there are two things to tell apart.
+    return about.length ? [...about.map(item => ({ ...item, group: entry.clientName })), ...own.map(item => ({ ...item, group: 'Preventivo' }))] : own;
+  };
   return (
     <ArchiveList label={label}>
       {entries.map(entry => {
         const q = entry.quote;
         const title = quoteTitle(q);
-        if (compact) return <ArchiveRow key={q.id} data={{ 'data-quote-id': q.id }} title={title}
+        const titleEditor = onRename && renaming === q.id
+          ? <TitleEditor quote={q} onSave={subject => onRename(entry, subject)} onClose={() => closeEditor(q.id)} /> : undefined;
+        if (compact) return <ArchiveRow key={q.id} data={{ 'data-quote-id': q.id }} title={title} titleEditor={titleEditor}
           meta={<span className="spaced">{q.subject?.trim() && <span>{quoteLabel(q)}</span>}<span>{displayDate(q)}</span>{TYPE_LABELS[q.type] && <span className="client-sheet__type">{TYPE_LABELS[q.type]}</span>}</span>} aside={money(q.totalCost)} asideMeta={chip(q) ?? undefined}
           onOpen={() => onOpen(entry)} menuLabel={'Altre azioni per ' + title} menuItems={items(entry)} />;
         const status = quoteState(q, data);
         const view = statuses?.get(q.id);
         const meta = <span className="spaced">
-          {status && <span className="client-state" data-state={status.state}>{status.text}</span>}
+          {status && <span className="client-state" data-state={status.state}>{STATE_MARKS[status.state]}{status.text}</span>}
           {status?.archived && <span>fuori lista</span>}
           {showClient && <span className="quote-row__client" title={entry.clientName}>{entry.clientName}</span>}
         </span>;
-        return <ArchiveRow key={q.id} columns className="client-row quote-row" data={{ 'data-quote-id': q.id }} leading={entry.clientName} title={title} meta={meta}
+        return <ArchiveRow key={q.id} columns className="client-row quote-row" data={{ 'data-quote-id': q.id, ...(status && { 'data-state': status.state }) }} leading={entry.clientName} title={title} titleEditor={titleEditor} meta={meta}
           detail={<span className="quote-row__when"><span className="quote-row__number">{quoteLabel(q)}</span><span>{displayDate(q)}</span></span>}
           aside={money(q.totalCost)}
           asideMeta={<><span className="quote-row__type">{TYPE_LABELS[q.type]}</span><span className="quote-row__date spaced">{q.subject?.trim() && <><span>{quoteLabel(q)}</span>{' '}</>}<span>{displayDate(q).replace(` ${new Date().getFullYear()}`, '')}</span></span></>}
           onOpen={() => onOpen(entry)} menuLabel={'Altre azioni per ' + title} menuItems={items(entry)}
           action={onOutcome && view && canTransition(view.status, 'accepted')
-            ? <button type="button" className="arch-row__call quote-row__outcome" aria-label={'Segna l’esito di ' + title} title="Segna l’esito" onClick={() => onOutcome(entry)}><MessageCircleQuestionMark aria-hidden="true" size={20} /></button>
+            ? <Button variant="outline" className="quote-row__outcome" aria-label={'Com’è andata? ' + title} onClick={() => onOutcome(entry)}>Com’è andata?</Button>
             : undefined} />;
       })}
     </ArchiveList>

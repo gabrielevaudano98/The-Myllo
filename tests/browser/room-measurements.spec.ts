@@ -49,7 +49,7 @@ test('measures recalculate live with the formula, openings are deducted from the
   await expect(calc(page).getByRole('status')).toContainText('56,28 m²');
 
   // Ceiling only: height and openings are not asked.
-  await page.getByRole('radiogroup', { name: 'Superfici da trattare' }).getByRole('radio', { name: 'Soffitto', exact: true }).click();
+  await page.getByRole('radiogroup', { name: 'Che cosa si dipinge?' }).getByRole('radio', { name: 'Soffitto', exact: true }).click();
   await expect(field(page, /^Altezza in metri/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Aggiungi porta' })).toHaveCount(0);
   await expect(calc(page).getByRole('status')).toContainText('14,70 m²');

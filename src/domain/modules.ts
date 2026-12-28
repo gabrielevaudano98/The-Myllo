@@ -91,7 +91,7 @@ export const isTemplateSelected = (items: QuoteModuleInstance[], templateId: str
 
 /** Copies the template text into a new document instance: later template changes do not alter it. */
 export function instantiateTemplate(template: CustomModule, id: string): QuoteModuleInstance {
-  return { id, templateId: template.id, title: template.title, content: template.content };
+  return { id, templateId: template.id, title: template.title, content: template.content, ...(template.place ? { place: template.place } : {}) };
 }
 
 export type TemplateTogglePlan =
@@ -107,10 +107,36 @@ export function planTemplateToggle(items: QuoteModuleInstance[], templateId: str
   return { kind: 'ambiguous', count: linked.length };
 }
 
+/* ------------------------------------------------------------------ */
+/* Where a clause is printed: before the prices or at the end          */
+/* ------------------------------------------------------------------ */
+
+export type ModulePlace = 'start' | 'end';
+export const placeOf = (item: Pick<QuoteModuleInstance, 'place'>): ModulePlace => item.place === 'end' ? 'end' : 'start';
+
+/** The order of the document: first the clauses before the prices, then those after. */
+export function byPlace(items: QuoteModuleInstance[]): QuoteModuleInstance[] {
+  const start = items.filter(item => placeOf(item) === 'start');
+  const next = [...start, ...items.filter(item => placeOf(item) === 'end')];
+  return next.every((item, index) => item === items[index]) ? items : next;
+}
+
+export function withPlace<T extends { place?: 'end' }>(item: T, place: ModulePlace): T {
+  const { place: _place, ...rest } = item;
+  return (place === 'end' ? { ...rest, place } : rest) as T;
+}
+
+/** Moves a clause to the end of the other list. */
+export function placeInstance(items: QuoteModuleInstance[], id: string, place: ModulePlace): QuoteModuleInstance[] {
+  const item = items.find(entry => entry.id === id);
+  if (!item || placeOf(item) === place) return items;
+  return byPlace([...items.filter(entry => entry.id !== id), withPlace(item, place)]);
+}
+
 /** Adds one instance, or removes exactly the single linked instance (by instance ID). */
 export function toggleTemplate(items: QuoteModuleInstance[], template: CustomModule, newId: string): QuoteModuleInstance[] {
   const plan = planTemplateToggle(items, template.id);
-  if (plan.kind === 'add') return [...items, instantiateTemplate(template, newId)];
+  if (plan.kind === 'add') return byPlace([...items, instantiateTemplate(template, newId)]);
   if (plan.kind === 'remove') return removeInstance(items, plan.instance.id);
   return items; // Several explicit copies: the professional removes the intended one from the list.
 }
@@ -128,8 +154,8 @@ export function duplicateInstance(items: QuoteModuleInstance[], id: string, newI
 export function confirmModule(
   items: QuoteModuleInstance[], draft: QuoteModuleInstance, isNew: boolean
 ): QuoteModuleInstance[] {
-  if (isNew) return items.some(item => item.id === draft.id) ? items : [...items, draft];
-  return items.map(item => item.id === draft.id ? draft : item);
+  if (isNew) return items.some(item => item.id === draft.id) ? items : byPlace([...items, draft]);
+  return byPlace(items.map(item => item.id === draft.id ? draft : item));
 }
 
 /* ------------------------------------------------------------------ */
@@ -142,7 +168,8 @@ const moveTarget = (items: QuoteModuleInstance[], id: string, direction: MoveDir
   const index = items.findIndex(item => item.id === id);
   if (index < 0) return -1;
   const target = direction === 'up' ? index - 1 : index + 1;
-  return target >= 0 && target < items.length ? target : -1;
+  // The texts before the prices and those after them are two lists.
+  return target >= 0 && target < items.length && placeOf(items[target]) === placeOf(items[index]) ? target : -1;
 };
 
 /** False for an unknown instance, for the first item moving up and for the last item moving down. */

@@ -90,6 +90,9 @@ export interface CalculatedRoom {
   roomTotalCost: number;
   internalNotes?: string;
   clientNotes?: string;
+  /** The same notes with their formatting (src/domain/richText.ts); never on the customer page. `internalNotesHtml` never leaves the app. */
+  internalNotesHtml?: string;
+  clientNotesHtml?: string;
   /** True once the client note has been confirmed for the PDF; absent on legacy rooms (see src/domain/roomNotes.ts). */
   clientNotesReviewed?: boolean;
   referencePhotos?: ReferencePhoto[];
@@ -101,6 +104,8 @@ export interface CustomModule {
   content: string;
   /** Quote types the template is offered for; absent or empty means every type ("Tutti i tipi"). */
   appliesTo?: QuoteType[];
+  /** Where its copies start in the document. See QuoteModuleInstance. */
+  place?: 'end';
 }
 
 export interface QuoteModuleInstance {
@@ -112,6 +117,8 @@ export interface QuoteModuleInstance {
   content: string;
   /** True once the professional changed this copy inside the document. */
   edited?: boolean;
+  /** 'end' = printed after the prices. Absent = before them, as always. */
+  place?: 'end';
 }
 
 export interface WorkItem {
@@ -161,6 +168,8 @@ export interface Quote {
   renderingPhotos?: RenderingPhoto[];
   showImages?: boolean;
   notes?: string;
+  /** `notes` with its formatting, printed by the PDF while it says the same words (src/domain/richText.ts). */
+  notesHtml?: string;
   /**
    * VAT and commercial conditions (#59). Absent: today's behaviour (`discount`, VAT excluded).
    * Present: it is the only source of the discount (the legacy `discount` is ignored). See src/domain/pricing.ts.

@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
 import { COMMON_EXTRAS, PAINT_TYPES } from '../../constants/rooms';
-import { normalizeText, priceLabel, unitOfBilling, type CatalogItemView } from '../../domain/catalog';
+import { normalizeText, type CatalogItemView } from '../../domain/catalog';
 import { paintProducts } from '../../domain/catalogStarter';
 import { Button, Dialog, IconButton, SegmentedControl, Select, TextField } from '../../../components/ui';
 import { NumberField } from '../../../components/ui/NumberInput';
@@ -12,6 +12,7 @@ import { ceilingRate } from '../../domain/ceilingPaint';
 import { formatMeasure } from '../../domain/roomMeasurements';
 import { UNIT_SHORT, UNIT_WORDS, type Billing } from '../../domain/workItemUnit';
 import { BILLING_OPTIONS, formatQty, UnitChangeDialog } from '../QuoteWorkItems';
+import { PaintPicker } from './PaintPicker';
 import { SaveToCatalogButton } from '../CatalogPicker';
 import type { RowCatalog } from '../../hooks/useQuoteCatalog';
 
@@ -51,6 +52,9 @@ const PAINT_BILLING: { value: Billing; label: string }[] = [
 ];
 
 const SURFACE_WORDS: Record<Applied, string> = { all: 'Pareti e soffitto', walls: 'Pareti', ceiling: 'Soffitto', custom: 'Superficie a mano' };
+
+/** Unit under the name of a work to pick, in words. */
+const UNIT_PHRASE: Record<Billing, string> = { per_sqm: 'Al metro quadrato', per_m: 'Al metro', per_piece: 'Cadauno', fixed: 'A corpo', per_hour: 'All’ora' };
 
 const COMMON_PAINTS = paintProducts();
 
@@ -129,8 +133,10 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
   const matches = query.trim() ? new Set(catalog?.search(query, works.length + PAINT_TYPES.length)?.map(view => view.id)) : null;
   const shownOwn = matches ? works.filter(view => matches.has(view.id)) : works;
   // With a price list only Tinteggiatura stays from the common works, until the user prices it.
-  const presets = COMMON_EXTRAS.filter(preset => preset.name !== 'Lavorazione' // the custom row
-    && (!own.length || (isPaintingExtra(preset) && normalizeText(preset.name).includes(normalizeText(query)) && !own.some(view => isPaintingExtra(view)))));
+  const common = COMMON_EXTRAS.filter(preset => preset.name !== 'Lavorazione' // the custom row
+    && (!own.length || (isPaintingExtra(preset) && !own.some(view => isPaintingExtra(view)))));
+  const presets = common.filter(preset => normalizeText(preset.name).includes(normalizeText(query)));
+  const searchable = common.length + works.length > 6;
   const closePicker = () => { setPicker(false); setQuery(''); };
 
   const addOwn = (view: CatalogItemView) => {
@@ -146,11 +152,13 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
 
   // The paint of the room is already in its painting row: as a work of its own it would be counted twice.
   const paintInUse = (name: string) => paintIndex >= 0 && [surfaceType !== SurfaceType.CEILING && paintType, surfaceType !== SurfaceType.WALLS && ceilingPaintType].includes(name);
-  const pickerRow = (name: string, price: string, onAdd: () => void, key = name) => {
+  const pickerRow = (name: string, price: number, billing: Billing, onAdd: () => void, key = name) => {
     const added = presetMatch({ name }) !== undefined || paintInUse(name);
     return <li key={key}><button type="button" className="room-picker__item" disabled={added} onClick={onAdd}>
-      <span className="room-picker__name">{added && <Check size={18} aria-hidden />}<span>{name}</span></span>
-      <span className="room-picker__meta">{added ? 'Già aggiunta' : price}</span>
+      <span className="room-picker__name">{name}</span>
+      <span className="room-picker__meta">{added ? 'Già aggiunta' : UNIT_PHRASE[billing]}</span>
+      {!added && <span className="room-picker__price">{price > 0 ? money(price) : 'Senza prezzo'}</span>}
+      <span className="room-picker__sign" aria-hidden="true">{added ? <Check size={18} /> : <Plus size={18} />}</span>
     </button></li>;
   };
 
@@ -180,6 +188,9 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
     setPendingUnit({ id: extra.id, to, qty: qty ?? appliedArea(extra), locked: qty === null ? formatMeasure(appliedArea(extra), 'm²') : undefined });
   };
 
+  // A paint written by hand can join «I miei prezzi».
+  const ownPaint = { id: `paint:${paintType}`, name: paintType, billing: 'per_sqm' as const, price: basePrice };
+
   const pending = pendingUnit && selectedExtras.find(e => e.id === pendingUnit.id);
   const pendingPainting = pending ? pending === selectedExtras[paintIndex] : false;
   const appliedLabel = (surface: Applied) => surface === 'custom'
@@ -191,18 +202,6 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
       || (surface === 'walls' && surfaceType !== SurfaceType.CEILING)
       || (surface === 'ceiling' && surfaceType !== SurfaceType.WALLS))
     .map(surface => ({ value: surface, label: appliedLabel(surface) }));
-
-  const paintSelect = (label: string, value: string | undefined, onPick: (name: string, price: number) => void, inherit?: string) => {
-    const known = paints.some(p => p.name === value);
-    return <Select label={label} value={value || ''} onChange={event => {
-      const product = paints.find(p => p.name === event.target.value);
-      onPick(event.target.value, product?.price ?? NaN);
-    }}>
-      {inherit !== undefined && <option value="">{inherit}</option>}
-      {!known && value && <option value={value}>{value}</option>}
-      {paints.map(p => <option key={p.name} value={p.name}>{p.name} ({money(p.price)}/m²)</option>)}
-    </Select>;
-  };
 
   return (
     <section className="room-section" aria-labelledby="room-works-title">
@@ -246,9 +245,13 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
 
             {/* Paint and rate are what changes most: no need to open the row. */}
             {painting && extra.type === 'per_sqm' && <div className="room-quick" role="group" aria-label="Pittura e prezzo">
-              {paintSelect('Pittura', paintType, (product, price) => { setPaintType(product); if (Number.isFinite(price)) setBasePrice(price); })}
+              <PaintPicker label="Pittura" value={paintType} paints={paints} onName={setPaintType}
+                onPick={(product, price) => { setPaintType(product); if (Number.isFinite(price)) setBasePrice(price); }} />
               <NumberField label={priceMode === 'split' && surfaceType === SurfaceType.ALL ? 'Prezzo pareti' : 'Prezzo'} unit="€/m²" unitName="euro al metro quadrato"
                 value={basePrice || 0} onChange={setBasePrice} placeholder="0,00" />
+              {catalog && paintType.trim() && !paints.some(paint => paint.name === paintType) && <div className="room-quick__save">
+                <SaveToCatalogButton state={catalog.saveState(ownPaint)} onSave={() => catalog.save(ownPaint)} />
+              </div>}
             </div>}
 
             <div id={detailsId} className="room-work__details" hidden={!open} role="group" aria-label={`Dettagli ${name}`}>
@@ -265,10 +268,11 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
                   onChange={event => setCustomPaintColor(event.target.value)} fieldClassName="room-wide" />
                 {priceMode === 'split' && surfaceType === SurfaceType.ALL && <div className="room-paint room-paint--ceiling">
                   <h3 className="room-subtitle room-wide">Soffitto</h3>
-                  {paintSelect('Pittura soffitto', ceilingPaintType, (name, price) => {
-                    setCeilingPaintType(name);
-                    if (name && Number.isFinite(price)) setCeilingBasePrice(price);
-                  }, `Come le pareti (${paintType})`)}
+                  <PaintPicker label="Pittura soffitto" value={ceilingPaintType} paints={paints} inherit={paintType ? `Come le pareti (${paintType})` : 'Come le pareti'}
+                    onName={setCeilingPaintType} onPick={(name, price) => {
+                      setCeilingPaintType(name);
+                      if (name && Number.isFinite(price)) setCeilingBasePrice(price);
+                    }} />
                   <NumberField label="Prezzo soffitto" unit="€/m²" unitName="euro al metro quadrato" aria-label="Prezzo soffitto €/m²"
                     value={ceilingBasePrice ?? 0} showZero={ceilingBasePrice !== undefined}
                     placeholder={appliedCeilingRate.source === 'inherited' ? `${String(basePrice || 0).replace('.', ',')} (pareti)` : undefined}
@@ -286,7 +290,7 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
                   </div>}
                 </div>}
               </> : <>
-                {painting && paintSelect('Pittura', paintType, name => setPaintType(name))}
+                {painting && <PaintPicker label="Pittura" value={paintType} paints={paints} onName={setPaintType} onPick={setPaintType} />}
                 {extra.type === 'per_sqm' && <>
                   <Select label="Si applica a" value={extra.appliedSurface ?? 'all'} options={surfaceOptions(extra)}
                     onChange={event => update(extra.id, { appliedSurface: event.target.value as Applied })} fieldClassName="room-wide" />
@@ -320,16 +324,18 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
 
       <Dialog open={picker} onClose={closePicker} variant="sheet" title="Aggiungi lavorazione"
         description={own.length ? 'I prezzi sono i tuoi: puoi cambiarli per questa stanza.' : 'Prezzo e unità si possono cambiare.'}>
-        {own.length > 8 && <TextField label="Cerca" type="search" value={query} onChange={event => setQuery(event.target.value)} fieldClassName="room-picker__search" />}
+        {searchable && <TextField label="Cerca" type="search" value={query} placeholder="Ad esempio carta da parati" onChange={event => setQuery(event.target.value)} fieldClassName="room-picker__search" />}
+        <button type="button" className="room-picker__custom" onClick={() => addExtra()}>
+          <span className="room-picker__sign" aria-hidden="true"><Pencil size={18} /></span>
+          <span className="room-picker__name">Lavorazione personalizzata</span>
+          <span className="room-picker__meta">Scrivi tu descrizione e prezzo</span>
+        </button>
+        {(presets.length > 0 || shownOwn.length > 0) && <h3 className="room-picker__title">{own.length ? 'I tuoi prezzi' : 'Lavorazioni comuni'}</h3>}
         <ul className="room-picker">
-          <li><button type="button" className="room-picker__item room-picker__item--custom" onClick={() => addExtra()}>
-            <span className="room-picker__name"><Plus size={18} aria-hidden /> Lavorazione personalizzata</span>
-            <span className="room-picker__meta">Scrivi tu descrizione e prezzo</span>
-          </button></li>
-          {presets.map(preset => pickerRow(preset.name, `${money(preset.defaultPrice)}/${UNIT_SHORT[(preset.type as Billing) || 'per_sqm']}`, () => addExtra(preset)))}
-          {shownOwn.map(view => pickerRow(view.name, priceLabel(view.priceCents, unitOfBilling(view.billing)), () => addOwn(view), view.id))}
+          {presets.map(preset => pickerRow(preset.name, preset.defaultPrice, (preset.type as Billing) || 'per_sqm', () => addExtra(preset)))}
+          {shownOwn.map(view => pickerRow(view.name, view.priceCents / 100, view.billing, () => addOwn(view), view.id))}
         </ul>
-        {own.length > 0 && query.trim() && !shownOwn.length && !presets.length && <p className="room-hint" role="status">Nessuna lavorazione trovata.</p>}
+        {query.trim() && !shownOwn.length && !presets.length && <p className="room-hint" role="status">Nessuna lavorazione trovata: aggiungila con «Lavorazione personalizzata».</p>}
         {catalog && !own.length && <p className="room-hint">Per trovare qui i tuoi prezzi, salvali in Impostazioni, «I miei prezzi».</p>}
       </Dialog>
 

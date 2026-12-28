@@ -3,6 +3,8 @@ import { ArrowDown, ArrowUp, Camera, Trash2 } from 'lucide-react';
 import { Button, IconButton, InlineStatus, SegmentedControl, TextField } from '../../components/ui';
 import { formatBytes } from '../domain/storageUsage';
 import { AttachmentThumb, type AttachmentView } from './AttachmentThumb';
+import type { PhotoPhase } from '../domain/beforeAfter';
+import { PhaseButtons } from './BeforeAfterGallery';
 import '../styles/attachments.css';
 
 export { AttachmentThumb, uploadStateLabel, type AttachmentThumbProps, type AttachmentView, type UploadState } from './AttachmentThumb';
@@ -15,7 +17,11 @@ export interface AttachmentUploaderProps {
   /** false = storage not active: photos stay on this device, as today. */
   storageAvailable: boolean;
   quota?: { usedBytes: number; limitBytes: number } | null;
-  onAdd: (files: File[]) => void;
+  onAdd: (files: File[], phase?: PhotoPhase) => void;
+  /** Offers «Foto prima» and «Foto dopo» beside «Aggiungi foto». */
+  phases?: boolean;
+  /** Between the photos and the buttons; gets the way to pick a photo of one phase. */
+  renderAfter?: (pick: (phase: PhotoPhase) => void) => ReactNode;
   onCaptionChange: (id: string, caption: string) => void;
   onVisibilityChange: (id: string, visibility: 'client' | 'internal') => void;
   onRemove: (id: string) => void;
@@ -41,9 +47,11 @@ export function uploadQueueSummary(items: Pick<AttachmentView, 'state'>[]): stri
 }
 
 export function AttachmentUploader({
-  kind, items, storageAvailable, quota, onAdd, onCaptionChange, onVisibilityChange, onRemove, onRetry, onOpen, onReorder, disabled, renderExtra,
+  kind, items, storageAvailable, quota, onAdd, onCaptionChange, onVisibilityChange, onRemove, onRetry, onOpen, onReorder, disabled, renderExtra, phases, renderAfter,
 }: AttachmentUploaderProps) {
   const input = useRef<HTMLInputElement>(null);
+  const picking = useRef<PhotoPhase | undefined>(undefined);
+  const pick = (phase?: PhotoPhase) => { picking.current = phase; input.current?.click(); };
   const move = (index: number, delta: -1 | 1) => {
     const ids = items.map(item => item.id);
     [ids[index], ids[index + delta]] = [ids[index + delta], ids[index]];
@@ -92,11 +100,13 @@ export function AttachmentUploader({
         onChange={event => {
           const files = Array.from(event.target.files ?? []);
           event.target.value = '';
-          if (files.length) onAdd(files);
+          if (files.length) onAdd(files, picking.current);
         }} />
-      <Button variant="outline" iconStart={<Camera aria-hidden="true" size={18} />} disabled={disabled} onClick={() => input.current?.click()}>
-        Aggiungi foto
-      </Button>
+      {renderAfter?.(pick)}
+      <div className="photo-add">
+        <Button variant="outline" iconStart={<Camera aria-hidden="true" size={18} />} disabled={disabled} onClick={() => pick()}>Aggiungi foto</Button>
+        {phases && <PhaseButtons onPick={pick} disabled={disabled} />}
+      </div>
       {storageAvailable && quota && quota.limitBytes > 0 && (
         <p className="attachments__quota">Hai usato {formatBytes(quota.usedBytes)} di {formatBytes(quota.limitBytes)}</p>
       )}

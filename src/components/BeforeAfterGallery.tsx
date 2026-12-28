@@ -1,7 +1,7 @@
 // Galleria «prima e dopo» (#61 C4). Presentational: photos, display URLs and callbacks come from the
 // screen that mounts it (QuotePhotosScreen, WorkSitesScreen). `onSetPhase` absent = read only.
-import { ImageOff } from 'lucide-react';
-import { SegmentedControl, InlineStatus } from '../../components/ui';
+import { ImageOff, PanelLeft, PanelRight } from 'lucide-react';
+import { Button, SegmentedControl, InlineStatus } from '../../components/ui';
 import { beforeAfterPairs, pairSummary, PHASE_LABELS, type GalleryPhoto, type PhotoPhase } from '../domain/beforeAfter';
 import '../styles/sites.css';
 
@@ -14,11 +14,54 @@ export function PhotoPhaseToggle({ label, value, onChange, disabled }: { label: 
     onChange={next => onChange(next === 'none' ? null : next)} />;
 }
 
+/** The two halves of a comparison, added already marked. */
+export function PhaseButtons({ onPick, disabled }: { onPick: (phase: PhotoPhase) => void; disabled?: boolean }) {
+  return <>
+    <Button variant="outline" iconStart={<PanelLeft size={18} aria-hidden />} disabled={disabled} onClick={() => onPick('before')}>Foto prima</Button>
+    <Button variant="outline" iconStart={<PanelRight size={18} aria-hidden />} disabled={disabled} onClick={() => onPick('after')}>Foto dopo</Button>
+  </>;
+}
+
 function Photo({ photo, url }: { photo: GalleryPhoto; url?: string }) {
   return <span className="ba-photo">
     {url ? <img src={url} alt={photo.label} loading="lazy" decoding="async" />
       : <span><ImageOff size={20} aria-hidden="true" /><br />Su un altro dispositivo</span>}
   </span>;
+}
+
+/** The comparisons side by side, one per pair. `onAdd` offers to add the photo a pair is missing. */
+export function BeforeAfterPairs({ photos, urls, onAdd }: { photos: GalleryPhoto[]; urls: Record<string, string | undefined>; onAdd?: (phase: PhotoPhase) => void }) {
+  return <ul className="ba-grid" aria-label="Confronti prima e dopo">
+    {beforeAfterPairs(photos).map((pair, i) => <li key={`${pair.groupId}-${i}`} className="catalog__group">
+      {!onAdd && <h3 className="catalog-row__meta">{pair.groupLabel}</h3>}
+      <div className="ba-pair">
+        {(['before', 'after'] as const).map(phase => {
+          const photo = pair[phase];
+          const missing = `Manca la foto «${PHASE_LABELS[phase].toLowerCase()}»`;
+          return <figure key={phase} className="ba-pair__cell">
+            {photo ? <Photo photo={photo} url={urls[photo.key]} />
+              : onAdd ? <button type="button" className="ba-photo ba-photo--add" onClick={() => onAdd(phase)}>{missing}<strong>Aggiungila</strong></button>
+              : <span className="ba-photo">{missing}</span>}
+            <figcaption><strong>{PHASE_LABELS[phase]}</strong>{photo && !onAdd ? ` · ${photo.label}` : ''}</figcaption>
+          </figure>;
+        })}
+      </div>
+    </li>)}
+  </ul>;
+}
+
+/** Before and after of one room, while its photos are being added. */
+export function RoomBeforeAfter({ photos, urls, onAdd }: {
+  photos: readonly { id: string; dataUrl?: string; attachmentId?: string; name?: string; phase?: PhotoPhase }[]; urls: Record<string, string | undefined>; onAdd: (phase: PhotoPhase) => void;
+}) {
+  const marked = photos.filter(photo => photo.phase);
+  if (!marked.length) return null;
+  return <section className="ba-room" aria-label="Prima e dopo">
+    <h4>Prima e dopo</h4>
+    <BeforeAfterPairs onAdd={onAdd} urls={urls} photos={marked.map((photo, index) => ({
+      key: photo.id, quoteId: '', groupId: 'room', groupLabel: '', label: photo.name || `Foto ${index + 1}`, dataUrl: photo.dataUrl ?? '', phase: photo.phase, visibleToClient: true,
+    }))} />
+  </section>;
 }
 
 export interface BeforeAfterGalleryProps {
@@ -37,20 +80,8 @@ export function BeforeAfterGallery({ photos, urls, onSetPhase, inPdf, onInPdfCha
   const pairs = beforeAfterPairs(photos);
   const summary = pairSummary(photos);
   return <div className="catalog__group">
-    {pairs.length > 0 ? <ul className="ba-grid" aria-label="Confronti prima e dopo">
-      {pairs.map((pair, i) => <li key={`${pair.groupId}-${i}`} className="catalog__group">
-        <h3 className="catalog-row__meta">{pair.groupLabel}</h3>
-        <div className="ba-pair">
-          {(['before', 'after'] as const).map(phase => {
-            const photo = pair[phase];
-            return <figure key={phase} className="ba-pair__cell">
-              {photo ? <Photo photo={photo} url={urls[photo.key]} /> : <span className="ba-photo">Manca la foto «{PHASE_LABELS[phase].toLowerCase()}»</span>}
-              <figcaption><strong>{PHASE_LABELS[phase]}</strong>{photo ? ` · ${photo.label}` : ''}</figcaption>
-            </figure>;
-          })}
-        </div>
-      </li>)}
-    </ul> : <p className="catalog__muted">Segna almeno una foto come «Prima» e una come «Dopo» per vedere il confronto.</p>}
+    {pairs.length > 0 ? <BeforeAfterPairs photos={photos} urls={urls} />
+    : <p className="catalog__muted">Segna almeno una foto come «Prima» e una come «Dopo» per vedere il confronto.</p>}
 
     {onInPdfChange && <>
       <label className="ba-check">

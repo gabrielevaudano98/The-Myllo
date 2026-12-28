@@ -6,6 +6,8 @@ import { formatMoney, formatNumber, resolveLocale, unitSymbol } from '../domain/
 import { companyFooterLines, composeContactLine } from "../domain/companyContact";
 import { Quote, ClientInfo, CompanySettings, QuoteType } from "../../types";
 import { beforeAfterPdfPage } from '../domain/beforeAfter';
+import { placeOf, type ModulePlace } from '../domain/modules';
+import { mapWords, richNote } from '../domain/richText';
 import { loadImage, addFontFromUrl, fetchPdfFont, renderHtmlBlock } from './helpers';
 import { translateLabel, translateHtml } from '../i18n/pdf';
 import { publicRoomNote } from '../domain/roomNotes';
@@ -475,16 +477,20 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     currentY += 3;
   }
 
-  if (quote.customModules?.length) {
-    heading(label('DESCRIPTION_WORKS'));
-    for (const mod of quote.customModules) {
+  // Clauses, before the prices or at the end as the professional chose for each one.
+  const clauses = async (place: ModulePlace, title: string) => {
+    const mods = (quote.customModules ?? []).filter(mod => placeOf(mod) === place);
+    if (!mods.length) return;
+    heading(title);
+    for (const mod of mods) {
       reserve(13);
       if (mod.title) { flow(await safeTranslate(mod.title), sizes.body + .5, 'bold', COLORS.ink); currentY += .6; }
-      const contentHtml = await safeTranslate(mod.content);
+      const contentHtml = await mapWords(mod.content, safeTranslate);
       currentY = renderHtmlBlock(doc, contentHtml, margin, currentY, contentWidth, FONT, sizes, COLORS.ink, bottomMargin);
       currentY += 5;
     }
-  }
+  };
+  await clauses('start', label('DESCRIPTION_WORKS'));
 
   // ---- Price table: one section per room (interiors) or one list (other quotes) ----
   heading(label('ECONOMIC_DETAIL'), 24);
@@ -701,9 +707,15 @@ export const generatePDF = async (quote: Quote, client: ClientInfo, settings: Co
     currentY += 5;
   }
 
-  if (quote.notes) {
+  await clauses('end', label('MORE_INFO'));
+
+  const formattedNotes = quote.notesHtml && richNote(quote.notes, quote.notesHtml) === quote.notesHtml ? quote.notesHtml : '';
+  if (quote.notes || formattedNotes) {
     heading(label('NOTES'));
-    await plainBlock(quote.notes);
+    if (formattedNotes) {
+      currentY = renderHtmlBlock(doc, await mapWords(formattedNotes, safeTranslate), margin, currentY, contentWidth, FONT, sizes, COLORS.ink, bottomMargin);
+      currentY += 5;
+    } else await plainBlock(quote.notes!);
   }
 
   if (settings.disclaimer || settings.footnote) {

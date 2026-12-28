@@ -136,7 +136,7 @@ export interface StepProgress { done: boolean; summary: string }
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** «2 testi pronti e note»; empty when there are none. */
-export function textsSummary(quote: Quote): string {
+function textsSummary(quote: Quote): string {
   const texts = (quote.customModules ?? []).length;
   return [texts ? plural(texts, 'testo pronto', 'testi pronti') : '', (quote.notes ?? '').trim() ? 'note' : ''].filter(Boolean).join(' e ');
 }

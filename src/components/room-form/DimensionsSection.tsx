@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, Minus, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Minus, Plus, Trash2 } from 'lucide-react';
 import { IconButton, SegmentedControl } from '../../../components/ui';
 import { NumberField } from '../../../components/ui/NumberInput';
 import { Dimensions, Opening, SurfaceType } from '../../../types';
@@ -97,17 +97,23 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
 
   return (
     <section className="room-section" aria-labelledby="room-measures-title">
-      <h2 id="room-measures-title" className="sr-only">Misure</h2>
+      <div className="room-section__head">
+        <h2 id="room-measures-title" className="room-section__title">Misure</h2>
+        <button type="button" className="room-link" onClick={() => setCalcMode(calcMode === 'auto' ? 'manual' : 'auto')}>
+          {calcMode === 'auto' ? 'Ho già i m²' : 'Calcola dalle misure'}
+        </button>
+      </div>
 
       {calcMode === 'auto' ? (
         <div className={`room-measures ${hasWalls ? '' : 'room-measures--two'}`}>
           {measure('length', 'Lunghezza')}
           {measure('width', 'Larghezza')}
           {hasWalls && measure('height', 'Altezza')}
-          {/* The three fields are narrow: what is wrong is said under them, on the whole width. */}
-          {order.some(field => errors[field]) && <ul className="room-measures__problems" role="alert">
-            {order.filter(field => errors[field]).map(field => <li key={field} id={`${measureFieldId(field)}-problem`}>{errors[field]}</li>)}
-          </ul>}
+          {/* The three fields are narrow: what is wrong is said in one box under them, on the whole width. */}
+          {order.some(field => errors[field]) && <div className="room-measures__problems" role="alert">
+            <AlertTriangle size={20} aria-hidden />
+            <ul>{order.filter(field => errors[field]).map(field => <li key={field} id={`${measureFieldId(field)}-problem`}>{errors[field]}</li>)}</ul>
+          </div>}
         </div>
       ) : (
         <div className="room-measures room-measures--two">
@@ -120,14 +126,14 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
         </div>
       )}
 
-      <SegmentedControl label="Superfici da trattare" hideLabel options={SURFACES} value={surfaceType} onChange={setSurfaceType} />
-      <button type="button" className="room-link" onClick={() => setCalcMode(calcMode === 'auto' ? 'manual' : 'auto')}>
-        {calcMode === 'auto' ? 'Ho già i m²' : 'Calcola dalle misure'}
-      </button>
+      <SegmentedControl label="Che cosa si dipinge?" className="room-surfaces" options={SURFACES} value={surfaceType} onChange={setSurfaceType} />
 
       {calcMode === 'auto' && hasWalls && (
         <div className="room-openings" role="group" aria-labelledby="room-openings-title">
-          <h3 id="room-openings-title" className="sr-only" tabIndex={-1}>Porte e finestre</h3>
+          <div>
+            <h3 id="room-openings-title" className="room-subtitle" tabIndex={-1}>Porte e finestre</h3>
+            <p className="room-hint">Quante ce ne sono: tolgo io la loro superficie dalle pareti.</p>
+          </div>
           <div className="room-counters">
             {counter('door', 'Porte', 'porta')}
             {counter('window', 'Finestre', 'finestra')}

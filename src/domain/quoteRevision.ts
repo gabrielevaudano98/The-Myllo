@@ -47,6 +47,8 @@ export function quoteProjection(quote: unknown): Record<string, unknown> | null 
     externalArea: q.externalArea,
     workItems: q.workItems,
     notes: q.notes,
+    // Absent until a note is formatted: the hash of older documents is unchanged.
+    notesHtml: q.notesHtml,
     renderingPhotos: Array.isArray(q.renderingPhotos) ? q.renderingPhotos.map(stripPhotoBytes) : q.renderingPhotos,
     showImages: q.showImages,
     pdfLanguage: q.pdfLanguage,

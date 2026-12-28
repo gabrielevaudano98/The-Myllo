@@ -191,7 +191,33 @@
 .quote-row__when, .quote-row__date { font-variant-numeric: tabular-nums; }
 .quote-row .arch-row__detail, .quote-row__date { display: none; }
 .quote-row .arch-row__slot:empty::before { display: none; }
-.quote-row__outcome { padding: 0; border: 0; background: transparent; cursor: pointer; }
+.client-row.quote-row .arch-row__slot { inline-size: 9.5rem; }
+.quote-row__outcome { padding-inline: var(--space-3); white-space: nowrap; }
+/* The edge says what a row needs or how it ended; the sign and the words beside it say it without colour. */
+.quote-row[data-state="call"] { --edge: var(--color-accent-fill); background: var(--color-warning-surface); }
+.quote-row[data-state="call"]:hover { background: color-mix(in srgb, var(--color-warning-surface) 85%, var(--color-accent-fill)); }
+/* Sent: out with the customer, in the colour of the brand. */
+.quote-row[data-state="waiting"] { --edge: var(--color-primary); }
+.quote-row .client-state[data-state="waiting"] { color: var(--color-primary); }
+/* A draft is not a finished sheet yet: dashed all round, on the paper of the page. */
+.quote-row[data-state="draft"] { background: var(--color-canvas); }
+.quote-row[data-state="draft"]:hover { background: var(--color-sunken); }
+.quote-row[data-state="draft"]::after { content: ""; position: absolute; inset: 4px; border: 1.5px dashed var(--color-line-strong); border-radius: var(--radius-md); pointer-events: none; }
+.quote-row[data-state="draft"] .arch-row__mark { background: transparent; border: 1.5px dashed var(--color-line-strong); color: var(--color-ink-muted); }
+.quote-row .client-state[data-state="draft"] { color: var(--color-accent); }
+.quote-row[data-state="accepted"] { --edge: var(--color-success); }
+.quote-row[data-state="rejected"] { --edge: var(--color-danger); }
+.quote-row:is([data-state="waiting"], [data-state="call"], [data-state="accepted"], [data-state="rejected"])::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 5px; background: var(--edge); pointer-events: none; }
+.quote-row .client-state > svg { display: inline-block; vertical-align: -3px; margin-inline-end: var(--space-1); }
+/* Closed without the job: it steps back, but stays readable. */
+.quote-row[data-state="rejected"] :is(.arch-row__title, .arch-row__amount, .quote-row__number) { color: var(--color-ink-muted); font-weight: var(--weight-regular); }
+.quote-row[data-state="rejected"] .arch-row__mark { background: var(--color-sunken); color: var(--color-ink-muted); }
+.quote-row .client-state[data-state="rejected"] { color: var(--color-danger); font-weight: var(--weight-semibold); }
+/* The title in its place, while it is changed. */
+.arch-row[data-editing] .arch-row__main { cursor: default; }
+.arch-row[data-editing] :is(.arch-row__menu, .arch-row__slot) { visibility: hidden; }
+.title-editor { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-1); align-items: center; }
+.title-editor__error { grid-column: 1 / -1; font-size: var(--text-small); color: var(--color-danger); }
 .quote-row .arch-row__meta .spaced { flex-wrap: nowrap; }
 .quote-row .client-state { flex: 0 1 auto; }
 .quote-row__client { flex: 1 1 0; }
@@ -207,12 +233,16 @@
   .quote-row__when { display: grid; gap: 2px; white-space: nowrap; }
   .quote-row__number { color: var(--color-ink); }
 }
-/* On a phone: title, state and client, amount and date; «…» and the outcome one above the other, so the words keep the width. */
+/* On a phone: title, state and client, amount and date; «…» beside them, and the outcome button on its own line below. */
 @media (max-width: 599px) {
-  .client-row.quote-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px; grid-template-rows: 1fr 1fr; }
-  .client-row.quote-row .arch-row__main { grid-row: 1 / -1; grid-column: 1; align-content: center; padding-inline: var(--space-3) 0; column-gap: var(--space-3); }
-  .quote-row .arch-row__menu { display: block; grid-column: 2; grid-row: 1; justify-self: center; align-self: end; }
-  .client-row.quote-row .arch-row__slot { grid-column: 2; grid-row: 2; inline-size: auto; align-self: start; }
+  .client-row.quote-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px; }
+  .client-row.quote-row .arch-row__main { grid-row: 1; grid-column: 1; align-content: center; padding-inline: var(--space-3) 0; column-gap: var(--space-3); }
+  .quote-row .arch-row__menu { display: block; grid-column: 2; grid-row: 1; justify-self: center; align-self: center; }
+  /* Under the words, in line with them. */
+  .client-row.quote-row .arch-row__slot { grid-column: 1 / -1; grid-row: 2; inline-size: auto; justify-items: start; padding: 0 var(--space-3) var(--space-3) calc(40px + 2 * var(--space-3)); }
+  .client-row.quote-row .arch-row__slot:empty { display: none; }
+  .arch-row[data-editing] :is(.arch-row__menu, .arch-row__slot) { display: none; }
+  .client-row.quote-row[data-editing] .arch-row__main { grid-column: 1 / -1; padding-inline-end: var(--space-3); }
   .quote-row .arch-row__menu::before, .quote-row .arch-row__slot::before { display: none; }
   .quote-row__type { display: none; }
   .quote-row__date.quote-row__date { display: inline-flex; flex-wrap: nowrap; column-gap: var(--space-3); margin-inline-start: var(--space-2); }
@@ -220,6 +250,8 @@
   .quote-row .arch-row__meta:not(.arch-row__detail) .spaced > .client-state { flex: 0 0 auto; }
   .quote-row .arch-row__meta:not(.arch-row__detail) .spaced > .quote-row__client { flex: 1 1 0; }
 }
+
+@media (max-width: 359px) { .client-row.quote-row .arch-row__slot { padding-inline-start: var(--space-3); } }
 
 /* ---------- Sheet: who and how to reach them ---------- */
 .client-sheet__back { margin-block-end: var(--space-2); }

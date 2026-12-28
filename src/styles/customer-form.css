@@ -126,3 +126,6 @@
   .customer-form__actions > .myllo-button--primary { flex: initial; min-width: 11rem; }
   .customer-form__dirty { display: inline; order: -2; }
 }
+
+/* The quote waiting for this customer: in sight, not a quiet link. */
+.customer-form__back { margin-block-end: var(--space-4); padding-inline: var(--space-2) var(--space-4); border-radius: var(--radius-pill); background: var(--color-selected); color: var(--color-primary); font-weight: var(--weight-semibold); }

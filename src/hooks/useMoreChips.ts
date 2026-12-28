@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
-/** Situations that run off the edge of a list bar: an arrow says so and shows them. */
-export function useMoreChips(counts: unknown, data: unknown) {
+/** Situations that run off the edge of a bar: an arrow says so and shows them. */
+export function useMoreChips(counts?: unknown, data?: unknown, selector = '.archive__chips') {
   const bar = useRef<HTMLDivElement>(null);
   const [moreChips, setMoreChips] = useState(false);
-  const chipRow = () => bar.current?.querySelector<HTMLElement>('.archive__chips');
+  const chipRow = () => bar.current?.querySelector<HTMLElement>(selector);
   useEffect(() => {
     const row = chipRow();
     if (!row) { setMoreChips(false); return; }
@@ -14,7 +14,7 @@ export function useMoreChips(counts: unknown, data: unknown) {
     observer.observe(row);
     row.addEventListener('scroll', measure, { passive: true });
     return () => { observer.disconnect(); row.removeEventListener('scroll', measure); };
-  }, [counts, data]);
+  }, [counts, data, selector]);
   const showMoreChips = () => { const row = chipRow(); row?.scrollBy({ left: row.clientWidth * .8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
   return { bar, moreChips, showMoreChips };
 }

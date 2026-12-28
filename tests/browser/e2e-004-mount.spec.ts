@@ -72,7 +72,6 @@ test('3 · 60 righe, IVA 10% e acconto: invio registrato, promemoria e revisione
   const pricing = page.getByRole('region', { name: 'Prezzi e IVA' });
   await pricing.getByLabel('IVA', { exact: true }).selectOption('rate');
   await pricing.getByRole('radio', { name: '10%' }).click();
-  await pricing.getByRole('button', { name: /Altre opzioni di prezzo/ }).click();
   await pricing.getByRole('textbox', { name: /Acconto alla conferma/ }).fill('30');
   await pricing.getByRole('textbox', { name: /Acconto alla conferma/ }).blur();
   await expect.poll(async () => (await stored(page)).pricing?.vat?.ratePct ?? (await stored(page)).pricing?.vat?.rate).toBe(10);
@@ -189,7 +188,7 @@ test('7 · extra di stanza da «I miei prezzi»', async ({ page }) => {
   await page.getByRole('button', { name: 'Aggiungi lavorazione' }).click();
   const picker = page.getByRole('dialog', { name: 'Aggiungi lavorazione' });
   // Only the user's own works, plus the painting they have not priced yet: no Myllo prices.
-  await expect(picker.getByRole('listitem')).toHaveCount(5);
+  await expect(picker.getByRole('listitem')).toHaveCount(4);
   await expect(picker.getByRole('button', { name: /Raschiatura/ })).toHaveCount(0);
   await picker.getByRole('button', { name: /Rasatura armata/ }).click();
   await expect(page.getByRole('button', { name: 'Già nei miei prezzi' })).toBeDisabled();
@@ -204,7 +203,7 @@ test('7b · una stanza nuova parte dal prezzo della propria tinteggiatura, senza
   const quick = page.getByRole('group', { name: 'Pittura e prezzo' });
   await expect(quick.getByRole('textbox', { name: /^Prezzo/ })).toHaveValue('9,5');
   // The products are the user's own paints.
-  await expect(quick.getByLabel('Pittura').locator('option')).toHaveText([/Idropittura lavabile \(7,00/]);
+  await expect(quick.getByLabel('Pittura').locator('option')).toHaveText([/Idropittura lavabile \(7,00/, 'Altra pittura, scrivi il nome']);
   expect(await page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; })).toBe(false);
 });
 
