@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 import React, { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BellPlus, CheckCheck, FilePlus2, FileUp, ListChecks, MessageCircle, Phone, Plus, Search, SearchX, SlidersHorizontal, Trash2, Users } from 'lucide-react';
+import { BellPlus, CheckCheck, ChevronRight, FilePlus2, FileUp, ListChecks, MessageCircle, Phone, Plus, Search, SearchX, SlidersHorizontal, Trash2, Users } from 'lucide-react';
 import { Button, Dialog, EmptyState, Menu, type MenuItem } from '../../components/ui';
 import type { Client, ClientInfo, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { ArchiveList, ArchiveRow, ArchiveSearch, CompactSelect, FilterChips, quoteTitle, useMediaQuery } from '../components/ArchiveRow';
@@ -260,6 +260,21 @@ const ClientArchive: React.FC<DashboardProps> = ({
   // The open filters take 23rem from the page, and their count and the situations need the rest.
   const wide = useMediaQuery(filtersOpen ? '(min-width: 1500px)' : '(min-width: 1024px)');
   const phone = useMediaQuery('(max-width: 599px)');
+  // Situations that run off the edge: an arrow says so and shows them.
+  const bar = useRef<HTMLDivElement>(null);
+  const [moreChips, setMoreChips] = useState(false);
+  const chipRow = () => bar.current?.querySelector<HTMLElement>('.archive__chips');
+  useEffect(() => {
+    const row = chipRow();
+    if (!row) { setMoreChips(false); return; }
+    const measure = () => setMoreChips(row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    row.addEventListener('scroll', measure, { passive: true });
+    return () => { observer.disconnect(); row.removeEventListener('scroll', measure); };
+  }, [counts, data, empty]);
+  const showMoreChips = () => { const row = chipRow(); row?.scrollBy({ left: row.clientWidth * .8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
   // Scrolled past the first row, «Nuovo cliente» drops to the thumb; back at the top the drop flies home into the row.
   const newRow = useRef<HTMLButtonElement>(null);
   const drop = useRef<HTMLButtonElement>(null);
@@ -307,10 +322,11 @@ const ClientArchive: React.FC<DashboardProps> = ({
           secondaryAction={onImportClients && <Button variant="outline" iconStart={<FileUp aria-hidden="true" size={18} />} onClick={onImportClients}>Importa clienti</Button>} />
       ) : <>
         <div className="clients__panel">
-        <div className="clients__bar" data-searching={searching || !crm || undefined}>
+        <div ref={bar} className="clients__bar" data-searching={searching || !crm || undefined}>
           {data && <FilterChips label="Filtra per situazione" value={filter} onChange={choose}
             options={CLIENT_FILTERS.map(value => ({ value, label: FILTER_LABELS[value], count: counts[value] }))} />}
-          <div className="clients__tools">
+          <div className="clients__tools" data-more={moreChips || undefined}>
+            {moreChips && <button type="button" className="clients__more" aria-label="Mostra altre situazioni" onClick={showMoreChips}><ChevronRight aria-hidden="true" size={20} /></button>}
             {searching || !crm
               ? <ArchiveSearch inputRef={searchField} value={searchTerm} onChange={setSearchTerm} onClose={crm ? closeSearch : undefined}
                 label="Cerca cliente, città, telefono, oggetto o numero preventivo" placeholder="Nome, città o telefono" />

@@ -19,6 +19,10 @@
 .clients__bar > .archive__chips + .clients__tools { padding-inline-start: var(--space-3); }
 /* The same faint line that divides the columns of the list. */
 .clients__bar > .archive__chips + .clients__tools::before, .clients__tools > .arch-select::before { content: ""; position: absolute; inset-inline-start: 0; inset-block-start: calc(50% - 14px); block-size: 28px; border-inline-start: 1px solid var(--color-line); pointer-events: none; }
+.clients__tools[data-more] { margin-inline-start: 28px; }
+/* More situations past the edge: the arrow stands right before the line, and goes when the last one is in sight. */
+.clients__more { position: absolute; inset-inline-start: -36px; inset-block-start: calc(50% - var(--size-target) / 2); display: grid; place-items: center; inline-size: 36px; block-size: var(--size-target); padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-primary); cursor: pointer; }
+.clients__more:hover { background: var(--color-sunken); }
 .clients__tools:first-child { flex: 1; margin: 0; }
 .clients__tools:first-child > .arch-search { flex: 1; }
 .clients__tools:first-child > .arch-select { margin-inline-start: auto; }
@@ -39,7 +43,8 @@
 @media (max-width: 1023px) {
   .clients__bar[data-searching] { flex-direction: column; }
   .clients__bar[data-searching] > .clients__tools { order: -1; inline-size: 100%; padding-inline-start: 0; }
-  .clients__bar[data-searching] > .clients__tools::before { display: none; }
+  .clients__bar[data-searching] > .clients__tools { margin-inline-start: 0; }
+  .clients__bar[data-searching] > .clients__tools::before, .clients__bar[data-searching] .clients__more { display: none; }
   .clients__bar[data-searching] > .archive__chips { align-self: stretch; }
   .clients__bar[data-searching] .arch-search { flex: 1; inline-size: auto; }
 }

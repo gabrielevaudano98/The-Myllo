@@ -420,3 +420,18 @@ test('on a phone «Nuovo cliente» is the first row, and drops above the thumb o
   await drop.click();
   await expect(page.getByTestId('created')).toHaveText('new-client');
 });
+
+test('an arrow says that more situations are past the edge, shows them and then goes', async ({ page }) => {
+  await page.goto(fixture + '?demo');
+  const arrow = page.getByRole('button', { name: 'Mostra altre situazioni' });
+  const last = page.getByRole('group', { name: 'Filtra per situazione' }).getByRole('button').last();
+  await expect(last).toBeAttached();
+  if (!isPhone(page)) { await expect(arrow).toHaveCount(0); return; }
+  await expect(last).not.toBeInViewport({ ratio: .99 });
+  expect((await arrow.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(async () => {
+    if (await arrow.count()) await arrow.click({ timeout: 1000 });
+    await expect(arrow).toHaveCount(0, { timeout: 600 });
+  }).toPass();
+  await expect(last).toBeInViewport({ ratio: .99 });
+});
