@@ -206,7 +206,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
                       ref={element => { if (element) editButtons.current.set(s.id, element); else editButtons.current.delete(s.id); }}>
                       <span className="quote-module__index" aria-hidden="true">{idx + 1}</span>
                       <span className="quote-module__text">
-                        <span className="quote-module__title"><span className="sr-only">Modifica </span>{s.title || 'Senza titolo'}</span>
+                        <span className="sr-only">Modifica </span><span className="quote-module__title">{s.title || 'Senza titolo'}</span>
                         {s.edited && s.templateId && <span className="quote-module__flag">Modificato in questo preventivo</span>}
                         {plainText(s.content) && <span className="quote-module__preview">{plainText(s.content)}</span>}
                       </span>
