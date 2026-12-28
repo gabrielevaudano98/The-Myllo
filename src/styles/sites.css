@@ -19,6 +19,7 @@
 .ba-room h4 { font-size: var(--text-small); font-weight: var(--weight-semibold); }
 .ba-room .ba-photo { background: var(--color-surface); }
 .photo-add { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+@media (max-width: 359px) { .photo-add > .myllo-button { padding-inline: var(--space-2); white-space: nowrap; } }
 @media (max-width: 479px) { .photo-add:has(> :nth-of-type(2)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .photo-add > :first-child:not(:last-of-type) { grid-column: 1 / -1; } }
 .ba-mark { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--space-3); align-items: center; padding: var(--space-2) 0; border-bottom: 1px solid var(--color-line); }
 .ba-mark__text { display: grid; gap: var(--space-2); min-width: 0; }

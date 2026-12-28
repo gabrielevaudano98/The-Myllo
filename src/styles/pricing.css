@@ -12,7 +12,8 @@
 .pricing__amount > .ui-segmented-field > .ui-field__label { position: absolute; inline-size: 1px; block-size: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pricing__control .ui-field { position: relative; }
 .pricing__amount, .pricing__days { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: start; }
-.pricing__amount .ui-segmented__option { min-inline-size: var(--size-target); }
+.pricing__amount .ui-segmented { padding: 1px; }
+.pricing__amount .ui-segmented__option { min-inline-size: var(--size-target); min-block-size: 44px; }
 .pricing__quick { display: flex; gap: var(--space-1); }
 .pricing__quick > button {
   min-inline-size: var(--size-target); min-block-size: var(--size-control); padding: 0 var(--space-2); border: 1px solid var(--color-line-control); border-radius: var(--radius-md);
@@ -57,3 +58,8 @@
 .pricing-summary__amount { font-size: var(--text-amount); font-variant-numeric: tabular-nums; }
 /* «giorni» is longer than the other units. */
 .pricing__days .ui-number__input--unit.ui-number__input--unit { padding-inline-end: calc(var(--space-5) + 6ch); }
+/* Small phones: the frequent durations go under the field, or its number would not fit. */
+@container (max-width: 279px) {
+  .pricing__days { grid-template-columns: minmax(0, 1fr); }
+  .pricing__quick > button { flex: 1; }
+}
