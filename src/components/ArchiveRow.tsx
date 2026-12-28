@@ -204,7 +204,7 @@ export const QuoteCollection: React.FC<{
         return <ArchiveRow key={q.id} columns className="client-row quote-row" data={{ 'data-quote-id': q.id }} leading={entry.clientName} title={title} meta={meta}
           detail={<span className="quote-row__when"><span className="quote-row__number">{quoteLabel(q)}</span><span>{displayDate(q)}</span></span>}
           aside={money(q.totalCost)}
-          asideMeta={<><span className="quote-row__type">{TYPE_LABELS[q.type]}</span><span className="quote-row__date">{displayDate(q)}</span></>}
+          asideMeta={<><span className="quote-row__type">{TYPE_LABELS[q.type]}</span><span className="quote-row__date spaced">{q.subject?.trim() && <><span>{quoteLabel(q)}</span>{' '}</>}<span>{displayDate(q).replace(` ${new Date().getFullYear()}`, '')}</span></span></>}
           onOpen={() => onOpen(entry)} menuLabel={'Altre azioni per ' + title} menuItems={items(entry)}
           action={onOutcome && view && canTransition(view.status, 'accepted')
             ? <button type="button" className="arch-row__call quote-row__outcome" aria-label={'Segna l’esito di ' + title} title="Segna l’esito" onClick={() => onOutcome(entry)}><CheckCheck aria-hidden="true" size={20} /></button>

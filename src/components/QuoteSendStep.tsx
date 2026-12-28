@@ -1,5 +1,5 @@
 import React from 'react';
-import { Info, Pencil, Plus } from 'lucide-react';
+import { Info, Pencil } from 'lucide-react';
 import { QuoteType, type Quote } from '../../types';
 import { Button, Card, InlineStatus } from '../../components/ui';
 import { money } from '../domain/quote';
@@ -27,8 +27,6 @@ interface Props {
   warningAction: (issue: SendIssue) => string | null;
   /** PDF actions and channels. */
   delivery: React.ReactNode;
-  /** Empty quote: adds the first room or work. */
-  onAddWork: () => void;
   /** Emails, link and sent versions: each renders nothing until it exists. */
   sent?: React.ReactNode;
 }
@@ -52,7 +50,7 @@ function Row({ term, part, editLabel, onEdit, children }: { term: string; part: 
 }
 
 /** Step 3 (#134): what still has to be fixed (only if anything), how to send it, then a short check of the content. */
-export function QuoteSendStep({ quote, clientName, contacts, place, total, conditions, lines, issues, onEdit, onIssue, warningAction, delivery, onAddWork, sent }: Props) {
+export function QuoteSendStep({ quote, clientName, contacts, place, total, conditions, lines, issues, onEdit, onIssue, warningAction, delivery, sent }: Props) {
   const rooms = quote.type === QuoteType.INTERNI;
   const texts = quote.customModules ?? [];
   const notes = plain(quote.notes ?? '');
@@ -78,7 +76,7 @@ export function QuoteSendStep({ quote, clientName, contacts, place, total, condi
         <InlineStatus id="quote-price-issues" tone="warning" live="off" title={prices.length === 1 ? 'Controlla il prezzo' : 'Controlla i prezzi'}>
           <ul className="quote-issues">{prices.slice(0, MAX_PRICES).map(issue => <li key={issue.id}>
             <span>{issue.message}</span>
-            <Button variant="outline" onClick={() => onIssue(issue)}>{issue.target === 'discount' ? 'Controlla lo sconto' : 'Inserisci prezzo'}<span className="sr-only">: {issue.message}</span></Button>
+            <Button variant="outline" onClick={() => onIssue(issue)}>{issue.target === 'discount' ? 'Controlla lo sconto' : issue.target === 'works' ? 'Controlla i lavori' : 'Inserisci prezzo'}<span className="sr-only">: {issue.message}</span></Button>
           </li>)}
             {prices.length > MAX_PRICES && <li><span>{prices.length - MAX_PRICES === 1 ? 'E un’altra senza prezzo.' : `E altre ${prices.length - MAX_PRICES} senza prezzo.`}</span></li>}
           </ul>
@@ -88,7 +86,6 @@ export function QuoteSendStep({ quote, clientName, contacts, place, total, condi
       {empty && <section className="ui-card quote-send-empty" aria-labelledby="quote-send-empty-title">
         <h3 id="quote-send-empty-title" className="ui-card__title">Il preventivo è ancora vuoto</h3>
         <p className="quote-muted">{rooms ? 'Aggiungi almeno una stanza: poi lo mandi da qui.' : 'Aggiungi almeno una lavorazione: poi lo mandi da qui.'}</p>
-        <Button className="quote-only-desktop" variant="outline" iconStart={<Plus size={18} aria-hidden />} onClick={onAddWork}>{rooms ? 'Aggiungi stanza' : 'Aggiungi lavorazione'}</Button>
       </section>}
 
       {!empty && <section className="ui-card quote-send" aria-labelledby="delivery-summary-title">
@@ -124,7 +121,7 @@ export function QuoteSendStep({ quote, clientName, contacts, place, total, condi
                 {shown.map(line => (
                   <li key={line.id}>
                     <span className="quote-review-lines__name">{line.name}{line.detail && <small>{line.detail}</small>}</span>
-                    <span className={`quote-review-lines__amount${line.amountCents ? '' : ' is-pending'}`}>{line.amountCents === null ? 'Da completare' : unpriced.has(line.id) ? 'Senza prezzo' : money(line.amountCents / 100)}</span>
+                    <span className={`quote-review-lines__amount${line.amountCents === null || (line.amountCents === 0 && unpriced.has(line.id)) ? ' is-pending' : ''}`}>{line.amountCents === null ? 'Da completare' : line.amountCents === 0 && unpriced.has(line.id) ? 'Senza prezzo' : money(line.amountCents / 100)}</span>
                   </li>
                 ))}
                 {hidden > 0 && <li className="quote-review-muted">{hidden === 1 ? 'e un’altra' : `e altre ${hidden}`}</li>}

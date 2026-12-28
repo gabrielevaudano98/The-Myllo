@@ -91,6 +91,13 @@ html:has(.workspace), html:has(.workspace) body { height: auto; min-height: 100%
 @media (max-width: 599px) {
   :root:has(.workspace.workspace--nav) { --app-toast-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
 }
+/* …and above the bar of the editor and of the room, which hold the total and the way on. */
+@media (max-width: 979px) {
+  :root:has(:is(.quote-stepbar, .room-form__bar)) { --app-toast-bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
+}
+@media (max-width: 599px) {
+  :root:has(.workspace.workspace--nav):has(:is(.quote-stepbar, .room-form__bar)) { --app-toast-bottom: calc(148px + env(safe-area-inset-bottom, 0px)); }
+}
 /* Keyboard open on a touch device: the bar steps aside so the field and the
    screen's own sticky action stay visible. */
 @media (max-width: 599px) and (pointer: coarse) {

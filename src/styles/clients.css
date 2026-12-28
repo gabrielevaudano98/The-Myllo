@@ -215,7 +215,7 @@
   .client-row.quote-row .arch-row__slot { grid-column: 2; grid-row: 2; inline-size: auto; align-self: start; }
   .quote-row .arch-row__menu::before, .quote-row .arch-row__slot::before { display: none; }
   .quote-row__type { display: none; }
-  .quote-row__date { display: inline; margin-inline-start: var(--space-2); }
+  .quote-row__date.quote-row__date { display: inline-flex; flex-wrap: nowrap; column-gap: var(--space-3); margin-inline-start: var(--space-2); }
   .quote-row .arch-row__meta:not(.arch-row__detail) .spaced > * { flex: 0 1 auto; min-inline-size: 0; }
   .quote-row .arch-row__meta:not(.arch-row__detail) .spaced > .client-state { flex: 0 0 auto; }
   .quote-row .arch-row__meta:not(.arch-row__detail) .spaced > .quote-row__client { flex: 1 1 0; }

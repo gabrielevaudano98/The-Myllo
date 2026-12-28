@@ -144,8 +144,10 @@ export const ExtrasSection: React.FC<ExtrasSectionProps> = (props) => {
     setOpenId(item.id);
   };
 
+  // The paint of the room is already in its painting row: as a work of its own it would be counted twice.
+  const paintInUse = (name: string) => paintIndex >= 0 && [surfaceType !== SurfaceType.CEILING && paintType, surfaceType !== SurfaceType.WALLS && ceilingPaintType].includes(name);
   const pickerRow = (name: string, price: string, onAdd: () => void, key = name) => {
-    const added = presetMatch({ name }) !== undefined;
+    const added = presetMatch({ name }) !== undefined || paintInUse(name);
     return <li key={key}><button type="button" className="room-picker__item" disabled={added} onClick={onAdd}>
       <span className="room-picker__name">{added && <Check size={18} aria-hidden />}<span>{name}</span></span>
       <span className="room-picker__meta">{added ? 'Già aggiunta' : price}</span>

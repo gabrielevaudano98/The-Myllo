@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  blockingIssue, hasWork, nextStep, resumeStep, parseStoredStep, previousStep, QUOTE_STEPS, reviewLines, sendIssues, stepCopy, stepIssue, stepProgress, stepStorageKey, SUBJECT_REQUIRED,
+  blockingIssue, hasWork, nextStep, resumeStep, parseStoredStep, previousStep, QUOTE_STEPS, reviewLines, priceWarnings, sendIssues, stepCopy, stepIssue, stepProgress, stepStorageKey, SUBJECT_REQUIRED,
 } from '../src/domain/quoteSteps.ts';
 import { totals } from '../src/domain/quote.ts';
 
@@ -89,4 +89,20 @@ test('review lines add up to the shared domain subtotal', () => {
   const broken = reviewLines(quote({ type: 'INTERNI', rooms: [room('c', Number.NaN)] }));
   assert.equal(broken[0].amountCents, null);
   assert.ok(broken[0].detail);
+});
+
+test('work at 0 € is said before sending, room by room and row by row, and never blocks', () => {
+  const work = items => ({ id: 'q', type: 'GENERICA', rooms: [], workItems: items });
+  const row = (id, patch) => ({ id, name: id, price: 10, billing: 'fixed', qty: 1, ...patch });
+  assert.deepEqual(priceWarnings(work([row('A'), row('B', { price: 0 })]), 1000).map(w => [w.severity, w.target, w.itemId]), [['warning', 'price', 'B']]);
+  assert.deepEqual(priceWarnings(work([row('A')]), 1000), []);
+  assert.deepEqual(priceWarnings(work([]), 0), []);
+  assert.equal(priceWarnings(work([row('A')]), 0)[0].target, 'discount');
+  // Nothing to discount: quantity 0 or optional only.
+  assert.equal(priceWarnings(work([row('A', { optional: true })]), 0)[0].target, 'works');
+  assert.equal(priceWarnings(work([row('A', { qty: 0 })]), 0)[0].target, 'works');
+  const extra = (id, name, price) => ({ id, name, price, type: 'fixed', quantity: 1 });
+  const room = { id: 'r', name: 'Bagno', totalArea: 10, areaWalls: 10, areaCeiling: 0, extras: [extra('1', 'Rasatura', 50), extra('2', 'Stucco', 0)] };
+  const [stucco, ...rest] = priceWarnings({ id: 'q', type: 'INTERNI', rooms: [room], workItems: [] }, 5000);
+  assert.deepEqual([stucco.roomId, stucco.message, rest.length], ['r', 'Bagno: «Stucco» non ha un prezzo.', 0]);
 });

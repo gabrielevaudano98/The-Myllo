@@ -7,7 +7,7 @@ import { createLatestWriter, reconcileIncoming, upsertRoom, type LatestWriter } 
 import { applyPhotoCommand, type PhotoCommand } from '../domain/photoCommands';
 import { saveFailed, toSaveOutcome, type SaveOutcome } from '../domain/saveOutcome';
 import { deliveryChecks, isValidEmail, normalizeEmail } from '../domain/deliveryChecks';
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useLayoutEffect, useEffect, useState, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType } from '../../types';
 import QuoteWizardStep1, { type ModuleEditingStatus, type QuoteWizardStep1Handle } from '../components/QuoteWizardStep1';
 import { ModuleLeaveDialog } from '../components/ModuleLeaveDialog';
@@ -171,6 +171,15 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   }, [rememberStep, selectedQuote.id]);
   // Field (or the step heading) to focus once the requested step is on screen.
   const pendingFocus = useRef<string | null>(null);
+  // A room opens from its top; closing it brings the list back where it was.
+  const roomFormActive = isRoomFormActive || !!editingRoomId;
+  const listScroll = useRef<number | null>(null);
+  const keepListScroll = () => { listScroll.current = window.scrollY; };
+  useLayoutEffect(() => {
+    if (roomFormActive || listScroll.current === null) return;
+    window.scrollTo(0, listScroll.current);
+    listScroll.current = null;
+  }, [roomFormActive]);
   /** Work row shown open when the first step comes back from «Inserisci prezzo». */
   const [openItem, setOpenItem] = useState<string | null>(null);
   // Title, place and contacts on top of the work step; `subjectFlagged` after «Vai al campo» on a missing title.
@@ -660,7 +669,6 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     </div>
   </section>;
 
-  const roomFormActive = isRoomFormActive || !!editingRoomId;
   const isReady = writeStatus === 'ready' && !editingModule;
   const canFinalize = isReady && !discountValidationError;
   // #59: «Prezzi e IVA». A 0.0.3 document has no `pricing` and keeps its totals; the panel shows
@@ -829,7 +837,8 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
 
   const pricingDefaults: Pricing = companySettings.pricingDefaults ?? { vat: { mode: 'esclusa' } };
   const totalText = discountValidationError ? 'Da verificare' : localQuote.pricing ? money(pricingView.grossCents / 100) : money(totalCost);
-  const composition = [hasWork(localQuote) ? progress[1].summary : '', textsSummary(localQuote)].filter(Boolean).join(' · ');
+  // The work step already counts them beside its title.
+  const composition = [hasWork(localQuote) && step !== 1 ? progress[1].summary : '', textsSummary(localQuote)].filter(Boolean).join(' · ');
   const savedDiscount = totals(localQuote).discount;
   // Euro discount of a 0.0.3 document → panel: a text that is not an amount must not outlive its field.
   const changePricing = (next: Pricing) => {
@@ -1014,12 +1023,12 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   const channel = primaryChannel(hasPhone, hasEmail);
   const blocker = issues.errors.find(issue => issue.id === 'empty') ?? issues.errors[0];
   const primary = following
-    ? { label: stepCopy(following, localQuote.type).enter, short: 'Prosegui', onClick: () => goTo(following), icon: <ArrowRight size={18} aria-hidden /> }
-    : blocker ? { label: hasWork(localQuote) ? 'Vai al campo da sistemare' : isRooms ? 'Aggiungi stanza' : 'Aggiungi lavorazione', short: hasWork(localQuote) ? 'Vai al campo' : undefined, onClick: () => goToField(blocker) }
+    ? { label: stepCopy(following, localQuote.type).enter, short: 'Prosegui', variant: step === 1 && !hasWork(localQuote) ? 'outline' as const : undefined, onClick: () => goTo(following), icon: <ArrowRight size={18} aria-hidden /> }
+    : blocker ? { label: hasWork(localQuote) ? 'Vai al campo da sistemare' : isRooms ? 'Aggiungi stanza' : 'Aggiungi lavorazione', short: hasWork(localQuote) ? 'Vai al campo' : undefined, onClick: () => goToField(blocker), disabled: !hasWork(localQuote) && isRooms && !isReady }
     : { label: CHANNEL_LABEL[channel], onClick: () => shareBar.current?.share(channel), icon: channelIcon(channel),
       loading: isSendingEmail || (pdfBusy && pdfPurpose === channel), disabled: Boolean(shareBlocked) || pdfBusy };
   const desktopPrimary = following || blocker ? undefined
-    : { label: 'Anteprima PDF', variant: 'secondary' as const, onClick: () => openPreview(), icon: <Eye size={18} aria-hidden />, loading: pdfBusy && pdfPurpose === 'preview', disabled: !isReady || pdfBusy };
+    : { label: 'Anteprima PDF', variant: 'outline' as const, onClick: () => openPreview(), icon: <Eye size={18} aria-hidden />, loading: pdfBusy && pdfPurpose === 'preview', disabled: !isReady || pdfBusy };
   const actions: MenuItem[] = [
     { id: 'job', label: 'Dati del lavoro', icon: <ClipboardPen size={18} />, onSelect: () => openJob() },
     ...(step !== 3 ? [{ id: 'pdf', label: 'Anteprima PDF', icon: <Eye size={18} />, disabled: !canFinalize || pdfBusy, onSelect: () => openPreview() }] : []),
@@ -1097,7 +1106,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                 localQuote.type === QuoteType.INTERNI ? (
                   <QuotePreview embedded quote={localQuote} onChange={updateQuoteData} onNext={() => goTo(2)} roomActionsDisabled={!isReady}
                     discountText={discountText} discountError={discountValidationError} onDiscountChange={updateDiscountText}
-                    onAddRoom={() => runWhenSaved(onAddRoom)} onEditRoom={room => runWhenSaved(() => onEditRoom(room))}
+                    onAddRoom={() => runWhenSaved(() => { keepListScroll(); onAddRoom(); })} onEditRoom={room => runWhenSaved(() => { keepListScroll(); onEditRoom(room); })}
                     onRemoveRoom={removeRoom} onDuplicateRoom={duplicateRoomInQuote} onPhotoCommand={applyPhotos} tools={historyTools} />
                 ) : (
                   <div className="quote-stack">
@@ -1134,7 +1143,6 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
                 </div>
               ) : (
                 <QuoteSendStep quote={localQuote} clientName={selectedClientInfo.name}
-                  onAddWork={addWork}
                   contacts={[selectedClientInfo.phone?.trim(), normalizeEmail(clientEmail)].filter(Boolean).join(' · ')}
                   place={jobPlace(localQuote, selectedClientInfo)} total={totalText} conditions={discountValidationError ? '' : pricingSummaryLine(pricingValue, pricingView)}
                   lines={reviewLines(localQuote)} issues={{ errors: issues.errors, warnings: linkSetup?.profile.length ? issues.warnings.filter(issue => issue.target !== 'company-profile') : issues.warnings }}

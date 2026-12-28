@@ -91,7 +91,7 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
 
   const measure = (field: 'length' | 'width' | 'height', label: string, hint?: string) => (
     <NumberField id={measureFieldId(field)} {...keys(field)} label={label} unit="m" unitName="in metri" hint={hint}
-      value={dims[field]} emptyValue={NaN} showZero error={errors[field]} onBlur={() => onTouch(field)}
+      value={dims[field]} emptyValue={NaN} showZero aria-invalid={errors[field] ? true : undefined} aria-describedby={errors[field] ? `${measureFieldId(field)}-problem` : undefined} onBlur={() => onTouch(field)}
       onChange={value => setDims({ ...dims, [field]: value })} />
   );
 
@@ -104,6 +104,10 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
           {measure('length', 'Lunghezza')}
           {measure('width', 'Larghezza')}
           {hasWalls && measure('height', 'Altezza')}
+          {/* The three fields are narrow: what is wrong is said under them, on the whole width. */}
+          {order.some(field => errors[field]) && <ul className="room-measures__problems" role="alert">
+            {order.filter(field => errors[field]).map(field => <li key={field} id={`${measureFieldId(field)}-problem`}>{errors[field]}</li>)}
+          </ul>}
         </div>
       ) : (
         <div className="room-measures room-measures--two">

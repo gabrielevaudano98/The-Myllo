@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
 import { Trash2, Check, X, Plus, Copy, ArrowUp, ArrowDown } from 'lucide-react';
 import { Button, Card, IconButton, InlineStatus, Menu, TextField } from '../../components/ui';
@@ -95,7 +96,9 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
     else editButtons.current.get(focus.instanceId)?.focus();
   }, [editor.focus]);
 
-  const toggleTemplate = (tmpl: CustomModule) => {
+  const toggleTemplate = (tmpl: CustomModule, button: HTMLElement) => {
+    // «Annulla» would add a second copy of a text put back by hand.
+    toast.dismiss(UNDO_ID);
     const items = editorRef.current.items;
     const plan = planTemplateToggle(items, tmpl.id);
     if (plan.kind === 'ambiguous') {
@@ -107,7 +110,10 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
       return;
     }
     setNotice('');
-    dispatch({ type: 'setItems', items: toggledTemplate(items, tmpl, createModuleId()) });
+    // The text appears above this list: the row just touched stays under the finger.
+    const top = button.getBoundingClientRect().top;
+    flushSync(() => { dispatch({ type: 'setItems', items: toggledTemplate(items, tmpl, createModuleId()) }); });
+    window.scrollBy(0, button.getBoundingClientRect().top - top);
   };
 
   const addCustomInstance = () => { setNotice(''); dispatch({ type: 'startNew', id: createModuleId() }); };
@@ -175,7 +181,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
       </div>
       <TextField label="Titolo del testo" autoFocus={isNew} value={editingTitle} maxLength={120}
         onChange={event => setEditingTitle(event.target.value)} placeholder="Ad esempio «Garanzia»" />
-      <RichTextEditor content={editingContent} onChange={setEditingContent} minHeight="160px" />
+      <RichTextEditor label="Testo" content={editingContent} onChange={setEditingContent} minHeight="160px" />
       <div className="quote-module-editor__actions">
         <Button variant="ghost" onClick={cancelEditing}>Annulla</Button>
         <Button variant="secondary" onClick={saveEditedInstance} disabled={!editingTitle.trim()} iconStart={<Check size={18} aria-hidden />}>Conferma testo</Button>
@@ -196,11 +202,11 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
               <li key={s.id} className="quote-module" ref={element => { if (element) rows.current.set(s.id, element); else rows.current.delete(s.id); }} data-editing={editingInstanceId === s.id || undefined}>
                 {editingInstanceId === s.id ? moduleEditor('Modifica testo', false) : (
                   <>
-                    <button type="button" className="quote-module__open" aria-label={`Modifica ${s.title || 'testo'}`} disabled={busy} onClick={() => startEditing(s)}
+                    <button type="button" className="quote-module__open" disabled={busy} onClick={() => startEditing(s)}
                       ref={element => { if (element) editButtons.current.set(s.id, element); else editButtons.current.delete(s.id); }}>
                       <span className="quote-module__index" aria-hidden="true">{idx + 1}</span>
                       <span className="quote-module__text">
-                        <span className="quote-module__title">{s.title || 'Senza titolo'}</span>
+                        <span className="quote-module__title"><span className="sr-only">Modifica </span>{s.title || 'Senza titolo'}</span>
                         {s.edited && s.templateId && <span className="quote-module__flag">Modificato in questo preventivo</span>}
                         {plainText(s.content) && <span className="quote-module__preview">{plainText(s.content)}</span>}
                       </span>
@@ -225,7 +231,7 @@ const QuoteWizardStep1 = forwardRef<QuoteWizardStep1Handle, Props>(({ quote, tem
               const isSelected = copies > 0;
               return (
                 <li key={t.id}>
-                  <button type="button" className="quote-template" onClick={() => toggleTemplate(t)} disabled={busy} aria-pressed={isSelected}>
+                  <button type="button" className="quote-template" onClick={event => toggleTemplate(t, event.currentTarget)} disabled={busy} aria-pressed={isSelected}>
                     <span className="quote-template__check" aria-hidden="true">{isSelected && <Check size={16} strokeWidth={3} />}</span>
                     <span className="quote-template__title">{t.title}</span>{' '}
                     <span className="quote-template__state">{copies > 1 ? `${copies} copie` : isSelected ? 'Nel preventivo' : 'Aggiungi'}</span>

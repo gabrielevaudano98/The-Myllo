@@ -113,9 +113,8 @@ type BodyProps = RoomFormProps & {
 const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draftScope, catalog, quoteId, savedPhotoIds, carry, onSavedNext, resumedDraft }) => {
   const { state, setters, calculations, measureErrors, constructRoomData, paintRevision } = useRoomFormLogic(initialData, catalog?.paintDefault, carry);
   const heading = useRef<HTMLHeadingElement>(null);
-  // The next room of a series starts from the top, where its name is.
+  // Every room starts from the top, where its name is: the list may have been scrolled, and so may the previous room.
   useEffect(() => {
-    if (!carry) return;
     window.scrollTo({ top: 0 });
     heading.current?.focus({ preventScroll: true });
   }, [carry]);
@@ -280,7 +279,6 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
   // A resumed draft of a new room is still a new room.
   const title = onSavedNext ? 'Nuova stanza' : 'Modifica stanza';
   const amount = pricingIssue || measureIssue ? null : calculations.totalCost;
-  const suggestions = ROOM_PRESETS.filter(item => item !== roomName);
 
   return (
     <div className="room-form measure-ui">
@@ -303,8 +301,8 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
             <TextField id="room-name" label="Nome stanza" value={roomName} placeholder="Ad esempio Cucina"
               autoComplete="off" onChange={event => setRoomName(event.target.value)} />
             <div className="room-presets" role="group" aria-label="Nomi frequenti">
-              {suggestions.map(item => (
-                <button key={item} type="button" className="room-chip" aria-label={`Seleziona stanza ${item}`} onClick={() => setRoomName(item)}>{item}</button>
+              {ROOM_PRESETS.map(item => (
+                <button key={item} type="button" className="room-chip" aria-label={`Seleziona stanza ${item}`} aria-pressed={item === roomName} onClick={() => setRoomName(item)}>{item}</button>
               ))}
             </div>
           </section>
@@ -357,7 +355,7 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
           <div className="room-form__actions">
             {onSavedNext && <Button variant="outline" className="room-form__next" aria-label="Salva e aggiungi un’altra" iconStart={<Plus size={18} aria-hidden />}
               {...keepFocus} onClick={() => { blurField(); void save(undefined, true); }} disabled={isSaving}>
-              <span className="room-form__short">Un’altra</span><span className="room-form__long">Salva e aggiungi un’altra</span>
+              <span className="room-form__short">Altra<span className="room-form__word"> stanza</span></span><span className="room-form__long">Salva e aggiungi un’altra</span>
             </Button>}
             <Button variant="primary" {...keepFocus} onClick={() => { blurField(); void save(); }} loading={isSaving} className="room-form__save">
               {isSaving ? 'Salvataggio…' : 'Salva stanza'}

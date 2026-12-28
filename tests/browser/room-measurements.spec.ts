@@ -358,3 +358,19 @@ test('Enter walks the measures and the last one closes the keyboard', async ({ p
   await ceiling.press('Enter');
   await expect(ceiling).not.toBeFocused();
 });
+
+test('a room opens from its top and the list comes back where it was; the paint in use is not offered twice', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?shell&commerce=1&catalog=1&demo=interni');
+  const add = page.getByRole('button', { name: /^Aggiungi stanza/ });
+  await add.evaluate(button => button.scrollIntoView({ block: 'center' }));
+  const before = await page.evaluate(() => window.scrollY);
+  await add.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Nuova stanza' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Aggiungi lavorazione' }).click();
+  const paint = page.locator('.room-picker__item').filter({ hasText: 'Idropittura lavabile' });
+  if (await paint.count()) await expect(paint).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Chiudi', exact: true }).last().click();
+  await expect(add).toBeInViewport();
+  expect(Math.abs(await page.evaluate(() => window.scrollY) - before)).toBeLessThan(3);
+});

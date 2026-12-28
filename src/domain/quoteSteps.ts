@@ -110,13 +110,25 @@ export function sendIssues(checks: Pick<DeliveryChecks, 'errors' | 'warnings'>, 
  * before sending, with the way to fix it. `total` is what the client reads, null while it cannot be computed.
  */
 export function priceWarnings(quote: Quote, total: number | null): SendIssue[] {
-  const unpriced: SendIssue[] = quote.type === QuoteType.INTERNI
-    ? (quote.rooms ?? []).filter(room => { const { totalCents, issues } = roomRows(room); return !issues.length && totalCents === 0; })
-      .map(room => ({ id: `price:${room.id}`, severity: 'warning', target: 'room', roomId: room.id, message: `«${room.name || 'Stanza senza nome'}» non ha un prezzo.` }))
+  const missing = (name: string) => `${name} non ha un prezzo.`;
+  const isRooms = quote.type === QuoteType.INTERNI;
+  const rooms = (isRooms ? quote.rooms ?? [] : []).map(room => ({ room, ...roomRows(room) }));
+  const unpriced: SendIssue[] = isRooms
+    ? rooms.filter(({ issues }) => !issues.length).flatMap(({ room, rows, totalCents }): SendIssue[] => {
+      const issue = (key: string, message: string): SendIssue => ({ id: `price:${room.id}:${key}`, severity: 'warning', target: 'room', roomId: room.id, message });
+      const roomName = room.name || 'Stanza senza nome';
+      // Walls and ceiling are two rows of the same painting: said once.
+      const names = [...new Set(rows.filter(row => !(row.price > 0)).map(row => row.name?.trim() || 'Lavorazione'))];
+      if (names.length) return names.map(name => issue(name, `${roomName}: ${missing(`«${name}»`)}`));
+      return !rows.length && totalCents === 0 ? [issue('room', missing(`«${roomName}»`))] : [];
+    })
     : (quote.workItems ?? []).filter(item => !(item.price > 0))
-      .map(item => ({ id: `price:${item.id}`, severity: 'warning', target: 'price', itemId: item.id, message: `«${item.name?.trim() || 'Lavorazione senza descrizione'}» non ha un prezzo.` }));
+      .map(item => ({ id: `price:${item.id}`, severity: 'warning', target: 'price', itemId: item.id, message: missing(`«${item.name?.trim() || 'Lavorazione senza descrizione'}»`) }));
   if (unpriced.length || total !== 0 || !hasWork(quote)) return unpriced;
-  return [{ id: 'price:total', severity: 'warning', target: 'discount', message: 'Il totale è 0,00 €: controlla lo sconto.' }];
+  const worth = isRooms ? rooms.some(({ totalCents }) => totalCents > 0) : (quote.workItems ?? []).some(item => !item.optional && workLine(item).amountCents > 0);
+  return [worth
+    ? { id: 'price:total', severity: 'warning', target: 'discount', message: 'Il totale è 0,00 €: controlla lo sconto.' }
+    : { id: 'price:total', severity: 'warning', target: 'works', message: 'Il totale è 0,00 €: controlla quantità e lavorazioni facoltative.' }];
 }
 
 export interface StepProgress { done: boolean; summary: string }

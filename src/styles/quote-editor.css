@@ -32,6 +32,8 @@ html.dark .quote-hero { outline: 1px solid var(--color-line); outline-offset: -1
 .quote-job__line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--text-small); color: color-mix(in srgb, var(--color-on-brand) 82%, transparent); }
 .quote-job__line > svg { flex: none; }
 .quote-job > .myllo-button { flex: none; margin-inline-end: calc(-1 * var(--space-3)); }
+/* 320px: the way back keeps its whole name. */
+@media (max-width: 359px) { .quote-hero { padding-inline: var(--space-3); } .quote-hero .quote-editor-header__actions { gap: 0; } .quote-hero .quote-editor-header__actions > .ui-menu--start > .myllo-button { padding-inline: 0; } }
 @media (min-width: 768px) { .quote-hero { padding: var(--space-3) var(--space-6) var(--space-2); } }
 
 .quote-side__status .ui-status { align-items: center; gap: var(--space-2); }
@@ -139,7 +141,7 @@ html.dark .quote-hero { outline: 1px solid var(--color-line); outline-offset: -1
 @media (min-width: 980px) {
   .quote-editor { --quote-bar-space: 0px; gap: var(--space-6); }
   .quote-editor:has(.quote-stepbar) { --quote-bar-space: 0px; }
-  .quote-layout { grid-template-columns: minmax(0, 1fr) minmax(300px, 30%); gap: var(--space-8); }
+  .quote-layout { grid-template-columns: minmax(0, 1fr) minmax(340px, 30%); gap: var(--space-6); }
   .quote-side { position: sticky; top: var(--space-6); }
   .quote-side__status { display: block; }
   .quote-stepbar { position: static; grid-template-columns: 1fr; padding: 0; background: transparent; border: 0; box-shadow: none; }
@@ -216,9 +218,9 @@ html.dark .quote-hero { outline: 1px solid var(--color-line); outline-offset: -1
 .quote-send__total strong { font-size: var(--text-amount); font-weight: var(--weight-bold); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .quote-send__total span { font-size: var(--text-small); color: var(--color-ink-muted); }
 /* Computers have the total in the side column. */
-@media (min-width: 980px) { .quote-send__total strong { display: none; } .quote-send__total .spaced { justify-content: flex-end; } }
+@media (min-width: 980px) { .quote-send__total strong { display: none; } }
 .quote-send-empty { display: grid; justify-items: start; gap: var(--space-3); }
-@media (min-width: 720px) { .quote-send__total { justify-items: end; text-align: end; max-inline-size: 50%; } }
+@media (min-width: 720px) { .quote-send__total { justify-items: end; text-align: end; max-inline-size: 50%; } .quote-send__total .spaced { justify-content: flex-end; } }
 .quote-channels { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .quote-channels > * { flex: 1 1 11rem; }
 .quote-channels__main { flex-basis: 100%; }
@@ -350,6 +352,7 @@ html.dark .quote-hero { outline: 1px solid var(--color-line); outline-offset: -1
 /* ---------- Small fixes kept close to the kit ---------- */
 /* The two answers differ a lot in length: each takes the width it needs, so neither wraps at 320px. */
 .client-kind .ui-segmented { grid-auto-flow: row; grid-template-columns: auto minmax(0, 1fr); }
+@media (min-width: 600px) { .client-kind .ui-segmented { grid-template-columns: repeat(2, minmax(0, 1fr)); max-inline-size: 28rem; } }
 /* Not answered yet: two open choices, not two switched off ones. */
 .client-kind .ui-segmented:not(:has([aria-checked="true"])) .ui-segmented__option { border-color: var(--color-line-control); background: var(--color-surface); color: var(--color-ink); }
 .client-kind .ui-segmented__option { white-space: nowrap; padding-inline: var(--space-3); }
