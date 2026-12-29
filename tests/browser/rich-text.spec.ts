@@ -30,6 +30,18 @@ for (const theme of ['light', 'dark']) {
       expect(box?.height).toBeGreaterThanOrEqual(44);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // Phones and tablets: one line that scrolls, with an arrow while there is more.
+    for (const width of [page.viewportSize()!.width, 768]) {
+      if (width >= 1024) continue;
+      await page.setViewportSize({ width, height: 844 });
+      expect(new Set(await toolbar.getByRole('button').evaluateAll(list => list.map(node => Math.round(node.getBoundingClientRect().top)))).size).toBe(1);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const more = page.locator('.rich-text__more');
+    await more.click();
+    await expect.poll(() => toolbar.evaluate(node => node.scrollLeft)).toBeGreaterThan(100);
+    await toolbar.evaluate(node => node.scrollTo({ left: node.scrollWidth }));
+    await expect(more).toHaveCount(0);
     // Format the selected initial text, including when a toolbar focus hop
     // would otherwise lose the editor selection.
     await editor.fill('Intervento sintetico');

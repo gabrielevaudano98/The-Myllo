@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-/** Situations that run off the edge of a bar: an arrow says so and shows them. */
+/** Buttons that run off the edge of a bar (situations, names, text tools): an arrow says so and shows them. */
 export function useMoreChips(counts?: unknown, data?: unknown, selector = '.archive__chips') {
   const bar = useRef<HTMLDivElement>(null);
   const [moreChips, setMoreChips] = useState(false);

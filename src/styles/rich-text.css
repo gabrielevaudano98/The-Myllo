@@ -16,6 +16,10 @@
   align-items: center;
   gap: 0;
   padding: var(--space-1) 0;
+}
+.rich-text__bar {
+  position: relative;
+  min-inline-size: 0;
   background: var(--color-sunken);
   border-block-end: 1px solid var(--color-line);
   border-start-start-radius: var(--radius-md);
@@ -78,3 +82,11 @@
   .rich-text__toolbar { padding: var(--space-1) var(--space-2); }
   .rich-text__toolbar .rich-text__format--group { margin-inline-start: var(--space-2); }
 }
+/* Phones and tablets, on their side too: always one line that scrolls. More tools on the right fade out under an arrow. */
+@media (max-width: 1023px), (pointer: coarse) {
+  .rich-text__toolbar { flex-wrap: nowrap; padding: var(--space-1); overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: var(--space-1) calc(var(--size-target) + var(--space-2)); scrollbar-width: none; }
+  .rich-text__toolbar::-webkit-scrollbar { display: none; }
+  .rich-text__toolbar > .rich-text__format { flex: none; }
+}
+.rich-text__bar[data-more] > .rich-text__toolbar { mask-image: linear-gradient(to left, transparent var(--size-target), #000 calc(var(--size-target) + 32px)); }
+.rich-text__more { position: absolute; inset-inline-end: 0; inset-block: 0; display: grid; place-items: center; inline-size: var(--size-target); padding: 0; border: 0; background: transparent; color: var(--color-primary); cursor: pointer; }

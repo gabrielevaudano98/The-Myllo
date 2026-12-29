@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
-import { Bold, Heading1, Heading2, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, Minus, Redo2, Strikethrough, Underline, Undo2 } from 'lucide-react';
+import { Bold, ChevronRight, Heading1, Heading2, Highlighter, ImagePlus, Italic, Link2, List, ListOrdered, Minus, Redo2, Strikethrough, Underline, Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button, Dialog, IconButton, SegmentedControl, TextField } from '../../../components/ui';
 import { toLink } from '../../domain/clientNotes';
 import { countImages, IMAGE_SIZES, imageSize, type ImageSize } from '../../domain/richText';
+import { useMoreChips } from '../../hooks/useMoreChips';
 import { nextToolbarIndex } from '../../utils/richTextToolbar';
 import { cleanHtml, richTextExtensions } from './richTextSchema';
 import { imageForText } from './textImage';
@@ -78,6 +79,7 @@ interface Tool { name: string; hint?: string; icon: React.ReactNode; pressed?: b
 const Toolbar: React.FC<{ editor: Editor; label: string; onLink: () => void; onPicture?: () => void; divider: boolean }> = ({ editor, label, onLink, onPicture, divider }) => {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const [stop, setStop] = useState(0);
+  const { bar, moreChips, showMoreChips } = useMoreChips(undefined, undefined, '.rich-text__toolbar');
   const state = useEditorState({ editor, selector: ({ editor }) => ({
     bold: editor.isActive('bold'), italic: editor.isActive('italic'), underline: editor.isActive('underline'), strike: editor.isActive('strike'), highlight: editor.isActive('highlight'),
     title: editor.isActive('heading') && !editor.isActive('heading', { level: 4 }), subtitle: editor.isActive('heading', { level: 4 }),
@@ -111,7 +113,8 @@ const Toolbar: React.FC<{ editor: Editor; label: string; onLink: () => void; onP
     { name: 'Ripeti modifica', icon: <Redo2 size={18} />, disabled: !state.redo, run: () => { editor.chain().focus().redo().run(); } },
   ];
   // One stop for the Tab key, then the arrows. The caret and the keyboard of the phone stay where they are.
-  return <div role="toolbar" aria-label={`Formattazione: ${label}`} className="rich-text__toolbar" onMouseDown={event => event.preventDefault()}
+  return <div ref={bar} className="rich-text__bar" data-more={moreChips || undefined} onMouseDown={event => event.preventDefault()}>
+  <div role="toolbar" aria-label={`Formattazione: ${label}`} className="rich-text__toolbar"
     onKeyDown={event => {
       const next = nextToolbarIndex(buttons.current.indexOf(event.target as HTMLButtonElement), event.key, tools.length);
       if (next === null) return;
@@ -122,6 +125,8 @@ const Toolbar: React.FC<{ editor: Editor; label: string; onLink: () => void; onP
     {tools.map((tool, index) => <IconButton key={tool.name} ref={node => { buttons.current[index] = node; }} label={tool.name} title={tool.name + (tool.hint ?? '')} icon={tool.icon}
       className={`rich-text__format${tool.group ? ' rich-text__format--group' : ''}`} aria-pressed={tool.pressed} aria-disabled={tool.disabled || undefined}
       tabIndex={Math.min(stop, tools.length - 1) === index ? 0 : -1} onFocus={() => setStop(index)} onClick={() => { if (!tool.disabled) tool.run(); }} />)}
+  </div>
+  {moreChips && <button type="button" className="rich-text__more" tabIndex={-1} aria-hidden="true" onClick={showMoreChips}><ChevronRight size={20} /></button>}
   </div>;
 };
 
