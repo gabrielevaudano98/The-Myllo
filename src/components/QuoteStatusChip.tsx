@@ -1,9 +1,9 @@
 // Slot `quote-status` (docs/UI-SLOTS-004.md, #52). Presentation only: data in, callbacks out.
 // Not mounted yet: P3-A mounts it in the editor header and in quote rows.
 import React, { useState } from 'react';
-import { Archive, ArchiveRestore, BellRing, CalendarClock, Check, ChevronDown, Send, X } from 'lucide-react';
+import { ChevronDown, CircleCheck, CircleX, PencilLine, Send } from 'lucide-react';
 import { Button, Dialog, Menu, type MenuItem } from '../../components/ui';
-import { availableActions, REJECT_REASONS, statusLabel, statusTone, statusWord, type QuoteStatusView, type RejectReason } from '../domain/quoteLifecycle';
+import { ACTION_TARGET, REJECT_REASONS, statusLabel, statusTone, statusWord, type QuoteStatusView, type RejectReason, type StatusAction } from '../domain/quoteLifecycle';
 
 export type { QuoteStatusView, RejectReason };
 
@@ -14,17 +14,20 @@ export interface QuoteStatusChipProps {
   /** One word, for narrow rows: «Inviato» instead of «Inviato · 5 giorni fa». */
   short?: boolean;
   /** Absent = read only (list rows, reserved viewer role). */
-  onMark?: (to: 'accepted' | 'rejected', reason?: RejectReason) => void;
-  /** «Segna come inviato»: the quote left the device some other way (printed, handed over). */
+  onMark?: (action: StatusAction, reason?: RejectReason) => void;
+  /** «Inviato» on a draft: asks first, and keeps the version that was sent. Absent = only the state changes. */
   onMarkSent?: () => void;
-  /** «Ricordami di richiamare»: only for a sent quote. */
-  onRemind?: () => void;
-  onRenew?: () => void;
-  onArchive?: (archived: boolean) => void;
   disabled?: boolean;
   /** For tests and visual fixtures. */
   now?: Date | number;
 }
+
+const STATES: readonly { action: StatusAction; label: string; icon: typeof Send }[] = [
+  { action: 'draft', label: 'Bozza', icon: PencilLine },
+  { action: 'send', label: 'Inviato', icon: Send },
+  { action: 'accept', label: 'Accettato', icon: CircleCheck },
+  { action: 'reject', label: 'Rifiutato', icon: CircleX },
+];
 
 // Mai solo colore: il testo dice sempre lo stato. Toni dai token semantici (chiaro e scuro).
 const TONES: Record<ReturnType<typeof statusTone>, string> = {
@@ -40,14 +43,14 @@ function chipClass(view: QuoteStatusView, size: 'sm' | 'md') {
   return `${base} ${dims} ${TONES[statusTone(view)]}`;
 }
 
-export const QuoteStatusChip: React.FC<QuoteStatusChipProps> = ({ view, size = 'md', short = false, onMark, onMarkSent, onRemind, onRenew, onArchive, disabled, now }) => {
+export const QuoteStatusChip: React.FC<QuoteStatusChipProps> = ({ view, size = 'md', short = false, onMark, onMarkSent, disabled, now }) => {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState<RejectReason | null>(null);
   if (!view) return null;
 
   const label = short ? statusWord(view) : statusLabel(view, now);
   const archivedNote = view.archived ? <span className="font-normal text-ink-muted">· fuori lista</span> : null;
-  const interactive = !!(onMark || onMarkSent || onRemind || onRenew || onArchive) && !disabled;
+  const interactive = !!onMark && !disabled;
 
   if (!interactive) {
     return (
@@ -57,28 +60,23 @@ export const QuoteStatusChip: React.FC<QuoteStatusChipProps> = ({ view, size = '
     );
   }
 
-  const items: MenuItem[] = [];
-  if (onMarkSent && (view.status === 'draft' || view.unsentChanges)) {
-    items.push({ id: 'sent', label: view.status === 'draft' ? 'Segna come inviato' : 'Segna inviata la versione nuova', icon: <Send size={18} />, onSelect: onMarkSent });
-  }
-  for (const action of availableActions(view)) {
-    if (action === 'accept' && onMark) items.push({ id: 'accept', label: 'Segna come accettato', icon: <Check size={18} />, onSelect: () => onMark('accepted') });
-    if (action === 'reject' && onMark) items.push({ id: 'reject', label: 'Segna come rifiutato', icon: <X size={18} />, onSelect: () => { setReason(null); setRejecting(true); } });
-    if (action === 'reject' && onRemind) items.push({ id: 'remind', label: 'Ricordami di richiamare', icon: <BellRing size={18} />, onSelect: onRemind });
-    if (action === 'renew' && onRenew) items.push({ id: 'renew', label: 'Rinnova validità', icon: <CalendarClock size={18} />, onSelect: onRenew });
-    if (action === 'archive' && onArchive) items.push({ id: 'archive', label: 'Togli dalla lista', icon: <Archive size={18} />, onSelect: () => onArchive(true), separated: items.length > 0 });
-    if (action === 'unarchive' && onArchive) items.push({ id: 'unarchive', label: 'Rimetti in lista', icon: <ArchiveRestore size={18} />, onSelect: () => onArchive(false), separated: items.length > 0 });
-  }
-  if (!items.length) {
-    return <span className={chipClass(view, size)} data-status={view.expired ? 'expired' : view.status}><span>{label}</span>{archivedNote}</span>;
-  }
+  // Only the states, always all four: everything else about the quote is in «Altre azioni».
+  const choose = (action: StatusAction) => {
+    if (ACTION_TARGET[action] === view.status) return;
+    if (action === 'reject') { setReason(null); setRejecting(true); }
+    else if (action === 'send' && view.status === 'draft' && onMarkSent) onMarkSent();
+    else onMark!(action);
+  };
+  const items = STATES.map(({ action, label: name, icon: Icon }): MenuItem => ({
+    id: action, label: name, group: 'Cambia stato', icon: <Icon size={18} />, checked: ACTION_TARGET[action] === view.status, onSelect: () => choose(action),
+  }));
 
-  const confirmReject = () => { setRejecting(false); onMark?.('rejected', reason ?? undefined); };
+  const confirmReject = () => { setRejecting(false); onMark?.('reject', reason ?? undefined); };
 
   return (
     <>
       <Menu
-        label={`Stato del preventivo: ${label}. Cambia stato`}
+        label="Stato del preventivo"
         align="start"
         items={items}
         trigger={(

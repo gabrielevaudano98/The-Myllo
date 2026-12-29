@@ -284,6 +284,12 @@ export function duplicateQuote(quote: Quote, target: { sameClient: boolean; sour
   });
 }
 
+/** Title for a copy to another customer: the same one, or empty when it names the first customer or the job's address. */
+export function copyTitle(quote: Pick<Quote, 'subject' | 'workSite'>, client?: Partial<ClientInfo>): string {
+  const title = quote.subject?.trim() ?? '';
+  return mentionsClient(title, [...clientNeedles(client), ...clientNeedles({ address: quote.workSite?.address })]) ? '' : title;
+}
+
 /** «Soggiorno (copia)», «Soggiorno (copia 2)»… */
 export function copyName(name: string, taken: readonly string[]): string {
   const base = name.replace(/\s*\(copia(?: \d+)?\)$/i, '');

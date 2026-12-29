@@ -25,7 +25,7 @@ import { Button, InlineStatus, TextField, type MenuItem } from '../../components
 import { workPriceId } from '../components/QuoteWorkItems';
 import { blockingIssue, DOCUMENT_STEP, hasWork, nextStep, parseStoredStep, resumeStep, SEND_STEP, previousStep, priceWarnings, reviewLines, sendIssues, stepCopy, stepProgress, stepStorageKey, SUBJECT_REQUIRED, type QuoteStep, type SendIssue } from '../domain/quoteSteps';
 import { RoomForm, type RoomSaveOptions } from '../components/RoomForm';
-import { AlertTriangle, ArrowRight, BookmarkPlus, CheckCircle2, ClipboardPen, Download, Eye, History, Images, Info, Loader2, Redo2, SlidersHorizontal, Undo2, UserRound, WifiOff, XCircle } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, ArrowRight, BellPlus, BookmarkPlus, CalendarClock, CheckCircle2, ClipboardPen, Copy, Download, Eye, History, Images, Info, Loader2, Redo2, Send, SlidersHorizontal, Undo2, UserRound, WifiOff, XCircle } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
 import { LightCopyDialog } from '../components/LightCopyDialog';
@@ -56,6 +56,7 @@ import { QuoteNotes } from '../components/notes/SubjectNotes';
 import { useCrm } from '../contexts/CrmContext';
 import { FollowUpDialog } from '../components/CommercialDialogs';
 import { useQuoteCatalog } from '../hooks/useQuoteCatalog';
+import type { RejectReason, StatusAction } from '../domain/quoteLifecycle';
 import { QuoteStatusChip } from '../components/QuoteStatusChip';
 import { QuoteRevisions, RevisionEditNotice } from '../components/QuoteRevisions';
 import { CHANNEL_LABEL, channelIcon, linkNotice, primaryChannel, QuoteShareBar, type QuoteShareBarHandle, type ShareChannel, type ShareNotice, type ShareOutcome } from '../components/QuoteShareBar';
@@ -108,8 +109,10 @@ interface QuoteEditorProps {
   onChangeAppearance?: () => void;
   /** Opens the client sheet («Altre azioni»). */
   onOpenClient?: () => void;
-  /** «Prima e dopo» of this quote («Altre azioni»). */
+  /** «Foto prima e dopo» of this quote («Altre azioni»). */
   onOpenPhotos?: () => void;
+  /** «Crea una copia» («Altre azioni»): asks who the copy is for. */
+  onCopy?: () => void;
   onUpdateQuote?: (updated: Quote) => boolean | Promise<boolean>;
   /** Persists a client edit (only email and phone are changed here). Must not navigate away. */
   onUpdateClient?: (info: ClientInfo) => void | boolean | Promise<void | boolean>;
@@ -154,7 +157,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = props => {
 };
 
 const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
-  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, backLabel = 'Preventivi', onCompleteProfile, onChangeAppearance, onOpenClient, onOpenPhotos, onUpdateQuote, onUpdateClient, isRoomFormActive = false, rememberStep = true
+  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, backLabel = 'Preventivi', onCompleteProfile, onChangeAppearance, onOpenClient, onOpenPhotos, onCopy, onUpdateQuote, onUpdateClient, isRoomFormActive = false, rememberStep = true
 }) => {
   // Resume where the document was left, but never past a step that now blocks; without work, on Lavori.
   const initialStep = (quote: Quote): QuoteStep => rememberStep
@@ -321,7 +324,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   // Customer link of the send in progress: reused until the user confirms it went out.
   const pendingLink = useRef<{ shareId: string; token: string; url: string } | null>(null);
   const shareBar = useRef<QuoteShareBarHandle>(null);
-  // Opened by «Versioni inviate» in the menu; each press mounts the list open again.
+  // Opened by «Vedi le versioni inviate» in the menu; each press mounts the list open again.
   const [revisionsOpened, setRevisionsOpened] = useState(0);
   const [revisionPdf, setRevisionPdf] = useState<{ doc: any; name: string; notice?: string } | null>(null);
 
@@ -1003,7 +1006,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       </form>}
       onShare={shareQuote} onConfirmSent={confirmSent} onRemindLater={crm && commerce.followUpAvailable ? commerce.remindLater : undefined} />
     <div className="quote-send__pdf" role="group" aria-label="PDF del preventivo">
-      <Button className="quote-only-phone" variant="outline" iconStart={<Eye size={18} aria-hidden />} disabled={!isReady || pdfBusy} loading={pdfBusy && pdfPurpose === 'preview'} onClick={() => openPreview()}>Anteprima PDF</Button>
+      <Button className="quote-only-phone" variant="outline" iconStart={<Eye size={18} aria-hidden />} disabled={!isReady || pdfBusy} loading={pdfBusy && pdfPurpose === 'preview'} onClick={() => openPreview()}>Vedi il PDF</Button>
       <Button variant="outline" iconStart={<Download size={18} aria-hidden />} disabled={!isReady || pdfBusy} loading={pdfBusy && pdfPurpose === 'download'} onClick={() => void downloadPdf()}>Scarica PDF</Button>
       <Button variant="ghost" iconStart={<SlidersHorizontal size={18} aria-hidden />} disabled={!isReady || pdfBusy} onClick={() => openPdfOptions()}>Opzioni PDF</Button>
     </div>
@@ -1037,19 +1040,31 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     : { label: CHANNEL_LABEL[channel], onClick: () => shareBar.current?.share(channel), icon: channelIcon(channel),
       loading: isSendingEmail || (pdfBusy && pdfPurpose === channel), disabled: Boolean(shareBlocked) || pdfBusy };
   const desktopPrimary = following || blocker ? undefined
-    : { label: 'Anteprima PDF', variant: 'outline' as const, onClick: () => openPreview(), icon: <Eye size={18} aria-hidden />, loading: pdfBusy && pdfPurpose === 'preview', disabled: !isReady || pdfBusy };
+    : { label: 'Vedi il PDF', variant: 'outline' as const, onClick: () => openPreview(), icon: <Eye size={18} aria-hidden />, loading: pdfBusy && pdfPurpose === 'preview', disabled: !isReady || pdfBusy };
+  const changeStatus = (action: StatusAction, reason?: RejectReason) =>
+    void commerce.transition(action, reason).catch(() => toast.error('Questo cambio di stato non è possibile.'));
+  const tracked = crm && userId ? commerce.view : null;
+  const archiveQuote = (archived: boolean) => void commerce.transition(archived ? 'archive' : 'unarchive').catch(() => toast.error('Non riesco a cambiare la lista. Riprova.'));
   const actions: MenuItem[] = [
-    { id: 'job', label: 'Dati del lavoro', icon: <ClipboardPen size={18} />, onSelect: () => openJob() },
-    ...(step !== SEND_STEP ? [{ id: 'pdf', label: 'Anteprima PDF', icon: <Eye size={18} />, disabled: !canFinalize || pdfBusy, onSelect: () => openPreview() }] : []),
-    ...(onOpenClient ? [{ id: 'client', label: 'Apri scheda cliente', icon: <UserRound size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenClient) }] : []),
-    ...(onOpenPhotos ? [{ id: 'photos', label: 'Prima e dopo', icon: <Images size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenPhotos) }] : []),
+    { id: 'job', label: 'Modifica titolo e luogo', icon: <ClipboardPen size={18} />, onSelect: () => openJob() },
+    ...(step !== SEND_STEP ? [{ id: 'pdf', label: 'Vedi il PDF', icon: <Eye size={18} />, disabled: !canFinalize || pdfBusy, onSelect: () => openPreview() }] : []),
+    ...(onOpenClient ? [{ id: 'client', label: 'Vai al cliente', icon: <UserRound size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenClient) }] : []),
+    ...(onOpenPhotos ? [{ id: 'photos', label: 'Foto prima e dopo', icon: <Images size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenPhotos) }] : []),
     // On the work step undo and redo stand beside the title of the list.
     ...((step === 2 || step === DOCUMENT_STEP) && historyFlags.undo ? [{ id: 'undo', label: 'Annulla ultima modifica', icon: <Undo2 size={18} />, disabled: !isReady, onSelect: () => applyHistory('undo') }] : []),
     ...((step === 2 || step === DOCUMENT_STEP) && historyFlags.redo ? [{ id: 'redo', label: 'Ripeti modifica', icon: <Redo2 size={18} />, disabled: !isReady, onSelect: () => applyHistory('redo') }] : []),
-    ...(commerce.revisionCount > 0 ? [{ id: 'revisions', label: 'Versioni inviate', icon: <History size={18} />, onSelect: () => leaveModuleEditor(() => {
+    ...(commerce.revisionCount > 0 ? [{ id: 'revisions', label: 'Vedi le versioni inviate', icon: <History size={18} />, onSelect: () => leaveModuleEditor(() => {
       commerce.loadRevisions(); setRevisionsOpened(count => count + 1); show(SEND_STEP, 'quote-revisions');
     }) }] : []),
+    ...(onCopy ? [{ id: 'copy', label: 'Crea una copia', icon: <Copy size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onCopy) }] : []),
     ...(quoteTemplates.available ? [{ id: 'template', label: 'Salva come modello', icon: <BookmarkPlus size={18} />, disabled: !isReady, onSelect: () => setSavingTemplate(true) }] : []),
+    // About the send, not the state: the state has its own menu beside this one.
+    ...(tracked?.status === 'sent' && commerce.followUpAvailable ? [{ id: 'remind', label: 'Imposta un richiamo', icon: <BellPlus size={18} />, onSelect: () => setReminding(true) }] : []),
+    ...(tracked?.expired ? [{ id: 'renew', label: 'Allunga la validità', icon: <CalendarClock size={18} />, onSelect: () => leaveModuleEditor(() => show(2, 'quote-validity')) }] : []),
+    ...(tracked && tracked.status !== 'draft' && tracked.unsentChanges ? [{ id: 'resent', label: 'Segna le modifiche come inviate', icon: <Send size={18} />, onSelect: () => markSent('manual') }] : []),
+    ...(tracked ? [tracked.archived
+      ? { id: 'unarchive', label: 'Mostra di nuovo nell’elenco', icon: <ArchiveRestore size={18} />, separated: true, onSelect: () => archiveQuote(false) }
+      : { id: 'archive', label: 'Nascondi dall’elenco', icon: <Archive size={18} />, separated: true, onSelect: () => archiveQuote(true) }] : []),
   ];
 
   const historyTools = (historyFlags.undo || historyFlags.redo) && <div className="quote-history" role="group" aria-label="Cronologia modifiche">
@@ -1071,11 +1086,9 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
             notes={<QuoteNotes subject={{ clientId: selectedClientInfo.id, quoteId: localQuote.id }} />}
             // SLOT-004: quote-status
             status={<QuoteStatusChip view={crm ? commerce.view : null} disabled={!userId}
-              onMark={(to, reason) => void commerce.transition(to === 'accepted' ? 'accept' : 'reject', reason).catch(() => toast.error('Questo cambio di stato non è possibile.'))}
-              onMarkSent={() => markSent('manual')}
-              onRemind={commerce.followUpAvailable ? () => setReminding(true) : undefined}
-              onRenew={() => leaveModuleEditor(() => show(2, 'quote-validity'))}
-              onArchive={archived => void commerce.transition(archived ? 'archive' : 'unarchive').catch(() => toast.error('Non riesco a cambiare la lista. Riprova.'))} />}>
+              onMark={changeStatus}
+              // A quote that is not ready to be sent has no version to keep: only the state changes.
+              onMarkSent={() => { if (issues.errors.length) changeStatus('send'); else markSent('manual'); }} />}>
             <RevisionEditNotice view={crm ? commerce.view : null} acceptedWhileEditing={commerce.view?.status === 'accepted' && commerce.view.unsentChanges} />
           </QuoteEditorHeader>
           <QuoteStepper current={step} type={localQuote.type} progress={progress} onSelect={target => { if (target !== step) goTo(target); }} />

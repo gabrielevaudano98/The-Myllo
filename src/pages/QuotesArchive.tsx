@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BellPlus, CheckCheck, ContactRound, FilePlus2, FileText, MessageCircle, Phone, Plus, SearchX } from 'lucide-react';
+import { ArrowLeftRight, BellPlus, CheckCheck, ContactRound, FilePlus2, FileText, MessageCircle, Phone, Plus, SearchX } from 'lucide-react';
 import { Button, Dialog, EmptyState, type MenuItem } from '../../components/ui';
 import type { Client, ClientInfo, Quote, QuoteType, QuoteTemplate } from '../../types';
 import { CompactSelect, FilterChips, QuoteCollection, quoteTitle, useMediaQuery, type QuoteEntry } from '../components/ArchiveRow';
@@ -22,7 +22,7 @@ import '../styles/clients.css';
 import { useNotes, type ClientNotesSource } from '../hooks/useClientNotes';
 import { useOnline } from '../hooks/useQuoteStatuses';
 import { useCommercialActions, type CommercialOverrides } from '../hooks/useCommercialActions';
-import { FollowUpDialog, OutcomeDialog, type CommercialTarget } from '../components/CommercialDialogs';
+import { FollowUpDialog, OutcomeDialog, StatusDialog, type CommercialTarget } from '../components/CommercialDialogs';
 import { canTransition } from '../domain/quoteLifecycle';
 import { DEVICE_ONLY_RESULTS } from '../domain/quoteIndex';
 
@@ -66,24 +66,24 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
   const setFilters = (next: QuoteFilters) => { setFiltersState(next); writeView(viewKey, { filters: next }); };
   const setSort = (next: QuoteSort) => { setSortState(next); persistQuoteSort(scope, next); };
 
-  const { data, recorded, statuses, remind, mark, canRemind } = useCommercialActions({ commercial, onFollowUp, onOutcome });
+  const { data, recorded, statuses, statusOf, remind, mark, canRemind } = useCommercialActions({ commercial, onFollowUp, onOutcome });
   const notes = useNotes(givenNotes);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [statusFor, setStatusFor] = useState<CommercialTarget | null>(null);
   const [outcomeFor, setOutcomeFor] = useState<CommercialTarget | null>(null);
   const [writeTo, setWriteTo] = useState<{ info: ClientInfo; quote: Quote } | null>(null);
   const [phoneFor, setPhoneFor] = useState<ClientInfo | null>(null);
   const [quoteFor, setQuoteFor] = useState<{ id: string; name: string } | null>(null);
   const [remindFor, setRemindFor] = useState<CommercialTarget | null>(null);
   const status = data ? filters.status ?? 'all' : 'all';
-  const statusOf = useMemo(() => data ? (id: string) => data.records.get(id)?.status ?? (data.partial ? null : 'draft' as const) : undefined, [data]);
   const online = useOnline();
   const total = useMemo(() => clients.reduce((n, c) => n + c.quotes.length, 0), [clients]);
-  // «Togli dalla lista» (#52): out of the list, still found by searching.
+  // «Nascondi dall’elenco» (#52): out of the list, still found by searching.
   const matching = useMemo(() => archiveRows(clients, searchTerm, { type: filters.type, period: filters.period }, sort)
     .filter(({ quote }) => searchTerm.trim() || !recorded?.records.get(quote.id)?.archivedAt), [clients, searchTerm, filters.type, filters.period, sort, recorded]);
-  const rows = statusOf && status !== 'all' ? matching.filter(({ quote }) => statusOf(quote.id) === status) : matching;
+  const rows = status !== 'all' ? matching.filter(({ quote }) => statusOf(quote.id) === status) : matching;
   const counts = useMemo(() => STATUS_FILTERS.map(value => ({ value, label: STATUS_FILTER_LABELS[value],
-    count: value === 'all' ? matching.length : matching.filter(({ quote }) => statusOf?.(quote.id) === value).length })), [matching, statusOf]);
+    count: value === 'all' ? matching.length : matching.filter(({ quote }) => statusOf(quote.id) === value).length })), [matching, statusOf]);
   const entries: QuoteEntry[] = rows.map(({ client, quote }) => ({ quote, clientId: client.info.id, clientName: client.info.name }));
 
   // Returning from a quote restores the scroll position of this list (filters come from the session view).
@@ -102,12 +102,14 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
   const clearFilters = () => setFilters({ ...filters, type: 'all', period: 'all' });
   const targetOf = ({ quote, clientId, clientName }: QuoteEntry): CommercialTarget => ({ quoteId: quote.id, clientId, clientName, title: quoteTitle(quote) });
   const extraItems = (entry: QuoteEntry): MenuItem[] => {
-    const view = statuses?.get(entry.quote.id);
-    if (!view || !canTransition(view.status, 'accepted')) return [];
+    const now = statusOf(entry.quote.id);
+    if (!now) return [];
     const target = targetOf(entry);
+    const waiting = canTransition(now, 'accepted');
     return [
-      { id: 'outcome', label: 'Segna l’esito', icon: <CheckCheck size={18} />, onSelect: () => setOutcomeFor(target) },
-      ...(canRemind ? [{ id: 'remind', label: 'Ricordami di richiamare', icon: <BellPlus size={18} />, onSelect: () => setRemindFor(target) }] : []),
+      ...(waiting ? [{ id: 'outcome', label: 'Segna l’esito', icon: <CheckCheck size={18} />, onSelect: () => setOutcomeFor(target) }] : []),
+      ...(waiting && canRemind ? [{ id: 'remind', label: 'Imposta un richiamo', icon: <BellPlus size={18} />, onSelect: () => setRemindFor(target) }] : []),
+      { id: 'status', label: 'Cambia stato', icon: <ArrowLeftRight size={18} />, onSelect: () => setStatusFor(target) },
     ];
   };
   const clientItems = (entry: QuoteEntry): MenuItem[] => {
@@ -213,6 +215,7 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
           const quote = clients.find(client => client.info.id === clientId)?.quotes.find(item => item.id === quoteId);
           if (quote && clientId) onDuplicateQuote(clientId, quote);
         } : undefined} />
+      <StatusDialog target={statusFor} status={statusFor && statusOf(statusFor.quoteId)} onClose={() => setStatusFor(null)} onConfirm={mark} />
       <FollowUpDialog target={remindFor} onClose={() => setRemindFor(null)} onPick={(quoteId, on) => remind(quoteId, on)} />
 
       {writeTo && (() => {

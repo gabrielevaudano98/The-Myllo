@@ -97,7 +97,7 @@ test('3 · 60 righe, IVA 10% e acconto: invio registrato, promemoria e revisione
 
   // The header menu opens the same list.
   await page.getByRole('button', { name: 'Altre azioni' }).click();
-  await page.getByRole('menuitem', { name: 'Versioni inviate' }).click();
+  await page.getByRole('menuitem', { name: 'Vedi le versioni inviate' }).click();
   await expect(page.getByText('Le versioni inviate si aprono quando torni online.')).toBeVisible();
 
   // A change after the send: the customer still has version 1.

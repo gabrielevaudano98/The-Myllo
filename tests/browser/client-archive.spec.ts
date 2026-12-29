@@ -179,7 +179,7 @@ test('next step on the client sheet: draft, waiting, follow-up due', async ({ pa
 
   await page.goto(fixture + '?crm&sheet=b');
   await expect(page.getByRole('button', { name: 'Aggiungi telefono' })).toBeVisible();
-  await next.getByRole('button', { name: 'Ricordami di richiamare' }).click();
+  await next.getByRole('button', { name: 'Imposta un richiamo' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Tra 3 giorni' }).click();
   await expect(page.getByTestId('created')).toHaveText('followup:q2:set');
   await next.getByRole('button', { name: 'Segna l’esito' }).click();

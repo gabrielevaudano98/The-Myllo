@@ -159,6 +159,8 @@ a.ui-menu__item { text-decoration: none; }
   padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent;
   font: inherit; font-family: var(--ui-font); font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-ink); text-align: start; cursor: pointer;
 }
+.ui-menu__check { flex: none; margin-inline-start: auto; color: var(--color-primary); }
+.ui-menu__item[aria-checked="true"] { font-weight: var(--weight-semibold); }
 .ui-menu__item:hover, .ui-menu__item:focus-visible { background: var(--color-sunken); }
 .ui-menu__item:focus-visible { outline-offset: -3px; }
 .ui-menu__item--danger { color: var(--color-danger); }

@@ -32,7 +32,7 @@ export function mergeCommercial(snapshot: CommercialSnapshot | null, local: read
     const server = records.get(state.quoteId);
     if (server && !state.pending && changedAt(state) <= changedAt(server)) continue;
     const resent = !!state.lastSentRevisionId && state.lastSentRevisionId !== server?.lastSentRevisionId;
-    const closed = state.status === 'accepted' || state.status === 'rejected';
+    const closed = state.status !== 'sent';
     records.set(state.quoteId, {
       ...server, ...state,
       totals: resent ? null : server?.totals,

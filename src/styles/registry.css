@@ -49,6 +49,7 @@
 }
 .outcome__answer[data-answer="accept"] { --tone: var(--color-success); --tone-surface: var(--color-success-surface); }
 .outcome__answer[data-answer="reject"] { --tone: var(--color-danger); --tone-surface: var(--color-danger-surface); }
+.outcome__answer[data-answer="draft"] { --tone: var(--color-ink-muted); --tone-surface: var(--color-sunken); }
 .outcome__answer[data-answer="later"] { --tone: var(--color-warning); --tone-surface: var(--color-warning-surface); }
 .outcome__answer > input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .outcome__answer > svg { flex: none; color: var(--tone); }

@@ -178,7 +178,7 @@ test('send step: the content is checked at a glance and each Modifica lands on i
 test('the preview opens at once; «Opzioni PDF» changes it and is remembered', async ({ page }) => {
   await page.goto('/tests/visual/quote.html');
   await phase(page, /^4 Invia/).click();
-  await page.getByRole('button', { name: 'Anteprima PDF' }).click();
+  await page.getByRole('button', { name: 'Vedi il PDF' }).click();
   await expect(preview(page)).toBeVisible();
   await expect(options(page)).toHaveCount(0);
   await expect(preview(page).getByRole('button', { name: 'Scarica PDF' })).toBeVisible();
@@ -197,7 +197,7 @@ test('the preview opens at once; «Opzioni PDF» changes it and is remembered', 
 test('a photo that cannot be printed opens the options first: leaving it out needs a choice (#81)', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?photos=broken');
   await phase(page, /^4 Invia/).click();
-  await page.getByRole('button', { name: 'Anteprima PDF' }).click();
+  await page.getByRole('button', { name: 'Vedi il PDF' }).click();
   await expect(options(page)).toBeVisible();
   await expect(preview(page)).toHaveCount(0);
   await expect(options(page).getByRole('button', { name: 'Crea il PDF' })).toBeDisabled();
@@ -208,7 +208,7 @@ test('a photo that cannot be printed opens the options first: leaving it out nee
 
 test('PDF preview is one menu away from the other steps', async ({ page }) => {
   await page.goto('/tests/visual/quote.html');
-  await more(page, 'Anteprima PDF');
+  await more(page, 'Vedi il PDF');
   await expect(preview(page)).toBeVisible();
 });
 
@@ -251,7 +251,7 @@ test('autosave acknowledges only a local commit; failed slow write is retryable 
   await page.goto('/tests/visual/quote.html?slow=long');
   const status = saveIndicator(page);
   await expect(status).toContainText('Nessuna modifica da salvare');
-  await more(page, 'Dati del lavoro');
+  await more(page, 'Modifica titolo e luogo');
   const subject = page.getByRole('textbox', { name: 'Titolo del lavoro' });
   const fail = page.getByRole('button', { name: 'Simula errore salvataggio' });
   await fail.click();
@@ -274,7 +274,7 @@ test('offline editor commit and an incomplete discount remain distinguishable', 
   await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
   await page.goto('/tests/visual/quote.html');
   const status = saveIndicator(page);
-  await more(page, 'Dati del lavoro');
+  await more(page, 'Modifica titolo e luogo');
   await page.getByRole('textbox', { name: 'Titolo del lavoro' }).fill('Preventivo offline');
   await expect(status).toContainText(/Salvato offline · \d{2}:\d{2}/);
   await forward(page, 'Prosegui ai prezzi');
@@ -289,7 +289,7 @@ test('the header names the job, the client and the document; the menu opens the 
   const header = page.locator('.quote-editor-header');
   await expect(header.getByRole('heading', { level: 1 })).toHaveText('Restauro pareti e porte');
   await expect(header).toContainText('Cliente Sintetico Preventivo 42 del 18/12/2026');
-  await more(page, 'Apri scheda cliente');
+  await more(page, 'Vai al cliente');
   await expect(page.getByTestId('opened-client')).toHaveText('fixture-client');
 });
 
@@ -297,7 +297,7 @@ test('opening the client sheet with an invalid discount asks first', async ({ pa
   await page.goto('/tests/visual/quote.html');
   await forward(page, 'Prosegui ai prezzi');
   await page.getByRole('textbox', { name: /Sconto/ }).fill('-');
-  await more(page, 'Apri scheda cliente');
+  await more(page, 'Vai al cliente');
   await expect(page.getByRole('alertdialog', { name: 'Uscire senza salvare lo sconto?' })).toBeVisible();
   await expect(page.getByTestId('opened-client')).toHaveCount(0);
 });

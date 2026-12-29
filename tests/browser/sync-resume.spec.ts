@@ -511,3 +511,51 @@ test('#29 two tabs: a rejected operation is listed with selective retry, its dep
   expect((await localSnapshot(page)).queue).toHaveLength(0);
   expect(endpoints.quotePosts).toBe(1);
 });
+
+interface CopiedQuote { id: string; quoteNumber?: string; rooms: { name: string; referencePhotos?: unknown[] }[] }
+test('«Crea una copia» saves a draft for the same client and for a new one, and both reach the server', async ({ context, page }) => {
+  const remote = await installSyntheticEndpoints(context);
+  await seedArchive(context);
+  await openWorkspace(page);
+  await openQuote(page);
+  const original = (await localSnapshot(page)).clients[0].quotes[0];
+  const copy = async () => {
+    await page.getByRole('button', { name: 'Altre azioni', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Crea una copia' }).click();
+    return page.getByRole('dialog', { name: 'Crea una copia' });
+  };
+  let sheet = await copy();
+  await expect(sheet.getByText('Stesso cliente')).toBeVisible();
+  await sheet.getByLabel('Titolo della copia').fill('Copia stesso cliente');
+  await sheet.getByRole('button', { name: 'Crea copia' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(jobTitle(page)).toHaveText('Copia stesso cliente');
+
+  sheet = await copy();
+  await sheet.getByRole('button', { name: 'Cambia' }).click();
+  await sheet.getByRole('button', { name: 'Aggiungi nuovo cliente' }).click();
+  await sheet.getByLabel('Nome del nuovo cliente').fill('Persona inventata');
+  await sheet.getByLabel('Titolo della copia').fill('Copia altro cliente');
+  await sheet.getByRole('button', { name: 'Crea copia' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(jobTitle(page)).toHaveText('Copia altro cliente');
+  await expect(page.getByText('Persona inventata').first()).toBeVisible();
+
+  const { clients } = await localSnapshot(page) as { clients: { info: { id: string; name: string }; quotes: CopiedQuote[] }[] };
+  const same = clients.find(c => c.info.id === customerId)!.quotes;
+  const other = clients.find(c => c.info.name === 'Persona inventata')!.quotes;
+  expect(same).toHaveLength(2);
+  expect(other).toHaveLength(1);
+  expect(same.find(q => q.id === draftId)).toEqual(original);
+  for (const made of [same.find(q => q.id !== draftId)!, other[0]]) {
+    expect(made.rooms.map(r => r.name)).toEqual((original as CopiedQuote).rooms.map(r => r.name));
+    expect(made.rooms.every(r => !r.referencePhotos?.length)).toBe(true);
+    expect(made.quoteNumber).toBeFalsy();
+  }
+  await suspend(page);
+  await resume(page);
+  await expect.poll(async () => (await localSnapshot(page)).queue.length).toBe(0);
+  expect(remote.quotes.size).toBe(3);
+  expect(remote.customers.size).toBe(2);
+  expect(remote.quotes.get(other[0].id)?.client_id).not.toBe(customerId);
+});

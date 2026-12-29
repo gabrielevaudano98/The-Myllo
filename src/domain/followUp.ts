@@ -1,4 +1,4 @@
-// «Ricordami di richiamare» (#64 ridotta). Pure: no storage, no network.
+// «Imposta un richiamo» (#64 ridotta). Pure: no storage, no network.
 // Every date is an Italian calendar day (YYYY-MM-DD, Europe/Rome) and arithmetic is on calendar
 // days, so the change of hour in March and October cannot move a reminder by a day.
 import { addDays, isIsoDate, romeDate } from './quoteLifecycle.ts';

@@ -1,8 +1,8 @@
-// «Segna l'esito» and «Ricordami di richiamare», from the lists and the client sheet.
+// «Segna l'esito», «Cambia stato» and «Imposta un richiamo», from the lists and the client sheet.
 import React, { useId, useRef, useState } from 'react';
-import { CircleCheck, CircleX, FilePen, PhoneMissed } from 'lucide-react';
+import { CircleCheck, CircleX, FilePen, PencilLine, PhoneMissed, Send } from 'lucide-react';
 import { Button, Dialog, InlineStatus, Select, TextField } from '../../components/ui';
-import { REJECT_REASONS, type RejectReason } from '../domain/quoteLifecycle';
+import { ACTION_TARGET, REJECT_REASONS, type QuoteStatus, type RejectReason, type StatusAction } from '../domain/quoteLifecycle';
 import { followUpIn } from '../domain/followUp';
 import { isAbout, newNote } from '../domain/clientNotes';
 import { noteLinesFromHtml } from '../domain/noteFromHtml';
@@ -15,6 +15,14 @@ import '../styles/registry.css';
 function Choice({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
   return <button type="button" className="filter-chip" aria-pressed={pressed} onClick={onClick}>{children}</button>;
 }
+
+const ReasonPicker: React.FC<{ reason: RejectReason | null; onChange: (reason: RejectReason | null) => void }> = ({ reason, onChange }) => <div>
+  <p className="outcome__label" id="outcome-reason">Perché? (facoltativo)</p>
+  <div role="group" aria-labelledby="outcome-reason" className="filter-chips">
+    {REJECT_REASONS.map(option => <Choice key={option.id} pressed={reason === option.id}
+      onClick={() => onChange(reason === option.id ? null : option.id)}>{option.label}</Choice>)}
+  </div>
+</div>;
 
 interface Target { quoteId: string; clientId?: string; clientName: string; title: string }
 export type CommercialTarget = Target;
@@ -97,13 +105,7 @@ const OutcomeSheet: React.FC<OutcomeDialogProps & { target: Target }> = ({ targe
           <span className="outcome__text"><span id={`${group}-${id}`} className="outcome__name">{label}</span><span id={`${group}-${id}-line`} className="outcome__line">{line}</span></span>
         </label>)}
       </div>
-      {answer === 'reject' && <div>
-        <p className="outcome__label" id="outcome-reason">Perché? (facoltativo)</p>
-        <div role="group" aria-labelledby="outcome-reason" className="filter-chips">
-          {REJECT_REASONS.map(option => <Choice key={option.id} pressed={reason === option.id}
-            onClick={() => setReason(current => current === option.id ? null : option.id)}>{option.label}</Choice>)}
-        </div>
-      </div>}
+      {answer === 'reject' && <ReasonPicker reason={reason} onChange={setReason} />}
       {answer === 'later' && <div className="outcome__when">
         <p className="outcome__label" id="outcome-when">Quando lo richiami?</p>
         <div role="group" aria-labelledby="outcome-when" className="filter-chips">
@@ -117,6 +119,54 @@ const OutcomeSheet: React.FC<OutcomeDialogProps & { target: Target }> = ({ targe
           hint="Restano a te, il cliente non le vede. Le ritrovi nel preventivo, alla voce «Note interne»." onChange={html => { setNote(html); setFailed(false); }} />
         {failed && <InlineStatus tone="danger">Note non salvate. Riprova.</InlineStatus>}
       </div>}
+    </div>
+  </Dialog>;
+};
+
+const STATES: readonly { action: StatusAction; label: string; line: string; icon: typeof CircleCheck }[] = [
+  { action: 'draft', label: 'Bozza', line: 'Non ancora inviato', icon: PencilLine },
+  { action: 'send', label: 'Inviato', line: 'Aspetti la risposta', icon: Send },
+  { action: 'accept', label: 'Accettato', line: 'Il lavoro si fa', icon: CircleCheck },
+  { action: 'reject', label: 'Rifiutato', line: 'Il lavoro non si fa', icon: CircleX },
+];
+
+interface StatusDialogProps {
+  target: Target | null;
+  /** The state now; null = unknown. */
+  status: QuoteStatus | null;
+  onClose: () => void;
+  onConfirm: (quoteId: string, action: StatusAction, reason?: RejectReason) => void;
+}
+
+/** «Cambia stato»: from any state to any other, to correct a mistake or follow a change of mind. */
+export const StatusDialog: React.FC<StatusDialogProps> = props => props.target ? <StatusSheet {...props} target={props.target} /> : null;
+
+const StatusSheet: React.FC<StatusDialogProps & { target: Target }> = ({ target, status, onClose, onConfirm }) => {
+  const [action, setAction] = useState<StatusAction | null>(() => STATES.find(state => ACTION_TARGET[state.action] === status)?.action ?? null);
+  const [reason, setReason] = useState<RejectReason | null>(null);
+  const group = useId();
+  const changed = !!action && ACTION_TARGET[action] !== status;
+  const confirm = () => {
+    if (!action || !changed) return;
+    onConfirm(target.quoteId, action, action === 'reject' ? reason ?? undefined : undefined);
+    onClose();
+  };
+  return <Dialog open onClose={onClose} title="Cambia stato" variant="sheet" className="outcome-dialog" description={<About target={target} />}
+    footer={<>
+      <Button variant="outline" onClick={onClose}>Annulla</Button>
+      <Button disabled={!changed} onClick={confirm}>Salva stato</Button>
+    </>}>
+    <div className="outcome">
+      <div role="radiogroup" aria-label="Stato del preventivo" className="outcome__answers">
+        {STATES.map(({ action: id, label, line, icon: Icon }) => <label key={id} className="outcome__answer" data-answer={id}>
+          <input type="radio" name={group} value={id} checked={action === id} aria-labelledby={`${group}-${id}`} aria-describedby={`${group}-${id}-line`}
+            onChange={() => setAction(id)} {...(action === id ? { 'data-autofocus': true } : {})} />
+          <Icon aria-hidden="true" size={24} />
+          <span className="outcome__text"><span id={`${group}-${id}`} className="outcome__name">{label}</span><span id={`${group}-${id}-line`} className="outcome__line">{ACTION_TARGET[id] === status ? 'Stato attuale' : line}</span></span>
+        </label>)}
+      </div>
+      {changed && action === 'reject' && <ReasonPicker reason={reason} onChange={setReason} />}
+      <p className="outcome__label">Cambia solo lo stato. Al cliente non parte nulla.</p>
     </div>
   </Dialog>;
 };

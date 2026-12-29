@@ -15,6 +15,7 @@ let cluster, me, app;
 
 // What docs/ROLLBACK.md documents; the test keeps the two in step.
 const DESTROYS = {
+  '0020': [], // only the function and the event kinds; states and events stay
   '0018': ['push_devices', 'notification_log', 'quote_status.follow_up_assignee'],
   '0017': ['client_notes'],
   '0016': ['work_sites'],
@@ -78,7 +79,7 @@ before(async () => {
 });
 after(() => cluster?.stop());
 
-test('every destructive down is marked DISTRUTTIVO, and only 0010 and 0014 are not', { skip }, () => {
+test('only the destructive downs are marked DISTRUTTIVO', { skip }, () => {
   for (const version of after004()) {
     const marked = readFileSync(migrationFile(version, true), 'utf8').startsWith('-- DISTRUTTIVO');
     assert.equal(marked, DESTROYS[version].length > 0, `${version}: marker and list disagree`);

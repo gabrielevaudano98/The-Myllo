@@ -43,6 +43,7 @@ Tabella `quote_revisions` (0005): `id uuid`, `workspace_id`, `quote_id`, `revisi
 | `sent` | `sent` | nuova revisione inviata (rev. N+1) |
 | `sent` | `accepted` / `rejected` | un tap nell'app, oppure il cliente dal link sulla **ultima revisione inviata** |
 | `accepted` / `rejected` | `sent` | nuova revisione inviata (riapertura implicita) |
+| qualsiasi | qualsiasi | a mano dall'impresa, «Cambia stato» (0020): nessuna revisione registrata. La tabella qui sopra vincola gli invii e il cliente dal link |
 | qualsiasi | `archived_at` impostato o tolto | «Togli dalla lista» / «Rimetti in lista» |
 
 - Accettare la rev. N è valido solo se N è l'ultima inviata; se esistono modifiche non inviate l'app avvisa «Il cliente ha accettato la rev. 1: le modifiche in corso non sono state accettate».

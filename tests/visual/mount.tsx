@@ -24,6 +24,8 @@ import '../../src/services/outbox/shareOps';
 import { CrmContext } from '../../src/contexts/CrmContext';
 import { NotesContext } from '../../src/contexts/NotesContext';
 import { QuoteEditor } from '../../src/pages/QuoteEditor';
+import { NewQuoteDialog, type NewQuoteTarget } from '../../src/components/NewQuoteDialog';
+import { copyTitle } from '../../src/domain/templates';
 import { ClientDetails } from '../../src/pages/ClientDetails';
 import { SITE_KIND } from '../../src/services/outbox/workSiteOps';
 import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
@@ -46,6 +48,7 @@ const client: ClientInfo = {
   id: 'mount-client', name: 'Famiglia Rossi', address: 'Via Po 3', city: 'Torino', province: 'TO', zip: '10100',
   taxId: '', email: 'rossi@example.com', phone: params.has('nophone') ? '' : '+39 333 000 0000', createdAt: '2026-01-01', pdfLanguage: 'it',
 };
+const OTHER: ClientInfo = { ...client, id: 'other-client', name: 'Condominio Aurora', address: 'Corso Francia 10', phone: '+39 011 000 0000', email: '' };
 const settings = { ...DEFAULT_SETTINGS, name: 'Imbianchino Bianchi', email: 'bianchi@example.com', address: 'Via Roma 1', city: 'Torino', ...(params.has('link') ? { vat: '01234567890' } : {}) };
 
 function rows(): WorkItem[] {
@@ -136,6 +139,7 @@ function Fixture() {
   const [quote, setQuote] = useState(initial);
   const [editing, setEditing] = useState<string | null>(null);
   const [opened, setOpened] = useState('');
+  const [copying, setCopying] = useState(false);
   if (params.get('view') === 'client') return <div className="workspace studio">
     <main className="workspace-main">
       <output data-testid="opened">{opened}</output>
@@ -157,11 +161,17 @@ function Fixture() {
           photos: (item.referencePhotos ?? []).map(photo => photo.visibility ?? 'none'),
         })),
       })}</output>
-      <QuoteEditor onOpenPhotos={() => setOpened('photos')} selectedQuote={quote} selectedClientInfo={client} companySettings={settings} onBack={() => {}} onChangeAppearance={params.has('owner') ? () => { location.hash = '#/impostazioni/aspetto-pdf'; } : undefined}
+      <QuoteEditor onCopy={() => setCopying(true)} onOpenPhotos={() => setOpened('photos')} selectedQuote={quote} selectedClientInfo={client} companySettings={settings} onBack={() => {}} onChangeAppearance={params.has('owner') ? () => { location.hash = '#/impostazioni/aspetto-pdf'; } : undefined}
         editingRoomId={editing} isRoomFormActive={!!editing} onAddRoom={() => setEditing('new')} onEditRoom={item => setEditing(item.id)} onCancelRoom={() => setEditing(null)}
         onSaveRoom={(updated, options) => { setQuote(updated); if (options?.close !== false) setEditing(null); return true; }} rememberStep={false}
         onUpdateQuote={async updated => { setQuote(updated); return true; }} />
     </main>)}
+    <NewQuoteDialog open={copying} clients={[{ info: client, quotes: [quote] }, { info: OTHER, quotes: [] }]} clientId={client.id}
+      copy={{ quoteId: quote.id, type: quote.type, clientId: client.id, title: quote.subject ?? '', otherTitle: copyTitle(quote, client) }}
+      onClose={() => setCopying(false)} onCreate={(target: NewQuoteTarget, _type, subject) => {
+        setCopying(false);
+        setOpened(`copy:${target.kind === 'existing' ? target.clientId : `new:${target.name}:${target.phone ?? ''}`}:${subject}`);
+      }} />
     {/* Same place as in index.tsx: at the top it would cover the quote header. */}
     <Toaster position="bottom-center" containerStyle={{ bottom: 'calc(16px + var(--app-toast-bottom, env(safe-area-inset-bottom, 0px)))' }} />
   </div>;

@@ -76,10 +76,11 @@ annullare le migrazioni: la 0.0.3.1 lavora sullo schema migrato.
 - **Roll-forward** (regola): dopo che la funzione ha scritto dati, o se il down è `-- DISTRUTTIVO`, si corregge con
   una nuova migrazione provata su branch.
 - **Down** (eccezione): solo nella finestra di verifica, con OK del proprietario, in ordine inverso
-  (0018 → 0004), fermandosi al primo errore. Documenti, numeri, clienti e impostazioni restano identici.
+  (0020 → 0004), fermandosi al primo errore. Documenti, numeri, clienti e impostazioni restano identici.
 
 | Down | Distruttivo | Si perde |
 | --- | --- | --- |
+| 0020 `change_status` | no | dall'app non si torna più a Bozza o Inviato né si passa da un esito all'altro; stati ed eventi già scritti restano |
 | 0018 `notifications` | sì | dispositivi con le notifiche accese (ognuno le riaccende a mano), chi deve richiamare; attività e richiami restano |
 | 0017 `client_notes` | sì | note su clienti, cantieri e preventivi (testi e attività); clienti, cantieri e preventivi restano uguali |
 | 0016 `work_sites` | sì | cantieri (nome, indirizzo, note, stato); i preventivi restano uguali, `workSite.siteId` diventa un campo ignorato |

@@ -51,7 +51,7 @@ test('senza cantieri la scelta non compare; «Prima e dopo» è in «Altre azion
   await expect(page.getByLabel('Titolo del lavoro')).toBeVisible();
   await expect(page.getByLabel('Cantiere')).toHaveCount(0);
   await page.getByRole('button', { name: 'Altre azioni' }).click();
-  await page.getByRole('menuitem', { name: 'Prima e dopo' }).click();
+  await page.getByRole('menuitem', { name: 'Foto prima e dopo' }).click();
   await expect(page.getByTestId('opened')).toHaveText('photos');
 });
 

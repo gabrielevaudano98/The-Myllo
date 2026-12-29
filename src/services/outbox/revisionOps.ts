@@ -5,7 +5,7 @@
 // - finalizeQuote: records what was sent (WhatsApp, link, PDF, «Segna come inviato», email).
 //   It carries the snapshot taken when the document left the device and is never refused because
 //   the server copy changed meanwhile: the server stores it with `diverged` (R-08).
-// - transitionQuote: accept / reject / archive / unarchive. It writes quote_status only, never
+// - transitionQuote: accept / reject / send / draft (state changed by hand, 0020) / archive / unarchive. It writes quote_status only, never
 //   the quotes row, so queued edits of the same quote do not conflict with it (R-06).
 // A server refusal (permission, transition no longer allowed) blocks the entry visibly; nothing is lost.
 import { getOperation, registerOperation, type OutboxOperation } from './registry';
@@ -93,7 +93,7 @@ const transitionOperation: OutboxOperation<TransitionPayload, TransitionResult> 
     putMerged(tx, STATUS_KIND, payload.quoteId, { ...state, pending: false }, payload.quoteId);
   },
   record: payload => ({ kind: STATUS_KIND, id: payload.quoteId }),
-  label: payload => ({ accept: 'Segna come accettato', reject: 'Segna come rifiutato', archive: 'Togli dalla lista', unarchive: 'Rimetti in lista' })[payload.action],
+  label: payload => ({ accept: 'Segna come accettato', reject: 'Segna come rifiutato', send: 'Segna come inviato', draft: 'Riporta a bozza', archive: 'Nascondi dall’elenco', unarchive: 'Mostra di nuovo nell’elenco' })[payload.action],
 };
 
 /** Idempotent: a second import (tests, HMR) does not register twice. */

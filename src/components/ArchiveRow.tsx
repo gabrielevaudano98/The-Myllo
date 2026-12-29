@@ -167,7 +167,7 @@ export interface QuoteEntry { quote: Quote; clientId: string; clientName: string
 function quoteState(quote: Quote, data: PipelineData | null | undefined) {
   const record = data?.records.get(quote.id);
   if (!data) return null;
-  // «Togli dalla lista» is said beside the state: it does not hide it.
+  // «Nascondi dall’elenco» is said beside the state: it does not hide it.
   const records = record?.archivedAt ? new Map(data.records).set(quote.id, { ...record, archivedAt: null }) : data.records;
   const situation = clientSituation({ quotes: [quote] }, { ...data, records });
   if (!situation) return null;
@@ -208,7 +208,7 @@ export const QuoteCollection: React.FC<{
   statuses?: Map<string, QuoteStatusView> | null;
   /** The client sheet names drafts too (no record = draft). */
   showDraft?: boolean;
-  /** «Segna l’esito», «Ricordami di richiamare»: first in the menu. */
+  /** «Segna l’esito», «Imposta un richiamo»: first in the menu. */
   extraItems?: (entry: QuoteEntry) => MenuItem[];
   /** Rows of a panel beside another one (client sheet). */
   compact?: boolean;
