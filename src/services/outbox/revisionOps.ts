@@ -93,7 +93,7 @@ const transitionOperation: OutboxOperation<TransitionPayload, TransitionResult> 
     putMerged(tx, STATUS_KIND, payload.quoteId, { ...state, pending: false }, payload.quoteId);
   },
   record: payload => ({ kind: STATUS_KIND, id: payload.quoteId }),
-  label: payload => ({ accept: 'Segna come accettato', reject: 'Segna come rifiutato', send: 'Segna come inviato', draft: 'Riporta a bozza', archive: 'Togli dalla lista', unarchive: 'Rimetti in lista' })[payload.action],
+  label: payload => ({ accept: 'Segna come accettato', reject: 'Segna come rifiutato', send: 'Segna come inviato', draft: 'Riporta a bozza', archive: 'Nascondi dall’elenco', unarchive: 'Mostra di nuovo nell’elenco' })[payload.action],
 };
 
 /** Idempotent: a second import (tests, HMR) does not register twice. */

@@ -1,7 +1,7 @@
 // Commercial state of a quote (#52, ADR 0012 §3–4). Pure: no storage, no network.
 //
 // - Four stored states: draft, sent, accepted, rejected. «Archiviato» is an attribute
-//   (archivedAt, «Togli dalla lista»), «Scaduto» is computed and never stored.
+//   (archivedAt, «Nascondi dall’elenco»), «Scaduto» is computed and never stored.
 // - The state describes the LAST SENT revision. Editing a sent quote does not bring it back
 //   to draft: the working copy only gets the derived «modifiche non inviate» flag.
 // - The transition table is identical to public.myllo_quote_transition_allowed in
@@ -104,7 +104,7 @@ export interface QuoteStatusView {
   lastSentRevisionNo?: number;
   /** The working copy differs from the last sent revision. */
   unsentChanges: boolean;
-  /** «Togli dalla lista». */
+  /** «Nascondi dall’elenco». */
   archived: boolean;
   /** Accepted or rejected by the customer from the link. */
   byClient?: boolean;

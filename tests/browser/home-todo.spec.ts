@@ -59,9 +59,9 @@ test('a tab opens its list, a reminder can be set from it, a row opens the quote
   const awaiting = panel(page, /^In attesa/);
   await show(page, /^In attesa/);
   await expect(tab(page, /^In attesa/)).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('button', { name: /Ricordami di richiamare Dario Fittizio/ }).click();
+  await page.getByRole('button', { name: /Imposta un richiamo Dario Fittizio/ }).click();
   await page.getByRole('menuitem', { name: 'Richiamare tra 3 giorni' }).click();
-  await expect(page.getByRole('button', { name: /Ricordami di richiamare Dario Fittizio/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Imposta un richiamo Dario Fittizio/ })).toHaveCount(0);
   await expect(awaiting).toContainText('richiamo 17 dic');
   await awaiting.getByRole('button', { name: /Dario Fittizio/ }).click();
   await expect(page).toHaveURL(/q4/);
@@ -211,7 +211,7 @@ test('the menu of the last row is not cut by the section', async ({ page }) => {
   await page.goto(`${fixture}?todo=full`);
   await page.getByRole('button', { name: 'Fatto: richiamo di Bruno Campione' }).waitFor();
   await show(page, /^In attesa/);
-  await page.getByRole('button', { name: 'Ricordami di richiamare Dario Fittizio' }).click();
+  await page.getByRole('button', { name: 'Imposta un richiamo Dario Fittizio' }).click();
   const item = page.getByRole('menuitem', { name: 'Richiamare tra 7 giorni' });
   await expect.poll(() => item.evaluate(node => {
     const box = node.getBoundingClientRect(), track = document.querySelector('.home-track')!.getBoundingClientRect();

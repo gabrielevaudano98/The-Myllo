@@ -111,7 +111,7 @@ const ClientRow = memo<ClientRowProps>(({ client, situation, homonym, onQuote, o
     ...(onQuote ? [{ id: 'quote', label: 'Nuovo preventivo', icon: <FilePlus2 size={18} />, onSelect: () => onQuote(info.id, info.name) }] : []),
     ...(phone || info.email?.trim() ? [{ id: 'write', label: 'Scrivi un messaggio', icon: <MessageCircle size={18} />, onSelect: () => onWrite(client) }] : []),
     ...(sent && onOutcome ? [{ id: 'outcome', label: 'Segna l’esito', icon: <CheckCheck size={18} />, onSelect: () => onOutcome(sent) }] : []),
-    ...(sent && onRemind ? [{ id: 'remind', label: situation!.state === 'call' ? 'Rimanda il richiamo' : 'Ricordami di richiamare', icon: <BellPlus size={18} />, onSelect: () => onRemind(sent) }] : []),
+    ...(sent && onRemind ? [{ id: 'remind', label: situation!.state === 'call' ? 'Rimanda il richiamo' : 'Imposta un richiamo', icon: <BellPlus size={18} />, onSelect: () => onRemind(sent) }] : []),
     { id: 'delete', label: 'Elimina cliente', icon: <Trash2 size={18} />, tone: 'danger' as const, separated: true, onSelect: () => onDeleteClient(info.id) },
   ];
   const last = situation ? null : latest(client);

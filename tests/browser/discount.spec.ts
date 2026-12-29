@@ -8,14 +8,14 @@ const phase = (page: Page, name: RegExp) => page.getByRole('navigation', { name:
 const pricesTitle = (page: Page) => page.getByRole('heading', { level: 2, name: 'Prezzi', exact: true });
 async function expectPdf(page: Page, state: 'enabled' | 'disabled') {
   await page.getByRole('button', { name: 'Altre azioni' }).click();
-  const item = page.getByRole('menuitem', { name: 'Anteprima PDF' });
+  const item = page.getByRole('menuitem', { name: 'Vedi il PDF' });
   if (state === 'enabled') await expect(item).toBeEnabled(); else await expect(item).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(item).toHaveCount(0);
 }
 async function openPdf(page: Page) {
   await page.getByRole('button', { name: 'Altre azioni' }).click();
-  await page.getByRole('menuitem', { name: 'Anteprima PDF' }).click();
+  await page.getByRole('menuitem', { name: 'Vedi il PDF' }).click();
 }
 
 test.beforeEach(async ({ page, baseURL }) => {

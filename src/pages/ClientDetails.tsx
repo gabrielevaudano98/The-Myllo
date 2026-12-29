@@ -131,7 +131,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
     const waiting = canTransition(now, 'accepted');
     return [
       ...(waiting ? [{ id: 'outcome', label: 'Segna l’esito', icon: <CheckCheck size={18} />, onSelect: () => setOutcomeFor(targetOf(entry.quote)) }] : []),
-      ...(waiting && canRemind ? [{ id: 'remind', label: 'Ricordami di richiamare', icon: <BellPlus size={18} />, onSelect: () => setRemindFor(targetOf(entry.quote)) }] : []),
+      ...(waiting && canRemind ? [{ id: 'remind', label: 'Imposta un richiamo', icon: <BellPlus size={18} />, onSelect: () => setRemindFor(targetOf(entry.quote)) }] : []),
       { id: 'status', label: 'Cambia stato', icon: <ArrowLeftRight size={18} />, onSelect: () => setStatusFor(targetOf(entry.quote)) },
     ];
   };
@@ -198,7 +198,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
             <div className="client-next__actions">
               {step === 'draft' ? <Button size="lg" iconStart={<Send aria-hidden="true" size={20} />} onClick={() => onOpenQuote(current.id)}>Completa e invia</Button>
                 : <Button size="lg" iconStart={<CheckCheck aria-hidden="true" size={20} />} onClick={() => setOutcomeFor(targetOf(current))}>Segna l’esito</Button>}
-              {step === 'waiting' && canRemind && <Button size="lg" variant="outline" iconStart={<BellPlus aria-hidden="true" size={20} />} onClick={() => setRemindFor(targetOf(current))}>Ricordami di richiamare</Button>}
+              {step === 'waiting' && canRemind && <Button size="lg" variant="outline" iconStart={<BellPlus aria-hidden="true" size={20} />} onClick={() => setRemindFor(targetOf(current))}>Imposta un richiamo</Button>}
               {step === 'call' && canRemind && <>
                 <Button size="lg" variant="outline" iconStart={<BellPlus aria-hidden="true" size={20} />} onClick={() => setRemindFor(targetOf(current))}>Rimanda</Button>
                 <Button size="lg" variant="outline" iconStart={<Check aria-hidden="true" size={20} />} onClick={() => remind(current.id, null)}>Già richiamato</Button>

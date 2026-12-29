@@ -59,6 +59,6 @@ test('dal cliente nuovo si torna all’elenco e Annulla non crea nulla', async (
 test('il menu «Altre azioni» sta sopra le schede: l’ultima voce si tocca', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?shell&commerce=1&catalog=1&demo=interni');
   await page.getByRole('button', { name: 'Altre azioni', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Togli dalla lista' }).click({ timeout: 5_000 });
+  await page.getByRole('menuitem', { name: 'Nascondi dall’elenco' }).click({ timeout: 5_000 });
   await expect(page.getByRole('menu')).toHaveCount(0);
 });

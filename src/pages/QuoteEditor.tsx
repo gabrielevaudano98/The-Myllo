@@ -109,7 +109,7 @@ interface QuoteEditorProps {
   onChangeAppearance?: () => void;
   /** Opens the client sheet («Altre azioni»). */
   onOpenClient?: () => void;
-  /** «Prima e dopo» of this quote («Altre azioni»). */
+  /** «Foto prima e dopo» of this quote («Altre azioni»). */
   onOpenPhotos?: () => void;
   /** «Crea una copia» («Altre azioni»): asks who the copy is for. */
   onCopy?: () => void;
@@ -324,7 +324,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
   // Customer link of the send in progress: reused until the user confirms it went out.
   const pendingLink = useRef<{ shareId: string; token: string; url: string } | null>(null);
   const shareBar = useRef<QuoteShareBarHandle>(null);
-  // Opened by «Versioni inviate» in the menu; each press mounts the list open again.
+  // Opened by «Vedi le versioni inviate» in the menu; each press mounts the list open again.
   const [revisionsOpened, setRevisionsOpened] = useState(0);
   const [revisionPdf, setRevisionPdf] = useState<{ doc: any; name: string; notice?: string } | null>(null);
 
@@ -1006,7 +1006,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
       </form>}
       onShare={shareQuote} onConfirmSent={confirmSent} onRemindLater={crm && commerce.followUpAvailable ? commerce.remindLater : undefined} />
     <div className="quote-send__pdf" role="group" aria-label="PDF del preventivo">
-      <Button className="quote-only-phone" variant="outline" iconStart={<Eye size={18} aria-hidden />} disabled={!isReady || pdfBusy} loading={pdfBusy && pdfPurpose === 'preview'} onClick={() => openPreview()}>Anteprima PDF</Button>
+      <Button className="quote-only-phone" variant="outline" iconStart={<Eye size={18} aria-hidden />} disabled={!isReady || pdfBusy} loading={pdfBusy && pdfPurpose === 'preview'} onClick={() => openPreview()}>Vedi il PDF</Button>
       <Button variant="outline" iconStart={<Download size={18} aria-hidden />} disabled={!isReady || pdfBusy} loading={pdfBusy && pdfPurpose === 'download'} onClick={() => void downloadPdf()}>Scarica PDF</Button>
       <Button variant="ghost" iconStart={<SlidersHorizontal size={18} aria-hidden />} disabled={!isReady || pdfBusy} onClick={() => openPdfOptions()}>Opzioni PDF</Button>
     </div>
@@ -1040,31 +1040,31 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     : { label: CHANNEL_LABEL[channel], onClick: () => shareBar.current?.share(channel), icon: channelIcon(channel),
       loading: isSendingEmail || (pdfBusy && pdfPurpose === channel), disabled: Boolean(shareBlocked) || pdfBusy };
   const desktopPrimary = following || blocker ? undefined
-    : { label: 'Anteprima PDF', variant: 'outline' as const, onClick: () => openPreview(), icon: <Eye size={18} aria-hidden />, loading: pdfBusy && pdfPurpose === 'preview', disabled: !isReady || pdfBusy };
+    : { label: 'Vedi il PDF', variant: 'outline' as const, onClick: () => openPreview(), icon: <Eye size={18} aria-hidden />, loading: pdfBusy && pdfPurpose === 'preview', disabled: !isReady || pdfBusy };
   const changeStatus = (action: StatusAction, reason?: RejectReason) =>
     void commerce.transition(action, reason).catch(() => toast.error('Questo cambio di stato non è possibile.'));
   const tracked = crm && userId ? commerce.view : null;
   const archiveQuote = (archived: boolean) => void commerce.transition(archived ? 'archive' : 'unarchive').catch(() => toast.error('Non riesco a cambiare la lista. Riprova.'));
   const actions: MenuItem[] = [
-    { id: 'job', label: 'Dati del lavoro', icon: <ClipboardPen size={18} />, onSelect: () => openJob() },
-    ...(step !== SEND_STEP ? [{ id: 'pdf', label: 'Anteprima PDF', icon: <Eye size={18} />, disabled: !canFinalize || pdfBusy, onSelect: () => openPreview() }] : []),
-    ...(onOpenClient ? [{ id: 'client', label: 'Apri scheda cliente', icon: <UserRound size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenClient) }] : []),
-    ...(onOpenPhotos ? [{ id: 'photos', label: 'Prima e dopo', icon: <Images size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenPhotos) }] : []),
+    { id: 'job', label: 'Modifica titolo e luogo', icon: <ClipboardPen size={18} />, onSelect: () => openJob() },
+    ...(step !== SEND_STEP ? [{ id: 'pdf', label: 'Vedi il PDF', icon: <Eye size={18} />, disabled: !canFinalize || pdfBusy, onSelect: () => openPreview() }] : []),
+    ...(onOpenClient ? [{ id: 'client', label: 'Vai al cliente', icon: <UserRound size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenClient) }] : []),
+    ...(onOpenPhotos ? [{ id: 'photos', label: 'Foto prima e dopo', icon: <Images size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onOpenPhotos) }] : []),
     // On the work step undo and redo stand beside the title of the list.
     ...((step === 2 || step === DOCUMENT_STEP) && historyFlags.undo ? [{ id: 'undo', label: 'Annulla ultima modifica', icon: <Undo2 size={18} />, disabled: !isReady, onSelect: () => applyHistory('undo') }] : []),
     ...((step === 2 || step === DOCUMENT_STEP) && historyFlags.redo ? [{ id: 'redo', label: 'Ripeti modifica', icon: <Redo2 size={18} />, disabled: !isReady, onSelect: () => applyHistory('redo') }] : []),
-    ...(commerce.revisionCount > 0 ? [{ id: 'revisions', label: 'Versioni inviate', icon: <History size={18} />, onSelect: () => leaveModuleEditor(() => {
+    ...(commerce.revisionCount > 0 ? [{ id: 'revisions', label: 'Vedi le versioni inviate', icon: <History size={18} />, onSelect: () => leaveModuleEditor(() => {
       commerce.loadRevisions(); setRevisionsOpened(count => count + 1); show(SEND_STEP, 'quote-revisions');
     }) }] : []),
     ...(onCopy ? [{ id: 'copy', label: 'Crea una copia', icon: <Copy size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onCopy) }] : []),
     ...(quoteTemplates.available ? [{ id: 'template', label: 'Salva come modello', icon: <BookmarkPlus size={18} />, disabled: !isReady, onSelect: () => setSavingTemplate(true) }] : []),
     // About the send, not the state: the state has its own menu beside this one.
-    ...(tracked?.status === 'sent' && commerce.followUpAvailable ? [{ id: 'remind', label: 'Ricordami di richiamare', icon: <BellPlus size={18} />, onSelect: () => setReminding(true) }] : []),
-    ...(tracked?.expired ? [{ id: 'renew', label: 'Rinnova validità', icon: <CalendarClock size={18} />, onSelect: () => leaveModuleEditor(() => show(2, 'quote-validity')) }] : []),
-    ...(tracked && tracked.status !== 'draft' && tracked.unsentChanges ? [{ id: 'resent', label: 'Ho già inviato le modifiche', icon: <Send size={18} />, onSelect: () => markSent('manual') }] : []),
+    ...(tracked?.status === 'sent' && commerce.followUpAvailable ? [{ id: 'remind', label: 'Imposta un richiamo', icon: <BellPlus size={18} />, onSelect: () => setReminding(true) }] : []),
+    ...(tracked?.expired ? [{ id: 'renew', label: 'Allunga la validità', icon: <CalendarClock size={18} />, onSelect: () => leaveModuleEditor(() => show(2, 'quote-validity')) }] : []),
+    ...(tracked && tracked.status !== 'draft' && tracked.unsentChanges ? [{ id: 'resent', label: 'Segna le modifiche come inviate', icon: <Send size={18} />, onSelect: () => markSent('manual') }] : []),
     ...(tracked ? [tracked.archived
-      ? { id: 'unarchive', label: 'Rimetti in lista', icon: <ArchiveRestore size={18} />, separated: true, onSelect: () => archiveQuote(false) }
-      : { id: 'archive', label: 'Togli dalla lista', icon: <Archive size={18} />, separated: true, onSelect: () => archiveQuote(true) }] : []),
+      ? { id: 'unarchive', label: 'Mostra di nuovo nell’elenco', icon: <ArchiveRestore size={18} />, separated: true, onSelect: () => archiveQuote(false) }
+      : { id: 'archive', label: 'Nascondi dall’elenco', icon: <Archive size={18} />, separated: true, onSelect: () => archiveQuote(true) }] : []),
   ];
 
   const historyTools = (historyFlags.undo || historyFlags.redo) && <div className="quote-history" role="group" aria-label="Cronologia modifiche">

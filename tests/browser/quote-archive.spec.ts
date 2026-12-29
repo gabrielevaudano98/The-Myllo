@@ -321,7 +321,7 @@ test('the state is the main filter and the row menu records the outcome', async 
   await chips.getByRole('button', { name: 'In attesa 2' }).click();
   await expect(rows(page)).toHaveCount(2);
   await page.getByRole('button', { name: 'Altre azioni per Facciata e balconi' }).click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Apri cliente', 'Aggiungi telefono', 'Modifica contatti', 'Nuovo preventivo', 'Rinomina preventivo', 'Segna l’esito', 'Ricordami di richiamare', 'Cambia stato', 'Duplica preventivo', 'Elimina preventivo']);
+  await expect(page.getByRole('menuitem')).toHaveText(['Apri cliente', 'Aggiungi telefono', 'Modifica contatti', 'Nuovo preventivo', 'Rinomina preventivo', 'Segna l’esito', 'Imposta un richiamo', 'Cambia stato', 'Duplica preventivo', 'Elimina preventivo']);
   await page.getByRole('menuitem', { name: 'Segna l’esito' }).click();
   const dialog = page.getByRole('dialog', { name: 'Com’è andata?' });
   await dialog.getByRole('radio', { name: /^Accettato/ }).click();

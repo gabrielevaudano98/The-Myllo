@@ -48,7 +48,7 @@ test('a call is given to a person with its day', async ({ page }) => {
   await dialog.getByLabel('Chi lo richiama').selectOption({ label: 'Marco Prova' });
   await dialog.getByRole('button', { name: 'Domani' }).click();
   await expect(page.getByTestId('created')).toHaveText(/^followup:d1a:set/);
-  await page.getByRole('button', { name: 'Ricordami di richiamare' }).click();
+  await page.getByRole('button', { name: 'Imposta un richiamo' }).click();
   await expect(dialog.getByLabel('Chi lo richiama')).toHaveValue('u2');
 });
 

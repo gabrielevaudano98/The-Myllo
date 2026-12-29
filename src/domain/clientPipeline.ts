@@ -47,7 +47,7 @@ function candidate(quote: Quote, data: PipelineData, today: string): Candidate |
   const stored = data.records.get(quote.id);
   if (!stored && data.partial) return null;
   const record: CommercialRecord = stored ?? { quoteId: quote.id, status: 'draft' };
-  // «Togli dalla lista»: nothing left to follow, but an outcome stays a fact.
+  // «Nascondi dall’elenco»: nothing left to follow, but an outcome stays a fact.
   if (record.archivedAt && (record.status === 'draft' || record.status === 'sent')) return null;
   const state: ClientState = record.status === 'sent'
     ? (isIsoDate(record.followUpOn) && record.followUpOn <= today ? 'call' : 'waiting')

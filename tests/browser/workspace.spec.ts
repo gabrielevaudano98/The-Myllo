@@ -83,7 +83,7 @@ test('quote draft, editable rows, save failure retry, real synthetic PDF', async
   await page.getByRole('button', { name: 'Riprova', exact: true }).click();
   await expect(page.getByRole('alert')).not.toBeVisible();
   await page.getByRole('button', { name: 'Altre azioni' }).click();
-  await page.getByRole('menuitem', { name: 'Anteprima PDF' }).click();
+  await page.getByRole('menuitem', { name: 'Vedi il PDF' }).click();
   const preview = page.getByRole('dialog', { name: 'Anteprima preventivo' });
   await expect(preview).toBeVisible({ timeout: 30_000 });
   await expect(preview.getByRole('link', { name: 'apri il PDF in una nuova scheda' })).toBeVisible();
@@ -113,7 +113,7 @@ test('prepared Italian PDF is available without a connection', async ({ page }) 
   });
   await page.context().setOffline(true);
   await page.getByRole('button', { name: 'Altre azioni' }).click();
-  await page.getByRole('menuitem', { name: 'Anteprima PDF' }).click();
+  await page.getByRole('menuitem', { name: 'Vedi il PDF' }).click();
   const preview = page.getByRole('dialog', { name: 'Anteprima preventivo' });
   await expect(preview).toBeVisible({ timeout: 30_000 });
   await expect(preview.getByRole('link', { name: 'apri il PDF in una nuova scheda' })).toBeVisible();

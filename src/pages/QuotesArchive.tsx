@@ -78,7 +78,7 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
   const status = data ? filters.status ?? 'all' : 'all';
   const online = useOnline();
   const total = useMemo(() => clients.reduce((n, c) => n + c.quotes.length, 0), [clients]);
-  // «Togli dalla lista» (#52): out of the list, still found by searching.
+  // «Nascondi dall’elenco» (#52): out of the list, still found by searching.
   const matching = useMemo(() => archiveRows(clients, searchTerm, { type: filters.type, period: filters.period }, sort)
     .filter(({ quote }) => searchTerm.trim() || !recorded?.records.get(quote.id)?.archivedAt), [clients, searchTerm, filters.type, filters.period, sort, recorded]);
   const rows = status !== 'all' ? matching.filter(({ quote }) => statusOf(quote.id) === status) : matching;
@@ -108,7 +108,7 @@ export const QuotesArchive: React.FC<QuotesArchiveProps> = ({ clients, searchTer
     const waiting = canTransition(now, 'accepted');
     return [
       ...(waiting ? [{ id: 'outcome', label: 'Segna l’esito', icon: <CheckCheck size={18} />, onSelect: () => setOutcomeFor(target) }] : []),
-      ...(waiting && canRemind ? [{ id: 'remind', label: 'Ricordami di richiamare', icon: <BellPlus size={18} />, onSelect: () => setRemindFor(target) }] : []),
+      ...(waiting && canRemind ? [{ id: 'remind', label: 'Imposta un richiamo', icon: <BellPlus size={18} />, onSelect: () => setRemindFor(target) }] : []),
       { id: 'status', label: 'Cambia stato', icon: <ArrowLeftRight size={18} />, onSelect: () => setStatusFor(target) },
     ];
   };

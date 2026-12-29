@@ -1,4 +1,4 @@
-// «Segna l'esito», «Cambia stato» and «Ricordami di richiamare», from the lists and the client sheet.
+// «Segna l'esito», «Cambia stato» and «Imposta un richiamo», from the lists and the client sheet.
 import React, { useId, useRef, useState } from 'react';
 import { CircleCheck, CircleX, FilePen, PencilLine, PhoneMissed, Send } from 'lucide-react';
 import { Button, Dialog, InlineStatus, Select, TextField } from '../../components/ui';

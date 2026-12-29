@@ -1,4 +1,4 @@
-// «Ricordami di richiamare» (#64): Italian calendar days, DST, «Rimanda», .ics.
+// «Imposta un richiamo» (#64): Italian calendar days, DST, «Rimanda», .ics.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { daysBetween, expiryLabel, followUpIcs, followUpIn, isDue, isOverdue, snoozeDate } from '../src/domain/followUp.ts';

@@ -26,8 +26,8 @@ test('«Segna come inviato» chiede conferma e poi propone il richiamo con data 
 
   // The same reminder stays one tap away, in the menu of the other actions.
   await page.getByRole('button', { name: 'Altre azioni', exact: true }).click();
-  await expect(page.getByRole('menuitem', { name: 'Ho già inviato le modifiche' })).toHaveCount(0);
-  await page.getByRole('menuitem', { name: 'Ricordami di richiamare' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Segna le modifiche come inviate' })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Imposta un richiamo' }).click();
   await expect(reminder).toBeVisible();
 });
 
@@ -35,7 +35,7 @@ test('«Cambia aspetto» nell’anteprima PDF c’è solo per chi può cambiarlo
   for (const owner of [true, false]) {
     await page.goto(`/tests/visual/mount.html?commerce=1${owner ? '&owner=1' : ''}`);
     await page.getByRole('button', { name: 'Altre azioni', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Anteprima PDF' }).click();
+    await page.getByRole('menuitem', { name: 'Vedi il PDF' }).click();
     const preview = page.getByRole('dialog', { name: 'Anteprima preventivo' });
     await expect(preview.getByRole('button', { name: 'Scarica PDF' })).toBeEnabled({ timeout: 30_000 });
     const look = preview.getByRole('button', { name: 'Cambia aspetto' });
@@ -60,7 +60,7 @@ const markSent = async (page: import('@playwright/test').Page) => {
 test('«Segna come inviato» conserva proprio il PDF scaricato', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?commerce=1');
   await page.getByRole('button', { name: 'Altre azioni', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Anteprima PDF' }).click();
+  await page.getByRole('menuitem', { name: 'Vedi il PDF' }).click();
   const preview = page.getByRole('dialog', { name: 'Anteprima preventivo' });
   const button = preview.getByRole('button', { name: 'Scarica PDF' });
   await expect(button).toBeEnabled({ timeout: 30_000 });
@@ -77,7 +77,7 @@ test('«Segna come inviato» conserva proprio il PDF scaricato', async ({ page }
 test('un PDF scaricato prima di una modifica non viene conservato con la versione nuova', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?commerce=1');
   await page.getByRole('button', { name: 'Altre azioni', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Anteprima PDF' }).click();
+  await page.getByRole('menuitem', { name: 'Vedi il PDF' }).click();
   const preview = page.getByRole('dialog', { name: 'Anteprima preventivo' });
   const button = preview.getByRole('button', { name: 'Scarica PDF' });
   await expect(button).toBeEnabled({ timeout: 30_000 });
@@ -106,7 +106,7 @@ test('il menu dello stato mostra solo i quattro stati e li cambia sempre', async
   await change(/^Inviato/, 'Bozza');
   await expect(page.getByRole('button', { name: /^Bozza/ })).toBeVisible();
   await page.getByRole('button', { name: 'Altre azioni', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Togli dalla lista' }).click();
+  await page.getByRole('menuitem', { name: 'Nascondi dall’elenco' }).click();
   await expect(page.getByRole('button', { name: /^Bozza.*fuori lista/ })).toBeVisible();
 });
 
