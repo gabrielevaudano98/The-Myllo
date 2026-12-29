@@ -10,7 +10,7 @@ export function PdfFields({ values, error, onChange, onTouched }: Omit<CompanyFi
   const qr = resolveQrTarget(values.website);
   return <>
     <TextAreaField id="settings-disclaimer" label="Termini e condizioni" rows={4} value={values.disclaimer || ''} onChange={event => onChange('disclaimer', event.target.value)}/>
-    <TextAreaField id="settings-footnote" label="Nota finale" rows={3} value={values.footnote || ''} onChange={event => onChange('footnote', event.target.value)}/>
+    <TextAreaField id="settings-footnote" label="Testo finale" rows={3} value={values.footnote || ''} onChange={event => onChange('footnote', event.target.value)}/>
     <TextField id="settings-website" label="Sito web per il QR code" placeholder="https://" inputMode="url" autoComplete="url" spellCheck={false}
       value={values.website || ''} error={error('website')}
       onBlur={() => onTouched('website')} onChange={event => onChange('website', event.target.value)}/>

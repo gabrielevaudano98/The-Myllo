@@ -18,7 +18,7 @@ export interface PublicQuotePayload {
   company: { name?: string; address?: string; city?: string; vat?: string; cf?: string; email?: string; phone?: string;
     website?: string; disclaimer?: string; footnote?: string; bankInfo?: string; logo?: string; pdfStyle?: unknown };
   client: { name?: string };
-  quote: Partial<Quote> & { customModules?: { title?: string; content?: string }[] };
+  quote: Partial<Quote> & { customModules?: { title?: string; content?: string; place?: 'end' }[] };
   revision: { no: number; printedRef: string; sentAt: string; validUntil: string | null };
   totals: Record<string, number | null>;
   state: { status: 'sent' | 'accepted' | 'rejected'; at: string | null };
@@ -42,7 +42,7 @@ export interface QuoteView {
   date?: string;
   validUntil?: string;
   subject?: string;
-  modules: { title?: string; html: string }[];
+  modules: { title?: string; html: string; end?: boolean }[];
   sections: ViewSection[];
   optional: ViewRow[];
   totals: ViewTotal[];
@@ -154,7 +154,7 @@ export function buildQuoteView(payload: PublicQuotePayload): QuoteView {
     date: text(quote.date) || undefined,
     validUntil: formatDay(validUntil, lang) || undefined,
     subject: text(quote.subject) || undefined,
-    modules: (payload.quote.customModules ?? []).map(module => ({ title: text(module.title) || undefined, html: typeof module.content === 'string' ? module.content : '' }))
+    modules: (payload.quote.customModules ?? []).map(module => ({ title: text(module.title) || undefined, html: typeof module.content === 'string' ? module.content : '', ...(module.place === 'end' ? { end: true } : {}) }))
       .filter(module => module.title || module.html.trim()),
     sections: sections.filter(section => section.rows.length || section.note || section.title),
     optional,

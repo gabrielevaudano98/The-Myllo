@@ -77,7 +77,7 @@ function ItemForm({ item, canDelete, onSave, onRemove, onClose }: {
       <Select label="Categoria" value={form.category} options={CATALOG_CATEGORIES.map(c => ({ value: c.value, label: c.label }))}
         onChange={event => set({ category: event.target.value })} />
       <TextField label="Costo per te (€)" optional hint="Non compare mai nel preventivo." numeric value={form.cost} error={errors.cost} onChange={event => set({ cost: event.target.value })} />
-      <TextAreaField label="Note" optional value={form.notes} error={errors.notes} onChange={event => set({ notes: event.target.value })} />
+      <TextAreaField label="Note interne" optional value={form.notes} error={errors.notes} onChange={event => set({ notes: event.target.value })} />
       {item && <p className="catalog__muted">I preventivi già fatti non cambiano.</p>}
       {failed && <InlineStatus tone="danger">Non è stato possibile salvare su questo dispositivo. Riprova.</InlineStatus>}
       <div className="catalog__actions">

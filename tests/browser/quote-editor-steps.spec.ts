@@ -24,7 +24,7 @@ const more = async (page: Page, item: string) => {
   await page.getByRole('button', { name: 'Altre azioni' }).click();
   await page.getByRole('menuitem', { name: item }).click();
 };
-const forward = (page: Page, name: 'Prosegui ai prezzi' | 'Prosegui all’invio') => page.getByRole('button', { name }).click();
+const forward = (page: Page, name: 'Prosegui ai prezzi' | 'Prosegui al documento' | 'Prosegui all’invio') => page.getByRole('button', { name }).click();
 const preview = (page: Page) => page.getByRole('dialog', { name: 'Anteprima preventivo' });
 const options = (page: Page) => page.getByRole('dialog', { name: 'Lingua e opzioni PDF' });
 
@@ -33,19 +33,23 @@ for (const [label, query, workTitle] of [
   ['esterni', 'rows=empty&type=external', 'Facciata e lavorazioni'],
   ['altri lavori', '', 'Lavori da fare'],
 ] as const) {
-  test(`same three steps for ${label}, without horizontal scroll`, async ({ page }) => {
+  test(`same four steps for ${label}, without horizontal scroll`, async ({ page }) => {
     await page.goto(`/tests/visual/quote.html?${query}`);
     await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
-    await expect(stepper(page).getByRole('button')).toHaveCount(3);
-    for (const name of [/^1 Lavori/, /^2 Prezzi e testi/, /^3 Invia/]) await expect(phase(page, name)).toBeVisible();
+    await expect(stepper(page).getByRole('button')).toHaveCount(4);
+    for (const name of [/^1 Lavori/, /^2 Prezzi/, /^3 Documento/, /^4 Invia/]) await expect(phase(page, name)).toBeVisible();
     await expect(phase(page, /^1 Lavori/)).toHaveAttribute('aria-current', 'step');
     await expect(stepTitle(page)).toHaveText(workTitle);
     await noHorizontalOverflow(page);
     await forward(page, 'Prosegui ai prezzi');
-    await expect(stepTitle(page)).toHaveText('Prezzi e testi');
+    await expect(stepTitle(page)).toHaveText('Prezzi');
     await expect(stepTitle(page)).toBeFocused();
     await expect(phase(page, /^2 Prezzi/)).toHaveAttribute('aria-current', 'step');
-    for (const name of ['Prezzi e IVA', 'Testi pronti']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+    await noHorizontalOverflow(page);
+    await forward(page, 'Prosegui al documento');
+    await expect(stepTitle(page)).toHaveText('Documento');
+    await expect(page.getByRole('heading', { name: 'Testi del documento', exact: true })).toBeVisible();
+    await expect(page.locator('.doc-page').first()).toBeVisible();
     await noHorizontalOverflow(page);
     await forward(page, 'Prosegui all’invio');
     await expect(stepTitle(page)).toHaveText('Controlla e invia');
@@ -61,6 +65,7 @@ test('a missing title never stops the work: it is asked before sending, in its o
   await page.goto('/tests/visual/quote.html?subject=empty');
   await expect(page.getByRole('heading', { level: 1, name: 'Lavoro senza titolo' })).toBeVisible();
   await forward(page, 'Prosegui ai prezzi');
+  await forward(page, 'Prosegui al documento');
   await forward(page, 'Prosegui all’invio');
   const summary = page.getByTestId('delivery-summary');
   await expect(summary).toContainText('Da sistemare prima dell’invio');
@@ -74,7 +79,7 @@ test('a missing title never stops the work: it is asked before sending, in its o
   await subject.fill('Tinteggiatura cantina');
   await expect(subject).not.toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByRole('heading', { level: 1, name: 'Tinteggiatura cantina' })).toBeVisible();
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   await expect(summary).not.toContainText('Da sistemare prima dell’invio');
   await expect(summary).toContainText('Tinteggiatura cantina');
 });
@@ -98,19 +103,19 @@ test('reopening the document resumes on the step where it was left', async ({ pa
   await page.goto('/tests/visual/quote.html?resume=1');
   await expect(stepTitle(page)).toHaveText('Lavori da fare');
   await phase(page, /^2 Prezzi/).click();
-  await expect(stepTitle(page)).toHaveText('Prezzi e testi');
+  await expect(stepTitle(page)).toHaveText('Prezzi');
   await page.reload();
-  await expect(stepTitle(page)).toHaveText('Prezzi e testi');
+  await expect(stepTitle(page)).toHaveText('Prezzi');
   await expect(phase(page, /^2 Prezzi/)).toHaveAttribute('aria-current', 'step');
   // Only UI state is stored on the device, never document data.
-  const stored = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => /quote-(step|passo):/.test(key)));
-  expect(stored).toEqual([['myllo:quote-passo:fixture-quote', '2']]);
+  const stored = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => /quote-(step|passo|fase):/.test(key)));
+  expect(stored).toEqual([['myllo:quote-fase:fixture-quote', '2']]);
 });
 
-test('a quote without work reopens on Lavori; a step kept by the old four-step path is ignored', async ({ page }) => {
+test('a quote without work reopens on Lavori; a step kept by the old path is ignored', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('myllo:quote-passo:fixture-quote', '3');
-    localStorage.setItem('myllo:quote-step:fixture-quote', '4');
+    localStorage.setItem('myllo:quote-fase:fixture-quote', '4');
+    localStorage.setItem('myllo:quote-passo:fixture-quote', '2');
   });
   await page.goto('/tests/visual/quote.html?resume=1&rows=empty');
   await expect(stepTitle(page)).toHaveText('Lavori da fare');
@@ -126,13 +131,14 @@ test('live total and save state stay visible while scrolling; desktop uses the s
   if (viewport.width < 980) {
     await expect(bar.locator('.quote-stepbar__total strong')).toHaveText('125,00 €');
     await expect(bar.locator('.quote-stepbar__total strong')).toBeVisible();
-    await expect(bar.locator('.quote-save')).toBeVisible();
+    // Nothing changed yet: said to screen readers only.
+    await expect(bar.locator('.quote-save')).toContainText('Nessuna modifica da salvare');
     await expect(bar.getByRole('button')).toHaveCount(1);
     const box = (await bar.boundingBox())!;
     expect(Math.round(box.y + box.height)).toBeGreaterThanOrEqual(viewport.height - 1);
     expect(box.y).toBeGreaterThan(viewport.height / 2);
     // The amount never ends under the action, on the send step too.
-    await phase(page, /^3 Invia/).click();
+    await phase(page, /^4 Invia/).click();
     const amount = (await bar.locator('.quote-stepbar__total strong').boundingBox())!;
     const action = (await bar.getByRole('button').boundingBox())!;
     expect(amount.x + amount.width).toBeLessThanOrEqual(action.x);
@@ -147,12 +153,13 @@ test('live total and save state stay visible while scrolling; desktop uses the s
   await page.getByRole('button', { name: /Modifica lavorazione 1:/ }).click();
   await page.getByRole('textbox', { name: 'Quantità' }).fill('2');
   await expect(page.locator('.quote-total strong')).toHaveText('50,00 €');
+  if (viewport.width < 980) await expect(bar.locator('.quote-save > svg')).toBeVisible();
   await expect(bar.locator('.quote-stepbar__total strong')).toHaveText('50,00 €');
 });
 
 test('send step: the content is checked at a glance and each Modifica lands on its part', async ({ page }) => {
   await page.goto('/tests/visual/quote.html');
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   const summary = page.getByTestId('delivery-summary');
   await expect(summary.getByRole('heading', { name: 'Invia a Cliente Sintetico' })).toBeVisible();
   await expect(summary).toContainText('Restauro pareti e porte');
@@ -163,14 +170,14 @@ test('send step: the content is checked at a glance and each Modifica lands on i
   await expect(page.locator('.quote-sent')).toBeEmpty();
   await summary.getByRole('button', { name: 'Modifica titolo e luogo' }).click();
   await expect(page.locator('#quote-subject')).toBeFocused();
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   await summary.getByRole('button', { name: 'Modifica testi e note' }).click();
-  await expect(stepTitle(page)).toHaveText('Prezzi e testi');
+  await expect(stepTitle(page)).toHaveText('Documento');
 });
 
 test('the preview opens at once; «Opzioni PDF» changes it and is remembered', async ({ page }) => {
   await page.goto('/tests/visual/quote.html');
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   await page.getByRole('button', { name: 'Anteprima PDF' }).click();
   await expect(preview(page)).toBeVisible();
   await expect(options(page)).toHaveCount(0);
@@ -189,7 +196,7 @@ test('the preview opens at once; «Opzioni PDF» changes it and is remembered', 
 
 test('a photo that cannot be printed opens the options first: leaving it out needs a choice (#81)', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?photos=broken');
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   await page.getByRole('button', { name: 'Anteprima PDF' }).click();
   await expect(options(page)).toBeVisible();
   await expect(preview(page)).toHaveCount(0);
@@ -209,7 +216,7 @@ test('the email channel asks for a missing address and sends nothing by itself',
   let sends = 0;
   page.on('request', request => { if (new URL(request.url()).pathname === '/api/send-quote') sends++; });
   await page.goto('/tests/visual/quote.html?noemail=1');
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   const summary = page.getByTestId('delivery-summary');
   await expect(page.getByRole('textbox', { name: /Email del cliente/ })).toHaveCount(0);
   await summary.getByRole('button', { name: 'Invia per email' }).click();
@@ -281,7 +288,7 @@ test('the header names the job, the client and the document; the menu opens the 
   await page.goto('/tests/visual/quote.html');
   const header = page.locator('.quote-editor-header');
   await expect(header.getByRole('heading', { level: 1 })).toHaveText('Restauro pareti e porte');
-  await expect(header).toContainText('Cliente Sintetico · Preventivo 42 del 18/12/2026');
+  await expect(header).toContainText('Cliente Sintetico Preventivo 42 del 18/12/2026');
   await more(page, 'Apri scheda cliente');
   await expect(page.getByTestId('opened-client')).toHaveText('fixture-client');
 });
@@ -293,4 +300,51 @@ test('opening the client sheet with an invalid discount asks first', async ({ pa
   await more(page, 'Apri scheda cliente');
   await expect(page.getByRole('alertdialog', { name: 'Uscire senza salvare lo sconto?' })).toBeVisible();
   await expect(page.getByTestId('opened-client')).toHaveCount(0);
+});
+
+test('one tap on «Prosegui» is enough while a field has the focus', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?shell&commerce=1&catalog=1&demo=altri');
+  await page.locator('.quote-work-toggle').first().click();
+  await page.getByRole('textbox', { name: /^Quantità/ }).first().click();
+  const button = page.getByRole('group', { name: 'Azioni del passo' }).getByRole('button', { name: 'Prosegui ai prezzi' });
+  const box = (await button.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await expect(stepTitle(page)).toHaveText('Prezzi');
+});
+
+test('work without a price is said before sending and leads to its price', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?commerce=1&catalog=1&demo=altri');
+  await phase(page, /^4 Invia/).click();
+  const summary = page.getByTestId('delivery-summary');
+  await expect(summary).toContainText('«Ripristino intonaco» non ha un prezzo.');
+  await expect(summary).toContainText('Senza prezzo');
+  // It may be meant: sending stays possible.
+  await expect(page.getByRole('group', { name: 'Canali di invio' }).getByRole('button', { name: 'Invia per email' })).toBeEnabled();
+  await summary.getByRole('button', { name: /^Inserisci prezzo/ }).click();
+  const price = page.getByRole('textbox', { name: 'Prezzo (€) lavorazione 3' });
+  await expect(price).toBeFocused();
+  await price.fill('30');
+  await page.getByRole('button', { name: 'Torna all’invio' }).click();
+  await expect(summary).not.toContainText('non ha un prezzo');
+});
+
+test('an empty quote offers the first work instead of the channels', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?commerce=1&catalog=1&demo=vuoto');
+  await phase(page, /^4 Invia/).click();
+  await expect(page.getByRole('heading', { name: 'Il preventivo è ancora vuoto' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Canali di invio' })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Azioni del passo' }).getByRole('button', { name: 'Aggiungi lavorazione' }).click();
+  await expect(stepTitle(page)).toHaveText('Lavori da fare');
+  await expect(page.getByRole('combobox', { name: 'Aggiungi lavorazione' })).toBeFocused();
+});
+
+test('the state menu stays inside the screen', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?shell&commerce=1&demo=interni');
+  await page.getByRole('button', { name: /^Bozza|Stato del preventivo/ }).first().click();
+  const box = (await page.getByRole('menu').boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

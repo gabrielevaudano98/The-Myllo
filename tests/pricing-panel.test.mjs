@@ -46,7 +46,7 @@ test('0.0.3 default: «Totale netto», «Importi IVA esclusa», nothing else', (
   const r = render(quote());
   assert.match(text(r.panel), /Totale netto 696,89 €/);
   assert.match(text(r.panel), /Importi IVA esclusa/);
-  assert.doesNotMatch(text(r.panel), /Imponibile|Acconto alla conferma \(|Saldo a fine lavori \d/);
+  assert.doesNotMatch(text(r.panel), /Totale IVA|Acconto alla conferma \(\d|Saldo a fine lavori \d/);
   assert.equal(r.line, 'IVA esclusa');
   assert.match(text(r.summary), /Totale netto 696,89 € IVA esclusa/);
 });
@@ -59,9 +59,7 @@ test('10% with 30% deposit: imponibile, IVA, total, acconto and saldo from the d
   assert.equal(r.totals.depositCents + r.totals.balanceCents, r.totals.grossCents);
   assert.match(t, /Valido fino al 19 gennaio 2027/);
   assert.equal(r.line.replace(/[\u00a0\u202f]/g, ' '), 'IVA 10% inclusa · acconto 229,97 € · validità 30 giorni');
-  const deposit = render(quote({ pricing: { vat: { mode: 'esclusa' } } }), { defaultOpen: false, errors: { deposit: 'Acconto troppo alto.' } });
-  assert.match(deposit.panel, /aria-expanded="true"/);
-  assert.match(text(deposit.panel), /Acconto troppo alto/);
+  assert.match(t, /229,97 € subito, 536,61 € a fine lavori/);
 });
 
 test('forfettario with an optional row: legal wording, commercialista hint, optional amount apart', () => {
@@ -73,17 +71,20 @@ test('forfettario with an optional row: legal wording, commercialista hint, opti
   assert.match(t, /Lavorazioni facoltative: 360,00 €, non comprese nel totale/);
 });
 
-test('VAT, discount and validity are always in view; errors on the other options open them; read-only disables every group', () => {
+test('VAT, discount, deposit and validity are always in view; an error on the rounding opens it; read-only disables every block', () => {
   const closed = render(quote({ pricing: { vat: { mode: 'esclusa' } } }), { defaultOpen: false });
   assert.match(closed.panel, /aria-expanded="false"/);
-  for (const label of ['IVA', 'Sconto', 'Validità dell’offerta', 'Arrotondamento, acconto, rate']) assert.ok(text(closed.panel).includes(label), label);
-  assert.match(closed.panel, /<fieldset id="[^"]*" hidden=""/, 'the other options stay hidden');
+  for (const label of ['IVA', 'Sconto', 'Acconto alla conferma', 'Validità dell’offerta', 'Arrotondamento e rate']) assert.ok(text(closed.panel).includes(label), label);
+  assert.match(closed.panel, /<div id="[^"]*" hidden="" class="pricing__body"/, 'the other options stay hidden');
   const r = render(quote({ pricing: { vat: { mode: 'rate', ratePct: 0 } } }), { defaultOpen: false, errors: { vat: 'Inserisci un’aliquota IVA maggiore di 0 e fino a 100.' } });
+  const rounding = render(quote({ pricing: { vat: { mode: 'esclusa' } } }), { defaultOpen: false, errors: { rounding: 'Cifra troppo alta.' } });
+  assert.match(rounding.panel, /aria-expanded="true"/);
+  assert.match(text(rounding.panel), /Cifra troppo alta/);
   const deposit = render(quote({ pricing: { vat: { mode: 'esclusa' } } }), { defaultOpen: false, errors: { deposit: 'Acconto troppo alto.' } });
-  assert.match(deposit.panel, /aria-expanded="true"/);
+  assert.match(deposit.panel, /aria-expanded="false"/);
   assert.match(text(deposit.panel), /Acconto troppo alto/);
   assert.match(text(r.panel), /Inserisci un’aliquota IVA maggiore di 0/);
   const ro = render(quote({ pricing: { vat: { mode: 'esclusa' } } }), { readOnly: true });
-  assert.equal((ro.panel.match(/<fieldset[^>]*disabled/g) ?? []).length, 3);
+  assert.equal((ro.panel.match(/<fieldset[^>]*disabled/g) ?? []).length, 6);
   assert.equal(empty(), '');
 });

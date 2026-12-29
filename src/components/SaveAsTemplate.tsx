@@ -1,7 +1,7 @@
 // «Salva come modello» from a quote (#54), loaded on demand: the preview says what is copied.
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Dialog } from '../../components/ui';
+import { Button, Dialog } from '../../components/ui';
 import { TemplatePreview } from './TemplatePreview';
 import { buildTemplate } from '../domain/templates';
 import { logger } from '../services/logger';
@@ -16,9 +16,14 @@ interface SaveAsTemplateProps {
 
 export default function SaveAsTemplate({ quote, client, onSave, onClose }: SaveAsTemplateProps) {
   const [busy, setBusy] = useState(false);
+  const formId = useId();
   return (
-    <Dialog open onClose={onClose} title="Salva come modello">
-      <TemplatePreview quote={quote} client={client} askName busy={busy} confirmLabel="Salva modello" onCancel={onClose}
+    <Dialog open onClose={onClose} dismissible={!busy} variant="sheet" title="Salva come modello" description="Lo riusi per altri clienti, da «Nuovo preventivo»."
+      footer={<>
+        <Button variant="outline" onClick={onClose} disabled={busy}>Annulla</Button>
+        <Button type="submit" form={formId} loading={busy}>Salva modello</Button>
+      </>}>
+      <TemplatePreview quote={quote} client={client} formId={formId} askName busy={busy} confirmLabel="Salva modello" onCancel={onClose}
         onConfirm={({ name, options }) => {
           setBusy(true);
           void onSave(buildTemplate(quote, name, options, client)).then(() => {

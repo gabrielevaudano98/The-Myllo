@@ -27,7 +27,7 @@ function useSubjectNotes({ subject, notes, team: givenTeam }: SubjectNotesProps)
 /** The page of notes of a cantiere, inside its screen. */
 export const SubjectNotes: React.FC<SubjectNotesProps> = props => <ClientNotes {...useSubjectNotes(props)} />;
 
-/** «Note» in the header of a quote: the same page, in a dialog, so that nobody takes it for a part of the document. */
+/** «Note interne» in the header of a quote: the same page, in a dialog, so that nobody takes it for a part of the document. */
 export const QuoteNotes: React.FC<SubjectNotesProps> = props => {
   const [open, setOpen] = useState(false);
   const view = useSubjectNotes(props);
@@ -36,9 +36,9 @@ export const QuoteNotes: React.FC<SubjectNotesProps> = props => {
   const todo = noteTasks(source.notes).todo.length;
   return <>
     <Button variant="ghost" className="quote-notes" iconStart={<NotebookPen aria-hidden="true" size={18} />} onClick={() => setOpen(true)}>
-      <span className="quote-notes__label">Note</span>{todo > 0 && <span className="quote-notes__count">{todo}<span className="sr-only"> da fare</span></span>}
+      <span className="quote-notes__label">Note interne</span>{todo > 0 && <span className="quote-notes__count">{todo}<span className="sr-only"> da fare</span></span>}
     </Button>
-    <Dialog open={open} onClose={() => { void page.flush(); setOpen(false); }} title="Note del preventivo" variant="sheet" size="wide"
+    <Dialog open={open} onClose={() => { void page.flush(); setOpen(false); }} title="Note interne del preventivo" variant="sheet" size="wide"
       description="Restano nella tua impresa: non compaiono nel PDF e il cliente non le vede.">
       <ClientNotes {...view} embedded />
     </Dialog>

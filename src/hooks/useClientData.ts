@@ -584,6 +584,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
   // #58a: read the document of a list row (shell) and keep it on the device.
   // Concurrent requests for the same quote share one read.
   const detailLoads = useRef(new Map<string, Promise<QuoteDetailOutcome>>());
+  // Documents just read, for who needs them before the next render.
+  const readDocuments = useRef(new Map<string, Quote>());
   const loadQuoteDetail = useCallback((clientId: string, quoteId: string): Promise<QuoteDetailOutcome> => {
     const current = clientsRef.current.find(c => c.info.id === clientId)?.quotes.find(q => q.id === quoteId);
     if (current && !isQuoteShell(current)) return Promise.resolve('ready');
@@ -613,6 +615,7 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
       }
       const revision = quoteRevision(document);
       if (revision) baselines.current.set(quoteId, revision);
+      readDocuments.current.set(quoteId, document);
       setClients(prev => prev.map(c => c.info.id !== clientId ? c : {
         ...c, quotes: c.quotes.map(q => q.id === quoteId && isQuoteShell(q) ? document : q),
       }));
@@ -624,6 +627,26 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     detailLoads.current.set(quoteId, load);
     return load;
   }, [isAuthenticated, userId]);
+
+  /** The whole document of a list row, read first when the device only has its index; null (and a message) when it cannot be had. */
+  const quoteDocument = useCallback(async (clientId: string, quoteId: string): Promise<Quote | null> => {
+    const outcome = await loadQuoteDetail(clientId, quoteId);
+    const read = readDocuments.current.get(quoteId);
+    readDocuments.current.delete(quoteId);
+    const listed = clientsRef.current.find(c => c.info.id === clientId)?.quotes.find(q => q.id === quoteId);
+    const quote = listed && !isQuoteShell(listed) ? listed : read;
+    if (outcome === 'ready' && quote) return quote;
+    toast.error(outcome === 'offline' ? 'Questo preventivo non è salvato sul dispositivo: collegati a internet e riprova.'
+      : outcome === 'missing' ? 'Questo preventivo non c’è più.' : 'Non riesco a leggere il preventivo. Riprova.', { id: 'quote-document', duration: 8000 });
+    return null;
+  }, [loadQuoteDetail]);
+
+  /** «Rinomina preventivo» from a list: only the title changes, saved like any edit. */
+  const handleRenameQuote = useCallback(async (clientId: string, quoteId: string, subject: string) => {
+    const quote = await quoteDocument(clientId, quoteId);
+    if (!quote) return false;
+    return (quote.subject ?? '') === subject || handleUpdateQuote(clientId, { ...quote, subject });
+  }, [quoteDocument, handleUpdateQuote]);
 
   // Delete quote: hidden at once, staged when the undo window ends.
   const handleDeleteQuote = useCallback(async (clientId: string, quoteId: string) => {
@@ -674,6 +697,8 @@ export const useClientData = (onSettingsLoaded: (s: CompanySettings) => void, al
     handleDeleteClient,
     handleCreateQuote,
     handleUpdateQuote,
+    handleRenameQuote,
+    quoteDocument,
     handleDeleteQuote,
     loadQuoteDetail,
   };

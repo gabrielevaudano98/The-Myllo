@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalculatedRoom } from '../../types';
 import { ROOM_PRESETS } from '../constants/rooms';
-import { Copy, X } from 'lucide-react';
+import { ChevronRight, Copy, Plus, X } from 'lucide-react';
 import { Button, Dialog, IconButton, InlineStatus, Menu, TextField } from '../../components/ui';
 import { useRoomFormLogic, type RoomCarry } from '../hooks/useRoomFormLogic';
 import { DimensionsSection, measureFieldId } from './room-form/DimensionsSection';
@@ -14,8 +14,11 @@ import type { RowCatalog } from '../hooks/useQuoteCatalog';
 import { copyName, duplicateRoom, measureBreakdown } from '../domain/roomMeasurements';
 import { money } from '../domain/quote';
 import type { MeasureField } from '../utils/roomMeasures';
+import '../styles/clients.css'; // .spaced
+import { blurField, keepFocus } from '../utils/keepFocus';
 import '../styles/measure.css';
 import toast from 'react-hot-toast';
+import { useMoreChips } from '../hooks/useMoreChips';
 import { useAuth } from '../hooks/useAuth';
 import { roomSavedMessage, toSaveOutcome, type SaveOutcome } from '../domain/saveOutcome';
 import { createDraftWriter, discardRoomDraft, idbDraftStorage, loadRoomDraft, type RoomDraft } from '../services/roomDrafts';
@@ -90,7 +93,7 @@ export const RoomForm: React.FC<RoomFormProps> = ({ initialData, onSave, onCance
       <div {...(draft ? { inert: true } as object : {})} aria-disabled={draft ? true : undefined} style={draft ? { opacity: 0.6, pointerEvents: 'none' } : undefined}>
       <RoomFormBody key={`${scopeKey}#${bodyKey}`} initialData={resumed ?? initialData} onSave={onSave} onCancel={onCancel}
         carry={carry} onSavedNext={initialData ? undefined : startNext}
-        draftScope={scope && !pending ? scope : null} catalog={catalog} quoteId={quoteId} savedPhotoIds={savedPhotoIds} />
+        resumedDraft={!!resumed} draftScope={scope && !pending ? scope : null} catalog={catalog} quoteId={quoteId} savedPhotoIds={savedPhotoIds} />
       </div>
     </>
   );
@@ -101,17 +104,18 @@ const newId = () => Math.random().toString(36).slice(2, 11);
 type BodyProps = RoomFormProps & {
   draftScope: DraftScope | null;
   savedPhotoIds: ReadonlySet<string>;
+  /** Started from a local draft: unsaved even before the next change. */
+  resumedDraft: boolean;
   carry?: RoomCarry;
   /** Only for a new room: «Salva e aggiungi un'altra». */
   onSavedNext?: (carry: RoomCarry) => void;
 };
 
-const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draftScope, catalog, quoteId, savedPhotoIds, carry, onSavedNext }) => {
+const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draftScope, catalog, quoteId, savedPhotoIds, carry, onSavedNext, resumedDraft }) => {
   const { state, setters, calculations, measureErrors, constructRoomData, paintRevision } = useRoomFormLogic(initialData, catalog?.paintDefault, carry);
   const heading = useRef<HTMLHeadingElement>(null);
-  // The next room of a series starts from the top, where its name is.
+  // Every room starts from the top, where its name is: the list may have been scrolled, and so may the previous room.
   useEffect(() => {
-    if (!carry) return;
     window.scrollTo({ top: 0 });
     heading.current?.focus({ preventScroll: true });
   }, [carry]);
@@ -123,6 +127,7 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
   const visibleErrors = useMemo(() => Object.fromEntries(Object.entries(measureErrors)
     .filter(([field]) => submitted || touched.has(field) || field === 'openings')) as Partial<Record<MeasureField, string>>,
   [measureErrors, submitted, touched]);
+  const { bar: names, moreChips, showMoreChips } = useMoreChips(undefined, undefined, '.room-presets');
   const [openWork, setOpenWork] = useState<string | null>(null);
 
   const roomName = state.name === 'Altro' ? state.customName : state.name;
@@ -255,6 +260,18 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
     }
   };
 
+  // The X never loses work in silence: with unsaved changes it asks first.
+  const [leaveAsk, setLeaveAsk] = useState(false);
+  const continueRef = useRef<HTMLButtonElement>(null);
+  const close = () => { if (dirty || resumedDraft) setLeaveAsk(true); else onCancel(); };
+  const leaveWithoutSaving = () => {
+    done.current = true; // no leave warning, and the unmount does not write the draft back
+    writer.current?.cancel();
+    if (draftScope) void discardRoomDraft(idbDraftStorage, draftScope.userId, draftScope.quoteId, draftScope.roomId).catch(() => {});
+    setLeaveAsk(false);
+    onCancel();
+  };
+
   const openCopy = () => {
     if (!validate()) return;
     setCopyLabel(copyName(constructRoomData().name, [constructRoomData().name]));
@@ -264,7 +281,6 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
   // A resumed draft of a new room is still a new room.
   const title = onSavedNext ? 'Nuova stanza' : 'Modifica stanza';
   const amount = pricingIssue || measureIssue ? null : calculations.totalCost;
-  const suggestions = ROOM_PRESETS.filter(item => item !== roomName);
 
   return (
     <div className="room-form measure-ui">
@@ -276,7 +292,7 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
           <Menu label="Altre azioni per la stanza" items={[
             { id: 'duplicate', label: 'Duplica stanza', icon: <Copy size={18} />, onSelect: openCopy, disabled: isSaving },
           ]} />
-          <IconButton label="Chiudi" icon={<X size={22} />} onClick={onCancel} disabled={isSaving} />
+          <IconButton label="Chiudi" icon={<X size={22} />} onClick={close} disabled={isSaving} />
         </div>
       </header>
 
@@ -286,10 +302,13 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
             <h2 id="room-name-title" className="sr-only">Stanza</h2>
             <TextField id="room-name" label="Nome stanza" value={roomName} placeholder="Ad esempio Cucina"
               autoComplete="off" onChange={event => setRoomName(event.target.value)} />
-            <div className="room-presets" role="group" aria-label="Nomi frequenti">
-              {suggestions.map(item => (
-                <button key={item} type="button" className="room-chip" aria-label={`Seleziona stanza ${item}`} onClick={() => setRoomName(item)}>{item}</button>
-              ))}
+            <div ref={names} className="room-presets-row" data-more={moreChips || undefined}>
+              <div className="room-presets" role="group" aria-label="Nomi frequenti">
+                {ROOM_PRESETS.map(item => (
+                  <button key={item} type="button" className="room-chip" aria-label={`Seleziona stanza ${item}`} aria-pressed={item === roomName} onClick={() => setRoomName(item)}>{item}</button>
+                ))}
+              </div>
+              {moreChips && <button type="button" className="room-presets__more" tabIndex={-1} aria-hidden="true" onClick={showMoreChips}><ChevronRight size={20} /></button>}
             </div>
           </section>
 
@@ -318,8 +337,10 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
           />
 
           <InternalSection
-            internalNotes={state.internalNotes} setInternalNotes={setters.setInternalNotes}
-            clientNotes={state.clientNotes} setClientNotes={setters.setClientNotes}
+            internalNotes={state.internalNotes} internalNotesHtml={state.internalNotesHtml}
+            setInternalNotes={note => { setters.setInternalNotes(note.text); setters.setInternalNotesHtml(note.html); }}
+            clientNotes={state.clientNotes} clientNotesHtml={state.clientNotesHtml}
+            setClientNotes={note => { setters.setClientNotes(note.text); setters.setClientNotesHtml(note.html); }}
             clientNotesReviewed={state.clientNotesReviewed} legacyClientNote={state.legacyClientNote}
             setClientNotesReviewed={setters.setClientNotesReviewed}
             referencePhotos={state.referencePhotos} setReferencePhotos={setters.setReferencePhotos}
@@ -331,7 +352,7 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
       <div className="room-form__bar">
         {saveError
           ? <InlineStatus tone="danger" title="Stanza non salvata." className="room-form__status"
-              action={<Button variant="outline" onClick={() => void save()} disabled={isSaving}>Riprova</Button>}>{saveError}</InlineStatus>
+              action={<Button variant="outline" {...keepFocus} onClick={() => { blurField(); void save(); }} disabled={isSaving}>Riprova</Button>}>{saveError}</InlineStatus>
           : formError && <InlineStatus tone="danger" live="polite" className="room-form__status">{formError}</InlineStatus>}
         <div className="room-form__bar-row">
           <p className="room-form__total" aria-live="polite">
@@ -339,13 +360,24 @@ const RoomFormBody: React.FC<BodyProps> = ({ initialData, onSave, onCancel, draf
             <strong className={`room-form__total-amount ${amount === null ? 'is-pending' : ''}`}>{amount === null ? 'Da completare' : money(amount)}</strong>
           </p>
           <div className="room-form__actions">
-            {onSavedNext && <Button variant="outline" size="lg" onClick={() => void save(undefined, true)} disabled={isSaving}>Salva e aggiungi un’altra</Button>}
-            <Button variant="primary" size="lg" onClick={() => void save()} loading={isSaving} className="room-form__save">
+            {onSavedNext && <Button variant="outline" className="room-form__next" aria-label="Salva e aggiungi un’altra stanza" iconStart={<Plus size={18} aria-hidden />}
+              {...keepFocus} onClick={() => { blurField(); void save(undefined, true); }} disabled={isSaving}>
+              <span className="room-form__short">Altra<span className="room-form__word"> stanza</span></span><span className="room-form__long">Salva e aggiungi un’altra</span>
+            </Button>}
+            <Button variant="primary" {...keepFocus} onClick={() => { blurField(); void save(); }} loading={isSaving} className="room-form__save">
               {isSaving ? 'Salvataggio…' : 'Salva stanza'}
             </Button>
           </div>
         </div>
       </div>
+
+      <Dialog open={leaveAsk} onClose={() => setLeaveAsk(false)} role="alertdialog" hideCloseButton initialFocus={continueRef} className="room-leave"
+        title="Salvare la stanza?" description="Hai modifiche non salvate."
+        footer={<>
+          <Button variant="ghost" onClick={leaveWithoutSaving}>Esci senza salvare</Button>
+          <Button variant="ghost" ref={continueRef} onClick={() => setLeaveAsk(false)}>Continua</Button>
+          <Button variant="primary" onClick={() => { setLeaveAsk(false); void save(); }}>Salva stanza</Button>
+        </>} />
 
       <Dialog open={copyDialog} onClose={() => setCopyDialog(false)} title="Duplicare la stanza?"
         description={`Misure, superfici e lavorazioni vengono copiate in una nuova stanza. Note e foto restano solo in «${constructRoomData().name}».${!onSavedNext ? ' Salvo anche le modifiche fatte qui.' : ''}`}

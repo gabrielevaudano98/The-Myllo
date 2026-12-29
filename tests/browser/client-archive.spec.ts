@@ -185,7 +185,7 @@ test('next step on the client sheet: draft, waiting, follow-up due', async ({ pa
   await next.getByRole('button', { name: 'Segna l’esito' }).click();
   const dialog = page.getByRole('dialog', { name: 'Com’è andata?' });
   await expect(dialog.getByRole('button', { name: 'Salva esito' })).toBeDisabled();
-  await dialog.getByRole('button', { name: 'Rifiutato' }).click();
+  await dialog.getByRole('radio', { name: /^Rifiutato/ }).click();
   await dialog.getByRole('button', { name: 'Prezzo' }).click();
   await dialog.getByRole('button', { name: 'Salva esito' }).click();
   await expect(page.getByTestId('created')).toHaveText('outcome:q2:reject:price');
@@ -386,7 +386,7 @@ test('the list says the first thing to do for each client and filters on it', as
   await page.getByRole('button', { name: 'Altre azioni per Anna Esempio' }).click();
   await page.getByRole('menuitem', { name: 'Segna l’esito' }).click();
   const dialog = page.getByRole('dialog', { name: 'Com’è andata?' });
-  await dialog.getByRole('button', { name: 'Accettato' }).click();
+  await dialog.getByRole('radio', { name: /^Accettato/ }).click();
   await dialog.getByRole('button', { name: 'Salva esito' }).click();
   await expect(page.getByTestId('created')).toHaveText('outcome:d1a:accept:');
 });

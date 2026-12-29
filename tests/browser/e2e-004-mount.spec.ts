@@ -33,7 +33,7 @@ const shared = (page: Page) => page.evaluate(() => (window as unknown as { __sha
 
 test('1 · imbianchino da solo, offline: il PDF parte su WhatsApp senza passaggi in più', async ({ page }) => {
   await page.goto('/tests/visual/mount.html');
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   // No customer area and no 0005 on this device: two channels, no «Copia link», no status chip.
   for (const name of ['Invia su WhatsApp', 'Invia per email']) await expect(channel(page, name)).toBeVisible();
   await expect(channel(page, 'Copia link')).toHaveCount(0);
@@ -72,7 +72,6 @@ test('3 · 60 righe, IVA 10% e acconto: invio registrato, promemoria e revisione
   const pricing = page.getByRole('region', { name: 'Prezzi e IVA' });
   await pricing.getByLabel('IVA', { exact: true }).selectOption('rate');
   await pricing.getByRole('radio', { name: '10%' }).click();
-  await pricing.getByRole('button', { name: /Altre opzioni di prezzo/ }).click();
   await pricing.getByRole('textbox', { name: /Acconto alla conferma/ }).fill('30');
   await pricing.getByRole('textbox', { name: /Acconto alla conferma/ }).blur();
   await expect.poll(async () => (await stored(page)).pricing?.vat?.ratePct ?? (await stored(page)).pricing?.vat?.rate).toBe(10);
@@ -81,7 +80,7 @@ test('3 · 60 righe, IVA 10% e acconto: invio registrato, promemoria e revisione
   await expect(totals).toContainText('600,00');
   await expect(totals).toContainText('6.600,00');
   await expect(totals).toContainText('1.980,00');
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   await expect(page.getByTestId('delivery-summary')).toContainText('6.600,00');
   // Nothing sent yet: no history on the page.
   await expect(page.locator('.quote-sent')).toBeEmpty();
@@ -111,7 +110,7 @@ test('3 · 60 righe, IVA 10% e acconto: invio registrato, promemoria e revisione
 test('3b · «Copia link»: il link si dichiara attivo solo dopo l’attivazione e la risposta del server', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/tests/visual/mount.html?commerce=1&link=1');
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   for (const name of ['Invia su WhatsApp', 'Copia link', 'Invia per email']) await expect(channel(page, name)).toBeVisible();
   await channel(page, 'Copia link').click();
   const dialog = page.getByRole('dialog', { name: 'Attivare il link per il cliente?' });
@@ -133,7 +132,7 @@ test('3b · «Copia link»: il link si dichiara attivo solo dopo l’attivazione
 test('4 · forfettario con una voce facoltativa: fuori dal totale, mostrata a parte', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?forfettario=1&rows=2');
   await phase(page, /^1 Lavori/).click();
-  await expect(page.locator('.quote-work-item').filter({ hasText: 'Smalto ringhiera' })).toContainText('Facoltativa · fuori totale');
+  await expect(page.locator('.quote-work-item').filter({ hasText: 'Smalto ringhiera' })).toContainText('Facoltativa, fuori totale');
   await page.getByRole('button', { name: /Modifica lavorazione 2:/ }).click();
   await page.locator('.quote-work-item').nth(1).getByText('Altre opzioni').click();
   await page.getByRole('checkbox', { name: /Facoltativa lavorazione 2/ }).check();
@@ -189,7 +188,7 @@ test('7 · extra di stanza da «I miei prezzi»', async ({ page }) => {
   await page.getByRole('button', { name: 'Aggiungi lavorazione' }).click();
   const picker = page.getByRole('dialog', { name: 'Aggiungi lavorazione' });
   // Only the user's own works, plus the painting they have not priced yet: no Myllo prices.
-  await expect(picker.getByRole('listitem')).toHaveCount(5);
+  await expect(picker.getByRole('listitem')).toHaveCount(4);
   await expect(picker.getByRole('button', { name: /Raschiatura/ })).toHaveCount(0);
   await picker.getByRole('button', { name: /Rasatura armata/ }).click();
   await expect(page.getByRole('button', { name: 'Già nei miei prezzi' })).toBeDisabled();
@@ -204,7 +203,7 @@ test('7b · una stanza nuova parte dal prezzo della propria tinteggiatura, senza
   const quick = page.getByRole('group', { name: 'Pittura e prezzo' });
   await expect(quick.getByRole('textbox', { name: /^Prezzo/ })).toHaveValue('9,5');
   // The products are the user's own paints.
-  await expect(quick.getByLabel('Pittura').locator('option')).toHaveText([/Idropittura lavabile · 7,00/]);
+  await expect(quick.getByLabel('Pittura').locator('option')).toHaveText([/Idropittura lavabile \(7,00/, 'Altra pittura, scrivi il nome']);
   expect(await page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; })).toBe(false);
 });
 

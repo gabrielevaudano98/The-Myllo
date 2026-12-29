@@ -307,9 +307,9 @@ export interface WorkSiteFieldsProps {
 }
 ```
 
-- **Posizione.** Passo «Dettagli», sotto l'oggetto. Chiuso: solo il pulsante «Aggiungi luogo dei lavori». Aperto: casella «Il lavoro è all'indirizzo del cliente» (non spuntata), indirizzo, note pratiche, «Stampa le note nel PDF» e «Apri in Mappe».
+- **Posizione.** Passo «Dettagli», sotto l'oggetto. Chiuso: solo il pulsante «Aggiungi luogo dei lavori». Aperto: casella «Il lavoro è all'indirizzo del cliente» (non spuntata), indirizzo, indicazioni sul posto, «Stampa le indicazioni nel PDF» e «Apri in Mappe».
 - **Vuoto/nascosto.** `value` assente = uguale al cliente: nessun campo in più, nessun passaggio in più. Il PDF stampa «Luogo dei lavori» solo se diverso dal cliente.
-- **Testi.** «Indirizzo del lavoro», «Note pratiche (piano, citofono, accesso)», «Apri in Mappe». Mai «cantiere» come entità separata in 0.0.4.
+- **Testi.** «Indirizzo del lavoro», «Indicazioni sul posto (piano, citofono, accesso)», «Apri in Mappe». Mai «cantiere» come entità separata in 0.0.4.
 
 ### `home-todo` — «Da fare» e tre numeri in Home
 

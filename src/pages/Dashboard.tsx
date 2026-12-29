@@ -1,13 +1,15 @@
-import { flushSync } from 'react-dom';
-import React, { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BellPlus, CheckCheck, ChevronRight, FilePlus2, FileUp, ListChecks, MessageCircle, Phone, Plus, Search, SearchX, SlidersHorizontal, Trash2, Users } from 'lucide-react';
+import React, { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BellPlus, CheckCheck, FilePlus2, FileUp, ListChecks, MessageCircle, Phone, Plus, SearchX, Trash2, Users } from 'lucide-react';
 import { Button, Dialog, EmptyState, Menu, type MenuItem } from '../../components/ui';
 import type { Client, ClientInfo, Quote, QuoteType, QuoteTemplate } from '../../types';
-import { ArchiveList, ArchiveRow, ArchiveSearch, CompactSelect, FilterChips, quoteTitle, useMediaQuery } from '../components/ArchiveRow';
+import { ArchiveList, ArchiveRow, CompactSelect, FilterChips, quoteTitle, useMediaQuery } from '../components/ArchiveRow';
+import { Choice } from '../components/Choice';
+import { ListBar } from '../components/ListBar';
+import { NewDrop, NewRow } from '../components/NewEntry';
 import { ClientMessageDialog } from '../components/ClientMessageDialog';
 import { FollowUpDialog, OutcomeDialog, type CommercialTarget } from '../components/CommercialDialogs';
 import { PhoneDialog, PhonePlus } from '../components/PhoneDialog';
-import { NewQuoteDialog, type NewQuoteTarget } from '../components/NewQuoteDialog';
+import { NewQuoteDialog, type NewQuoteDraft, type NewQuoteTarget } from '../components/NewQuoteDialog';
 import { SORT_OPTIONS, type SortOption as Sort } from '../domain/clientSort';
 import { customerDescriptor, homonymIds } from '../domain/customer';
 import { displayDate, plural, quoteDay, readView, TYPE_LABELS, writeView, type QuoteTypeFilter } from '../domain/quoteArchive';
@@ -23,10 +25,11 @@ import {
 } from '../domain/clientPipeline';
 import { BASIS_LABELS } from '../domain/commercialStats';
 import { money } from '../domain/quote';
-import { useCrm } from '../contexts/CrmContext';
 import { useCommercialActions, type CommercialOverrides } from '../hooks/useCommercialActions';
 import { useNotes, type ClientNotesSource } from '../hooks/useClientNotes';
 import { useTeam, type TeamMember } from '../hooks/useTeam';
+import { useNewDrop } from '../hooks/useNewDrop';
+import { LIST_PAGE, useShownRows } from '../hooks/useShownRows';
 import { getPreference, setPreference } from '../services/preferences';
 import { QuotesArchive } from './QuotesArchive';
 import '../styles/registry.css';
@@ -53,6 +56,10 @@ interface DashboardProps extends CommercialOverrides {
   onUpdateClient?: (info: ClientInfo) => Promise<void> | void;
   onDeleteQuote?: (clientId: string, quoteId: string) => void;
   onDuplicateQuote?: (clientId: string, quote: Quote) => void;
+  /** «Rinomina preventivo» in the row; false = not saved. */
+  onRenameQuote?: (clientId: string, quoteId: string, subject: string) => Promise<boolean>;
+  onEditClient?: (clientId: string) => void;
+  onNewClientForQuote?: (draft: NewQuoteDraft) => void;
   /** Direct quote creation (#39); without it the quote CTA is hidden. */
   onCreateQuote?: (target: NewQuoteTarget, type: QuoteType, subject?: string, template?: QuoteTemplate) => Promise<void> | void;
   /** Account scope for archive preferences and the session view. */
@@ -70,22 +77,10 @@ const SORT_LABELS: Record<Sort, string> = {
 
 const latest = (c: Client) => c.quotes.reduce<Client['quotes'][number] | null>((best, q) => !best || quoteDay(q) > quoteDay(best) ? q : best, null);
 
-const CLIENT_PAGE = 50;
 const TYPE_OPTIONS: { value: QuoteTypeFilter; label: string }[] = [
   { value: 'all', label: 'Tutti i lavori' },
   ...(Object.keys(TYPE_LABELS) as QuoteType[]).map(value => ({ value, label: TYPE_LABELS[value] })),
 ];
-
-/** Every answer in sight, one tap each. */
-function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
-  const id = useId();
-  return <div className="clients__filter" role="group" aria-labelledby={id}>
-    <span id={id} className="clients__filter-name">{label}</span>
-    <div className="clients__choices">
-      {options.map(option => <button key={option.value} type="button" className="filter-chip" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>{option.label}</button>)}
-    </div>
-  </div>;
-}
 
 interface ClientRowProps {
   client: Client;
@@ -111,7 +106,7 @@ const ClientRow = memo<ClientRowProps>(({ client, situation, homonym, onQuote, o
   const phone = info.phone?.trim();
   const tel = phone ? 'tel:' + phone.replace(/[^\d+]/g, '') : '';
   const waiting = situation?.quote && (situation.state === 'call' || situation.state === 'waiting') ? situation.quote : null;
-  const sent: CommercialTarget | null = waiting && { quoteId: waiting.id, clientName: info.name, title: quoteTitle(waiting) };
+  const sent: CommercialTarget | null = waiting && { quoteId: waiting.id, clientId: info.id, clientName: info.name, title: quoteTitle(waiting) };
   const items: MenuItem[] = [
     ...(onQuote ? [{ id: 'quote', label: 'Nuovo preventivo', icon: <FilePlus2 size={18} />, onSelect: () => onQuote(info.id, info.name) }] : []),
     ...(phone || info.email?.trim() ? [{ id: 'write', label: 'Scrivi un messaggio', icon: <MessageCircle size={18} />, onSelect: () => onWrite(client) }] : []),
@@ -148,6 +143,7 @@ export const Dashboard: React.FC<DashboardProps> = props => {
   if (props.documents) {
     return <QuotesArchive clients={props.clients ?? props.filteredClients} searchTerm={props.searchTerm} setSearchTerm={props.setSearchTerm}
       scope={props.preferenceScope} commercial={props.commercial} onFollowUp={props.onFollowUp} onOutcome={props.onOutcome} onOpenQuote={props.onOpenQuote} onOpenClient={props.onOpenClient}
+      onRenameQuote={props.onRenameQuote} onEditClient={props.onEditClient} onUpdateClient={props.onUpdateClient} companyName={props.companyName} onNewClientForQuote={props.onNewClientForQuote} notes={props.notes}
       onDeleteQuote={props.onDeleteQuote} onDuplicateQuote={props.onDuplicateQuote} onCreateQuote={props.onCreateQuote ?? (() => {})} />;
   }
   return <ClientArchive {...props} />;
@@ -156,7 +152,7 @@ export const Dashboard: React.FC<DashboardProps> = props => {
 /** Client archive (#38): search, persistent sort, rows with contacts in a menu, distinct empty and no-results states. */
 const ClientArchive: React.FC<DashboardProps> = ({
   filteredClients, clients, searchTerm, setSearchTerm, sortOption, setSortOption,
-  onCreateClient, onImportClients, onOpenClient, onDeleteClient, onUpdateClient, onCreateQuote, preferenceScope, commercial, onFollowUp, onOutcome, companyName, notes: givenNotes, team: givenTeam,
+  onCreateClient, onImportClients, onOpenClient, onDeleteClient, onUpdateClient, onCreateQuote, onDuplicateQuote, preferenceScope, commercial, onFollowUp, onOutcome, companyName, notes: givenNotes, team: givenTeam,
 }) => {
   const [writeTo, setWriteTo] = useState<Client | null>(null);
   const [outcomeFor, setOutcomeFor] = useState<CommercialTarget | null>(null);
@@ -211,15 +207,6 @@ const ClientArchive: React.FC<DashboardProps> = ({
   const groups = useMemo(() => groupClients(list, grouping, situations), [list, grouping, situations]);
   const showAll = () => { choose('all'); pick(NO_CLIENT_FILTERS); };
 
-  // «Cerca» becomes the field; a search still on keeps it open on return.
-  // Without the situations beside it («Stati e richiami» off) there is room for the field: it is always open.
-  const crm = useCrm();
-  const [searching, setSearching] = useState(!!searchTerm);
-  const searchField = useRef<HTMLInputElement>(null);
-  const searchButton = useRef<HTMLButtonElement>(null);
-  const openSearch = () => { flushSync(() => setSearching(true)); searchField.current?.focus(); };
-  const closeSearch = () => { flushSync(() => setSearching(false)); searchButton.current?.focus(); };
-
   const term = searchTerm.trim();
   const total = clients?.length ?? filteredClients.length;
   const count = list.length;
@@ -228,29 +215,9 @@ const ClientArchive: React.FC<DashboardProps> = ({
   const narrowed = !!term || active > 0 || filter !== 'all';
   const status = narrowed ? `${count} di ${plural(total, 'cliente', 'clienti')}` : plural(count, 'cliente', 'clienti');
 
-  // Only the first PAGE matching rows are mounted (#49); search still filters every client.
-  // Coming back from a client finds as many rows as before, or the saved scroll would point past the end.
-  const [shown, setShown] = useState(() => readView(viewKey).shown ?? CLIENT_PAGE);
-  const [focusFrom, setFocusFrom] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const listKey = JSON.stringify([term, sortOption, filter, filters, grouping]);
-  const lastKey = useRef(listKey);
-  useEffect(() => {
-    if (lastKey.current === listKey) return;
-    lastKey.current = listKey;
-    setShown(CLIENT_PAGE);
-    setFocusFrom(null);
-  }, [listKey]);
-  useEffect(() => { writeView(viewKey, { shown }); }, [viewKey, shown]);
-  useEffect(() => {
-    if (focusFrom === null) return;
-    listRef.current?.querySelectorAll<HTMLElement>('.arch-row__main')[focusFrom]?.focus();
-    setFocusFrom(null);
-  }, [focusFrom]);
+  const { shown, mounted, hidden, showMore } = useShownRows(viewKey, JSON.stringify([term, sortOption, filter, filters, grouping]), count, listRef);
   const visible = useMemo(() => firstOfGroups(groups, shown), [groups, shown]);
-  const mounted = Math.min(shown, count);
-  const hidden = count - mounted;
-  const showMore = () => { setFocusFrom(mounted); setShown(n => n + CLIENT_PAGE); };
   const onCreateQuoteFor = useMemo(() => onCreateQuote ? (id: string, name: string) => setQuoteFor({ id, name }) : undefined, [onCreateQuote]);
   const homonyms = useMemo(() => homonymIds(everyone.map(client => client.info)), [everyone]);
   const row = (client: Client) => <ClientRow key={client.info.id} client={client} situation={situations.get(client.info.id)} homonym={homonyms.has(client.info.id)} onQuote={onCreateQuoteFor}
@@ -260,47 +227,7 @@ const ClientArchive: React.FC<DashboardProps> = ({
   // The open filters take 23rem from the page, and their count and the situations need the rest.
   const wide = useMediaQuery(filtersOpen ? '(min-width: 1500px)' : '(min-width: 1024px)');
   const phone = useMediaQuery('(max-width: 599px)');
-  // Situations that run off the edge: an arrow says so and shows them.
-  const bar = useRef<HTMLDivElement>(null);
-  const [moreChips, setMoreChips] = useState(false);
-  const chipRow = () => bar.current?.querySelector<HTMLElement>('.archive__chips');
-  useEffect(() => {
-    const row = chipRow();
-    if (!row) { setMoreChips(false); return; }
-    const measure = () => setMoreChips(row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(row);
-    row.addEventListener('scroll', measure, { passive: true });
-    return () => { observer.disconnect(); row.removeEventListener('scroll', measure); };
-  }, [counts, data, empty]);
-  const showMoreChips = () => { const row = chipRow(); row?.scrollBy({ left: row.clientWidth * .8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
-  // Scrolled past the first row, «Nuovo cliente» drops to the thumb; back at the top the drop flies home into the row.
-  const newRow = useRef<HTMLButtonElement>(null);
-  const drop = useRef<HTMLButtonElement>(null);
-  const [dropState, setDropState] = useState<'home' | 'away' | 'returning'>('home');
-  useEffect(() => {
-    const node = newRow.current;
-    if (!phone || !node) { setDropState('home'); return; }
-    const observer = new IntersectionObserver(([entry]) => setDropState(now =>
-      !entry.isIntersecting && entry.boundingClientRect.top < 0 ? 'away' : now === 'away' ? 'returning' : now));
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [phone, empty]);
-  // The row keeps moving under the finger: the drop follows its «+» until it lands.
-  useLayoutEffect(() => {
-    if (dropState !== 'returning') return;
-    const aim = () => {
-      const mark = newRow.current?.firstElementChild?.getBoundingClientRect();
-      const node = drop.current;
-      if (!mark || !node) return;
-      node.style.setProperty('--home-x', `${mark.x + mark.width / 2 - (node.offsetLeft + node.offsetWidth / 2)}px`);
-      node.style.setProperty('--home-y', `${mark.y + mark.height / 2 - (node.offsetTop + node.offsetHeight / 2)}px`);
-    };
-    aim();
-    window.addEventListener('scroll', aim, { passive: true });
-    return () => window.removeEventListener('scroll', aim);
-  }, [dropState]);
+  const entry = useNewDrop(phone, empty);
   const order = <CompactSelect label="Ordina elenco" prefix="Ordina" value={sort} onChange={setSortOption}
     options={SORT_OPTIONS.filter(value => value !== 'follow' || data).map(value => ({ value, label: SORT_LABELS[value] }))} />;
   const announce = hidden ? `Mostrati ${mounted} di ${plural(count, 'cliente', 'clienti')}` : '';
@@ -321,22 +248,11 @@ const ClientArchive: React.FC<DashboardProps> = ({
           action={<Button id="new-client-action" iconStart={<Plus aria-hidden="true" size={18} />} onClick={onCreateClient}>Aggiungi il primo cliente</Button>}
           secondaryAction={onImportClients && <Button variant="outline" iconStart={<FileUp aria-hidden="true" size={18} />} onClick={onImportClients}>Importa clienti</Button>} />
       ) : <>
-        <div className="clients__panel">
-        <div ref={bar} className="clients__bar" data-searching={searching || !crm || undefined}>
-          {data && <FilterChips label="Filtra per situazione" value={filter} onChange={choose}
-            options={CLIENT_FILTERS.map(value => ({ value, label: FILTER_LABELS[value], count: counts[value] }))} />}
-          <div className="clients__tools" data-more={moreChips || undefined}>
-            {moreChips && <button type="button" className="clients__more" aria-label="Mostra altre situazioni" onClick={showMoreChips}><ChevronRight aria-hidden="true" size={20} /></button>}
-            {searching || !crm
-              ? <ArchiveSearch inputRef={searchField} value={searchTerm} onChange={setSearchTerm} onClose={crm ? closeSearch : undefined}
-                label="Cerca cliente, città, telefono, oggetto o numero preventivo" placeholder="Nome, città o telefono" />
-              : <Button ref={searchButton} variant="outline" className="clients__tool" iconStart={<Search aria-hidden="true" size={18} />} onClick={openSearch}><span>Cerca</span></Button>}
-            <Button variant="outline" className="clients__tool" aria-haspopup="dialog" aria-expanded={filtersOpen} data-active={active > 0 || undefined}
-              iconStart={<SlidersHorizontal aria-hidden="true" size={18} />} onClick={() => setFiltersOpen(true)}><span>Filtra</span>{active > 0 && <b className="clients__tool-count">{active}</b>}</Button>
-            {wide && order}
-          </div>
-        </div>
-        </div>
+        <ListBar data={data} counts={counts} moreLabel="Mostra altre situazioni" searchTerm={searchTerm} setSearchTerm={setSearchTerm}
+          searchLabel="Cerca cliente, città, telefono, oggetto o numero preventivo" placeholder="Nome, città o telefono"
+          active={active} filtersOpen={filtersOpen} onFilters={() => setFiltersOpen(true)} order={wide && order}
+          chips={data && <FilterChips label="Filtra per situazione" value={filter} onChange={choose}
+            options={CLIENT_FILTERS.map(value => ({ value, label: FILTER_LABELS[value], count: counts[value] }))} />} />
         {/* «Tutti» already counts them: said again only when the list is narrowed. */}
         <div className="archive__status" data-quiet={(wide && !!data && !narrowed) || undefined}>
           <p role="status" className="archive__count spaced"><span>{status}</span>{summary && <span>{summary}</span>}</p>
@@ -344,9 +260,7 @@ const ClientArchive: React.FC<DashboardProps> = ({
           {!wide && order}
         </div>
         {/* On a phone it is the first row, on the list itself: the title keeps its line. */}
-        {phone && <button ref={newRow} type="button" id="new-client-action" className="clients__new" data-landing={dropState === 'returning' || undefined} onClick={onCreateClient}>
-          <span className="clients__new-mark" aria-hidden="true"><Plus size={22} /></span>Nuovo cliente
-        </button>}
+        {phone && <NewRow entry={entry} id="new-client-action" label="Nuovo cliente" onClick={onCreateClient} />}
         {count ? <div ref={listRef} className="clients__list">
           {visible.map(group => group.label ? <section key={group.key} className="clients__group" aria-label={group.label}>
             <h2 className="clients__group-title spaced"><span>{group.label}</span><span className="clients__group-count">{plural(group.total, 'cliente', 'clienti')}</span></h2>
@@ -354,7 +268,7 @@ const ClientArchive: React.FC<DashboardProps> = ({
           </section> : <ArchiveList key={group.key} label="Elenco clienti">{group.clients.map(row)}</ArchiveList>)}
           <p className="sr-only" aria-live="polite">{announce}</p>
           {hidden > 0 && <div className="archive__more">
-            <Button id="show-more-clients" variant="outline" onClick={showMore}>{`Mostra altri (${Math.min(hidden, CLIENT_PAGE)} di ${hidden})`}</Button>
+            <Button id="show-more-clients" variant="outline" onClick={showMore}>{`Mostra altri (${Math.min(hidden, LIST_PAGE)} di ${hidden})`}</Button>
           </div>}
         </div> : !term ? (
           <EmptyState icon={<SearchX size={28} />} title={active ? 'Nessun cliente con questi filtri' : `Nessun cliente in «${FILTER_LABELS[filter]}»`}
@@ -366,10 +280,7 @@ const ClientArchive: React.FC<DashboardProps> = ({
         )}
       </>}
 
-      {phone && !empty && <button ref={drop} type="button" className="clients__drop" data-state={dropState} onClick={onCreateClient}
-        onAnimationEnd={event => { if (event.animationName === 'clients-return') setDropState(now => now === 'returning' ? 'home' : now); }}>
-        <Plus aria-hidden="true" size={22} /><span>Nuovo cliente</span>
-      </button>}
+      {phone && !empty && <NewDrop entry={entry} label="Nuovo cliente" onClick={onCreateClient} />}
       <Dialog open={filtersOpen} onClose={() => setFiltersOpen(false)} variant="side" title="Filtra i clienti" closeLabel="Chiudi i filtri"
         footer={<>
           {active > 0 && <Button variant="outline" onClick={() => pick(NO_CLIENT_FILTERS)}>Togli filtri</Button>}
@@ -391,7 +302,12 @@ const ClientArchive: React.FC<DashboardProps> = ({
         return <ClientMessageDialog name={writeTo.info.name} phone={writeTo.info.phone?.trim()} email={writeTo.info.email?.trim()} onClose={() => setWriteTo(null)}
           messages={readyMessages({ state: situation?.state, quoteTitle: situation?.quote && quoteTitle(situation.quote), sentAt: situation?.record?.lastSentAt, address: writeTo.info.address, companyName })} />;
       })()}
-      <OutcomeDialog target={outcomeFor} onClose={() => setOutcomeFor(null)} onConfirm={mark} />
+      <OutcomeDialog target={outcomeFor} onClose={() => setOutcomeFor(null)} onConfirm={mark} notes={notes}
+        onRemind={canRemind ? (quoteId, on) => remind(quoteId, on, !!data?.records.get(quoteId)?.followUpOn) : undefined}
+        onChange={onDuplicateQuote ? ({ quoteId, clientId }) => {
+          const quote = everyone.find(client => client.info.id === clientId)?.quotes.find(item => item.id === quoteId);
+          if (quote && clientId) onDuplicateQuote(clientId, quote);
+        } : undefined} />
       <FollowUpDialog target={remindFor} onClose={() => setRemindFor(null)}
         onPick={(quoteId, on, assignee) => remind(quoteId, on, !!data?.records.get(quoteId)?.followUpOn, assignee)}
         team={canAssign ? team : undefined} assignee={remindFor && data?.records.get(remindFor.quoteId)?.followUpAssignee} />

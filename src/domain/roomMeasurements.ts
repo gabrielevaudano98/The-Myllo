@@ -82,7 +82,7 @@ export function copyName(name: string, existing: readonly string[]) {
  * Amounts are not recomputed here: the copy carries the same stored areas and rows.
  */
 export function duplicateRoom(room: CalculatedRoom, name: string, newId: () => string): CalculatedRoom {
-  const { internalNotes: _internal, clientNotes: _client, clientNotesReviewed: _reviewed, referencePhotos: _photos, ...rest } = room;
+  const { internalNotes: _internal, clientNotes: _client, internalNotesHtml: _internalHtml, clientNotesHtml: _clientHtml, clientNotesReviewed: _reviewed, referencePhotos: _photos, ...rest } = room;
   return {
     ...rest,
     id: newId(),

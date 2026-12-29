@@ -1,6 +1,7 @@
 /* «Nuovo preventivo» sheet (#39, #42). Token-only; primitives supply dialog, fields and buttons. */
 .new-quote__for { font-weight: var(--weight-semibold); color: var(--color-ink); overflow-wrap: anywhere; }
 .new-quote__form { display: grid; gap: var(--space-6); }
+.new-quote__job { display: grid; align-content: start; gap: var(--space-6); min-width: 0; }
 .new-quote__client, .new-quote__field { display: grid; gap: var(--space-2); min-width: 0; }
 .ui-dialog.new-quote input.ui-input:not(:focus):not([aria-invalid="true"]) { border-color: var(--color-line-control); }
 .ui-dialog.new-quote input.ui-input:hover:not(:focus):not([aria-invalid="true"]) { border-color: var(--color-line-strong); }
@@ -9,15 +10,24 @@
 
 /* Suggestions under the client field. */
 .new-quote__options {
-  margin: 0; padding: 0; list-style: none; max-block-size: 18rem; overflow-y: auto; overscroll-behavior: contain;
+  /* Whole rows only: the box holds an exact number of them and scrolling stops on each. */
+  --rows: 5; --row: 64px;
+  margin: 0; padding: 0; list-style: none; max-block-size: calc(var(--rows) * (var(--row) + 1px) + 1px); overflow-y: auto; overscroll-behavior: contain;
+  scroll-snap-type: y mandatory; scrollbar-width: thin;
   border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface);
 }
 .new-quote__options[hidden] { display: none; }
 .new-quote__option {
-  display: flex; align-items: center; gap: var(--space-3); min-height: 56px; min-width: 0; padding: var(--space-2) var(--space-4);
-  cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out);
+  display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; block-size: var(--row); min-width: 0; padding: var(--space-2) var(--space-4);
+  scroll-snap-align: start; cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out);
 }
 .new-quote__option + .new-quote__option { border-block-start: 1px solid var(--color-line); }
+/* One line each: a long name or address ends with «…» and the label stays whole. */
+.new-quote__option .new-quote__name, .new-quote__option .new-quote__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-quote__option--new .new-quote__name { display: flex; min-width: 0; }
+.new-quote__typed { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+:root .new-quote__option.new-quote__option--new .new-quote__name { display: flex; }
+:root .new-quote__type .new-quote__type-text .new-quote__meta { white-space: normal; }
 .new-quote__option:hover { background: var(--color-sunken); }
 .new-quote__option.is-active { background: var(--color-selected); }
 .new-quote__option--new { color: var(--color-primary); }
@@ -49,6 +59,11 @@
 
 .new-quote__template { justify-self: start; margin: calc(var(--space-3) * -1) 0 0 calc(var(--space-3) * -1); }
 
+/* Computers: who on the left, what on the right. */
+@media (min-width: 700px) {
+  .new-quote--split .new-quote__form { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+
 /* Phones: one footer row, and the sheet stays above the on-screen keyboard. */
 @media (max-width: 599px) {
   .ui-dialog--sheet.new-quote {
@@ -58,4 +73,12 @@
   .new-quote .ui-dialog__footer { flex-wrap: nowrap; border-block-start: 1px solid var(--color-line); }
   .new-quote .ui-dialog__footer > .myllo-button { flex: 0 0 auto; min-width: 0; }
   .new-quote .ui-dialog__footer > .myllo-button--primary { flex: 1 1 auto; }
+  /* Tighter, so the title is in view without scrolling on a common phone. */
+  .new-quote__options { --rows: 3; --row: 60px; }
+  .new-quote__form, .new-quote__job { gap: var(--space-4); }
+  .new-quote__type { min-height: 56px; padding-block: var(--space-2); }
 }
+/* one-line.css keeps it on one line: the facts are told apart by space. */
+.new-quote__meta.spaced > span + span { margin-inline-start: var(--space-3); }
+
+.new-quote__add { inline-size: 100%; }

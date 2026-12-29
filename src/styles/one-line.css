@@ -8,10 +8,10 @@
   /* Home */
   .home-hero__name, .home-row__title, .home-row__meta, .home-resume__title, .home-todo__label, .home-step__title,
   /* Quote and client lists */
-  .arch-row__title, .arch-clamp, .arch-table__title button,
+  .arch-row__title, .arch-clamp, .quote-row__client, .quote-row .client-state, .quote-row__number,
   .new-quote__name, .new-quote__meta,
   /* Quote editor */
-  .quote-editor-title, .quote-editor-subject, .quote-module__title, .quote-template__title, .quote-work-name > strong,
+  .quote-editor-title, .quote-job__line > span, .quote-module__title, .quote-template__title, .quote-work-name > strong,
   .room-row__name, .room-row__meta, .room-work__name, .room-work__meta:not(.is-error), .room-picker__name > span, .room-disclosure__summary, .work-chip > span,
   /* Prices, templates, sites, collaborators */
   .catalog-row__text > span, .site-title > span:first-child, .ba-pair__cell figcaption, .collaborators__who > *,
@@ -22,8 +22,3 @@
   display: block; min-inline-size: 0; max-inline-size: 100%;
   overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal;
 }
-/* A cell cuts its text only when the column, not the text, sets the width. */
-.arch-table :is(.arch-table__title, .arch-table__wrap) { max-inline-size: 0; }
-.arch-table .arch-table__title { inline-size: 60%; }
-.arch-table tr:has(.arch-table__wrap) .arch-table__title { inline-size: 34%; }
-.arch-table .arch-table__wrap { inline-size: 24%; }

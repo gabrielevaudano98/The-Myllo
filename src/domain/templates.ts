@@ -1,6 +1,7 @@
 // Templates and duplication (#54). The copy is built from an ALLOW LIST: a field not named here is
 // never copied, so a new Quote/Client field cannot leak into a template by accident. Customer
 // identity, number, dates, photos and the work site never travel to another document.
+import { withoutImages } from './richText.ts';
 import type {
   CalculatedRoom, ClientInfo, ExtraItem, Pricing, Quote, QuoteModuleInstance, QuoteTemplate, WorkItem,
 } from '../../types.ts';
@@ -172,7 +173,7 @@ function copyWorkItem(item: WorkItem, context: CopyContext): WorkItem {
 }
 
 function copyModule(module: QuoteModuleInstance, context: CopyContext): QuoteModuleInstance | null {
-  if (mentionsClient(module.title, context.needles) || mentionsClient(module.content, context.needles)) {
+  if (mentionsClient(module.title, context.needles) || mentionsClient(withoutImages(module.content ?? ''), context.needles)) {
     context.omitted.add('Moduli con il nome del cliente');
     return null;
   }
@@ -182,6 +183,7 @@ function copyModule(module: QuoteModuleInstance, context: CopyContext): QuoteMod
     ...(module.title !== undefined ? { title: module.title } : {}),
     content: module.content,
     ...(module.edited !== undefined ? { edited: module.edited } : {}),
+    ...(module.place ? { place: module.place } : {}),
   };
 }
 

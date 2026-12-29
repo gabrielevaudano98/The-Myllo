@@ -2,10 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 const stored = (page: Page) => page.getByTestId('stored-quote');
 const discountField = (page: Page) => page.getByRole('textbox', { name: 'Sconto (€)' });
-// #134: the discount is in «Prezzi e testi»; the PDF of these steps is in the header menu, forward moves validate on press.
-const nextButton = (page: Page) => page.getByRole('button', { name: 'Prosegui all’invio' });
+// #134: the discount is in «Prezzi»; the PDF of these steps is in the header menu, forward moves validate on press.
+const nextButton = (page: Page) => page.getByRole('button', { name: 'Prosegui al documento' });
 const phase = (page: Page, name: RegExp) => page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name });
-const pricesTitle = (page: Page) => page.getByRole('heading', { name: 'Prezzi e testi' });
+const pricesTitle = (page: Page) => page.getByRole('heading', { level: 2, name: 'Prezzi', exact: true });
 async function expectPdf(page: Page, state: 'enabled' | 'disabled') {
   await page.getByRole('button', { name: 'Altre azioni' }).click();
   const item = page.getByRole('menuitem', { name: 'Anteprima PDF' });
@@ -62,7 +62,7 @@ test('discount boundary values preserve input and block finalization only for in
   await nextButton(page).click();
   await expect(pricesTitle(page)).toBeVisible();
   await expect(field).toBeFocused();
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   await expect(pricesTitle(page)).toBeVisible();
   await expect(field).toBeFocused();
   for (const [value, expected] of [['0', '100,00 €'], ['0,01', '99,99 €'], ['99,99', '0,01 €'], ['100', '0,00 €']]) {
@@ -103,7 +103,7 @@ test('reducing subtotal or removing a line revalidates the existing discount wit
   const problem = page.getByText('Lo sconto non è valido: correggilo per completare il preventivo.');
   await expect(problem).toBeVisible();
   // Jumping ahead stops at the step that blocks.
-  await phase(page, /^3 Invia/).click();
+  await phase(page, /^4 Invia/).click();
   await expect(pricesTitle(page)).toBeVisible();
   await expect(field).toBeFocused();
   await expectInvalid(page, '60');

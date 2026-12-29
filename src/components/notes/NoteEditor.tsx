@@ -108,7 +108,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({ page, team, nameOf, voic
     extensions,
     content: { type: 'doc', content: [{ type: 'line' }] },
     editorProps: {
-      attributes: { class: 'note-page', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note', autocapitalize: 'sentences' },
+      attributes: { class: 'note-page', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note interne', autocapitalize: 'sentences' },
       handleKeyDown: (_view, event) => onKey.current(event),
     },
     onUpdate: ({ editor, transaction }) => { if (!transaction.getMeta(OUTSIDE)) page.write(readPage(editor.state.doc)); },

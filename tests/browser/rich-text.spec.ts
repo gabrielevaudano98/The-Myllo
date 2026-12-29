@@ -1,38 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mockSyntheticAccount, openSyntheticApp } from './synthetic-account';
 
-const scope = 'synthetic-rich-text';
-const timestamp = '2025-01-01T00:00:00.000Z';
-
-// Both quote and template editors: synthetic fixtures/isolated local app.
-// Never send a request to an actual provider.
-test.beforeEach(async ({ page, baseURL }) => {
-  await page.route('**/*', route => {
-    const url = new URL(route.request().url());
-    const req = route.request();
-    if (['blob:', 'data:'].includes(url.protocol)) return route.continue();
-    if (url.origin === baseURL && !url.pathname.startsWith('/api/')) return route.continue();
-    if (url.hostname === 'auth.example.invalid') {
-      const headers = {
-        'Access-Control-Allow-Origin': baseURL!,
-        'Access-Control-Allow-Credentials': 'true',
-        'Access-Control-Allow-Headers': req.headers()['access-control-request-headers'] || '*',
-        'Access-Control-Allow-Methods': 'GET, OPTIONS',
-      };
-      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-      if (req.method() === 'GET' && /\/get-session\/?$/.test(url.pathname)) {
-        return route.fulfill({ status: 200, headers, json: {
-          user: { id: scope, name: 'Account sintetico', email: 'template@example.invalid', emailVerified: true, createdAt: timestamp, updatedAt: timestamp },
-          session: { id: 'synthetic-session', userId: scope, token: 'synthetic-token', expiresAt: '2099-01-01T00:00:00.000Z', createdAt: timestamp, updatedAt: timestamp },
-        } });
-      }
-    }
-    return route.abort();
-  });
-});
+test.beforeEach(({ page, baseURL }) => mockSyntheticAccount(page, baseURL));
 
 async function openQuoteModule(page: Page) {
   await page.goto('/tests/visual/quote.html?modules=1');
-  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Prezzi e testi/ }).click();
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Documento/ }).click();
   await page.getByRole('button', { name: 'Scrivi un testo nuovo' }).click();
   await page.getByRole('textbox', { name: 'Titolo del testo' }).fill('Garanzia sintetica');
 }
@@ -41,14 +14,14 @@ for (const theme of ['light', 'dark']) {
   test(`quote rich text: readable targets, keyboard, selection and formatting (${theme})`, async ({ page }) => {
     await openQuoteModule(page);
     if (theme === 'dark') await page.evaluate(() => document.documentElement.classList.add('dark'));
-    const editor = page.getByRole('textbox', { name: 'Descrizione del lavoro' });
-    const toolbar = page.getByRole('toolbar', { name: 'Formattazione: Descrizione del lavoro' });
+    const editor = page.getByRole('textbox', { name: 'Testo', exact: true });
+    const toolbar = page.getByRole('toolbar', { name: 'Formattazione: Testo' });
     const bold = toolbar.getByRole('button', { name: 'Grassetto' });
     const italic = toolbar.getByRole('button', { name: 'Corsivo' });
-    const heading = toolbar.getByRole('button', { name: 'Titolo' });
+    const heading = toolbar.getByRole('button', { name: 'Titolo', exact: true });
     const list = toolbar.getByRole('button', { name: 'Elenco puntato' });
 
-    await expect(page.getByText('Descrizione del lavoro', { exact: true })).toBeVisible();
+    await expect(page.getByText('Testo', { exact: true })).toBeVisible();
     await expect(editor).toHaveCSS('font-size', '16px');
     expect(await editor.evaluate(el => getComputedStyle(el).fontFamily)).toContain('Work Sans');
     for (const button of [bold, italic, heading, list]) {
@@ -57,6 +30,18 @@ for (const theme of ['light', 'dark']) {
       expect(box?.height).toBeGreaterThanOrEqual(44);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // Phones and tablets: one line that scrolls, with an arrow while there is more.
+    for (const width of [page.viewportSize()!.width, 768]) {
+      if (width >= 1024) continue;
+      await page.setViewportSize({ width, height: 844 });
+      expect(new Set(await toolbar.getByRole('button').evaluateAll(list => list.map(node => Math.round(node.getBoundingClientRect().top)))).size).toBe(1);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const more = page.locator('.rich-text__more');
+    await more.click();
+    await expect.poll(() => toolbar.evaluate(node => node.scrollLeft)).toBeGreaterThan(100);
+    await toolbar.evaluate(node => node.scrollTo({ left: node.scrollWidth }));
+    await expect(more).toHaveCount(0);
     // Format the selected initial text, including when a toolbar focus hop
     // would otherwise lose the editor selection.
     await editor.fill('Intervento sintetico');
@@ -65,7 +50,7 @@ for (const theme of ['light', 'dark']) {
     await page.keyboard.press('ArrowRight');
     await expect(italic).toBeFocused();
     await page.keyboard.press('End');
-    await expect(list).toBeFocused();
+    await expect(toolbar.getByRole('button', { name: 'Ripeti modifica' })).toBeFocused();
     await page.keyboard.press('Home');
     await expect(bold).toBeFocused();
     await expect(bold).toHaveCSS('outline-style', 'solid');
@@ -85,13 +70,7 @@ for (const theme of ['light', 'dark']) {
 }
 
 test('reusable settings templates: shared confirmations restore focus and preserve the draft on cancel', async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }));
-  // Seed the existing isolated fixture with a synthetic IDB archive, so a failed
-  // real first fetch is not misrepresented as an empty collection.
-  await page.goto('/tests/visual/offline-recovery.html');
-  await page.waitForFunction(() => !!window.offlineRecovery);
-  await page.evaluate(scope => window.offlineRecovery.seed(scope), scope);
-  await page.goto('/#/impostazioni/moduli');
+  await openSyntheticApp(page, '/#/impostazioni/moduli');
   await expect(page.getByRole('heading', { name: 'Testi pronti', exact: true })).toBeVisible();
 
   const first = page.getByRole('button', { name: 'Elimina Protezione degli ambienti' });

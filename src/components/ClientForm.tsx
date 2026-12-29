@@ -6,6 +6,7 @@ import {
   validCustomerEmail, validCustomerName, validCustomerPhone, type CustomerKind, type DuplicateReason,
 } from '../domain/customer';
 import { Button, Dialog, IconButton, InlineStatus, SegmentedControl, Select, TextField } from '../../components/ui';
+import { BackLink } from './BackLink';
 import { useSessionDraft } from '../hooks/useSessionDraft';
 import '../styles/customer-form.css';
 
@@ -16,6 +17,10 @@ interface ClientFormProps {
   /** Creation only: saves and goes straight to the new-quote sheet for this client. */
   onSaveAndQuote?: (info: ClientInfo) => void | Promise<void>;
   onCancel: () => void;
+  /** A name already typed elsewhere. */
+  initialName?: string;
+  /** The customer is for a quote being made: the way back to it, above the title. */
+  backLabel?: string;
   /** Opens a possible duplicate. Offered only when provided; unsaved changes are confirmed first. */
   onOpenExisting?: (client: ClientInfo) => void;
 }
@@ -49,10 +54,10 @@ const REASON_COPY: Record<DuplicateReason, string> = {
 };
 const joinReasons = (reasons: DuplicateReason[]) => reasons.map(reason => REASON_COPY[reason]).join(' e ');
 
-export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingClients = [], onSave, onSaveAndQuote, onCancel, onOpenExisting }) => {
+export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingClients = [], onSave, onSaveAndQuote, onCancel, initialName = '', backLabel, onOpenExisting }) => {
   const isEditing = !!initialData;
   const [initialFields, setInitialFields] = useState(() => readFields(initialData));
-  const [info, setInfo] = useState(() => readFields(initialData));
+  const [info, setInfo] = useState(() => initialData ? readFields(initialData) : { ...EMPTY_INFO, name: initialName });
   const [initialKind] = useState<CustomerKind>(() => inferCustomerKind(initialData || {}));
   const [kind, setKind] = useState(initialKind);
   const [detailsOpen, setDetailsOpen] = useState(() => DETAIL_FIELDS.some(key => Boolean(initialData?.[key as keyof ClientInfo])));
@@ -173,6 +178,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
   const shownDuplicates = duplicates.slice(0, 3);
 
   return <div className="customer-form">
+    {backLabel && <BackLink label={backLabel} onClick={() => leave(onCancel)} disabled={isSaving} className="customer-form__back" />}
     <header className="customer-form__header">
       <div>
         <h1>{isEditing ? 'Modifica cliente' : 'Nuovo cliente'}</h1>
@@ -274,7 +280,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({ initialData, existingCli
             onClick={() => void save(onSaveAndQuote)}>Salva e fai il preventivo</Button>}
           <Button variant="ghost" className="customer-form__cancel" onClick={() => leave(onCancel)} disabled={isSaving}>Annulla</Button>
           <Button type="submit" size="lg" loading={isSaving}>
-            {isSaving ? 'Salvataggio…' : isEditing ? 'Salva modifiche' : 'Salva cliente'}
+            {isSaving ? 'Salvataggio…' : isEditing ? 'Salva modifiche' : backLabel ? 'Salva e torna al preventivo' : 'Salva cliente'}
           </Button>
         </div>
       </div>

@@ -175,8 +175,8 @@ test('component: closed by default, open with a different address, nothing when 
   }
   const open = render({ value: site });
   assert.match(open, /Indirizzo del lavoro/);
-  assert.match(open, /Note pratiche \(piano, citofono, accesso\)/);
-  assert.match(open, /Le note restano a te/);
+  assert.match(open, /Indicazioni sul posto \(piano, citofono, accesso\)/);
+  assert.match(open, /Le indicazioni restano a te/);
   assert.match(open, /Apri in Mappe/);
   const locked = render({ value: site, readOnly: true });
   assert.match(locked, /Corso Cantiere 7, 20100 Milano \(MI\)/);

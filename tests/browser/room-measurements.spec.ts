@@ -18,6 +18,11 @@ async function openNewRoom(page: Page) {
 }
 const field = (page: Page, name: RegExp) => page.getByRole('textbox', { name });
 const calc = (page: Page) => page.locator('.room-calc');
+/** Waits for the debounced draft, then accepts the browser's «leave page» warning on the next load. */
+async function leaveKeepingDraft(page: Page) {
+  await page.waitForTimeout(1500);
+  page.once('dialog', dialog => void dialog.accept());
+}
 
 test('measures recalculate live with the formula, openings are deducted from the walls', async ({ page }) => {
   await openNewRoom(page);
@@ -44,7 +49,7 @@ test('measures recalculate live with the formula, openings are deducted from the
   await expect(calc(page).getByRole('status')).toContainText('56,28 m²');
 
   // Ceiling only: height and openings are not asked.
-  await page.getByRole('radiogroup', { name: 'Superfici da trattare' }).getByRole('radio', { name: 'Soffitto', exact: true }).click();
+  await page.getByRole('radiogroup', { name: 'Che cosa si dipinge?' }).getByRole('radio', { name: 'Soffitto', exact: true }).click();
   await expect(field(page, /^Altezza in metri/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Aggiungi porta' })).toHaveCount(0);
   await expect(calc(page).getByRole('status')).toContainText('14,70 m²');
@@ -175,8 +180,8 @@ test('signed in, editing a room keeps the form open and its draft can be resumed
   await page.getByRole('button', { name: 'Aggiungi finestra' }).click();
   await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toBeVisible();
 
-  // Closing without saving flushes the draft; reopening the form offers it.
-  await page.getByRole('button', { name: 'Chiudi', exact: true }).click();
+  // Leaving the page without saving keeps the draft; reopening the form offers it.
+  await leaveKeepingDraft(page);
   await openRoom();
   const draft = page.getByRole('region', { name: 'Bozza stanza' });
   await expect(draft).toContainText('Cucina');
@@ -202,7 +207,7 @@ test('a draft without all its measures resumes in measured mode with what was ty
   await page.getByRole('button', { name: 'Seleziona stanza Salotto' }).click();
   await field(page, /^Larghezza in metri/).first().fill('3,5');
   await page.getByRole('button', { name: 'Aggiungi finestra' }).click();
-  await page.getByRole('button', { name: 'Chiudi', exact: true }).click();
+  await leaveKeepingDraft(page);
   await openRoom();
   await page.getByRole('region', { name: 'Bozza stanza' }).getByRole('button', { name: 'Riprendi' }).click();
   await expect(page.getByRole('button', { name: 'Ho già i m²' })).toBeVisible();
@@ -261,4 +266,111 @@ test('at 320 px the three measures sit side by side without horizontal scroll', 
   expect(new Set(boxes.map(box => Math.round(box!.y))).size).toBe(1);
   for (const box of boxes) expect(box!.width).toBeGreaterThanOrEqual(70);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('«Salva stanza» stays in view at the top and at the bottom of the form, without covering it', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?shell&demo=interni');
+  await page.getByRole('button', { name: 'Aggiungi stanza' }).first().click();
+  const save = page.getByRole('button', { name: 'Salva stanza', exact: true });
+  const phone = page.viewportSize()!.width < 980;
+  if (!phone) return; // on computers the bar closes the form
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Salva e aggiungi un’altra' })).toBeInViewport({ ratio: 1 });
+  const bar = page.locator('.room-form__bar');
+  expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(76);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(save).toBeInViewport({ ratio: 1 });
+  const last = (await page.locator('.room-notes').boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test.describe('touch', () => {
+  test.use({ hasTouch: true });
+
+  test('one tap on «Salva stanza» saves while a measure has the keyboard', async ({ page }) => {
+    await page.goto('/tests/visual/mount.html?shell&demo=interni');
+    await page.getByRole('button', { name: 'Aggiungi stanza' }).first().tap();
+    await page.getByRole('button', { name: 'Seleziona stanza Cucina' }).tap();
+    await field(page, /^Lunghezza/).fill('4');
+    await field(page, /^Larghezza in metri/).first().fill('3');
+    await field(page, /^Larghezza in metri/).first().tap();
+    await page.getByRole('button', { name: 'Salva stanza', exact: true }).tap();
+    await expect(page.getByRole('heading', { name: 'Nuova stanza' })).toHaveCount(0);
+    await expect(page.getByText('Cucina', { exact: true }).first()).toBeVisible();
+  });
+});
+
+test('the X asks what to do with unsaved changes, and closes at once without them', async ({ page }) => {
+  const open = () => page.getByRole('button', { name: 'Aggiungi stanza' }).click();
+  const heading = page.getByRole('heading', { name: 'Nuova stanza' });
+  const close = page.getByRole('button', { name: 'Chiudi', exact: true });
+  const ask = page.getByRole('alertdialog', { name: 'Salvare la stanza?' });
+  await page.goto('/tests/visual/quote.html?rooms=1&account=1&router=1#/preventivi/fixture-quote');
+  await open();
+  await close.click();
+  await expect(ask).toHaveCount(0);
+  await expect(heading).toHaveCount(0);
+
+  await open();
+  await field(page, /^Lunghezza/).fill('4');
+  await close.click();
+  await ask.getByRole('button', { name: 'Continua' }).click();
+  await expect(field(page, /^Lunghezza/)).toHaveValue('4');
+
+  await close.click();
+  await ask.getByRole('button', { name: 'Esci senza salvare' }).click();
+  await expect(heading).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
+  await open();
+  await expect(heading).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Bozza stanza' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Seleziona stanza Cucina' }).click();
+  await field(page, /^Lunghezza/).fill('4');
+  await field(page, /^Larghezza in metri/).first().fill('3');
+  await close.click();
+  await ask.getByRole('button', { name: 'Salva stanza' }).click();
+  await expect(page.getByTestId('stored-rooms')).toContainText('"Soggiorno","Cucina"');
+  await expect(page).toHaveURL(/#\/preventivi\/fixture-quote$/);
+});
+
+test('Enter walks the measures and the last one closes the keyboard', async ({ page }) => {
+  await openNewRoom(page);
+  const length = field(page, /^Lunghezza/);
+  const width = field(page, /^Larghezza in metri/).first();
+  const height = field(page, /^Altezza in metri/);
+  await expect(length).toHaveAttribute('enterkeyhint', 'next');
+  await expect(height).toHaveAttribute('enterkeyhint', 'done');
+  await length.fill('4');
+  await length.press('Enter');
+  await expect(width).toBeFocused();
+  await width.press('Enter');
+  await expect(height).toBeFocused();
+  await height.press('Enter');
+  await expect(height).not.toBeFocused();
+
+  await page.getByRole('button', { name: 'Ho già i m²' }).click();
+  const walls = field(page, /^Superficie pareti/);
+  const ceiling = field(page, /^Superficie soffitto/);
+  await walls.press('Enter');
+  await expect(ceiling).toBeFocused();
+  await ceiling.press('Enter');
+  await expect(ceiling).not.toBeFocused();
+});
+
+test('a room opens from its top and the list comes back where it was; the paint in use is not offered twice', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?shell&commerce=1&catalog=1&demo=interni');
+  const add = page.getByRole('button', { name: /^Aggiungi stanza/ });
+  await add.evaluate(button => button.scrollIntoView({ block: 'center' }));
+  const before = await page.evaluate(() => window.scrollY);
+  await add.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Nuova stanza' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Aggiungi lavorazione' }).click();
+  const paint = page.locator('.room-picker__item').filter({ hasText: 'Idropittura lavabile' });
+  if (await paint.count()) await expect(paint).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Chiudi', exact: true }).last().click();
+  await expect(add).toBeInViewport();
+  expect(Math.abs(await page.evaluate(() => window.scrollY) - before)).toBeLessThan(3);
 });

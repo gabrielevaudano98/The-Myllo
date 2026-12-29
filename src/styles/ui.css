@@ -144,10 +144,16 @@ textarea.ui-input { min-height: 6rem; resize: vertical; }
 .ui-menu { position: relative; display: inline-flex; flex: none; }
 .ui-menu__list {
   position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: var(--z-menu);
-  min-inline-size: 12rem; max-inline-size: calc(100vw - 24px); padding: var(--space-1); margin: 0; list-style: none;
+  inline-size: max-content; min-inline-size: 12rem; max-inline-size: calc(100vw - 24px); padding: var(--space-1); margin: 0; list-style: none;
   background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-lg); box-shadow: var(--shadow-2);
 }
 .ui-menu--start .ui-menu__list { inset-inline: 0 auto; }
+/* The bottom bar of a phone is not room for the menu (read by Menu.tsx). */
+.ui-menu__list { overflow-y: auto; overscroll-behavior: contain; scroll-padding-block-end: var(--app-bottom-nav-height, 0px); }
+.ui-menu__list[data-up] { top: auto; bottom: calc(100% + 4px); }
+.ui-menu__group + .ui-menu__group { margin-block-start: var(--space-1); padding-block-start: var(--space-1); border-block-start: 1px solid var(--color-line); }
+.ui-menu__heading { max-inline-size: 16rem; padding: var(--space-2) var(--space-3) var(--space-1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--ui-font); font-size: var(--text-caption, .8125rem); color: var(--color-ink-muted); }
+a.ui-menu__item { text-decoration: none; }
 .ui-menu__item {
   display: flex; align-items: center; gap: var(--space-3); inline-size: 100%; min-height: var(--size-target);
   padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent;

@@ -20,21 +20,23 @@ export interface TemplatePreviewProps {
   onConfirm: (result: { name: string; options: CopyOptions }) => void;
   onCancel: () => void;
   busy?: boolean;
+  /** The buttons are elsewhere (footer of a dialog): the id their submit refers to. */
+  formId?: string;
 }
 
 const CHOICES: { key: keyof CopyOptions; label: string }[] = [
   { key: 'measures', label: 'Misure e quantità' },
   { key: 'clientNotes', label: 'Note per il cliente' },
-  { key: 'modules', label: 'Moduli e condizioni' },
+  { key: 'modules', label: 'Testi pronti e condizioni' },
   { key: 'pricing', label: 'IVA, validità e acconto' },
-  { key: 'subject', label: 'Oggetto e annotazioni' },
+  { key: 'subject', label: 'Titolo e annotazioni' },
 ];
 
 const List = ({ title, items }: { title: string; items: string[] }) => items.length
   ? <div><h3>{title}</h3><ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul></div>
   : null;
 
-export function TemplatePreview({ quote, client, content, askName, initialName = '', confirmLabel, onConfirm, onCancel, busy }: TemplatePreviewProps) {
+export function TemplatePreview({ quote, client, content, askName, initialName = '', confirmLabel, onConfirm, onCancel, busy, formId }: TemplatePreviewProps) {
   const [options, setOptions] = useState<CopyOptions>(DEFAULT_COPY_OPTIONS);
   const [name, setName] = useState(initialName);
   const [error, setError] = useState(false);
@@ -48,12 +50,12 @@ export function TemplatePreview({ quote, client, content, askName, initialName =
   };
 
   return (
-    <form className="catalog__preview" onSubmit={submit} noValidate>
+    <form id={formId} className="catalog__preview" onSubmit={submit} noValidate>
       {askName && <TextField label="Nome del modello" value={name} maxLength={120} placeholder="Ad esempio Bagno completo"
         error={error ? 'Dai un nome al modello.' : undefined} onChange={event => { setName(event.target.value); setError(false); }} />}
       {quote && (
         <fieldset>
-          <legend className="catalog__muted">Cosa verrà copiato</legend>
+          <legend>Cosa copiare</legend>
           {CHOICES.map(choice => (
             <label key={choice.key} className="catalog-check">
               <input type="checkbox" checked={options[choice.key]} onChange={event => setOptions({ ...options, [choice.key]: event.target.checked })} />
@@ -62,15 +64,17 @@ export function TemplatePreview({ quote, client, content, askName, initialName =
           ))}
         </fieldset>
       )}
-      <List title="Stanze" items={summary.rooms} />
-      <List title="Lavorazioni" items={summary.works} />
-      <List title="Moduli" items={summary.modules} />
-      {copy.omitted.length > 0 && <List title="Lasciato fuori" items={copy.omitted} />}
+      <div className="catalog__contents">
+        <List title="Stanze" items={summary.rooms} />
+        <List title="Lavorazioni" items={summary.works} />
+        <List title="Testi pronti" items={summary.modules} />
+        {copy.omitted.length > 0 && <List title="Lasciato fuori" items={copy.omitted} />}
+      </div>
       <p className="catalog__muted">Cliente, numero, data e foto non vengono copiati.</p>
-      <div className="catalog__actions">
+      {!formId && <div className="catalog__actions">
         <Button variant="outline" onClick={onCancel} disabled={busy}>Annulla</Button>
         <Button type="submit" loading={busy}>{confirmLabel}</Button>
-      </div>
+      </div>}
     </form>
   );
 }
