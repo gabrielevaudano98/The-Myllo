@@ -5,7 +5,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
   QUOTE_STATUSES, QUOTE_TRANSITIONS, canTransition, romeDate, addDays, validUntilFrom, isExpired, displayStatus,
-  statusView, applyTransition, availableActions, statusLabel, statusTone, isIsoDate, daysAgo,
+  statusView, applyTransition, statusLabel, statusTone, isIsoDate, daysAgo,
 } from '../src/domain/quoteLifecycle.ts';
 
 const sql = readFileSync(new URL('../database/migrations/0005_revisions_status.sql', import.meta.url), 'utf8');
@@ -115,7 +115,7 @@ test('applyTransition mirrors the server: idempotent repeat, any state to any ot
   assert.equal(applyTransition(archived, 'unarchive').archivedAt, null);
 });
 
-test('labels and actions use the trade vocabulary, never colour alone', () => {
+test('labels use the trade vocabulary, never colour alone', () => {
   const now = new Date('2026-12-21T10:00:00Z');
   const base = { expired: false, unsentChanges: false, archived: false };
   assert.equal(statusLabel({ ...base, status: 'draft' }, now), 'Bozza');
@@ -127,7 +127,4 @@ test('labels and actions use the trade vocabulary, never colour alone', () => {
   assert.equal(statusLabel({ ...base, status: 'sent', expired: true, validUntil: '2026-01-15' }, now), 'Scaduto il 15 gen');
   assert.equal(daysAgo('2026-12-20T09:00:00Z', now), 'ieri');
   assert.equal(statusTone({ ...base, status: 'sent', expired: true }), 'attention');
-  assert.deepEqual(availableActions({ ...base, status: 'draft' }), ['accept', 'reject', 'send', 'archive']);
-  assert.deepEqual(availableActions({ ...base, status: 'sent', expired: true }), ['accept', 'reject', 'draft', 'renew', 'archive']);
-  assert.deepEqual(availableActions({ ...base, status: 'accepted', archived: true }), ['reject', 'send', 'draft', 'unarchive']);
 });

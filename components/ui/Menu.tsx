@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { MoreVertical } from 'lucide-react';
+import { Check, MoreVertical } from 'lucide-react';
 import { buttonClass } from './Button';
 import '../../src/styles/ui.css';
 
@@ -16,6 +16,8 @@ export interface MenuItem {
   separated?: boolean;
   /** Consecutive items with the same group stand together under this name. */
   group?: string;
+  /** One of a set of choices; true = the one in use, shown with a check. */
+  checked?: boolean;
 }
 
 export interface MenuProps {
@@ -86,11 +88,11 @@ export const Menu: React.FC<MenuProps> = ({ label, items, trigger, align = 'end'
 
   const entry = (item: MenuItem, index: number) => {
     const props = {
-      ref: (node: HTMLElement | null) => { itemRefs.current[index] = node; }, role: 'menuitem', tabIndex: -1,
+      ref: (node: HTMLElement | null) => { itemRefs.current[index] = node; }, role: item.checked === undefined ? 'menuitem' : 'menuitemradio', 'aria-checked': item.checked, tabIndex: -1,
       className: `ui-menu__item ${item.tone === 'danger' ? 'ui-menu__item--danger' : ''}`,
       onClick: () => { close(); item.onSelect?.(); },
     };
-    const content = <>{item.icon && <span aria-hidden="true" className="contents">{item.icon}</span>}{item.label}</>;
+    const content = <>{item.icon && <span aria-hidden="true" className="contents">{item.icon}</span>}{item.label}{item.checked && <Check aria-hidden="true" size={18} className="ui-menu__check" />}</>;
     return <React.Fragment key={item.id}>
       {item.separated && index > 0 && <div role="separator" className="ui-menu__separator" />}
       {item.href ? <a {...props} href={item.href}>{content}</a> : <button {...props} type="button" disabled={item.disabled}>{content}</button>}

@@ -155,16 +155,6 @@ export function applyTransition(record: QuoteStatusRecord, action: TransitionAct
     ...(action === 'draft' && !record.lastSentRevisionId ? { lastSentAt: null } : {}) };
 }
 
-type ChipAction = 'accept' | 'reject' | 'send' | 'draft' | 'renew' | 'archive' | 'unarchive';
-/** Actions to offer in the chip menu for a view: every other state, always (no actions while a change is in flight is the caller's job). */
-export function availableActions(view: QuoteStatusView): ChipAction[] {
-  return [
-    ...(['accept', 'reject', 'send', 'draft'] as const).filter(action => ACTION_TARGET[action] !== view.status),
-    ...(view.expired ? ['renew' as const] : []),
-    view.archived ? 'unarchive' : 'archive',
-  ];
-}
-
 const shortDate = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', timeZone: TIME_ZONE });
 const shortDateYear = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', year: 'numeric', timeZone: TIME_ZONE });
 

@@ -414,9 +414,9 @@ test('QuoteStatusChip: null renders nothing; read-only rows are text; with actio
   const row = html(ui.QuoteStatusChip, { view: sent, size: 'sm', now });
   assert.match(row, /Inviato · 5 giorni fa/);
   assert.doesNotMatch(row, /<button/);
-  const header = html(ui.QuoteStatusChip, { view: sent, onMark: () => {}, onArchive: () => {}, now });
+  const header = html(ui.QuoteStatusChip, { view: sent, onMark: () => {}, now });
   assert.match(header, /<button[^>]*aria-haspopup="menu"/);
-  assert.match(header, /aria-label="Stato del preventivo: Inviato · 5 giorni fa. Cambia stato"|Inviato · 5 giorni fa/);
+  assert.match(header, /Inviato · 5 giorni fa/);
   const expired = html(ui.QuoteStatusChip, { view: { ...sent, expired: true, validUntil: '2026-12-15' }, now });
   assert.match(expired, /Scaduto il 15 dic/);
   assert.match(expired, /data-status="expired"/);

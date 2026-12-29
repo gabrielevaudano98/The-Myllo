@@ -5,15 +5,16 @@ import { readFile } from 'node:fs/promises';
 test('«Segna come inviato» chiede conferma e poi propone il richiamo con data libera', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?commerce=1');
   await page.getByRole('button', { name: /^Bozza/ }).click();
-  await expect(page.getByRole('menuitem', { name: 'Ricordami di richiamare' })).toHaveCount(0);
-  await page.getByRole('menuitem', { name: 'Segna come inviato' }).click();
+  await expect(page.getByRole('menuitemradio')).toHaveText(['Bozza', 'Inviato', 'Accettato', 'Rifiutato']);
+  await expect(page.getByRole('menuitemradio', { name: 'Bozza' })).toBeChecked();
+  await page.getByRole('menuitemradio', { name: 'Inviato' }).click();
   const ask = page.getByRole('alertdialog', { name: 'L’hai già mandato al cliente?' });
   await expect(ask).toContainText('Al cliente non parte nulla.');
   await ask.getByRole('button', { name: 'Annulla' }).click();
   await expect(page.getByRole('button', { name: /^Bozza/ })).toBeVisible();
 
   await page.getByRole('button', { name: /^Bozza/ }).click();
-  await page.getByRole('menuitem', { name: 'Segna come inviato' }).click();
+  await page.getByRole('menuitemradio', { name: 'Inviato' }).click();
   await ask.getByRole('button', { name: 'Sì, segna come inviato' }).click();
   await expect(page.getByRole('button', { name: /^Inviato/ })).toBeAttached();
 
@@ -23,9 +24,9 @@ test('«Segna come inviato» chiede conferma e poi propone il richiamo con data 
   await reminder.getByRole('button', { name: 'Salva richiamo' }).click();
   await expect(page.getByText('Promemoria salvato')).toBeVisible();
 
-  // The same reminder stays one tap away, and there is nothing left to mark.
-  await page.getByRole('button', { name: /^Inviato/ }).click();
-  await expect(page.getByRole('menuitem', { name: 'Segna come inviato' })).toHaveCount(0);
+  // The same reminder stays one tap away, in the menu of the other actions.
+  await page.getByRole('button', { name: 'Altre azioni', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Ho già inviato le modifiche' })).toHaveCount(0);
   await page.getByRole('menuitem', { name: 'Ricordami di richiamare' }).click();
   await expect(reminder).toBeVisible();
 });
@@ -51,7 +52,7 @@ const keptPdfs = (page: import('@playwright/test').Page) => page.evaluate(async 
 });
 const markSent = async (page: import('@playwright/test').Page) => {
   await page.getByRole('button', { name: /^Bozza/ }).click();
-  await page.getByRole('menuitem', { name: 'Segna come inviato' }).click();
+  await page.getByRole('menuitemradio', { name: 'Inviato' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Sì, segna come inviato' }).click();
   await expect(page.getByText('Segnato come inviato')).toBeVisible();
 };
@@ -91,16 +92,27 @@ test('un PDF scaricato prima di una modifica non viene conservato con la version
   expect(await keptPdfs(page)).toHaveLength(0);
 });
 
-test('nell’editor lo stato si cambia sempre, anche dopo l’esito', async ({ page }) => {
+test('il menu dello stato mostra solo i quattro stati e li cambia sempre', async ({ page }) => {
   await page.goto('/tests/visual/mount.html?commerce=1');
-  const change = async (from: RegExp, item: string) => {
+  const change = async (from: RegExp, to: string) => {
     await page.getByRole('button', { name: from }).click();
-    await page.getByRole('menuitem', { name: item }).click();
+    await expect(page.getByRole('menuitem')).toHaveCount(0);
+    await page.getByRole('menuitemradio', { name: to }).click();
   };
-  await change(/^(Stato del preventivo: )?Bozza/, 'Segna come accettato');
-  await change(/^(Stato del preventivo: )?Accettato/, 'Segna come rifiutato');
+  await change(/^Bozza/, 'Accettato');
+  await change(/^Accettato/, 'Rifiutato');
   await page.getByRole('dialog', { name: 'Segnare come rifiutato?' }).getByRole('button', { name: 'Segna come rifiutato' }).click();
-  await change(/^(Stato del preventivo: )?Rifiutato/, 'Riporta a «Inviato»');
-  await change(/^(Stato del preventivo: )?Inviato/, 'Riporta a bozza');
-  await expect(page.getByRole('button', { name: /^(Stato del preventivo: )?Bozza/ })).toBeVisible();
+  await change(/^Rifiutato/, 'Inviato');
+  await change(/^Inviato/, 'Bozza');
+  await expect(page.getByRole('button', { name: /^Bozza/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Altre azioni', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Togli dalla lista' }).click();
+  await expect(page.getByRole('button', { name: /^Bozza.*fuori lista/ })).toBeVisible();
+});
+
+test('un preventivo ancora vuoto si può segnare come inviato', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?commerce=1&catalog=1&demo=vuoto');
+  await page.getByRole('button', { name: /^Bozza/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Inviato' }).click();
+  await expect(page.getByRole('button', { name: /^Inviato/ })).toBeVisible();
 });
