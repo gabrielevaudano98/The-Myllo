@@ -92,7 +92,8 @@ function applyTransition(st, action, actor, revisionId, reason, eventId) {
   const target = { accept: 'accepted', reject: 'rejected', send: 'sent', draft: 'draft' }[action];
   if (revisionId && revisionId !== st.last_sent_revision_id) return refused('MY409', 'MYLLO_REVISION_SUPERSEDED');
   if (st.status === target) return done(true);
-  if (actor === 'client' && st.status !== 'sent') return refused('MY409', 'MYLLO_TRANSITION_NOT_ALLOWED'); // 0020: only the customer is bound
+  const offered = st.status === 'sent' || (st.status === 'draft' && st.last_sent_revision_id);
+  if (actor === 'client' && !(['accepted', 'rejected'].includes(target) && offered)) return refused('MY409', 'MYLLO_TRANSITION_NOT_ALLOWED'); // 0020: only the customer is bound
   Object.assign(st, { status: target, status_by: actor, reject_reason: reason ?? null });
   events.push({ id: eventId ?? `e${events.length}`, kind: target, actor });
   return done(false);

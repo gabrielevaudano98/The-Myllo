@@ -123,7 +123,7 @@ function Fixture() {
     commercial,
     onFollowUp: (quoteId: string, on: string | null, _snoozed: boolean, assignee?: string | null) => { patch(quoteId, { followUpOn: on, ...(assignee === undefined ? {} : { followUpAssignee: assignee }) }); setCreated(`followup:${quoteId}:${on ? 'set' : 'done'}`); },
     onOutcome: (quoteId: string, outcome: StatusAction, reason?: string) => {
-      patch(quoteId, { status: ACTION_TARGET[outcome], statusChangedAt: today.toISOString(), followUpOn: null });
+      patch(quoteId, { status: ACTION_TARGET[outcome], statusChangedAt: today.toISOString(), ...(outcome === 'send' ? {} : { followUpOn: null }) });
       setCreated(`outcome:${quoteId}:${outcome}:${reason ?? ''}`);
     },
   };
