@@ -1,7 +1,7 @@
 import '../styles/registry.css';
 import '../styles/clients.css';
 import React, { useCallback, useState } from 'react';
-import { BellPlus, Check, CheckCheck, ChevronRight, ContactRound, Copy, FilePlus2, FileText, MapPin, MessageCircle, Pencil, Phone, Plus, Send, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, BellPlus, Check, CheckCheck, ChevronRight, ContactRound, Copy, FilePlus2, FileText, MapPin, MessageCircle, Pencil, Phone, Plus, Send, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button, buttonClass, EmptyState, IconButton, Menu, type MenuItem } from '../../components/ui';
 import type { Cantiere, Client, Quote, QuoteType, QuoteTemplate } from '../../types';
@@ -11,7 +11,7 @@ import { BASIS_LABELS, commercialQuotes, sumByBasis } from '../domain/commercial
 import { canTransition } from '../domain/quoteLifecycle';
 import { HeroArt } from '../components/HeroArt';
 import { QuoteCollection, quoteTitle, useMediaQuery, type QuoteEntry } from '../components/ArchiveRow';
-import { FollowUpDialog, OutcomeDialog, type CommercialTarget } from '../components/CommercialDialogs';
+import { FollowUpDialog, OutcomeDialog, StatusDialog, type CommercialTarget } from '../components/CommercialDialogs';
 import { NewQuoteDialog } from '../components/NewQuoteDialog';
 import { UnreadableQuoteRow } from '../components/UnreadableQuoteRow';
 import { BackLink } from '../components/BackLink';
@@ -72,9 +72,10 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
   const [creating, setCreating] = useState(false);
   const [writing, setWriting] = useState(false);
   const [allQuotes, setAllQuotes] = useState(false);
+  const [statusFor, setStatusFor] = useState<CommercialTarget | null>(null);
   const [outcomeFor, setOutcomeFor] = useState<CommercialTarget | null>(null);
   const [remindFor, setRemindFor] = useState<CommercialTarget | null>(null);
-  const { data, statuses, remind, mark, canRemind, canAssign } = useCommercialActions({ commercial, onFollowUp, onOutcome });
+  const { data, statuses, statusOf, remind, mark, canRemind, canAssign } = useCommercialActions({ commercial, onFollowUp, onOutcome });
   const allNotes = useNotes(notes);
   const subject = { clientId: client?.info.id ?? '' };
   const source = useNotesAbout(allNotes, subject);
@@ -125,11 +126,13 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
   const caller = current ? data?.records.get(current.id)?.followUpAssignee : null;
   const waitingOnly = step === 'waiting' && next.startsWith('Inviato');
   const extraItems = (entry: QuoteEntry): MenuItem[] => {
-    const view = statuses?.get(entry.quote.id);
-    if (!view || !canTransition(view.status, 'accepted')) return [];
+    const now = statusOf(entry.quote.id);
+    if (!now) return [];
+    const waiting = canTransition(now, 'accepted');
     return [
-      { id: 'outcome', label: 'Segna l’esito', icon: <CheckCheck size={18} />, onSelect: () => setOutcomeFor(targetOf(entry.quote)) },
-      ...(canRemind ? [{ id: 'remind', label: 'Ricordami di richiamare', icon: <BellPlus size={18} />, onSelect: () => setRemindFor(targetOf(entry.quote)) }] : []),
+      ...(waiting ? [{ id: 'outcome', label: 'Segna l’esito', icon: <CheckCheck size={18} />, onSelect: () => setOutcomeFor(targetOf(entry.quote)) }] : []),
+      ...(waiting && canRemind ? [{ id: 'remind', label: 'Ricordami di richiamare', icon: <BellPlus size={18} />, onSelect: () => setRemindFor(targetOf(entry.quote)) }] : []),
+      { id: 'status', label: 'Cambia stato', icon: <ArrowLeftRight size={18} />, onSelect: () => setStatusFor(targetOf(entry.quote)) },
     ];
   };
 
@@ -257,6 +260,7 @@ export const ClientDetails: React.FC<ClientDetailsProps> = ({ client, onBack, ba
           const quote = client.quotes.find(item => item.id === quoteId);
           if (quote) onDuplicateQuote(quote);
         } : undefined} />
+      <StatusDialog target={statusFor} status={statusFor && statusOf(statusFor.quoteId)} onClose={() => setStatusFor(null)} onConfirm={mark} />
       <FollowUpDialog target={remindFor} onClose={() => setRemindFor(null)}
         // Moving an existing reminder counts as «Rimanda».
         onPick={(quoteId, on, assignee) => remind(quoteId, on, !!data?.records.get(quoteId)?.followUpOn, assignee)}

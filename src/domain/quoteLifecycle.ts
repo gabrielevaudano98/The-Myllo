@@ -6,6 +6,8 @@
 //   to draft: the working copy only gets the derived «modifiche non inviate» flag.
 // - The transition table is identical to public.myllo_quote_transition_allowed in
 //   database/migrations/0005_revisions_status.sql; tests/lifecycle.test.mjs compares them.
+//   It binds sends and the customer's answer. The people of the impresa can correct the state
+//   by hand from any state to any other («Cambia stato», 0020): applyTransition follows them.
 // - «Scaduto» = sent and validity date before today in Italy (Europe/Rome), so a quote
 //   expires at the end of the Italian day whatever the device time zone, DST included.
 import type { QuoteDisplayStatus, QuoteStatus } from '../../types.ts';
@@ -42,8 +44,11 @@ export const REJECT_REASONS: readonly { id: RejectReason; label: string }[] = Ob
 export const isRejectReason = (value: unknown): value is RejectReason => REJECT_REASONS.some(reason => reason.id === value);
 
 /** Actions a user can take on the state (outbox `transitionQuote`). */
-export type TransitionAction = 'accept' | 'reject' | 'archive' | 'unarchive';
-export const TRANSITION_ACTIONS: readonly TransitionAction[] = Object.freeze(['accept', 'reject', 'archive', 'unarchive']);
+export type StatusAction = 'accept' | 'reject' | 'send' | 'draft';
+export type TransitionAction = StatusAction | 'archive' | 'unarchive';
+export const TRANSITION_ACTIONS: readonly TransitionAction[] = Object.freeze(['accept', 'reject', 'send', 'draft', 'archive', 'unarchive']);
+/** The state each action leads to. */
+export const ACTION_TARGET: Readonly<Record<StatusAction, QuoteStatus>> = Object.freeze({ accept: 'accepted', reject: 'rejected', send: 'sent', draft: 'draft' });
 
 export const TIME_ZONE = 'Europe/Rome';
 const romeDay = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -141,21 +146,23 @@ export function applyTransition(record: QuoteStatusRecord, action: TransitionAct
   if (action === 'archive' || action === 'unarchive') {
     return { ...record, archivedAt: action === 'archive' ? (record.archivedAt ?? at) : null };
   }
-  const target: QuoteStatus = action === 'accept' ? 'accepted' : 'rejected';
+  const target = ACTION_TARGET[action];
   if (record.status === target) return record;
-  if (!canTransition(record.status, target)) return null;
   if (options.reason !== undefined && (action !== 'reject' || !isRejectReason(options.reason))) return null;
-  return { ...record, status: target, statusChangedAt: at, statusBy: options.actor ?? record.statusBy ?? null, rejectReason: action === 'reject' ? options.reason ?? null : null };
+  return { ...record, status: target, statusChangedAt: at, statusBy: options.actor ?? record.statusBy ?? null, rejectReason: action === 'reject' ? options.reason ?? null : null,
+    // By hand there is no revision: «Inviato» counts from now, unless something was really sent before.
+    ...(action === 'send' ? { lastSentAt: record.lastSentAt ?? at } : {}),
+    ...(action === 'draft' && !record.lastSentRevisionId ? { lastSentAt: null } : {}) };
 }
 
-/** Actions to offer in the chip menu for a view (no actions while a change is in flight is the caller's job). */
-export function availableActions(view: QuoteStatusView): ('accept' | 'reject' | 'renew' | 'archive' | 'unarchive')[] {
-  const actions: ('accept' | 'reject' | 'renew' | 'archive' | 'unarchive')[] = [];
-  if (canTransition(view.status, 'accepted')) actions.push('accept');
-  if (canTransition(view.status, 'rejected')) actions.push('reject');
-  if (view.expired) actions.push('renew');
-  actions.push(view.archived ? 'unarchive' : 'archive');
-  return actions;
+type ChipAction = 'accept' | 'reject' | 'send' | 'draft' | 'renew' | 'archive' | 'unarchive';
+/** Actions to offer in the chip menu for a view: every other state, always (no actions while a change is in flight is the caller's job). */
+export function availableActions(view: QuoteStatusView): ChipAction[] {
+  return [
+    ...(['accept', 'reject', 'send', 'draft'] as const).filter(action => ACTION_TARGET[action] !== view.status),
+    ...(view.expired ? ['renew' as const] : []),
+    view.archived ? 'unarchive' : 'archive',
+  ];
 }
 
 const shortDate = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', timeZone: TIME_ZONE });

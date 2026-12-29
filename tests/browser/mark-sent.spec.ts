@@ -90,3 +90,17 @@ test('un PDF scaricato prima di una modifica non viene conservato con la version
   await markSent(page);
   expect(await keptPdfs(page)).toHaveLength(0);
 });
+
+test('nell’editor lo stato si cambia sempre, anche dopo l’esito', async ({ page }) => {
+  await page.goto('/tests/visual/mount.html?commerce=1');
+  const change = async (from: RegExp, item: string) => {
+    await page.getByRole('button', { name: from }).click();
+    await page.getByRole('menuitem', { name: item }).click();
+  };
+  await change(/^(Stato del preventivo: )?Bozza/, 'Segna come accettato');
+  await change(/^(Stato del preventivo: )?Accettato/, 'Segna come rifiutato');
+  await page.getByRole('dialog', { name: 'Segnare come rifiutato?' }).getByRole('button', { name: 'Segna come rifiutato' }).click();
+  await change(/^(Stato del preventivo: )?Rifiutato/, 'Riporta a «Inviato»');
+  await change(/^(Stato del preventivo: )?Inviato/, 'Riporta a bozza');
+  await expect(page.getByRole('button', { name: /^(Stato del preventivo: )?Bozza/ })).toBeVisible();
+});

@@ -15,6 +15,7 @@ let cluster, me, app;
 
 // What docs/ROLLBACK.md documents; the test keeps the two in step.
 const DESTROYS = {
+  '0020': [], // only the function and the event kinds; states and events stay
   '0018': ['push_devices', 'notification_log', 'quote_status.follow_up_assignee'],
   '0017': ['client_notes'],
   '0016': ['work_sites'],

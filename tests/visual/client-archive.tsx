@@ -9,6 +9,7 @@ import { customerMatches } from '../../src/domain/customer';
 import { matchKey, quoteKey } from '../../src/domain/quote';
 import { inlineClientInfo } from '../../src/domain/quoteArchive';
 import { romeDate } from '../../src/domain/quoteLifecycle';
+import { ACTION_TARGET, type StatusAction } from '../../src/domain/quoteLifecycle';
 import type { CommercialRecord } from '../../src/domain/commercialStats';
 import type { CommercialData } from '../../src/hooks/useCommercialData';
 import '../../src/index.css';
@@ -121,8 +122,8 @@ function Fixture() {
   const commerce = {
     commercial,
     onFollowUp: (quoteId: string, on: string | null, _snoozed: boolean, assignee?: string | null) => { patch(quoteId, { followUpOn: on, ...(assignee === undefined ? {} : { followUpAssignee: assignee }) }); setCreated(`followup:${quoteId}:${on ? 'set' : 'done'}`); },
-    onOutcome: (quoteId: string, outcome: 'accept' | 'reject', reason?: string) => {
-      patch(quoteId, { status: outcome === 'accept' ? 'accepted' : 'rejected', statusChangedAt: today.toISOString(), followUpOn: null });
+    onOutcome: (quoteId: string, outcome: StatusAction, reason?: string) => {
+      patch(quoteId, { status: ACTION_TARGET[outcome], statusChangedAt: today.toISOString(), followUpOn: null });
       setCreated(`outcome:${quoteId}:${outcome}:${reason ?? ''}`);
     },
   };

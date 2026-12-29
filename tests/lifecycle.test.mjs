@@ -90,14 +90,23 @@ test('statusView: absent row = draft, editing a sent quote keeps it sent with «
   assert.equal(statusView({ ...sent, archivedAt: '2026-12-20T00:00:00Z' }, { now }).archived, true);
 });
 
-test('applyTransition mirrors the server: idempotent repeat, refused moves, reason only on reject', () => {
+test('applyTransition mirrors the server: idempotent repeat, any state to any other, reason only on reject', () => {
   const sent = { quoteId: 'q', status: 'sent', lastSentRevisionId: 'r1' };
   const accepted = applyTransition(sent, 'accept', { actor: 'u1', at: '2026-12-21T10:00:00Z' });
   assert.equal(accepted.status, 'accepted');
   assert.equal(accepted.statusBy, 'u1');
   assert.equal(applyTransition(accepted, 'accept'), accepted, 'double tap is a no-op');
-  assert.equal(applyTransition(accepted, 'reject'), null, 'accepted -> rejected');
-  assert.equal(applyTransition({ quoteId: 'q', status: 'draft' }, 'accept'), null, 'draft -> accepted');
+  for (const from of QUOTE_STATUSES) for (const [action, to] of [['draft', 'draft'], ['send', 'sent'], ['accept', 'accepted'], ['reject', 'rejected']]) {
+    assert.equal(applyTransition({ quoteId: 'q', status: from }, action).status, to, `${from} -> ${to}`);
+  }
+  // By hand «Inviato» counts from now, unless something was really sent before.
+  const at = '2026-12-21T12:00:00Z';
+  const byHand = applyTransition({ quoteId: 'q', status: 'draft' }, 'send', { at });
+  assert.equal(byHand.lastSentAt, at);
+  assert.equal(applyTransition(byHand, 'draft').lastSentAt, null);
+  assert.equal(applyTransition({ ...sent, status: 'rejected', lastSentAt: 'x', rejectReason: 'price' }, 'send').rejectReason, null);
+  assert.equal(applyTransition({ ...sent, status: 'rejected', lastSentAt: 'x' }, 'send').lastSentAt, 'x');
+  assert.equal(applyTransition({ ...sent, lastSentAt: 'x' }, 'draft').lastSentAt, 'x');
   assert.equal(applyTransition(sent, 'reject', { reason: 'price' }).rejectReason, 'price');
   assert.equal(applyTransition(sent, 'accept', { reason: 'price' }), null);
   const archived = applyTransition(accepted, 'archive', { at: '2026-12-21T11:00:00Z' });
@@ -118,7 +127,7 @@ test('labels and actions use the trade vocabulary, never colour alone', () => {
   assert.equal(statusLabel({ ...base, status: 'sent', expired: true, validUntil: '2026-01-15' }, now), 'Scaduto il 15 gen');
   assert.equal(daysAgo('2026-12-20T09:00:00Z', now), 'ieri');
   assert.equal(statusTone({ ...base, status: 'sent', expired: true }), 'attention');
-  assert.deepEqual(availableActions({ ...base, status: 'draft' }), ['archive']);
-  assert.deepEqual(availableActions({ ...base, status: 'sent', expired: true }), ['accept', 'reject', 'renew', 'archive']);
-  assert.deepEqual(availableActions({ ...base, status: 'accepted', archived: true }), ['unarchive']);
+  assert.deepEqual(availableActions({ ...base, status: 'draft' }), ['accept', 'reject', 'send', 'archive']);
+  assert.deepEqual(availableActions({ ...base, status: 'sent', expired: true }), ['accept', 'reject', 'draft', 'renew', 'archive']);
+  assert.deepEqual(availableActions({ ...base, status: 'accepted', archived: true }), ['reject', 'send', 'draft', 'unarchive']);
 });

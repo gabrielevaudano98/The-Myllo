@@ -1071,7 +1071,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
             notes={<QuoteNotes subject={{ clientId: selectedClientInfo.id, quoteId: localQuote.id }} />}
             // SLOT-004: quote-status
             status={<QuoteStatusChip view={crm ? commerce.view : null} disabled={!userId}
-              onMark={(to, reason) => void commerce.transition(to === 'accepted' ? 'accept' : 'reject', reason).catch(() => toast.error('Questo cambio di stato non è possibile.'))}
+              onMark={(action, reason) => void commerce.transition(action, reason).catch(() => toast.error('Questo cambio di stato non è possibile.'))}
               onMarkSent={() => markSent('manual')}
               onRemind={commerce.followUpAvailable ? () => setReminding(true) : undefined}
               onRenew={() => leaveModuleEditor(() => show(2, 'quote-validity'))}
