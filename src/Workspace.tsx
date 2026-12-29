@@ -16,7 +16,7 @@ import { deleteClientConfirmation, deleteQuoteConfirmation } from './domain/dele
 import { matchKey, quoteKey, quoteLabel } from './domain/quote';
 import { persistSort, readSort, sortClients, type SortOption } from './domain/clientSort';
 import { inlineClientInfo } from './domain/quoteArchive';
-import type { NewQuoteDraft, NewQuoteTarget } from './components/NewQuoteDialog';
+import type { NewQuoteDraft, NewQuoteTarget, QuoteCopySource } from './components/NewQuoteDialog';
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, type Cantiere, type ClientNote, type QuoteTemplate } from '../types';
@@ -126,6 +126,7 @@ const Workspace: React.FC = () => {
   const [lastQuoteId, setLastQuoteId] = useState(() => readLastQuote(userId));
   const [onboardingHidden, setOnboardingHidden] = useState(() => readOnboardingHidden(userId));
   const [newQuote, setNewQuote] = useState<{ open: boolean; clientId: string | null; draft?: NewQuoteDraft }>({ open: false, clientId: null });
+  const [copying, setCopying] = useState<QuoteCopySource | null>(null);
   /** The quote that waits while its client is written in the full form. */
   const [waitingQuote, setWaitingQuote] = useState<{ draft: NewQuoteDraft; from: string; clientId: string | null } | null>(null);
   const waitingRef = useRef(waitingQuote);
@@ -344,6 +345,28 @@ const Workspace: React.FC = () => {
     navigate({ name: 'quote', quoteId: created.id }, { force: true });
   };
 
+  // «Crea una copia» from the open quote: the same client unless another one is chosen in the sheet.
+  const openCopy = async (clientId: string, quote: Quote) => {
+    try {
+      const { copyTitle } = await importWithRetry(() => import('./domain/templates'));
+      const info = clients.find(c => c.info.id === clientId)?.info;
+      setCopying({ quoteId: quote.id, type: quote.type, clientId, title: quote.subject ?? '', otherTitle: copyTitle(quote, info) });
+    } catch (error) { toast.error(errorMessage(error)); }
+  };
+  const handleCopyQuote = async (from: QuoteCopySource, target: NewQuoteTarget, subject?: string) => {
+    const source = await quoteDocument(from.clientId, from.quoteId);
+    if (!source) throw new Error('Preventivo non disponibile');
+    const { duplicateQuote } = await importWithRetry(() => import('./domain/templates'));
+    const sameClient = target.kind === 'existing' && target.clientId === from.clientId;
+    const { id: _id, createdAt: _created, date: _date, subject: _subject, ...body } = duplicateQuote(source,
+      { sameClient, sourceClient: clients.find(c => c.info.id === from.clientId)?.info });
+    const clientId = target.kind === 'existing' ? target.clientId : (await createClient(inlineClientInfo(target.id, target.name, target.phone))).id;
+    const created = await createQuote(clientId, source.type, subject, undefined, body);
+    setCopying(null);
+    navigate({ name: 'quote', quoteId: created.id }, { force: true });
+    toast.success('Copia creata: ora sei nella nuova bozza.');
+  };
+
   // «Nuovo preventivo qui» from a cantiere (#62): the quote starts linked to it (address copied).
   const handleCreateQuoteAtSite = async (site: Cantiere, type: QuoteType) => {
     const { linkQuoteToSite } = await importWithRetry(() => import('./domain/workSites'));
@@ -540,6 +563,7 @@ const Workspace: React.FC = () => {
           onUpdateClient={updateClient}
           onOpenClient={() => navigate({ name: 'client', clientId: selectedClient.info.id }, { force: true })}
           onOpenPhotos={() => navigate({ name: 'quote-photos', quoteId: selectedQuote.id }, { force: true })}
+          onCopy={() => void openCopy(selectedClient.info.id, selectedQuote)}
           onCompleteProfile={() => navigate({ name: 'settings', page: 'azienda' }, { force: true })}
           onChangeAppearance={isOwner ? () => navigate({ name: 'pdf-style' }, { force: true }) : undefined}
         />;
@@ -598,6 +622,8 @@ const Workspace: React.FC = () => {
 
       <NewQuoteDialog open={newQuote.open} clients={clients} clientId={newQuote.clientId} draft={newQuote.draft} onNewClient={handleNewClientForQuote}
         onClose={() => setNewQuote({ open: false, clientId: null })} onCreate={handleCreateQuoteFor} />
+      <NewQuoteDialog open={!!copying} copy={copying ?? undefined} clients={clients} clientId={copying?.clientId}
+        onClose={() => setCopying(null)} onCreate={(target, _type, subject) => copying ? handleCopyQuote(copying, target, subject) : undefined} />
 
       <ConfirmationModal
         isOpen={modalConfig.isOpen}

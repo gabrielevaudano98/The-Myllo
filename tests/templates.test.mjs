@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  buildTemplate, clientNeedles, copyName, duplicateQuote, duplicateRoom, mentionsClient, quoteFromTemplate, templateFromQuote,
+  buildTemplate, clientNeedles, copyName, copyTitle, duplicateQuote, duplicateRoom, mentionsClient, quoteFromTemplate, templateFromQuote,
 } from '../src/domain/templates.ts';
 
 const client = {
@@ -137,4 +137,12 @@ test('#54 rename keeps the content; names are checked like the database', async 
   assert.match(templateNameError('x'.repeat(121)), /120/);
   assert.equal(templateNameError('cucina', [{ name: 'Cucina' }]), 'Hai già un modello con questo nome.');
   assert.equal(templateNameError('Bagno'), null);
+});
+
+test('the title of a copy for another customer never names the first one or the job address', () => {
+  const rossi = { name: 'Maria Rossi', address: 'Via Po 3' };
+  assert.equal(copyTitle({ subject: ' Tinteggiatura appartamento ' }, rossi), 'Tinteggiatura appartamento');
+  assert.equal(copyTitle({ subject: 'Casa Rossi' }, rossi), '');
+  assert.equal(copyTitle({ subject: 'Facciata Lungomare Dante', workSite: { address: 'Lungomare Dante 8', city: 'Bari' } }, rossi), '');
+  assert.equal(copyTitle({}, rossi), '');
 });

@@ -25,7 +25,7 @@ import { Button, InlineStatus, TextField, type MenuItem } from '../../components
 import { workPriceId } from '../components/QuoteWorkItems';
 import { blockingIssue, DOCUMENT_STEP, hasWork, nextStep, parseStoredStep, resumeStep, SEND_STEP, previousStep, priceWarnings, reviewLines, sendIssues, stepCopy, stepProgress, stepStorageKey, SUBJECT_REQUIRED, type QuoteStep, type SendIssue } from '../domain/quoteSteps';
 import { RoomForm, type RoomSaveOptions } from '../components/RoomForm';
-import { AlertTriangle, Archive, ArchiveRestore, ArrowRight, BellPlus, BookmarkPlus, CalendarClock, CheckCircle2, ClipboardPen, Download, Eye, History, Images, Info, Loader2, Redo2, Send, SlidersHorizontal, Undo2, UserRound, WifiOff, XCircle } from 'lucide-react';
+import { AlertTriangle, Archive, ArchiveRestore, ArrowRight, BellPlus, BookmarkPlus, CalendarClock, CheckCircle2, ClipboardPen, Copy, Download, Eye, History, Images, Info, Loader2, Redo2, Send, SlidersHorizontal, Undo2, UserRound, WifiOff, XCircle } from 'lucide-react';
 import { missingCompanyProfile } from '../domain/companyContact';
 import { PdfViewerModal } from '../components/PdfViewerModal';
 import { LightCopyDialog } from '../components/LightCopyDialog';
@@ -111,6 +111,8 @@ interface QuoteEditorProps {
   onOpenClient?: () => void;
   /** «Prima e dopo» of this quote («Altre azioni»). */
   onOpenPhotos?: () => void;
+  /** «Crea una copia» («Altre azioni»): asks who the copy is for. */
+  onCopy?: () => void;
   onUpdateQuote?: (updated: Quote) => boolean | Promise<boolean>;
   /** Persists a client edit (only email and phone are changed here). Must not navigate away. */
   onUpdateClient?: (info: ClientInfo) => void | boolean | Promise<void | boolean>;
@@ -155,7 +157,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = props => {
 };
 
 const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
-  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, backLabel = 'Preventivi', onCompleteProfile, onChangeAppearance, onOpenClient, onOpenPhotos, onUpdateQuote, onUpdateClient, isRoomFormActive = false, rememberStep = true
+  selectedQuote, selectedClientInfo, companySettings, editingRoomId, onAddRoom, onEditRoom, onSaveRoom, onCancelRoom, onBack, backLabel = 'Preventivi', onCompleteProfile, onChangeAppearance, onOpenClient, onOpenPhotos, onCopy, onUpdateQuote, onUpdateClient, isRoomFormActive = false, rememberStep = true
 }) => {
   // Resume where the document was left, but never past a step that now blocks; without work, on Lavori.
   const initialStep = (quote: Quote): QuoteStep => rememberStep
@@ -1054,6 +1056,7 @@ const QuoteEditorContent: React.FC<QuoteEditorContentProps> = ({
     ...(commerce.revisionCount > 0 ? [{ id: 'revisions', label: 'Versioni inviate', icon: <History size={18} />, onSelect: () => leaveModuleEditor(() => {
       commerce.loadRevisions(); setRevisionsOpened(count => count + 1); show(SEND_STEP, 'quote-revisions');
     }) }] : []),
+    ...(onCopy ? [{ id: 'copy', label: 'Crea una copia', icon: <Copy size={18} />, disabled: writeStatus !== 'ready', onSelect: () => leaveEditorTo(onCopy) }] : []),
     ...(quoteTemplates.available ? [{ id: 'template', label: 'Salva come modello', icon: <BookmarkPlus size={18} />, disabled: !isReady, onSelect: () => setSavingTemplate(true) }] : []),
     // About the send, not the state: the state has its own menu beside this one.
     ...(tracked?.status === 'sent' && commerce.followUpAvailable ? [{ id: 'remind', label: 'Ricordami di richiamare', icon: <BellPlus size={18} />, onSelect: () => setReminding(true) }] : []),
