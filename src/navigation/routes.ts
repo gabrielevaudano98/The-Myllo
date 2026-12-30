@@ -10,11 +10,11 @@ export type Section = 'home' | 'clients' | 'quotes' | 'settings';
 export const SETTINGS_PAGE_TITLES = {
   azienda: 'Dati aziendali',
   collaboratori: 'Collaboratori',
-  condizioni: 'IVA, validità e acconto',
+  condizioni: 'IVA e acconto',
   pdf: 'Condizioni e QR del PDF',
   email: 'Risposte alle email',
-  richiami: 'Stati e richiami',
-  note: 'Note interne e attività',
+  richiami: 'Funzioni',
+  note: 'Funzioni',
   notifiche: 'Notifiche',
   account: 'Account e accessi',
   app: 'Tema e spazio',
@@ -218,7 +218,7 @@ export function destinationLabel(route: Route, lookup: LabelLookup = {}): string
     case 'site': return 'Cantiere';
     case 'quote-photos': return 'Prima e dopo';
     case 'pdf-style': return 'Aspetto del PDF';
-    case 'import-export': return 'Importa, esporta e privacy';
+    case 'import-export': return 'Dati e privacy';
     case 'invite': return 'Invito';
     case 'client': case 'client-edit': return lookup.clientName?.(route.clientId) || 'Cliente';
     case 'quote': case 'room': return lookup.quoteLabel?.(route.quoteId) || 'Preventivo';

@@ -1,4 +1,4 @@
-// Impostazioni › «IVA, validità e acconto» (0.0.4, #59): starting «Prezzi e IVA» of new quotes.
+// Impostazioni › «IVA e acconto» (0.0.4, #59): starting «Prezzi e IVA» of new quotes.
 // Not set = new quotes start exactly as in 0.0.3 (no `pricing`, totals IVA esclusa): the same as «Esclusa dal totale».
 import { useId } from 'react';
 import type { Pricing, VatSetting } from '../../types';
@@ -44,12 +44,13 @@ export function TermsFields({ value = NOT_SET, onChange, error }: TermsFieldsPro
   const wrong = error && pricingErrors({ subtotalCents: 100_000, pricing: value });
   const depositError = error && (wrong as { deposit?: string }).deposit ? error : undefined;
   return <>
+    <div className="ui-card settings-block">
     <div id="settings-pricingDefaults" className="settings-choices" role="radiogroup" aria-labelledby={`${ids}-vat`}>
-      <h2 id={`${ids}-vat`} className="settings-subtitle">IVA nei nuovi preventivi</h2>
+      <h2 id={`${ids}-vat`} className="settings-subtitle">IVA</h2>
       {MODES.map(mode => (
         <label key={mode.value} className="settings-choice">
-          <input type="radio" name={`${ids}-vat`} value={mode.value} checked={value.vat.mode === mode.value} onChange={() => setMode(mode.value)} aria-describedby={`${ids}-${mode.value}`} />
-          <span className="settings-choice__text"><span className="settings-choice__title">{mode.label}</span><span id={`${ids}-${mode.value}`} className="settings-muted">{mode.text}</span></span>
+          <input type="radio" name={`${ids}-vat`} value={mode.value} checked={value.vat.mode === mode.value} onChange={() => setMode(mode.value)} aria-describedby={value.vat.mode === mode.value ? `${ids}-${mode.value}` : undefined} />
+          <span className="settings-choice__text"><span className="settings-choice__title">{mode.label}</span>{value.vat.mode === mode.value && <span id={`${ids}-${mode.value}`} className="settings-muted">{mode.text}</span>}</span>
         </label>
       ))}
     </div>
@@ -57,17 +58,20 @@ export function TermsFields({ value = NOT_SET, onChange, error }: TermsFieldsPro
       options={[{ value: '22', label: '22%' }, { value: '10', label: '10%' }, { value: '4', label: '4%' }]} />}
     {value.vat.mode === 'forfettario' && <TextAreaField label="Dicitura sul preventivo" rows={3} hint={FORFETTARIO_REVIEW_HINT}
       value={value.vat.note ?? FORFETTARIO_DEFAULT_NOTE} onChange={event => set({ vat: { mode: 'forfettario', note: event.target.value } })} />}
-    <div className="settings-quick">
+    </div>
+    <div className="settings-pair">
+    <div className="ui-card settings-quick">
       <NumberField id="settings-validityDays" label="Validità dell’offerta" unit="giorni" unitName="in giorni" optional emptyValue={Number.NaN}
         value={value.validityDays ?? Number.NaN} error={error && !depositError ? error : undefined}
         onChange={days => set({ validityDays: Number.isFinite(days) ? Math.round(days) : undefined })} />
       <Quick label="Durate frequenti" values={[15, 30, 60]} unit=" giorni" current={value.validityDays} onPick={days => set({ validityDays: days })} />
     </div>
-    <div className="settings-quick">
+    <div className="ui-card settings-quick">
       <NumberField id="settings-depositPct" label="Acconto alla conferma" unit="%" unitName="per cento" optional emptyValue={Number.NaN}
         value={value.payment?.depositPct ?? Number.NaN} error={depositError}
         onChange={pct => setDeposit(Number.isFinite(pct) ? pct : undefined)} />
       <Quick label="Acconti frequenti" values={[20, 30, 50]} unit="%" current={value.payment?.depositPct} onPick={setDeposit} />
+    </div>
     </div>
   </>;
 }

@@ -20,9 +20,9 @@ const back = (page: Page) => page.locator('.settings-head').getByRole('button', 
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 test('the index lists every topic with a target of 44px and no form', async ({ page }) => {
-  await expect(nav(page).getByRole('heading', { level: 2 })).toHaveText(['La tua impresa', 'Per fare i preventivi', 'Cosa riceve il cliente', 'Come usi Myllo', 'Persone, account e dati']);
+  await expect(nav(page).getByRole('heading', { level: 2 })).toHaveText(['La tua impresa', 'I tuoi preventivi', 'Cosa riceve il cliente', 'Come usi Myllo', 'Account e dati']);
   const links = nav(page).getByRole('link');
-  for (const name of ['Dati aziendali', 'Collaboratori', 'I miei prezzi', 'Testi pronti', 'IVA, validità e acconto', 'Condizioni e QR del PDF', 'Aspetto del PDF', 'Risposte alle email', 'Stati e richiami', 'Account e accessi', 'Importa, esporta e privacy', 'Eliminati', 'Tema e spazio']) {
+  for (const name of ['Dati aziendali', 'Collaboratori', 'I miei prezzi', 'Testi pronti', 'IVA e acconto', 'Condizioni e QR del PDF', 'Aspetto del PDF', 'Risposte alle email', 'Funzioni', 'Notifiche', 'Account e accessi', 'Dati e privacy', 'Eliminati', 'Tema e spazio']) {
     await expect(links.filter({ hasText: name })).toHaveCount(1);
   }
   for (const box of await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
@@ -70,6 +70,13 @@ test('search finds fields by everyday words and leads to the field', async ({ pa
   await search(page).fill('acconto alla');
   await search(page).press('Enter');
   await expect(page.locator('#settings-depositPct')).toBeFocused();
+
+  // Two parts share a page: the search leads to the right one.
+  await back(page).click();
+  await search(page).fill('appunti');
+  await search(page).press('Enter');
+  await expect(h1(page, 'Funzioni')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Note interne e attività' })).toBeFocused();
 
   await back(page).click();
   await search(page).fill('metodi');

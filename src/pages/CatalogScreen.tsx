@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Download, ListChecks, Plus, Upload } from 'lucide-react';
-import { Button, Dialog, EmptyState, InlineStatus, Select, TextAreaField, TextField } from '../../components/ui';
+import { Button, Menu, Dialog, EmptyState, InlineStatus, Select, TextAreaField, TextField } from '../../components/ui';
 import { BackLink } from '../components/BackLink';
 import { CatalogImport } from '../components/CatalogImport';
 import { CatalogStarter } from '../components/CatalogStarter';
@@ -118,7 +118,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, c
     <div className="catalog">
       <div><BackLink label={backLabel} onClick={onBack} /></div>
       <h1 className="catalog__title">I miei prezzi</h1>
-      <p className="catalog__intro">Le lavorazioni che fai, con i tuoi prezzi: le ritrovi pronte in ogni preventivo. Se cambi un prezzo, i preventivi già fatti non cambiano.</p>
+      <p className="catalog__intro">Le ritrovi pronte in ogni preventivo. Quelli già fatti non cambiano.</p>
       {state === 'loading' && <p className="catalog__muted" role="status">Carico i tuoi prezzi…</p>}
       {state === 'unavailable' && <InlineStatus tone="info">Il listino non è ancora disponibile.</InlineStatus>}
       {state === 'unknown' && <InlineStatus tone="offline">Il listino si apre quando torni online.</InlineStatus>}
@@ -130,7 +130,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, c
       )}
       {state === 'ready' && items.length > 0 && (
         <>
-          {usable && <div className="catalog__actions">{add}</div>}
+          <div className="catalog__bar">
+            {usable && add}
+            <Menu label="Altre azioni sui prezzi" items={[
+              ...(usable && starters.length ? [{ id: 'starters', label: 'Aggiungi dalle comuni', icon: <ListChecks size={18} />, onSelect: () => setStarting(true) }] : []),
+              ...(usable ? [{ id: 'import', label: 'Importa da Excel o CSV', icon: <Upload size={18} />, onSelect: () => setImporting(true) }] : []),
+              { id: 'export', label: 'Esporta CSV', icon: <Download size={18} />, onSelect: () => downloadCsv('listino.csv', exportCatalogCsv(items)) },
+            ]} />
+          </div>
           <TextField label="Cerca" type="search" value={query} onChange={event => setQuery(event.target.value)} />
           {inactive > 0 && (
             <label className="catalog-check">
@@ -161,11 +168,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, c
               </section>
             );
           })}
-          <div className="catalog__actions">
-            {usable && starters.length > 0 && <Button variant="outline" iconStart={<ListChecks size={18} aria-hidden="true" />} onClick={() => setStarting(true)}>Aggiungi dalle comuni</Button>}
-            {usable && upload}
-            <Button variant="ghost" iconStart={<Download size={18} aria-hidden="true" />} onClick={() => downloadCsv('listino.csv', exportCatalogCsv(items))}>Esporta CSV</Button>
-          </div>
         </>
       )}
       {footer}

@@ -59,9 +59,9 @@ test('tasks written elsewhere are listed with their place and open there', async
 
 test('hidden in Impostazioni: no notes and no tasks anywhere', async ({ page }) => {
   await page.goto('/tests/visual/regression.html?view=settings&page=note');
-  await expect(page.getByRole('heading', { level: 1, name: 'Note interne e attività' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Funzioni' })).toBeVisible();
   await page.getByRole('switch', { name: 'Mostra note interne e attività' }).click();
-  await expect(page.getByText('Spente per tutta l’impresa')).toBeVisible();
+  await expect(page.getByText(/Le note restano salvate/)).toBeVisible();
 
   await page.goto('/tests/visual/client-archive.html?shot&demo&sheet=d1&notesoff');
   await expect(page.getByRole('heading', { name: 'Preventivi' })).toBeVisible();

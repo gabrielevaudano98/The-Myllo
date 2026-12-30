@@ -1,12 +1,12 @@
 import React, { useEffect, useRef } from 'react';
-import { Bell, ChevronRight, Database, FileText, Layers, Mail, NotebookPen, Paintbrush, Palette, PhoneCall, Building2, ReceiptEuro, Tags, Trash2, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { Bell, ChevronRight, Database, FileText, Layers, Mail, Paintbrush, Palette, ToggleRight, Building2, ReceiptEuro, Tags, Trash2, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { formatRoute, type Route } from '../navigation/routes';
 import type { CompanySettings } from '../../types';
 import { HeroArt } from './HeroArt';
 import type { SettingsEntry, SettingsEntryGroup, SettingsEntryId } from './SettingsPageEntries';
 
 export const SETTINGS_ICONS: Record<SettingsEntryId, LucideIcon> = {
-  azienda: Building2, collaboratori: Users, prezzi: Tags, moduli: Layers, condizioni: ReceiptEuro, pdf: FileText, 'aspetto-pdf': Paintbrush, email: Mail, richiami: PhoneCall, note: NotebookPen, notifiche: Bell,
+  azienda: Building2, collaboratori: Users, prezzi: Tags, moduli: Layers, condizioni: ReceiptEuro, pdf: FileText, 'aspetto-pdf': Paintbrush, email: Mail, richiami: ToggleRight, note: ToggleRight, notifiche: Bell,
   account: UserRound, dati: Database, eliminati: Trash2, app: Palette,
 };
 
@@ -48,37 +48,42 @@ function CompanyPanel({ entry, settings, unsaved, onOpen }: { entry: SettingsEnt
   );
 }
 
-/** The index of Impostazioni (#209): the company first, then every topic in sight with what is set now. */
+/** One line per topic: its name and, where there is something to tell, what is set now. */
+function Rows({ entries, unsaved, onOpen }: { entries: SettingsEntry[] } & Pick<SettingsIndexLinksProps, 'unsaved' | 'onOpen'>) {
+  return (
+    <ul className="settings-rows">
+      {entries.map(entry => {
+        const Icon = SETTINGS_ICONS[entry.id];
+        const badge = unsaved.has(entry.id) ? 'Da salvare' : entry.incomplete ? 'Da completare' : null;
+        return (
+          <li key={entry.id}>
+            <SettingsLink route={entry.route} className="settings-link" onOpen={() => onOpen(entry)}>
+              <span className="settings-link__icon" aria-hidden="true"><Icon size={20} /></span>
+              <span className="settings-link__title">{entry.title}</span>
+              {badge ? <span className="settings-link__badge">{badge}</span> : entry.summary && <span className="settings-link__value">{entry.summary}</span>}
+              <ChevronRight size={18} aria-hidden="true" />
+            </SettingsLink>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The index of Impostazioni (#209): the company first, then four blocks of three topics. */
 export function SettingsIndex({ groups, settings, unsaved, onOpen }: SettingsIndexLinksProps & { settings: CompanySettings }) {
   const [company, ...rest] = groups;
   return (
     <nav className="settings-groups" aria-label="Sezioni delle impostazioni">
       <section className="settings-groups__company" aria-labelledby="settings-group-0">
         <h2 id="settings-group-0" className="sr-only">{company.label}</h2>
-        {company.entries.map(entry => <CompanyPanel key={entry.id} entry={entry} settings={settings} unsaved={unsaved.has(entry.id)} onOpen={() => onOpen(entry)} />)}
+        <CompanyPanel entry={company.entries[0]} settings={settings} unsaved={unsaved.has(company.entries[0].id)} onOpen={() => onOpen(company.entries[0])} />
+        <Rows entries={company.entries.slice(1)} unsaved={unsaved} onOpen={onOpen} />
       </section>
       {rest.map((group, index) => (
-        <section key={group.label} aria-labelledby={`settings-group-${index + 1}`}>
+        <section key={group.label} className="settings-group" aria-labelledby={`settings-group-${index + 1}`}>
           <h2 id={`settings-group-${index + 1}`}>{group.label}</h2>
-          <ul className="settings-rows">
-            {group.entries.map(entry => {
-              const Icon = SETTINGS_ICONS[entry.id];
-              const badge = unsaved.has(entry.id) ? 'Da salvare' : entry.incomplete ? 'Da completare' : null;
-              return (
-                <li key={entry.id}>
-                  <SettingsLink route={entry.route} className="settings-link" onOpen={() => onOpen(entry)}>
-                    <span className="settings-link__icon" aria-hidden="true"><Icon size={20} /></span>
-                    <span className="settings-link__text">
-                      <span className="settings-link__title">{entry.title}</span>
-                      <span className="settings-link__summary">{entry.summary}</span>
-                    </span>
-                    {badge && <span className="settings-link__badge">{badge}</span>}
-                    <ChevronRight size={18} aria-hidden="true" />
-                  </SettingsLink>
-                </li>
-              );
-            })}
-          </ul>
+          <Rows entries={group.entries} unsaved={unsaved} onOpen={onOpen} />
         </section>
       ))}
     </nav>

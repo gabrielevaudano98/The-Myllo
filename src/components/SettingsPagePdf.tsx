@@ -8,11 +8,11 @@ import type { CompanyFieldsProps } from './SettingsPageCompany';
 /** Impostazioni › «Condizioni e QR del PDF»: what closes the document. */
 export function PdfFields({ values, error, onChange, onTouched }: Omit<CompanyFieldsProps, 'onLogo'>) {
   return <>
-    <TextAreaField id="settings-disclaimer" label="Termini e condizioni" optional rows={4} placeholder="Es. I prezzi comprendono materiali e manodopera." value={values.disclaimer || ''} onChange={event => onChange('disclaimer', event.target.value)}/>
-    <TextAreaField id="settings-footnote" label="Testo finale" optional rows={3} placeholder="Es. Grazie per averci contattato." value={values.footnote || ''} onChange={event => onChange('footnote', event.target.value)}/>
-    <TextField id="settings-website" label="Sito web per il QR code" optional hint="Il cliente inquadra il codice e apre il tuo sito." placeholder="https://" inputMode="url" autoComplete="url" spellCheck={false}
+    <div className="ui-card"><TextAreaField id="settings-disclaimer" label="Termini e condizioni" optional rows={4} placeholder="Es. I prezzi comprendono materiali e manodopera." value={values.disclaimer || ''} onChange={event => onChange('disclaimer', event.target.value)}/></div>
+    <div className="ui-card"><TextAreaField id="settings-footnote" label="Testo finale" optional rows={3} placeholder="Es. Grazie per averci contattato." value={values.footnote || ''} onChange={event => onChange('footnote', event.target.value)}/></div>
+    <div className="ui-card"><TextField id="settings-website" label="Sito web per il QR code" optional hint="Il cliente inquadra il codice e apre il tuo sito." placeholder="https://" inputMode="url" autoComplete="url" spellCheck={false}
       value={values.website || ''} error={error('website')}
-      onBlur={() => onTouched('website')} onChange={event => onChange('website', event.target.value)}/>
+      onBlur={() => onTouched('website')} onChange={event => onChange('website', event.target.value)}/></div>
   </>;
 }
 

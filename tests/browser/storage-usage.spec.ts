@@ -62,6 +62,7 @@ for (const withEstimate of [true, false]) {
     await panel.getByRole('button', { name: 'Libera spazio', exact: true }).click();
     await expect(panel).toContainText('Liberati');
     await expect(panel.getByTestId('storage-local-only')).toContainText('(1)');
-    await expect(panel.getByRole('button', { name: 'Libera spazio…' })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'Libera spazio…' })).toHaveCount(0);
+    await expect(panel.locator(':focus')).toContainText('Liberati');
   });
 }

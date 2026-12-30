@@ -46,7 +46,7 @@ export function CompanyFields({ values, error, onChange, onTouched, onLogo }: Co
 
   return <>
     {groups.map(group => (
-      <div key={group.title} className="settings-block" role="group" aria-label={group.title}>
+      <div key={group.title} className="ui-card settings-block" role="group" aria-label={group.title}>
         <h2 className="settings-subtitle">{group.title}</h2>
         <div className="settings-fields">
           {group.fields.map(field => <TextField key={field.key} id={`settings-${field.key}`} fieldClassName={'wide' in field ? 'settings-wide' : undefined}
@@ -57,14 +57,14 @@ export function CompanyFields({ values, error, onChange, onTouched, onLogo }: Co
         </div>
       </div>
     ))}
-    <div className="settings-logo" role="group" aria-labelledby="settings-logo-label">
+    <div className="ui-card settings-logo" role="group" aria-labelledby="settings-logo-label">
       <div className="settings-logo__box">
         {values.logo ? <img src={values.logo.dataUrl} width={values.logo.width} height={values.logo.height} alt="Anteprima del logo aziendale"/>
           : <ImagePlus size={24} aria-hidden/>}
       </div>
       <div className="settings-logo__body">
         <h2 id="settings-logo-label" className="settings-subtitle">Logo</h2>
-        <p id="settings-logo-hint" className="settings-muted">PNG o JPEG, ridimensionato in automatico</p>
+        <p id="settings-logo-hint" className="settings-muted">PNG o JPEG</p>
         <div className="settings-logo__actions">
           <input ref={logoInput} type="file" accept="image/png,image/jpeg" hidden tabIndex={-1} aria-hidden="true" data-testid="settings-logo-file" onChange={event => void pickLogo(event)}/>
           <Button id="settings-logo" type="button" variant="outline" loading={logoBusy}

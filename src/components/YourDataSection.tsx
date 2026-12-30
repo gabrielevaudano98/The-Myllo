@@ -64,9 +64,8 @@ export function YourDataView({ isOwner, shared, privacyUrl, onExport, onCloseAcc
         </ul>
         <details className="your-data__more">
           <summary>Cosa c’è in «Tutti i dati»</summary>
-          <p className="your-data__muted">Clienti, preventivi (anche quelli in Eliminati), impostazioni, listino e modelli. Non contiene i file delle foto private e dei PDF, le versioni inviate, le risposte dei clienti e il registro degli invii.</p>
+          <p className="your-data__muted">Clienti, preventivi (anche quelli in Eliminati), impostazioni, listino e modelli. Non contiene i file delle foto private e dei PDF, le versioni inviate, le risposte dei clienti e il registro degli invii. I file contengono dati dei clienti: conservali con cura.</p>
         </details>
-        <p className="your-data__muted">I file contengono dati dei clienti: conservali con cura.</p>
       </> : <p>Solo il Titolare dell’impresa può esportare i dati.</p>}
       {exported && <InlineStatus tone="success">{exported}</InlineStatus>}
       {error && !closing && <InlineStatus tone="danger">{error}</InlineStatus>}
@@ -76,7 +75,6 @@ export function YourDataView({ isOwner, shared, privacyUrl, onExport, onCloseAcc
 
     <section aria-labelledby="your-data-title">
       <h2 id="your-data-title">Privacy</h2>
-      <p>I dati sono nel nostro database e nell’archivio privato delle foto. Una copia resta su questo dispositivo per lavorare senza rete.</p>
       <details className="your-data__more">
         <summary>Cosa conserviamo</summary>
         <ul>
@@ -85,7 +83,7 @@ export function YourDataView({ isOwner, shared, privacyUrl, onExport, onCloseAcc
           <li>I dati dell’impresa (logo, IBAN, condizioni), il listino e i modelli.</li>
           <li>Il registro degli invii email (non l’indirizzo del destinatario) e delle operazioni sull’impresa.</li>
         </ul>
-        <p className="your-data__muted">Le email partono tramite il servizio Resend.</p>
+        <p className="your-data__muted">Sono nel nostro database e nell’archivio privato delle foto; una copia resta su questo dispositivo per lavorare senza rete. Le email partono tramite il servizio Resend.</p>
       </details>
       {privacyUrl
         ? <p><a href={privacyUrl} target="_blank" rel="noreferrer">Informativa sulla privacy</a></p>
@@ -94,7 +92,7 @@ export function YourDataView({ isOwner, shared, privacyUrl, onExport, onCloseAcc
 
     {isOwner && !shared && <section className="your-data__closing" aria-labelledby="close-title">
       <h2 id="close-title">Chiudi account</h2>
-      <p>Elimina per sempre clienti, preventivi, versioni inviate, listino, modelli e impostazioni di questa impresa. Non si può annullare: prima scarica ciò che ti serve.</p>
+      <p>Elimina per sempre tutti i dati di questa impresa. Non si può annullare: prima scarica ciò che ti serve.</p>
       <div className="your-data__actions">
         <Button variant="danger" iconStart={<Trash2 size={18} aria-hidden="true" />} disabled={!!busy}
           onClick={() => { setTyped(''); setError(''); setClosing(true); }}>Chiudi account…</Button>

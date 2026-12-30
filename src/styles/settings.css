@@ -17,12 +17,18 @@ html body:has(.settings-page) { overflow: clip visible; }
 
 /* Index (#209): every topic in sight, one row each; two columns on desktop. */
 .settings-intro { max-width: 40rem; color: var(--color-ink-muted); }
-.settings-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); align-items: start; }
-.settings-groups h2 { margin: 0 0 var(--space-2); font-size: var(--text-body); font-weight: var(--weight-semibold); }
+.settings-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.settings-group { min-width: 0; padding: var(--space-4) var(--space-2) var(--space-2); border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-surface); }
+.settings-group > h2 { margin: 0 0 var(--space-1); padding-inline: var(--space-2); font: 400 var(--text-title)/1.25 var(--font-display); }
+.settings-group .settings-rows { border: 0; border-radius: 0; background: none; }
+.settings-group .settings-rows > li + li { border: 0; }
+.settings-group .settings-link { border-radius: var(--radius-md); padding-inline: var(--space-2); }
+.settings-groups__company { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.settings-groups__company .settings-rows { border-radius: 16px; }
 .settings-rows { margin: 0; padding: 0; list-style: none; border: 1px solid var(--color-line); border-radius: var(--radius-lg); background: var(--color-surface); overflow: hidden; }
 .settings-rows > li + li { border-top: 1px solid var(--color-line); }
 .settings-link {
-  display: flex; align-items: center; gap: var(--space-3); min-height: 64px; padding: var(--space-2) var(--space-3); color: var(--color-ink); text-decoration: none;
+  display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-3); color: var(--color-ink); text-decoration: none;
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 .settings-link:hover { background: var(--color-sunken); }
@@ -32,6 +38,8 @@ html body:has(.settings-page) { overflow: clip visible; }
 .settings-link__text { display: grid; flex: 1 1 auto; min-width: 0; }
 .settings-link__title { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .settings-link__summary { color: var(--color-ink-muted); font-size: var(--text-small); overflow-wrap: anywhere; }
+.settings-link > .settings-link__title { flex: 1 1 auto; }
+.settings-link__value { flex: 0 1000 auto; min-width: 0; color: var(--color-ink-muted); font-size: var(--text-small); text-align: end; }
 .settings-link__badge { flex: none; color: var(--color-warning); font-size: var(--text-small); font-weight: var(--weight-semibold); }
 .settings-search { display: grid; gap: var(--space-4); max-width: 46rem; }
 .settings-search__box { position: relative; }
@@ -60,6 +68,8 @@ html .settings-company:focus-visible { outline: 3px solid var(--color-focus); ou
 .settings-company__name { font: 400 var(--text-title)/1.25 var(--font-display); }
 .settings-company__status { justify-self: start; font-size: var(--text-small); font-weight: var(--weight-semibold); color: var(--color-accent-fill); }
 
+@media (max-width: 359px) { :root .settings-group .settings-link .settings-link__value { display: none; } }
+
 /* Sidebar of a topic, from 980px: scrolls on its own. Below, the back link leads to the index. */
 .settings-index { display: none; }
 .settings-index a {
@@ -72,8 +82,10 @@ html .settings-company:focus-visible { outline: 3px solid var(--color-focus); ou
 .settings-index a[aria-current] { background: var(--color-selected); color: var(--color-ink); font-weight: var(--weight-semibold); }
 .settings-index a:focus-visible { outline-offset: -3px; }
 @media (min-width: 980px) {
-  .settings-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-8); }
-  .settings-groups__company { grid-column: 1 / -1; }
+  .settings-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); }
+  .settings-groups__company { grid-column: 1 / -1; grid-template-columns: subgrid; }
+  .settings-groups__company .settings-rows, .settings-groups__company .settings-rows > li, .settings-groups__company .settings-link { block-size: 100%; }
+  .settings-groups__company .settings-link { padding-inline: var(--space-5); }
   .settings-top { grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); align-items: end; }
   .settings-top > .settings-search { justify-self: end; inline-size: 100%; }
   .settings-top:has(.settings-rows, .settings-search__empty) { grid-template-columns: minmax(0, 1fr); }
@@ -166,7 +178,14 @@ button.module-row__open:hover { background: var(--color-sunken); }
 
 /* A form and what it changes: side by side when there is room, one under the other on the phone. */
 .settings-split { gap: var(--space-5); align-items: start; }
-.settings-split__fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+.settings-split__fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.settings-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-4); }
+.settings-more > summary { display: flex; align-items: center; min-height: var(--size-target); font-weight: var(--weight-semibold); cursor: pointer; }
+.settings-more > summary { justify-content: space-between; gap: var(--space-3); list-style: none; }
+.settings-more > summary::-webkit-details-marker { display: none; }
+.settings-more > summary::after { content: ""; flex: none; inline-size: 9px; block-size: 9px; margin: -4px var(--space-1) 0; border: solid var(--color-ink-muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.settings-more[open] > summary::after { margin-block-start: 4px; transform: rotate(225deg); }
+.settings-more[open] > summary { margin-block-end: var(--space-3); }
 .settings-split > .settings-save { grid-column: 1 / -1; }
 .settings-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--color-sunken); }
 .settings-preview__caption { font-size: var(--text-small); font-weight: var(--weight-semibold); }
@@ -190,7 +209,7 @@ button.module-row__open:hover { background: var(--color-sunken); }
 
 /* One choice among a few, each with its effect; then the figures, with the usual ones a tap away. */
 .settings-choices { display: grid; gap: var(--space-2); }
-.settings-choice { display: flex; align-items: flex-start; gap: var(--space-3); min-height: 60px; padding: var(--space-3); border: 1px solid var(--color-line-control); border-radius: var(--radius-md); cursor: pointer; }
+.settings-choice { display: flex; align-items: flex-start; gap: var(--space-3); min-height: var(--size-control); padding: var(--space-3); border: 1px solid var(--color-line-control); border-radius: var(--radius-md); cursor: pointer; }
 .settings-choice:hover { border-color: var(--color-line-strong); }
 .settings-choice:has(input:checked) { border-color: var(--color-primary); background: var(--color-selected); }
 .settings-choice:has(input:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
@@ -213,9 +232,8 @@ button.module-row__open:hover { background: var(--color-sunken); }
 .settings-facts dd { margin: 0; font-size: var(--text-small); color: var(--color-ink-muted); }
 .settings-facts[data-muted] dt { color: var(--color-ink-muted); font-weight: var(--weight-medium); }
 .settings-facts[data-muted] .settings-facts__icon { background: var(--color-sunken); color: var(--color-ink-muted); }
-.settings-part > .ui-card__header { flex-wrap: nowrap; padding-block-end: var(--space-4); border-bottom: 1px solid var(--color-line); }
+.settings-part > .ui-card__header { flex-wrap: nowrap; }
 .settings-part > .ui-card__header > div:first-child { flex-basis: auto; }
-.settings-part__off { margin-block-end: var(--space-4); }
 
 /* Screens of their own (prices, texts, look of the PDF, data, trash): same place, title and width as the other topics. */
 .settings-frame__content { min-width: 0; }

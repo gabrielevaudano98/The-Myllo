@@ -10,10 +10,10 @@ export interface EmailFieldsProps {
 
 /** Impostazioni › «Risposte alle email»: one address. */
 export function EmailFields({ values, error, onChange, onTouched }: EmailFieldsProps) {
-  return <TextField id="settings-replyTo" label="Le risposte dei clienti arrivano a" type="email" autoComplete="email" spellCheck={false} optional
+  return <div className="ui-card"><TextField id="settings-replyTo" label="Le risposte dei clienti arrivano a" type="email" autoComplete="email" spellCheck={false} optional
     placeholder={values.email || 'nome@impresa.it'} value={values.replyTo || ''} error={error}
     hint={values.email ? `Se lasci vuoto, arrivano a ${values.email}.` : 'Se lasci vuoto, arrivano all’email dei dati aziendali.'}
-    onBlur={onTouched} onChange={event => onChange(event.target.value)} />;
+    onBlur={onTouched} onChange={event => onChange(event.target.value)} /></div>;
 }
 
 /** The message as the customer sees it: same sender and subject as api/_lib/emailTemplates.ts. */

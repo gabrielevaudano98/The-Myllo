@@ -57,7 +57,8 @@ test('price list screen: add, edit and import an Italian Excel file, light and d
   await edit.getByRole('button', { name: 'Salva' }).click();
   await expect(page.getByRole('button', { name: /Rasatura armata/ })).toContainText('15,50/m²');
 
-  await page.getByRole('button', { name: 'Importa da Excel o CSV' }).click();
+  await page.getByRole('button', { name: 'Altre azioni sui prezzi' }).click();
+  await page.getByRole('menuitem', { name: 'Importa da Excel o CSV' }).click();
   const dialog = page.getByRole('dialog', { name: 'Importa da Excel o CSV' });
   await dialog.locator('input[type=file]').setInputFiles({
     name: 'listino.csv', mimeType: 'text/csv',
@@ -92,7 +93,8 @@ test('guided start: tick the works, correct the prices, save them all at once', 
   await expect(page.getByRole('button', { name: /^Raschiatura/ })).toHaveCount(0);
   await clean(page);
   // What was left out can still be added later, without what is already there.
-  await page.getByRole('button', { name: 'Aggiungi dalle comuni' }).click();
+  await page.getByRole('button', { name: 'Altre azioni sui prezzi' }).click();
+  await page.getByRole('menuitem', { name: 'Aggiungi dalle comuni' }).click();
   await expect(dialog.getByRole('checkbox', { name: 'Raschiatura' })).toBeVisible();
   await expect(dialog.getByRole('checkbox', { name: 'Tinteggiatura' })).toHaveCount(0);
 });

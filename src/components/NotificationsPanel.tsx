@@ -48,13 +48,16 @@ export const NotificationsPanel: React.FC<NotificationsPanelProps> = ({ userId, 
       </div>}
       {error && <InlineStatus tone="danger" live="polite">{error}</InlineStatus>}
     </Card>
-    <Card title="Cosa ti arriva">
+    <Card>
+      <details className="settings-more">
+      <summary>Quando arrivano gli avvisi</summary>
       <SettingsFacts facts={[
         { icon: CalendarDays, title: 'Attività con solo il giorno', text: 'Alle 8 del mattino, tutte insieme in un solo avviso.' },
         { icon: Clock, title: 'Attività con un’ora', text: 'Un avviso per ognuna, nella mezz’ora prima dell’ora scelta.' },
         { icon: PhoneCall, title: 'Clienti da richiamare', text: 'Alle 8 del giorno scelto, insieme alle attività.' },
         { icon: Users, title: 'Se lavorate in più persone', text: 'L’avviso arriva a chi è stato assegnato. Senza nessuno assegnato, a chi l’ha scritto.' },
       ]} />
+      </details>
     </Card>
   </>;
 };

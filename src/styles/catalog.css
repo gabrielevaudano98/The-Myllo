@@ -3,6 +3,7 @@
 .catalog__title { margin: 0; font-family: var(--font-heading, Georgia, serif); font-size: var(--text-title, 1.5rem); color: var(--color-ink); }
 .catalog__intro, .catalog__muted { margin: 0; font-size: var(--text-small); color: var(--color-ink-muted); overflow-wrap: anywhere; }
 .catalog__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.catalog__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .catalog__group { display: grid; gap: var(--space-2); min-width: 0; }
 .catalog__group h2 { margin: 0; font-size: var(--text-lead); font-weight: var(--weight-semibold); color: var(--color-ink); }
 .catalog__list { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-surface); overflow: hidden; }

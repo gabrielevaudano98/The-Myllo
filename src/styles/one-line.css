@@ -16,7 +16,7 @@
   /* Prices, templates, sites, collaborators */
   .catalog-row__text > span, .site-title > span:first-child, .ba-pair__cell figcaption, .collaborators__who > *,
   /* Settings and trash */
-  .settings-link__title, .settings-link__summary, .settings-company__name, .settings-company__meta, .module-row__title, .settings-list .settings-stack > strong, .pdf-style__template-name
+  .settings-link__title, .settings-link__summary, .settings-link__value, .settings-company__name, .settings-company__meta, .module-row__title, .settings-list .settings-stack > strong, .pdf-style__template-name
 ) {
   /* Clipped sideways only, so the descenders of the large titles stay whole. */
   display: block; min-inline-size: 0; max-inline-size: 100%;

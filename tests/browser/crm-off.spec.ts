@@ -12,7 +12,7 @@ const CRM_WORDS = /Inviato|Accettato|Rifiutato|Richiama|Bozza|In attesa|Da fare|
 
 test('the choice is made in Impostazioni and saved at once', async ({ page }) => {
   await page.goto('/tests/visual/regression.html?view=settings&page=richiami');
-  await expect(page.getByRole('heading', { level: 1, name: 'Stati e richiami' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Funzioni' })).toBeVisible();
   const show = page.getByRole('switch', { name: 'Mostra stati e richiami' });
   await expect(show).toBeChecked();
   await show.click();

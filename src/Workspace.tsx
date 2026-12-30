@@ -78,7 +78,7 @@ function ArchiveLoading() {
 const FEATURE_LABELS: Partial<Record<Route['name'], string>> = {
   home: 'Home', clients: 'Clienti', quotes: 'Preventivi', quote: 'Preventivo', room: 'Preventivo',
   client: 'Cliente', 'client-new': 'Nuovo cliente', 'client-edit': 'Cliente', settings: 'Impostazioni', modules: 'Testi pronti', trash: 'Eliminati',
-  catalog: 'I miei prezzi', 'pdf-style': 'Aspetto del PDF', 'import-export': 'Importa, esporta e privacy', invite: 'Invito',
+  catalog: 'I miei prezzi', 'pdf-style': 'Aspetto del PDF', 'import-export': 'Dati e privacy', invite: 'Invito',
   'client-sites': 'Cantieri', site: 'Cantiere', 'quote-photos': 'Prima e dopo', stats: 'Andamento', tasks: 'Attività',
 };
 const featureLabel = (name: Route['name']) => FEATURE_LABELS[name] ?? 'Questa schermata';

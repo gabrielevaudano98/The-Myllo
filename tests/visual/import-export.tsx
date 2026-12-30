@@ -19,7 +19,7 @@ function Fixture() {
   const [log, setLog] = useState('');
   return <main className="studio workspace workspace-main">
     <SettingsFrame current="dati" settings={DEFAULT_SETTINGS} onOpen={() => {}}><div className="your-data">
-      <h1>Importa, esporta e privacy</h1>
+      <h1>Dati e privacy</h1>
       <ImportView existing={existing} onImport={async changes => setLog(changes.map(c => `${c.operation}:${c.client.name}`).join(','))} />
       <YourDataView isOwner={params.get('role') !== 'member'} shared={params.get('role') === 'member'}
         onExport={async kind => setLog(kind)} onCloseAccount={async () => setLog('closed')} />

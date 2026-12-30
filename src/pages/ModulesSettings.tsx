@@ -57,7 +57,7 @@ export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onB
     <div className="settings-head">
       <BackLink label={backLabel} onClick={() => { if (unsaved) setConfirmLeave(true); else onBack(); }} />
       <h1>Testi pronti</h1>
-      <p className="settings-intro">Descrizioni e clausole che scrivi una volta e riusi nei preventivi. Quelli già fatti non cambiano.</p>
+      <p className="settings-intro">Li scrivi una volta e li riusi nei preventivi.</p>
     </div>
     {readOnly && <InlineStatus tone="info">Puoi usare questi testi nei preventivi. Li cambia solo il Titolare dell’impresa.</InlineStatus>}
     {failure && <InlineStatus tone="danger" title="Non salvato" action={<Button variant="outline" loading={saving} onClick={() => void persist()}>Riprova</Button>}>{failure}</InlineStatus>}
