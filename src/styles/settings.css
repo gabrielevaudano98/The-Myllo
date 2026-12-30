@@ -179,9 +179,9 @@ button.module-row__open:hover { background: var(--color-sunken); }
 .settings-mail > p, .settings-mail__reply { padding-block-start: var(--space-3); border-top: 1px solid var(--color-line); }
 .settings-preview__sheet .pricing__totals { margin: 0; padding: 0; border: 0; }
 .settings-preview__sheet .pricing__line--total dd { font-size: var(--text-lead); }
-.trash-page .settings-list > li { flex-wrap: nowrap; }
 .trash-page .settings-list > li:first-child { border-top: 0; padding-block-start: 0; }
-.trash-page .settings-list .settings-stack { flex: 1 1 auto; }
+.trash-page .settings-list .settings-stack { flex: 1 1 100%; }
+@media (min-width: 600px) { .trash-page .settings-list > li { flex-wrap: nowrap; } .trash-page .settings-list .settings-stack { flex-basis: auto; } }
 .trash-page .settings-list .settings-row { flex: none; flex-wrap: nowrap; gap: var(--space-1); }
 @media (min-width: 1160px) {
   .settings-split { grid-template-columns: minmax(0, 1fr) 18rem; }
