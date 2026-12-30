@@ -122,7 +122,7 @@ test('migrated: delete a customer, restore it offline from Eliminati, then delet
   await openTrash(page);
   const item = page.getByTestId('trash-client').filter({ hasText: customer });
   await expect(item).toContainText('1 preventivo');
-  await expect(item).toContainText('Restano 30 giorni');
+  await expect(item).toContainText('restano 30 giorni');
   await page.screenshot({ path: test.info().outputPath('trash.png'), fullPage: true });
 
   // Restore while offline: applied on the device at once, sent through the outbox later.

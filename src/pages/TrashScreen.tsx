@@ -126,7 +126,7 @@ export const TrashScreen: React.FC<Props> = ({ userId, liveClients, onBack, back
           {view.clients.map(c => <li key={c.info.id} data-testid="trash-client">
             <div className="settings-stack" style={{ gap: 'var(--space-1)' }}>
               <strong>{c.info.name || 'Cliente senza nome'}</strong>
-              <span className="settings-muted">{c.quotes.length === 1 ? '1 preventivo' : `${c.quotes.length} preventivi`}, {trashExpiryLabel(c.deletedAt)}</span>
+              <span className="settings-muted">{c.quotes.length === 1 ? '1 preventivo' : `${c.quotes.length} preventivi`}, {trashExpiryLabel(c.deletedAt).toLowerCase()}</span>
             </div>
             <div className="settings-row">
               <Button variant="outline" disabled={busy} iconStart={<RotateCcw size={17} aria-hidden />}
@@ -145,7 +145,7 @@ export const TrashScreen: React.FC<Props> = ({ userId, liveClients, onBack, back
             return <li key={q.quote.id} data-testid="trash-quote">
               <div className="settings-stack" style={{ gap: 'var(--space-1)' }}>
                 <strong>Preventivo {label}{q.quote.subject ? `, ${q.quote.subject}` : ''}</strong>
-                <span className="settings-muted">{q.clientName || 'Cliente'}, {trashExpiryLabel(q.deletedAt)}{orphan ? ', ripristina prima il cliente' : ''}</span>
+                <span className="settings-muted">{q.clientName || 'Cliente'}, {trashExpiryLabel(q.deletedAt).toLowerCase()}{orphan ? ', ripristina prima il cliente' : ''}</span>
               </div>
               <div className="settings-row">
                 <Button variant="outline" disabled={busy || orphan} iconStart={<RotateCcw size={17} aria-hidden />}
