@@ -68,6 +68,9 @@ for (const [state, title, action] of [
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   if (action) await expect(page.getByRole('button', { name: action })).toBeEnabled();
   else await expect(page.locator('.settings-page').getByRole('button')).toHaveCount(0);
+  // The details stay closed until they are asked for.
+  await expect(page.getByText('Alle 8 del mattino')).toBeHidden();
+  await page.getByText('Quando arrivano gli avvisi').click();
   await expect(page.getByText('Alle 8 del mattino')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
