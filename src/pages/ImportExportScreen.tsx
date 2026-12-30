@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { BookUser, Download } from 'lucide-react';
+import { BookUser, Download, FileUp } from 'lucide-react';
 import { Button, InlineStatus, Select } from '../../components/ui';
 import { BackLink } from '../components/BackLink';
 import { YourDataSection } from '../components/YourDataSection';
@@ -105,16 +105,16 @@ export function ImportView({ existing, onImport }: ImportViewProps) {
     <h2 id="import-title">Importa i clienti</h2>
     <p className="your-data__muted">Da un file CSV (anche salvato da Excel). Serve almeno il nome. Prima di salvare vedi un’anteprima.</p>
     <div className="your-data__actions">
-      <Button variant="ghost" iconStart={<Download size={18} aria-hidden="true" />}
-        onClick={() => downloadCsv('modello-clienti.csv', toCsv([CLIENT_CSV_HEADERS]))}>Scarica modello</Button>
+      <label className="myllo-button myllo-button--outline your-data__pick" data-disabled={!existing || busy || undefined}>
+        <FileUp size={18} aria-hidden="true" /> Scegli il file CSV
+        <input type="file" accept=".csv,.txt,text/csv" disabled={!existing || busy}
+          onChange={event => { void readFile(event.target.files?.[0]); event.target.value = ''; }} />
+      </label>
       {manager && <Button variant="outline" iconStart={<BookUser size={18} aria-hidden="true" />} disabled={!existing || busy}
         onClick={() => void fromContacts()}>Scegli dalla rubrica</Button>}
+      <Button variant="ghost" iconStart={<Download size={18} aria-hidden="true" />}
+        onClick={() => downloadCsv('modello-clienti.csv', toCsv([CLIENT_CSV_HEADERS]))}>Scarica modello</Button>
     </div>
-    <label className="your-data__muted">
-      File CSV
-      <input className="your-data__file" type="file" accept=".csv,.txt,text/csv" disabled={!existing || busy}
-        onChange={event => { void readFile(event.target.files?.[0]); event.target.value = ''; }} />
-    </label>
     {fileError && <InlineStatus tone="danger">{fileError}</InlineStatus>}
     {done && <InlineStatus tone="success">Importazione completata: {done}</InlineStatus>}
 
@@ -177,7 +177,7 @@ export function ImportView({ existing, onImport }: ImportViewProps) {
 
 const DataAgreementSection = lazy(() => importWithRetry(() => import('../components/DataAgreement')).then(m => ({ default: m.DataAgreementSection })));
 
-export const ImportExportScreen: React.FC<{ onBack: () => void; company?: CompanySettings }> = ({ onBack, company }) => {
+export const ImportExportScreen: React.FC<{ onBack: () => void; backLabel?: string; company?: CompanySettings }> = ({ onBack, backLabel = 'Impostazioni', company }) => {
   const { userId, workspaceId } = useSession();
   const { isOwner } = useRole();
   const [existing, setExisting] = useState<ClientInfo[] | null>(null);
@@ -193,14 +193,15 @@ export const ImportExportScreen: React.FC<{ onBack: () => void; company?: Compan
   useEffect(() => { void load(); }, [load]);
 
   return <div className="your-data">
-    <BackLink label="Impostazioni" onClick={onBack} />
+    <BackLink label={backLabel} onClick={onBack} />
     <h1>Importa, esporta e privacy</h1>
     {isOwner ? <>
       {unreadable && <InlineStatus tone="danger" action={<Button variant="outline" onClick={() => void load()}>Riprova</Button>}>Non riesco a leggere l’archivio su questo dispositivo.</InlineStatus>}
       <ImportView existing={existing} onImport={async changes => { await stageClientImport(changes, userId!); await load(); }} />
-    </> : <p>Solo il Titolare dell’impresa può importare i clienti.</p>}
-    {company && workspaceId && <Suspense fallback={null}><DataAgreementSection workspaceId={workspaceId} company={company} isOwner={isOwner} /></Suspense>}
-    <YourDataSection />
+    </> : <InlineStatus tone="info">Solo il Titolare dell’impresa può importare i clienti.</InlineStatus>}
+    <YourDataSection>
+      {company && workspaceId && <Suspense fallback={null}><DataAgreementSection workspaceId={workspaceId} company={company} isOwner={isOwner} /></Suspense>}
+    </YourDataSection>
   </div>;
 };
 

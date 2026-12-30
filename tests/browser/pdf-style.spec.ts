@@ -22,7 +22,7 @@ test('choosing updates the preview, saves only the style and can be undone', asy
   await expect(sheet.getByText('Maria Rossi')).toBeAttached();
   expect(near(await bandColor(page), '#1f4e8c')).toBe(false);
   const save = page.getByRole('button', { name: 'Salva aspetto' });
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveCount(0);
 
   // A template arrives complete, with its own colour and lettering.
   await page.getByRole('radio', { name: 'Moderno' }).check();
@@ -38,7 +38,7 @@ test('choosing updates the preview, saves only the style and can be undone', asy
   await expect.poll(async () => near(await bandColor(page), '#ff8800')).toBe(true);
   await page.getByRole('button', { name: 'Annulla' }).click();
   await expect(page.getByRole('radio', { name: 'Blu' })).toBeChecked();
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveCount(0);
 });
 
 test('the gallery shows every template; a colour chosen by hand follows it and can be put back', async ({ page }) => {

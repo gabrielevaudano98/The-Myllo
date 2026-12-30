@@ -44,7 +44,7 @@ for (const withEstimate of [true, false]) {
     await page.goto('/');
     await expect(page.getByText('Cliente sintetico archivio', { exact: true }).first()).toBeVisible();
     await page.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('link', { name: 'Impostazioni' }).click();
-    await page.getByRole('link', { name: 'Aspetto e spazio' }).click();
+    await page.getByRole('link', { name: 'Tema e spazio' }).click();
 
     const panel = page.getByTestId('storage-panel');
     await expect(panel).toBeVisible();
@@ -55,13 +55,13 @@ for (const withEstimate of [true, false]) {
       await expect(panel.getByTestId('storage-no-estimate')).toBeVisible();
     }
     await expect(panel.getByTestId('storage-local-only')).toContainText('(1)');
-    await expect(panel).toContainText('Cache ricostruibile');
+    await expect(panel).toContainText('Foto già salvate online');
 
-    await panel.getByRole('button', { name: 'Anteprima pulizia' }).click();
-    await expect(panel.getByTestId('storage-preview')).toContainText('verranno eliminati 1 elementi');
-    await panel.getByRole('button', { name: 'Conferma pulizia' }).click();
+    await panel.getByRole('button', { name: 'Libera spazio…' }).click();
+    await expect(panel.getByTestId('storage-preview')).toContainText('Verrà eliminata 1 foto');
+    await panel.getByRole('button', { name: 'Libera spazio', exact: true }).click();
     await expect(panel).toContainText('Liberati');
     await expect(panel.getByTestId('storage-local-only')).toContainText('(1)');
-    await expect(panel.getByRole('button', { name: 'Anteprima pulizia' })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'Libera spazio…' })).toBeDisabled();
   });
 }

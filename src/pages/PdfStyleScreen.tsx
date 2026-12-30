@@ -188,7 +188,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
           </div>
           {openError && <InlineStatus tone="danger">Non riesco a scaricare il PDF di prova. Riprova.</InlineStatus>}
 
-          {!readOnly && <div className="settings-save" data-dirty={dirty || undefined}>
+          {!readOnly && (dirty || saving || feedback) && <div className="settings-save settings-save--bar" data-dirty={dirty || undefined}>
             <div className="settings-save__status">
               {feedback?.tone === 'error' ? <InlineStatus tone="danger" title="Non salvato">{feedback.message}</InlineStatus>
                 : dirty ? <InlineStatus tone="warning" quiet>Modifiche non salvate</InlineStatus>

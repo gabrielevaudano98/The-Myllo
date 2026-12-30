@@ -25,8 +25,8 @@ test('company: names what is missing, then shows the name', () => {
 });
 
 test('terms and replies are told in one line', () => {
-  assert.equal(termsSummary(undefined), 'Non impostate: prezzi IVA esclusa');
-  assert.equal(termsSummary({ vat: { mode: 'rate', ratePct: 10 }, validityDays: 30, payment: { depositPct: 40 } }), 'IVA 10% · valido 30 giorni · acconto 40%');
+  assert.equal(termsSummary(undefined), 'IVA esclusa');
+  assert.equal(termsSummary({ vat: { mode: 'rate', ratePct: 10 }, validityDays: 30, payment: { depositPct: 40 } }), 'IVA 10%, valido 30 giorni, acconto 40%');
   assert.equal(entry(index(), 'email').summary, 'Arrivano a info@example.invalid');
   assert.equal(entry(index({ ...company, replyTo: 'ufficio@example.invalid' }), 'email').summary, 'Arrivano a ufficio@example.invalid');
 });
@@ -34,7 +34,7 @@ test('terms and replies are told in one line', () => {
 test('collaborators: always listed, found by everyday words, with people and pending invitations', () => {
   const summary = collaborators => entry(index(company, { collaborators }), 'collaboratori').summary;
   assert.equal(summary({ count: 1, invites: 0, owner: true }), 'Invita chi lavora con te');
-  assert.equal(summary({ count: 3, invites: 1, owner: true }), '3 persone · 1 invito in attesa');
+  assert.equal(summary({ count: 3, invites: 1, owner: true }), '3 persone, 1 invito in attesa');
   for (const word of ['dipendenti', 'invita', 'ruoli']) assert.equal(titles(word)[0], 'Collaboratori');
 });
 
@@ -58,8 +58,8 @@ test('search: accents, everyday words, several words; names before synonyms', ()
 
 test('look of the PDF: tells the current choices and is found by everyday words', () => {
   const summary = pdfStyle => entry(index({ ...company, pdfStyle }), 'aspetto-pdf').summary;
-  assert.equal(summary(undefined), 'Template Classico · Petrolio');
-  assert.equal(summary({ template: 'fascia', color: '#123456', font: 'moderno', logoSize: 'm' }), 'Template Moderno · Il tuo colore');
+  assert.equal(summary(undefined), 'Template Classico, petrolio');
+  assert.equal(summary({ template: 'fascia', color: '#123456', font: 'moderno', logoSize: 'm' }), 'Template Moderno, il tuo colore');
   assert.equal(titles('grafica')[0], 'Aspetto del PDF');
   assert.equal(searchSettings(index(), 'font')[0].entry.id, 'aspetto-pdf');
 });

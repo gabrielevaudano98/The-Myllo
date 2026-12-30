@@ -42,8 +42,6 @@ export function CompanyFields({ values, error, onChange, onTouched, onLogo }: Co
     try { onLogo(await processLogoFile(file)); } catch (failure) { setLogoMessage(LOGO_ERROR_MESSAGES[failure instanceof LogoError ? failure.code : 'unreadable']); }
     setLogoBusy(false);
   }
-  const header = companyHeaderLines(values);
-  const footer = companyFooterLines(values);
   const logoFailure = logoMessage || error('logo');
 
   return <>
@@ -76,8 +74,16 @@ export function CompanyFields({ values, error, onChange, onTouched, onLogo }: Co
       </div>
       {logoFailure && <InlineStatus className="settings-wide" tone="danger" live="assertive">{logoFailure}</InlineStatus>}
     </div>
-    <div className="letterhead" role="group" aria-label="Anteprima intestazione del PDF">
-      <p className="letterhead__caption">Così appare in testa al PDF</p>
+  </>;
+}
+
+/** The head of the PDF, as it changes while typing. */
+export function CompanyPreview({ values }: { values: CompanySettings }) {
+  const header = companyHeaderLines(values);
+  const footer = companyFooterLines(values);
+  return (
+    <div className="settings-preview" role="group" aria-label="Anteprima intestazione del PDF">
+      <p className="settings-preview__caption">Così appare in testa al PDF</p>
       <div className="letterhead__sheet">
         {footer.name || header.length ? <>
           <div>
@@ -90,7 +96,7 @@ export function CompanyFields({ values, error, onChange, onTouched, onLogo }: Co
         </> : <p className="letterhead__empty">Inserisci i dati aziendali per vedere l’intestazione del preventivo.</p>}
       </div>
     </div>
-  </>;
+  );
 }
 
 export default CompanyFields;

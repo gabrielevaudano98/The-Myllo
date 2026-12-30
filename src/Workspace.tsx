@@ -20,6 +20,7 @@ import type { NewQuoteDraft, NewQuoteTarget, QuoteCopySource } from './component
 import { commitLocal, saveFailed, type SaveOutcome } from './domain/saveOutcome';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalculatedRoom, ClientInfo, Quote, CompanySettings, QuoteType, type Cantiere, type ClientNote, type QuoteTemplate } from '../types';
+import type { SettingsEntryId } from './components/SettingsPageEntries';
 import AppLayout from './components/AppLayout';
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { InlineStatus, Skeleton, Button } from '../components/ui';
@@ -52,6 +53,7 @@ import { Waiting } from './App';
 
 const QuoteEditor = React.lazy(() => importWithRetry(() => import('./pages/QuoteEditor')).then(m => ({ default: m.QuoteEditor })));
 const SettingsScreen = React.lazy(() => importWithRetry(() => import('./pages/SettingsScreen')).then(m => ({ default: m.SettingsScreen })));
+const SettingsFrame = React.lazy(() => importWithRetry(() => import('./components/SettingsFrame')).then(m => ({ default: m.SettingsFrame })));
 const ModulesSettings = React.lazy(() => importWithRetry(() => import('./pages/ModulesSettings')).then(m => ({ default: m.ModulesSettings })));
 const TrashScreen = React.lazy(() => importWithRetry(() => import('./pages/TrashScreen')).then(m => ({ default: m.TrashScreen })));
 const PdfStyleScreen = React.lazy(() => importWithRetry(() => import('./pages/PdfStyleScreen')).then(m => ({ default: m.PdfStyleScreen })));
@@ -418,7 +420,8 @@ const Workspace: React.FC = () => {
     // Side effects run after the awaited write, never inside a state setter.
     if (outcome.kind === 'saved') { settingsRef.current = outcome.settings; setCompanySettings(outcome.settings); }
     const feedback = saveFeedback(outcome);
-    if (feedback.tone === 'success') toast.success(feedback.message); else toast.error(feedback.message);
+    // One message at a time: some choices are saved one after the other.
+    if (feedback.tone === 'success') toast.success(feedback.message, { id: 'settings-save' }); else toast.error(feedback.message, { id: 'settings-save' });
     return outcome;
   }), [saveGuard, isAuthenticated, userId]);
 
@@ -448,6 +451,10 @@ const Workspace: React.FC = () => {
     const root: Route = kind === 'quote' ? { name: 'quotes' } : kind === 'client' ? { name: 'clients' } : { name: 'home' };
     return <NotFound kind={unreadable ? 'unreadable-quote' : kind} onRecover={() => navigate(root, { replace: true, force: true })} />;
   };
+
+  /** A topic of Impostazioni with a screen of its own: same sidebar as the others. */
+  const inSettings = (current: SettingsEntryId, content: React.ReactNode) =>
+    <SettingsFrame current={current} settings={companySettings} onOpen={navigate}>{content}</SettingsFrame>;
 
   const screen = (() => {
     // Home opens at once with what needs no archive (#58 C2); the other screens keep the skeleton.
@@ -579,24 +586,26 @@ const Workspace: React.FC = () => {
           onSaveSettings={handleSaveSettings}
         />;
       case 'modules':
-        return <ModulesSettings
+        return inSettings('moduli', <ModulesSettings
           settings={companySettings}
           onSaveSettings={handleSaveSettings}
+          backLabel={backLabel ?? undefined}
           onBack={() => back({ force: true })}
-        />;
+        />);
       case 'trash':
-        return <TrashScreen
+        return inSettings('eliminati', <TrashScreen
           userId={userId}
           liveClients={clientInfos}
+          backLabel={backLabel ?? undefined}
           onBack={() => back({ force: true })}
-        />;
+        />);
       case 'catalog':
-        return <CatalogScreen onBack={() => back({ force: true })} />;
+        return inSettings('prezzi', <CatalogScreen backLabel={backLabel ?? undefined} onBack={() => back({ force: true })} />);
       case 'pdf-style':
-        return <PdfStyleScreen settings={companySettings} onSaveSettings={handleSaveSettings} backLabel={backLabel ?? 'Impostazioni'}
-          onBack={() => back()} onOpenCompany={() => navigate({ name: 'settings', page: 'azienda' })} />;
+        return inSettings('aspetto-pdf', <PdfStyleScreen settings={companySettings} onSaveSettings={handleSaveSettings} backLabel={backLabel ?? 'Impostazioni'}
+          onBack={() => back()} onOpenCompany={() => navigate({ name: 'settings', page: 'azienda' })} />);
       case 'import-export':
-        return <ImportExportScreen company={companySettings} onBack={() => back({ force: true })} />;
+        return inSettings('dati', <ImportExportScreen company={companySettings} backLabel={backLabel ?? undefined} onBack={() => back({ force: true })} />);
       case 'invite':
         return <InviteScreen onBack={() => back({ force: true })} />;
       case 'not-found':

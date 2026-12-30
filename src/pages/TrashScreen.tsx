@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import { BackLink } from '../components/BackLink';
 import { ConfirmationModal } from '../components/ConfirmationModal';
-import { Button, Card, EmptyState, InlineStatus } from '../../components/ui';
+import { Button, Card, EmptyState, IconButton, InlineStatus } from '../../components/ui';
 import type { ClientInfo } from '../../types';
 import * as offline from '../services/offline';
 import { getServerFeatures } from '../services/db';
@@ -18,6 +18,7 @@ interface Props {
   /** Customers currently in the archive: a quote can be restored only under a live customer. */
   liveClients: ClientInfo[];
   onBack: () => void;
+  backLabel?: string;
 }
 
 type Schema = 'unknown' | 'trash' | 'baseline';
@@ -31,7 +32,7 @@ const EMPTY: offline.TrashView = { clients: [], quotes: [] };
  * it works offline); when online and nothing trash-related is still queued it
  * replaces that copy with the server's. Every action goes through the outbox.
  */
-export const TrashScreen: React.FC<Props> = ({ userId, liveClients, onBack }) => {
+export const TrashScreen: React.FC<Props> = ({ userId, liveClients, onBack, backLabel = 'Impostazioni' }) => {
   const [view, setView] = useState<offline.TrashView>(EMPTY);
   const [schema, setSchema] = useState<Schema>(() => offline.serverKeepsTrash() ? 'trash' : 'unknown');
   const [refresh, setRefresh] = useState<'idle' | 'loading' | 'failed'>('idle');
@@ -105,9 +106,9 @@ export const TrashScreen: React.FC<Props> = ({ userId, liveClients, onBack }) =>
 
   return <div className="settings-page trash-page" data-testid="trash-page">
     <div className="settings-head">
-      <BackLink label="Impostazioni" onClick={onBack} />
+      <BackLink label={backLabel} onClick={onBack} />
       <h1>Eliminati</h1>
-      <p className="settings-muted">I clienti e i preventivi eliminati restano qui {TRASH_RETENTION_DAYS} giorni: puoi ripristinarli o eliminarli definitivamente. Poi vengono eliminati per sempre.</p>
+      <p className="settings-muted">Clienti e preventivi eliminati restano qui {TRASH_RETENTION_DAYS} giorni, poi spariscono per sempre.</p>
     </div>
 
     {schema === 'baseline' && <InlineStatus tone="info" title="Eliminati non ancora attivo">
@@ -125,13 +126,13 @@ export const TrashScreen: React.FC<Props> = ({ userId, liveClients, onBack }) =>
           {view.clients.map(c => <li key={c.info.id} data-testid="trash-client">
             <div className="settings-stack" style={{ gap: 'var(--space-1)' }}>
               <strong>{c.info.name || 'Cliente senza nome'}</strong>
-              <span className="settings-muted">{c.quotes.length === 1 ? '1 preventivo' : `${c.quotes.length} preventivi`} · {trashExpiryLabel(c.deletedAt)}</span>
+              <span className="settings-muted">{c.quotes.length === 1 ? '1 preventivo' : `${c.quotes.length} preventivi`}, {trashExpiryLabel(c.deletedAt)}</span>
             </div>
             <div className="settings-row">
               <Button variant="outline" disabled={busy} iconStart={<RotateCcw size={17} aria-hidden />}
                 aria-label={`Ripristina ${c.info.name}`} onClick={() => void restoreClient(c.info.id, c.info.name)}>Ripristina</Button>
-              <Button variant="ghost" disabled={busy} aria-label={`Elimina definitivamente ${c.info.name}`}
-                onClick={() => ask(purgeClientConfirmation(c.info.name, c.quotes), { clients: [c.info.id] }, `Cliente “${c.info.name}” eliminato definitivamente.`)}>Elimina definitivamente</Button>
+              <IconButton icon={<Trash2 size={18} />} disabled={busy} label={`Elimina definitivamente ${c.info.name}`}
+                onClick={() => ask(purgeClientConfirmation(c.info.name, c.quotes), { clients: [c.info.id] }, `Cliente “${c.info.name}” eliminato definitivamente.`)} />
             </div>
           </li>)}
         </ul>
@@ -143,14 +144,14 @@ export const TrashScreen: React.FC<Props> = ({ userId, liveClients, onBack }) =>
             const orphan = !live.has(q.clientId);
             return <li key={q.quote.id} data-testid="trash-quote">
               <div className="settings-stack" style={{ gap: 'var(--space-1)' }}>
-                <strong>Preventivo {label}{q.quote.subject ? ` · ${q.quote.subject}` : ''}</strong>
-                <span className="settings-muted">{q.clientName || 'Cliente'} · {trashExpiryLabel(q.deletedAt)}{orphan ? ' · ripristina prima il cliente' : ''}</span>
+                <strong>Preventivo {label}{q.quote.subject ? `, ${q.quote.subject}` : ''}</strong>
+                <span className="settings-muted">{q.clientName || 'Cliente'}, {trashExpiryLabel(q.deletedAt)}{orphan ? ', ripristina prima il cliente' : ''}</span>
               </div>
               <div className="settings-row">
                 <Button variant="outline" disabled={busy || orphan} iconStart={<RotateCcw size={17} aria-hidden />}
                   aria-label={`Ripristina preventivo ${label}`} onClick={() => void restoreQuote(q.quote.id, label)}>Ripristina</Button>
-                <Button variant="ghost" disabled={busy} aria-label={`Elimina definitivamente preventivo ${label}`}
-                  onClick={() => ask(purgeQuoteConfirmation(q.quote, q.clientName), { quotes: [q.quote.id] }, `Preventivo ${label} eliminato definitivamente.`)}>Elimina definitivamente</Button>
+                <IconButton icon={<Trash2 size={18} />} disabled={busy} label={`Elimina definitivamente preventivo ${label}`}
+                  onClick={() => ask(purgeQuoteConfirmation(q.quote, q.clientName), { quotes: [q.quote.id] }, `Preventivo ${label} eliminato definitivamente.`)} />
               </div>
             </li>;
           })}

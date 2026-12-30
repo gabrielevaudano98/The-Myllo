@@ -73,13 +73,14 @@ test('reusable settings templates: shared confirmations restore focus and preser
   await openSyntheticApp(page, '/#/impostazioni/moduli');
   await expect(page.getByRole('heading', { name: 'Testi pronti', exact: true })).toBeVisible();
 
-  const first = page.getByRole('button', { name: 'Elimina Protezione degli ambienti' });
-  await first.click();
+  const first = page.getByRole('button', { name: 'Altre azioni per Protezione degli ambienti' });
+  const remove = async () => { await first.click(); await page.getByRole('menuitem', { name: 'Elimina' }).click(); };
+  await remove();
   const confirmation = page.getByRole('alertdialog', { name: 'Eliminare il testo “Protezione degli ambienti”?' });
   await expect(confirmation.getByRole('button', { name: 'Annulla' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(first).toBeFocused();
-  await first.click();
+  await remove();
   await confirmation.getByRole('button', { name: 'Elimina testo' }).click();
   await expect(first).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Modifica Ripristino e rasatura' })).toBeFocused();

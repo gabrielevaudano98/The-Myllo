@@ -31,6 +31,8 @@ export interface SettingsIndexInput {
   collaborators: { count: number; invites: number; owner: boolean };
   /** A Collaboratore reads the company settings: nothing is left for them to complete. */
   readOnly?: boolean;
+  /** Notifications on this device; undefined where they cannot be switched on. */
+  push?: 'on' | 'off';
 }
 
 const has = (value?: string | null) => Boolean(value?.trim());
@@ -47,29 +49,28 @@ export function missingCompanyData(settings: CompanySettings): string[] {
 }
 
 export function termsSummary(terms: CompanySettings['pricingDefaults']): string {
-  if (!terms) return 'Non impostate: prezzi IVA esclusa';
+  if (!terms) return 'IVA esclusa';
   const vat = terms.vat.mode === 'rate' ? `IVA ${terms.vat.ratePct}%` : terms.vat.mode === 'forfettario' ? 'Regime forfettario' : 'IVA esclusa';
   return [vat, terms.validityDays && `valido ${terms.validityDays} ${terms.validityDays === 1 ? 'giorno' : 'giorni'}`,
-    terms.payment?.depositPct && `acconto ${terms.payment.depositPct}%`].filter(Boolean).join(' · ');
+    terms.payment?.depositPct && `acconto ${terms.payment.depositPct}%`].filter(Boolean).join(', ');
 }
 
 function pdfSummary(settings: CompanySettings): string {
   const set = [has(settings.disclaimer) && 'condizioni', has(settings.footnote) && 'testo finale', has(settings.website) && 'QR del sito'].filter((item): item is string => Boolean(item));
-  if (!set.length) return 'Condizioni, testo finale e QR del sito';
-  const text = list(set);
-  return `Nel PDF: ${text}`;
+  return set.length ? `Nel PDF: ${list(set)}` : 'Condizioni, testo finale e QR';
 }
 
 function pdfStyleSummary(settings: CompanySettings): string {
   const style = normalizePdfStyle(settings.pdfStyle);
   const template = PDF_TEMPLATES.find(item => item.value === style.template)?.label;
   const color = PDF_COLORS.find(item => item.value === style.color)?.label ?? 'Il tuo colore';
-  return `Template ${template} · ${color}`;
+  return `Template ${template}, ${color.toLowerCase()}`;
 }
 
 const THEME = { light: 'Tema chiaro', dark: 'Tema scuro', system: 'Tema come il dispositivo' } as const;
 
-export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme, collaborators, readOnly }: SettingsIndexInput): SettingsEntryGroup[] {
+/** Groups follow the question the person has in mind, not the parts of the app. The first one holds only the company, shown as a panel. */
+export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme, collaborators, readOnly, push }: SettingsIndexInput): SettingsEntryGroup[] {
   const page = (id: SettingsPageId, rest: Omit<SettingsEntry, 'id' | 'title' | 'route'>): SettingsEntry =>
     ({ id, title: SETTINGS_PAGE_TITLES[id], route: { name: 'settings', page: id }, ...rest });
   const missing = missingCompanyData(settings);
@@ -89,16 +90,11 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
           { label: 'Logo', words: 'marchio immagine', target: 'settings-logo' },
         ],
       }),
-      page('collaboratori', {
-        summary: [collaborators.count > 1 ? `${collaborators.count} persone` : collaborators.owner ? 'Invita chi lavora con te' : 'Chi lavora con te',
-          collaborators.invites && `${collaborators.invites} ${collaborators.invites === 1 ? 'invito' : 'inviti'} in attesa`].filter(Boolean).join(' · '),
-        words: 'invita inviti persone dipendenti squadra socio soci permessi ruoli titolare utenti', parts: [],
-      }),
     ] },
-    { label: 'Preventivi', entries: [
-      { id: 'prezzi', title: 'I miei prezzi', summary: 'Le lavorazioni che fai, con il tuo prezzo', route: { name: 'catalog' },
+    { label: 'Per fare i preventivi', entries: [
+      { id: 'prezzi', title: 'I miei prezzi', summary: 'Le tue lavorazioni, già pronte', route: { name: 'catalog' },
         words: 'listino catalogo lavorazioni prezzo tariffe materiali tinteggiatura', parts: [] },
-      { id: 'moduli', title: 'Testi pronti', summary: modules ? `${modules} ${modules === 1 ? 'testo' : 'testi'} da inserire nei preventivi` : 'Descrizioni e clausole da inserire nei preventivi',
+      { id: 'moduli', title: 'Testi pronti', summary: modules ? `${modules} ${modules === 1 ? 'testo' : 'testi'} da riusare` : 'Descrizioni e clausole da riusare',
         route: { name: 'modules' }, words: 'moduli modelli template clausole descrizioni', parts: [] },
       page('condizioni', {
         summary: termsSummary(settings.pricingDefaults), words: 'iva pagamento commerciali documento',
@@ -108,6 +104,9 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
           { label: 'Acconto alla conferma', words: 'anticipo caparra pagamento', target: 'settings-depositPct' },
         ],
       }),
+    ] },
+    { label: 'Cosa riceve il cliente', entries: [
+      { id: 'aspetto-pdf', title: 'Aspetto del PDF', summary: pdfStyleSummary(settings), route: { name: 'pdf-style' }, words: 'grafica stile layout modello modelli template classico moderno minimalista alternativo elegante tecnico colore colori carattere font scrittura grandezza dimensione logo documento stampa', parts: [] },
       page('pdf', {
         summary: pdfSummary(settings), words: 'documento stampa fondo',
         parts: [
@@ -116,23 +115,37 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
           { label: 'Sito web per il QR code', words: 'link internet codice', target: 'settings-website' },
         ],
       }),
-      { id: 'aspetto-pdf', title: 'Aspetto del PDF', summary: pdfStyleSummary(settings), route: { name: 'pdf-style' }, words: 'grafica stile layout modello modelli template classico moderno minimalista alternativo elegante tecnico colore colori carattere font scrittura grandezza dimensione logo documento stampa', parts: [] },
       page('email', {
         summary: replyTo ? `Arrivano a ${replyTo}` : 'Scegli dove ti rispondono i clienti', words: 'invio posta mail risposta clienti mittente', parts: [],
       }),
+    ] },
+    { label: 'Come usi Myllo', entries: [
       page('richiami', {
-        summary: settings.crm === false ? 'Nascosti in tutta l’app' : 'Visibili in tutta l’app',
+        summary: settings.crm === false ? 'Spenti' : 'Attivi',
         words: 'crm mini micro stato inviato accettato rifiutato attesa prossimo passo promemoria richiamare seguire esito semplice nascondi', parts: [],
       }),
       page('note', {
-        summary: settings.notes === false ? 'Nascoste in tutta l’app' : 'Visibili in clienti, cantieri e preventivi',
+        summary: settings.notes === false ? 'Spente' : 'Attive',
         words: 'appunti annotazioni promemoria attività cose da fare checklist todo compiti dettatura voce nascondi', parts: [],
       }),
-    ] },
-    { label: 'Account e app', entries: [
       page('notifiche', {
-        summary: 'Avvisi su questo dispositivo per attività e richiami',
+        summary: push === 'on' ? 'Attive su questo dispositivo' : push === 'off' ? 'Spente su questo dispositivo' : 'Avvisi per attività e richiami',
         words: 'notifica avvisi avviso promemoria push ricordami suoneria telefono orario ora attività cose da fare', parts: [],
+      }),
+      page('app', {
+        summary: THEME[theme], words: 'applicazione dispositivo',
+        parts: [
+          { label: 'Tema chiaro o scuro', words: 'colori notte dark light sistema', target: 'aspetto' },
+          { label: 'Spazio sul dispositivo', words: 'memoria foto cache libera pulizia archiviazione', target: 'dispositivo' },
+          { label: 'Versione dell’app', words: 'aggiornamento informazioni', target: 'informazioni' },
+        ],
+      }),
+    ] },
+    { label: 'Persone, account e dati', entries: [
+      page('collaboratori', {
+        summary: [collaborators.count > 1 ? `${collaborators.count} persone` : collaborators.owner ? 'Invita chi lavora con te' : 'Chi lavora con te',
+          collaborators.invites && `${collaborators.invites} ${collaborators.invites === 1 ? 'invito' : 'inviti'} in attesa`].filter(Boolean).join(', '),
+        words: 'invita inviti persone dipendenti squadra socio soci permessi ruoli titolare utenti', parts: [],
       }),
       page('account', {
         summary: accountEmail || 'Uscita, password e dispositivi', words: 'accesso login profilo',
@@ -142,18 +155,10 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
           { label: 'Sicurezza dell’account', words: 'google metodi accesso dispositivi connessi sessioni revoca', target: 'sicurezza' },
         ],
       }),
-      { id: 'dati', title: 'Importa, esporta e privacy', summary: 'Clienti, copia dei dati, chiusura dell’account', route: { name: 'import-export' },
+      { id: 'dati', title: 'Importa, esporta e privacy', summary: 'Clienti, copie e chiusura account', route: { name: 'import-export' },
         words: 'dati csv excel json backup copia importare esportare scaricare rubrica clienti accordo gdpr elimina cancella account', parts: [] },
-      { id: 'eliminati', title: 'Eliminati', summary: 'Clienti e preventivi da ripristinare entro 30 giorni', route: { name: 'trash' },
+      { id: 'eliminati', title: 'Eliminati', summary: 'Si recuperano entro 30 giorni', route: { name: 'trash' },
         words: 'cestino recupera ripristina cancellati', parts: [] },
-      page('app', {
-        summary: THEME[theme], words: 'applicazione dispositivo',
-        parts: [
-          { label: 'Tema chiaro o scuro', words: 'colori notte dark light sistema', target: 'aspetto' },
-          { label: 'Spazio sul dispositivo', words: 'memoria foto cache libera pulizia archiviazione', target: 'dispositivo' },
-          { label: 'Versione dell’app', words: 'aggiornamento informazioni', target: 'informazioni' },
-        ],
-      }),
     ] },
   ];
 }

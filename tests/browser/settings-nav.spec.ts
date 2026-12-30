@@ -20,9 +20,9 @@ const back = (page: Page) => page.locator('.settings-head').getByRole('button', 
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 test('the index lists every topic with a target of 44px and no form', async ({ page }) => {
-  await expect(nav(page).getByRole('heading', { level: 2 })).toHaveText(['La tua impresa', 'Preventivi', 'Account e app']);
+  await expect(nav(page).getByRole('heading', { level: 2 })).toHaveText(['La tua impresa', 'Per fare i preventivi', 'Cosa riceve il cliente', 'Come usi Myllo', 'Persone, account e dati']);
   const links = nav(page).getByRole('link');
-  for (const name of ['Dati aziendali', 'Collaboratori', 'I miei prezzi', 'Testi pronti', 'IVA, validità e acconto', 'Condizioni e QR del PDF', 'Aspetto del PDF', 'Risposte alle email', 'Stati e richiami', 'Account e accessi', 'Importa, esporta e privacy', 'Eliminati', 'Aspetto e spazio']) {
+  for (const name of ['Dati aziendali', 'Collaboratori', 'I miei prezzi', 'Testi pronti', 'IVA, validità e acconto', 'Condizioni e QR del PDF', 'Aspetto del PDF', 'Risposte alle email', 'Stati e richiami', 'Account e accessi', 'Importa, esporta e privacy', 'Eliminati', 'Tema e spazio']) {
     await expect(links.filter({ hasText: name })).toHaveCount(1);
   }
   for (const box of await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))) expect(box).toBeGreaterThanOrEqual(44);
@@ -65,16 +65,11 @@ test('search finds fields by everyday words and leads to the field', async ({ pa
   await expect(site).toBeFocused();
   await expect(site).toBeInViewport({ ratio: 1 });
 
-  // Validity and deposit show up after the VAT choice: the search leads to it, then to the field itself.
+  // Validity and deposit are always there: the search leads to the field itself.
   await back(page).click();
   await search(page).fill('acconto alla');
   await search(page).press('Enter');
-  const vat = page.getByRole('combobox', { name: /IVA dei nuovi preventivi/ });
-  await expect(vat).toBeFocused();
-  await expect(page.getByText('Scegli come indicarla per impostare anche validità e acconto.')).toBeVisible();
-  await vat.selectOption('esclusa');
-  await expect(page.locator('#settings-depositPct')).toBeVisible();
-  await page.getByRole('button', { name: 'Scarta' }).click();
+  await expect(page.locator('#settings-depositPct')).toBeFocused();
 
   await back(page).click();
   await search(page).fill('metodi');
@@ -95,8 +90,8 @@ test('desktop sidebar: marks the page, hops replace each other in the history, s
   }
   await expect(nav(page).locator('[aria-current]')).toHaveText('Dati aziendali');
   await nav(page).getByRole('link', { name: 'Account e accessi' }).click();
-  await nav(page).getByRole('link', { name: 'Aspetto e spazio' }).click();
-  await expect(nav(page).locator('[aria-current="page"]')).toHaveText('Aspetto e spazio');
+  await nav(page).getByRole('link', { name: 'Tema e spazio' }).click();
+  await expect(nav(page).locator('[aria-current="page"]')).toHaveText('Tema e spazio');
   await page.goBack();
   await expect(page).toHaveURL(/#\/impostazioni$/);
 

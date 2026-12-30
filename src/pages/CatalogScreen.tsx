@@ -30,6 +30,7 @@ export interface CatalogViewProps {
   onSave: (item: CatalogItem, isNew: boolean) => Promise<void>;
   onRemove: (item: CatalogItem) => Promise<void>;
   onBack: () => void;
+  backLabel?: string;
   /** Rendered after the price list: the «Modelli» section (#54). */
   footer?: React.ReactNode;
 }
@@ -95,7 +96,7 @@ function ItemForm({ item, canDelete, onSave, onRemove, onClose }: {
 }
 
 /** The screen without data access (used by the component page of the browser tests). */
-export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, canDelete, canEdit, onSave, onRemove, onBack, footer }) => {
+export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, canDelete, canEdit, onSave, onRemove, onBack, backLabel = 'Impostazioni', footer }) => {
   const [query, setQuery] = useState('');
   const [showInactive, setShowInactive] = useState(false);
   /** undefined: closed; null: new entry. */
@@ -115,7 +116,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, c
 
   return (
     <div className="catalog">
-      <div><BackLink label="Impostazioni" onClick={onBack} /></div>
+      <div><BackLink label={backLabel} onClick={onBack} /></div>
       <h1 className="catalog__title">I miei prezzi</h1>
       <p className="catalog__intro">Le lavorazioni che fai, con i tuoi prezzi: le ritrovi pronte in ogni preventivo. Se cambi un prezzo, i preventivi già fatti non cambiano.</p>
       {state === 'loading' && <p className="catalog__muted" role="status">Carico i tuoi prezzi…</p>}
@@ -183,7 +184,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, c
 };
 
 /** «I miei prezzi» (#53): the device copy first, refreshed from the server; changes work offline. */
-export const CatalogScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+export const CatalogScreen: React.FC<{ onBack: () => void; backLabel?: string }> = ({ onBack, backLabel }) => {
   const { userId } = useSession();
   const [data, setData] = useState<{ items: CatalogItem[]; state: CatalogViewProps['state']; fresh: boolean }>({ items: [], state: 'loading', fresh: true });
 
@@ -211,7 +212,7 @@ export const CatalogScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const role = userId ? activeRole(userId) : 'viewer';
   const templates = useQuoteTemplates(true);
 
-  return <CatalogView {...data} onBack={onBack} canEdit={role !== 'viewer'} canDelete={role === 'owner'}
+  return <CatalogView {...data} onBack={onBack} backLabel={backLabel} canEdit={role !== 'viewer'} canDelete={role === 'owner'}
     footer={<TemplateManager templates={templates.all} state={templates.state} fresh={templates.fresh} onRename={templates.rename} onRemove={templates.remove}
       onAddStarter={role !== 'viewer' ? templates.save : undefined} />}
     onSave={async (item, isNew) => {

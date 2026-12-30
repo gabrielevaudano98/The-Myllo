@@ -17,7 +17,7 @@ export const SETTINGS_PAGE_TITLES = {
   note: 'Note interne e attività',
   notifiche: 'Notifiche',
   account: 'Account e accessi',
-  app: 'Aspetto e spazio',
+  app: 'Tema e spazio',
 } as const;
 export type SettingsPageId = keyof typeof SETTINGS_PAGE_TITLES;
 

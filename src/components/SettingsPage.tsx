@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, Monitor, Moon, Sun } from 'lucide-react';
-import { Button, Card, InlineStatus, SegmentedControl, TextField } from '../../components/ui';
+import { BellRing, CheckCheck, EyeOff, ListChecks, Monitor, Moon, NotebookPen, PhoneCall, Sun } from 'lucide-react';
+import { Button, Card, InlineStatus, SegmentedControl, Switch } from '../../components/ui';
 import type { CompanyLogo, CompanySettings, Pricing } from '../../types';
 import { useSession } from '../contexts/SessionContext';
 import { useCollaborators, useWorkspaceList } from '../hooks/useMembers';
@@ -11,6 +11,7 @@ import { SECTION_KEYS, sectionEdits, sectionErrors, type SettingsSection } from 
 import { settingsIndex, type SettingsEntryId } from './SettingsPageEntries';
 import { SETTINGS_PAGE_TITLES, type Route, type SettingsPageId } from '../navigation/routes';
 import { LEAVE_DISCARD_EVENT } from '../navigation/useWorkspaceRouter';
+import { pushState } from '../services/pushDevice';
 import { saveStatusView, type SaveState } from '../services/errors';
 import type { ThemePreference } from '../utils/theme';
 import { APP_VERSION_LABEL } from '../utils/appVersion';
@@ -19,10 +20,12 @@ import { BackLink } from './BackLink';
 import { CollaboratorsSection } from './CollaboratorsSection';
 import { NotificationsPanel } from './NotificationsPanel';
 import { SettingsIndex, SettingsNav } from './SettingsNav';
-import { CompanyFields } from './SettingsPageCompany';
-import { PdfFields } from './SettingsPagePdf';
+import { SettingsFacts, type SettingsFact } from './SettingsFacts';
+import { EmailFields, EmailPreview } from './SettingsPageEmail';
+import { CompanyFields, CompanyPreview } from './SettingsPageCompany';
+import { PdfFields, PdfPreview } from './SettingsPagePdf';
 import { SettingsSearch } from './SettingsPageSearch';
-import { TermsFields } from './SettingsPageTerms';
+import { sameTerms, TermsFields, TermsPreview } from './SettingsPageTerms';
 import { SignOutButton } from './SignOutButton';
 import { StoragePanel } from './StoragePanel';
 import { WorkspaceMenu } from './WorkspaceMenu';
@@ -50,12 +53,34 @@ type Phase = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; sync: 'sch
 /** Pages with a form: one page, one save. */
 const FORM_OF: Partial<Record<SettingsPageId, SettingsSection>> = { azienda: 'company', pdf: 'pdf', condizioni: 'terms', email: 'email' };
 
+/** Parts of the app the impresa can do without: what each one brings. */
+const PARTS: Record<'crm' | 'notes', { label: string; on: string; off: string; offText: string; facts: SettingsFact[] }> = {
+  crm: {
+    label: 'Stati e richiami', on: 'Attivi per tutta l’impresa', off: 'Spenti per tutta l’impresa',
+    offText: 'Vedi solo clienti, preventivi, importi e note. Niente è andato perso: se li mostri di nuovo ritrovi tutto aggiornato.',
+    facts: [
+      { icon: CheckCheck, title: 'A che punto è ogni preventivo', text: 'Bozza, inviato, accettato o rifiutato.' },
+      { icon: PhoneCall, title: 'Chi richiamare', text: 'Il prossimo passo di ogni cliente, nella sua scheda e nella Home.' },
+      { icon: BellRing, title: 'I promemoria', text: 'Scegli un giorno e ritrovi il cliente da richiamare.' },
+    ],
+  },
+  notes: {
+    label: 'Note interne e attività', on: 'Attive per tutta l’impresa', off: 'Spente per tutta l’impresa',
+    offText: 'Le note interne restano salvate e tornano come prima quando le mostri di nuovo. Finché sono nascoste non ricevi avvisi sulle attività.',
+    facts: [
+      { icon: NotebookPen, title: 'Note interne', text: 'Una pagina di appunti in ogni cliente, cantiere e preventivo.' },
+      { icon: ListChecks, title: 'Attività', text: 'Le cose da fare, tutte insieme dalla Home.' },
+      { icon: EyeOff, title: 'Solo per voi', text: 'Il cliente non le vede mai.' },
+    ],
+  },
+};
+
 const INTRO: Record<SettingsPageId, string> = {
   azienda: 'Compaiono in testa ai preventivi. Solo la ragione sociale è obbligatoria.',
   collaboratori: 'Chi lavora con te sugli stessi clienti e preventivi.',
-  condizioni: 'Come partono i nuovi preventivi. Quelli già fatti non cambiano, e puoi sempre modificarle nel singolo preventivo.',
+  condizioni: 'I nuovi preventivi partono così. Puoi sempre cambiare nel singolo preventivo.',
   pdf: 'Cosa compare in fondo a ogni preventivo. È tutto facoltativo.',
-  email: 'Le email partono da Myllo a nome della tua impresa. Qui scegli dove arrivano le risposte dei clienti.',
+  email: 'Myllo invia i preventivi a nome della tua impresa. Scegli dove ricevere le risposte.',
   richiami: 'Myllo può tenere il filo dei preventivi: a che punto sono e chi richiamare. Se non ti serve, nascondilo.',
   note: 'Appunti e cose da fare, dove servono. Se non ti servono, nascondili.',
   notifiche: 'Un avviso sul telefono o sul computer quando hai qualcosa da fare.',
@@ -105,11 +130,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
     setPhase({ kind: 'idle' });
     setShown({});
     setQuery('');
-    // Validity and deposit appear once the VAT is chosen: until then, the choice that shows them.
-    const part = target.current ? document.getElementById(target.current) ?? document.querySelector<HTMLElement>('.settings-form select') : null;
+    const part = target.current ? document.getElementById(target.current) : null;
     target.current = null;
-    // A panel takes the focus on its title, or on the button that opens it.
-    const element = part?.matches('input, select, textarea, button') ? part : part?.querySelector<HTMLElement>('h2, button') ?? title.current;
+    // A choice takes the focus on what is chosen, a panel on its title or on the button that opens it.
+    const element = part?.matches('input, select, textarea, button') ? part : part?.querySelector<HTMLElement>('input:checked') ?? part?.querySelector<HTMLElement>('h2, button') ?? title.current;
     if (!element) return;
     if (element.tabIndex < 0) element.tabIndex = -1;
     element.focus({ preventScroll: true });
@@ -132,7 +156,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
     const errors = errorsFor(section);
     setShown(previous => ({ ...previous, [`#${section}`]: true }));
     const firstInvalid = SECTION_KEYS[section].find(key => errors[key]);
-    if (firstInvalid) { document.getElementById(`settings-${firstInvalid}`)?.focus(); return; }
+    if (firstInvalid) {
+      // After the message is on its field.
+      requestAnimationFrame(() => (document.querySelector<HTMLElement>('.settings-form [aria-invalid="true"]') ?? document.getElementById(`settings-${firstInvalid}`))?.focus());
+      return;
+    }
     const own = sectionEdits(section, dirty);
     setPhase({ kind: 'saving' });
     let next: Phase;
@@ -143,7 +171,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
         next = { kind: 'saved', sync: outcome.sync, at: new Date() };
       } else next = { kind: 'failed', message: outcome.reason === 'busy' ? outcome.message : `${outcome.message} Le modifiche non sono andate perse.` };
     } catch { next = { kind: 'failed', message: 'Salvataggio non riuscito. Le modifiche non sono andate perse.' }; }
-    if (shownPage.current === page) setPhase(next); // left meanwhile: nothing to report on another topic
+    if (shownPage.current !== page) return; // left meanwhile: nothing to report on another topic
+    setPhase(next);
+    if (next.kind === 'saved') title.current?.focus({ preventScroll: true }); // «Salva» goes away with nothing left to save
   }
   /** One choice, saved as it is made. */
   async function toggle(key: 'crm' | 'notes', on: boolean) {
@@ -155,6 +185,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
     setEdits(previous => { const rest = { ...previous }; for (const key of SECTION_KEYS[section]) delete rest[key]; return rest; });
     setShown({});
     setPhase({ kind: 'idle' });
+    title.current?.focus({ preventScroll: true }); // the bar with the pressed button goes away
   }
 
   function status(section: SettingsSection) {
@@ -168,51 +199,56 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
     return <InlineStatus tone={view.tone} quiet live="polite">{view.text}</InlineStatus>;
   }
 
+  const device = session?.user.id && settings.notes !== false ? pushState(session.user.id) : null;
+  const push = device === 'on' || device === 'off' ? device : undefined;
   const groups = settingsIndex({ settings, accountEmail: session?.user.email, theme, severalWorkspaces: workspaceList.workspaces.length > 1,
-    collaborators: { count: collaborators.members?.length ?? 1, invites: collaborators.invites.length, owner: !readOnly }, readOnly });
+    collaborators: { count: collaborators.members?.length ?? 1, invites: collaborators.invites.length, owner: !readOnly }, readOnly, push });
 
   if (!page) {
     const unsaved = new Set<SettingsEntryId>((Object.keys(FORM_OF) as SettingsPageId[]).filter(id => sectionDirty(FORM_OF[id]!)));
     return (
       <div className="settings-page">
+        <div className="settings-top">
         <div className="settings-head">
           {backLabel !== null && <BackLink label={backLabel} onClick={onBack} />}
-          <h1 ref={title}>Impostazioni</h1>
+          <h1 ref={title} tabIndex={-1}>Impostazioni</h1>
         </div>
         <SettingsSearch groups={groups} query={query} onQueryChange={setQuery}
           onOpen={match => { target.current = match.target ?? null; onOpen(match.entry.route); }} />
-        {!query.trim() && <SettingsIndex groups={groups} unsaved={unsaved} onOpen={entry => onOpen(entry.route)} />}
+        </div>
+        {!query.trim() && <SettingsIndex groups={groups} settings={settings} unsaved={unsaved} onOpen={entry => onOpen(entry.route)} />}
       </div>
     );
   }
 
-  const form = (section: SettingsSection, children: React.ReactNode) => (
-    <Card>
+  /** Fields, what they change beside them, and a bar that shows up only when there is something to save. */
+  const form = (section: SettingsSection, fields: React.ReactNode, preview: React.ReactNode) => {
+    const changed = sectionDirty(section);
+    return (
       <fieldset disabled={busy || readOnly} style={{ display: 'contents' }}>
-        <form className="settings-form" noValidate onSubmit={event => void save(section, event)} aria-label={SETTINGS_PAGE_TITLES[page]}>
-          {children}
-          {!readOnly && <div className="settings-save" data-dirty={sectionDirty(section) || undefined}>
+        <form className="settings-form settings-split" noValidate onSubmit={event => void save(section, event)} aria-label={SETTINGS_PAGE_TITLES[page]}>
+          <div className="ui-card settings-split__fields">{fields}</div>
+          {preview}
+          {!readOnly && (changed || phase.kind !== 'idle') && <div className="settings-save settings-save--bar" data-dirty={changed || undefined}>
             <div className="settings-save__status">{status(section)}</div>
             <div className="settings-save__actions">
-              {sectionDirty(section) && <Button type="button" variant="ghost" onClick={() => discard(section)}>Scarta</Button>}
-              <Button type="submit" loading={busy} disabled={!sectionDirty(section) || busy}>Salva</Button>
+              {changed && <Button type="button" variant="ghost" onClick={() => discard(section)}>Scarta</Button>}
+              {(changed || busy) && <Button type="submit" loading={busy} disabled={busy}>Salva</Button>}
             </div>
           </div>}
         </form>
       </fieldset>
-    </Card>
-  );
+    );
+  };
 
-  /** A part of the app shown or hidden for the whole impresa. */
-  const visibility = (key: 'crm' | 'notes', label: string, onTitle: string, offTitle: string, onText: string, offText: string) => {
-    const shown = settings[key] !== false;
-    return <Card title={shown ? onTitle : offTitle} description={shown ? onText : offText}>
-      <fieldset disabled={busy || readOnly} style={{ display: 'contents' }}>
-        <SegmentedControl label={label} hideLabel value={shown ? 'on' : 'off'} onChange={value => { if (!readOnly && !busy && (value === 'on') !== shown) void toggle(key, value === 'on'); }} options={[
-          { value: 'on', label: 'Mostra', icon: <Eye size={18}/> },
-          { value: 'off', label: 'Nascondi', icon: <EyeOff size={18}/> },
-        ]}/>
-      </fieldset>
+  /** A part of the app shown or hidden for the whole impresa: applied at once, no «Salva». */
+  const visibility = (key: 'crm' | 'notes') => {
+    const part = PARTS[key];
+    const on = settings[key] !== false;
+    return <Card className="settings-part" title={on ? part.on : part.off} actions={
+      <Switch label={`Mostra ${part.label.toLowerCase()}`} checked={on} busy={busy} disabled={readOnly} onChange={next => void toggle(key, next)} />}>
+      {!on && <p className="settings-part__off">{part.offText}</p>}
+      <SettingsFacts facts={part.facts} muted={!on} />
       {phase.kind === 'failed' && <InlineStatus tone="danger">{phase.message}</InlineStatus>}
     </Card>;
   };
@@ -220,25 +256,20 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
     switch (page) {
       case 'azienda':
         return form('company', <CompanyFields values={values} error={visibleError('company')} onChange={change} onTouched={touch}
-          onLogo={(logo: CompanyLogo | null) => edit({ logo })} />);
+          onLogo={(logo: CompanyLogo | null) => edit({ logo })} />, <CompanyPreview values={values} />);
       case 'pdf':
-        return form('pdf', <PdfFields values={values} error={visibleError('pdf')} onChange={change} onTouched={touch} />);
+        return form('pdf', <PdfFields values={values} error={visibleError('pdf')} onChange={change} onTouched={touch} />, <PdfPreview values={values} />);
       case 'condizioni':
         return form('terms', <TermsFields value={values.pricingDefaults} error={visibleError('terms')('pricingDefaults')}
-          onChange={(next: Pricing | undefined) => edit({ pricingDefaults: next })} />);
+          onChange={(next: Pricing | undefined) => edit({ pricingDefaults: sameTerms(next, settings.pricingDefaults) ? settings.pricingDefaults : next })} />,
+          <TermsPreview value={values.pricingDefaults} />);
       case 'email':
-        return form('email', <TextField id="settings-replyTo" label="Le risposte dei clienti arrivano a" type="email" autoComplete="email" spellCheck={false} optional
-          placeholder={values.email || 'nome@impresa.it'} value={values.replyTo || ''} error={visibleError('email')('replyTo')}
-          hint={values.email ? `Se lasci vuoto, arrivano a ${values.email}.` : 'Se lasci vuoto, arrivano all’email dei dati aziendali.'}
-          onBlur={() => touch('replyTo')} onChange={event => change('replyTo', event.target.value)} />);
+        return form('email', <EmailFields values={values} error={visibleError('email')('replyTo')} onChange={value => change('replyTo', value)} onTouched={() => touch('replyTo')} />,
+          <EmailPreview values={values} />);
       case 'richiami':
-        return visibility('crm', 'Stati e richiami', 'Stati e richiami sono visibili', 'Stati e richiami sono nascosti',
-          'Vedi «Inviato», «Accettato», il prossimo passo di ogni cliente e i promemoria per richiamare.',
-          'Vedi solo clienti, preventivi, importi e note. Niente è andato perso: se li mostri di nuovo ritrovi tutto aggiornato.');
+        return visibility('crm');
       case 'note':
-        return visibility('notes', 'Note interne e attività', 'Note interne e attività sono visibili', 'Note interne e attività sono nascoste',
-          'Trovi una pagina di note interne in ogni cliente, cantiere e preventivo, e tutte le attività insieme dalla Home. Il cliente non le vede mai.',
-          'Le note interne restano salvate e tornano come prima quando le mostri di nuovo. Finché sono nascoste non ricevi avvisi sulle attività.');
+        return visibility('notes');
       case 'collaboratori':
         return <CollaboratorsSection {...collaborators} />;
       case 'notifiche':
@@ -249,10 +280,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
             <WorkspaceMenu {...workspaceList} />
           </Card>
           <div id="sicurezza"><AccountSecurity /></div>
+          <Card title="Copia dei dati e chiusura" description="Puoi scaricare clienti e preventivi. Chi chiude l’account elimina tutto."
+            actions={<Button variant="outline" onClick={() => onOpen({ name: 'import-export' })}>Vai ai dati</Button>} />
         </>;
       case 'app':
         return <>
-          <Card id="aspetto" title="Aspetto">
+          <Card id="aspetto" title="Tema">
             <SegmentedControl label="Tema dell’app" hideLabel value={theme} onChange={setTheme} options={[
               { value: 'light', label: 'Chiaro', icon: <Sun size={18}/> },
               { value: 'dark', label: 'Scuro', icon: <Moon size={18}/> },
@@ -272,10 +305,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
         <SettingsNav groups={groups} current={page} onOpen={entry => {
           if (entry.id !== page) onOpen(entry.route, { replace: entry.route.name === 'settings' });
         }} />
-        <div className="settings-content">
+        <div className="settings-content" data-split={FORM_OF[page] ? true : undefined}>
           <div className="settings-head">
             {backLabel !== null && <BackLink label={backLabel} onClick={onBack} />}
-            <h1 ref={title}>{SETTINGS_PAGE_TITLES[page]}</h1>
+            <h1 ref={title} tabIndex={-1}>{SETTINGS_PAGE_TITLES[page]}</h1>
             <p className="settings-intro">{INTRO[page]}</p>
           </div>
           {readOnly && (FORM_OF[page] || page === 'richiami' || page === 'note') && <InlineStatus tone="info">Puoi leggere questi dati. Li cambia solo il Titolare dell’impresa.</InlineStatus>}
