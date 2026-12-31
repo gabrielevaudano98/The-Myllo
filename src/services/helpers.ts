@@ -1,4 +1,5 @@
 import { logger } from './logger';
+import { IMAGE_SIZES, imageSize, SAFE_TEXT_IMAGE } from '../domain/richText';
 export const loadImage = (src: string): Promise<HTMLImageElement | null> => {
   return new Promise((resolve) => {
     const img = new Image();
@@ -86,9 +87,15 @@ export const renderParagraphTextWithInline = (
     try { doc.setFont(style.fontFamily || FONT, fontStyle); } catch { doc.setFont('helvetica' as any, fontStyle); }
     doc.setFontSize(fontSize);
     doc.setTextColor(...textColor);
-    doc.text(String(word), targetX, targetY);
-    
     const w = doc.getTextWidth(String(word));
+    const size = fontSize * 25.4 / 72;
+    if (style?.highlight) doc.setFillColor(255, 236, 179).rect(targetX, targetY - size * .8, w, size * 1.08, 'F');
+    doc.text(String(word), targetX, targetY);
+    if (style?.link) doc.link(targetX, targetY - size, w, size * 1.3, { url: style.link });
+    if (style?.strike) {
+      doc.setDrawColor(...textColor).setLineWidth(0.2);
+      doc.line(targetX, targetY - size * .28, targetX + w, targetY - size * .28);
+    }
     if (style && style.underline) {
       const underlineY = targetY + 0.8;
       doc.setDrawColor(...textColor);
@@ -190,6 +197,10 @@ export const renderHtmlBlock = (doc: any, html: string, x: number, y: number, ma
     if (['b', 'strong'].includes(tag)) style.fontStyle = 'bold';
     if (['i', 'em'].includes(tag)) style.fontStyle = style.fontStyle === 'bold' ? 'bolditalic' : 'italic';
     if (tag === 'u') style.underline = true;
+    if (['s', 'strike', 'del'].includes(tag)) style.strike = true;
+    if (tag === 'mark') style.highlight = true;
+    const href = tag === 'a' ? el.getAttribute('href') ?? '' : '';
+    if (/^(?:https?:\/\/|mailto:|tel:)/i.test(href)) { style.link = href; style.underline = true; }
 
     const result: any[] = [];
     node.childNodes.forEach(child => {
@@ -205,7 +216,7 @@ export const renderHtmlBlock = (doc: any, html: string, x: number, y: number, ma
         const tag = el.tagName.toLowerCase();
 
         if (['h1', 'h2', 'h3', 'h4'].includes(tag)) {
-          const size = tag === 'h1' ? sizes.title : tag === 'h2' ? sizes.h1 : sizes.h2;
+          const size = tag === 'h1' ? sizes.title : tag === 'h2' ? sizes.h1 : tag === 'h4' ? sizes.body + .25 : sizes.h2;
           try { doc.setFont(FONT as any, 'bold'); } catch { doc.setFont('helvetica' as any, 'bold'); }
           doc.setFontSize(size).setTextColor(...textColor);
           const lines = doc.splitTextToSize(el.textContent?.trim() || '', maxWidth);
@@ -228,6 +239,23 @@ export const renderHtmlBlock = (doc: any, html: string, x: number, y: number, ma
         else if (tag === 'li') {
           const tokens = processNode(el);
           currentY = renderParagraphTextWithInline(doc, '•', tokens, x, currentY, maxWidth, FONT, sizes.body, textColor, bottomMargin);
+        }
+        else if (tag === 'hr') {
+          currentY = checkPageBreak(doc, currentY, 6, bottomMargin);
+          doc.setDrawColor(205, 210, 206).setLineWidth(0.25).line(x, currentY - 1, x + maxWidth, currentY - 1);
+          currentY += 5;
+        }
+        else if (tag === 'img') {
+          const src = el.getAttribute('src') ?? '';
+          if (!SAFE_TEXT_IMAGE.test(src)) return;
+          try {
+            const { width, height } = doc.getImageProperties(src);
+            const scale = Math.min(maxWidth * IMAGE_SIZES[imageSize(el.getAttribute('data-size'))].share / width, 110 / height);
+            const baseline = sizes.body * .3;
+            currentY = checkPageBreak(doc, currentY, height * scale, bottomMargin) - baseline;
+            doc.addImage(src, src.startsWith('data:image/png') ? 'PNG' : 'JPEG', x, currentY, width * scale, height * scale);
+            currentY += height * scale + baseline + 4;
+          } catch { logger.warn('pdf.text_image_failed'); }
         }
         else if (tag === 'br') {
           currentY += (sizes.body * 0.5) + 2;

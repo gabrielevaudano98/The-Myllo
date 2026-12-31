@@ -8,6 +8,8 @@ import { ClientDetails } from '../../src/pages/ClientDetails';
 import { QuoteEditor } from '../../src/pages/QuoteEditor';
 import { SettingsScreen } from '../../src/pages/SettingsScreen';
 import { PdfStyleScreen } from '../../src/pages/PdfStyleScreen';
+import { ModulesSettings } from '../../src/pages/ModulesSettings';
+import { SettingsFrame } from '../../src/components/SettingsFrame';
 import { RoomForm } from '../../src/components/RoomForm';
 import { NewQuoteDialog } from '../../src/components/NewQuoteDialog';
 import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
@@ -88,11 +90,30 @@ function SettingsFixture() {
 function PdfStyleFixture() {
   const [stored, setStored] = useState(settings);
   return <main className="workspace-main"><output className="sr-only" data-testid="stored">{JSON.stringify(stored.pdfStyle ?? null)}</output>
-    <PdfStyleScreen settings={stored} onBack={noop} onOpenCompany={noop} onSaveSettings={async command => {
+    <SettingsFrame current="aspetto-pdf" settings={stored} onOpen={noop}><PdfStyleScreen settings={stored} onBack={noop} onOpenCompany={noop} onSaveSettings={async command => {
       const outcome = await executeSettingsCommand({ userId: 'fixture-user', online: true, stage: async () => { if (params.has('error')) throw new Error('fixture'); }, scheduleSync: noop }, stored, command);
       if (outcome.kind === 'saved') setStored(outcome.settings as typeof settings);
       return outcome;
-    }} /></main>;
+    }} /></SettingsFrame></main>;
+}
+
+/** ?view=modules: «Testi pronti»; every change is saved as it is made. &error: the first save fails. &empty: no texts. */
+function ModulesFixture() {
+  const [stored, setStored] = useState({ ...settings, savedModules: params.has('empty') ? [] : [
+    { id: 'm1', title: long ? longSubject : 'Condizioni di pagamento', content: 'Pagamento a 30 giorni.' },
+    { id: 'm2', title: 'Preparazione delle superfici', content: 'Stuccatura e carteggiatura.' },
+    { id: 'm3', title: 'Garanzia', content: 'Due anni sui lavori eseguiti.' },
+  ] });
+  const failures = useRef(params.has('error') ? 1 : 0);
+  return <main className="workspace-main"><output className="sr-only" data-testid="stored">{JSON.stringify(stored.savedModules.map(module => module.title))}</output>
+    <SettingsFrame current="moduli" settings={stored} onOpen={noop}><ModulesSettings settings={stored} onBack={noop} onSaveSettings={async command => {
+      const outcome = await executeSettingsCommand({ userId: 'fixture-user', online: true, stage: async () => {
+        await new Promise(resolve => setTimeout(resolve, 60));
+        if (failures.current-- > 0) throw new Error('fixture');
+      }, scheduleSync: noop }, stored, command);
+      if (outcome.kind === 'saved') setStored(outcome.settings as typeof stored);
+      return outcome;
+    }} /></SettingsFrame></main>;
 }
 
 /** ?view=settings-router#/impostazioni/<page>: Settings inside the workspace router and its leave dialog (functional specs only). */
@@ -135,6 +156,7 @@ function Screen() {
   if (view === 'client') return <ClientFixture />;
   switch (view) {
     case 'settings-router': return <SettingsRouter />;
+    case 'modules': return <ModulesFixture />;
     case 'pdf-style': return <PdfStyleFixture />;
     case 'login': return <Login />;
     case 'room': return params.has('late') ? <LateRoom /> : <main className="workspace-main"><RoomForm onSave={savedRoom} onCancel={noop} quoteId="fx-quote" /></main>;

@@ -230,7 +230,7 @@ test('expiry on tab switch: the same account finds the same quote and the edit n
 test('expiry found when back online: an open module comes back unconfirmed and can be confirmed', async ({ context, page }) => {
   const state = await install(context);
   await openAlfaQuote(page, state);
-  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Prezzi e testi/ }).click();
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Documento/ }).click();
   await page.evaluate(() => { window.sessionProbe.online = false; window.dispatchEvent(new Event('offline')); });
   await page.getByRole('button', { name: 'Scrivi un testo nuovo' }).first().click();
   const title = page.getByRole('textbox', { name: 'Titolo del testo' });
@@ -245,7 +245,7 @@ test('expiry found when back online: an open module comes back unconfirmed and c
   await expect.poll(() => JSON.stringify(state.data.alfa.quotes[0].quote_data)).toContain('Modifica in corso: garanzia');
   await page.reload();
   // Without rooms the quote always opens on «Lavori».
-  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Prezzi e testi/ }).click();
+  await page.getByRole('navigation', { name: 'Fasi del preventivo' }).getByRole('button', { name: /Documento/ }).click();
   await expect(page.locator('.quote-module__title')).toHaveText('Modifica in corso: garanzia');
   await expect(title).toHaveCount(0);
   // A module already in the quote reopens from the heading of its step.

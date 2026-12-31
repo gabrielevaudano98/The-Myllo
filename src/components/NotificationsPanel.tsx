@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { BellRing } from 'lucide-react';
+import { BellRing, CalendarDays, Clock, PhoneCall, Users } from 'lucide-react';
 import { Button, Card, InlineStatus } from '../../components/ui';
+import { SettingsFacts } from './SettingsFacts';
 import { disablePush, enablePush, pushErrorText, pushState, samplePush, type PushState } from '../services/pushDevice';
 
 const TEXT: Record<PushState, { title: string; description: string }> = {
@@ -47,13 +48,16 @@ export const NotificationsPanel: React.FC<NotificationsPanelProps> = ({ userId, 
       </div>}
       {error && <InlineStatus tone="danger" live="polite">{error}</InlineStatus>}
     </Card>
-    <Card title="Cosa ti arriva">
-      <dl className="push-what">
-        <div><dt>Attività con solo il giorno</dt><dd>Alle 8 del mattino, tutte insieme in un solo avviso.</dd></div>
-        <div><dt>Attività con un’ora</dt><dd>Un avviso per ognuna, nella mezz’ora prima dell’ora scelta.</dd></div>
-        <div><dt>Clienti da richiamare</dt><dd>Alle 8 del giorno scelto, insieme alle attività.</dd></div>
-        <div><dt>Se lavorate in più persone</dt><dd>L’avviso arriva a chi è stato assegnato. Senza nessuno assegnato, a chi l’ha scritto.</dd></div>
-      </dl>
+    <Card>
+      <details className="settings-more">
+      <summary>Quando arrivano gli avvisi</summary>
+      <SettingsFacts facts={[
+        { icon: CalendarDays, title: 'Attività con solo il giorno', text: 'Alle 8 del mattino, tutte insieme in un solo avviso.' },
+        { icon: Clock, title: 'Attività con un’ora', text: 'Un avviso per ognuna, nella mezz’ora prima dell’ora scelta.' },
+        { icon: PhoneCall, title: 'Clienti da richiamare', text: 'Alle 8 del giorno scelto, insieme alle attività.' },
+        { icon: Users, title: 'Se lavorate in più persone', text: 'L’avviso arriva a chi è stato assegnato. Senza nessuno assegnato, a chi l’ha scritto.' },
+      ]} />
+      </details>
     </Card>
   </>;
 };

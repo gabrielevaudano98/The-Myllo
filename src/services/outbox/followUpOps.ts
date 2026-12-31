@@ -1,4 +1,4 @@
-// Outbox operation for «Ricordami di richiamare» (#64). Registered at startup (index.tsx).
+// Outbox operation for «Imposta un richiamo» (#64). Registered at startup (index.tsx).
 // Keyed on `quote:<id>` like finalizeQuote, so a reminder set right after sending offline replays
 // after the send is recorded. The local row only holds what is not yet confirmed by the server.
 import { getOperation, registerOperation, type OutboxOperation } from './registry';

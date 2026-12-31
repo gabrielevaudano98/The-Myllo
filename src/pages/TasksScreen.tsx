@@ -45,10 +45,10 @@ export function TasksScreen({ clients, backLabel, onBack, onOpenTask, notes, tea
     {backLabel && <BackLink label={backLabel} onClick={onBack} />}
     <h1 className="catalog__title">Attività</h1>
     {me && <SegmentedControl label="Attività da mostrare" hideLabel value={whose} onChange={setWhose} options={[{ value: 'all', label: 'Di tutti' }, { value: 'mine', label: 'Assegnate a me' }]} />}
-    {!shown ? <InlineStatus tone="info">Note e attività sono nascoste. Il Titolare può mostrarle in Impostazioni.</InlineStatus>
+    {!shown ? <InlineStatus tone="info">Note interne e attività sono nascoste. Il Titolare può mostrarle in Impostazioni.</InlineStatus>
       : !source.available ? <InlineStatus tone="info">Le attività non sono disponibili adesso. Controlla la connessione e riprova.</InlineStatus>
       : !todo.length && !done.length ? <EmptyState icon={<ListChecks size={28} />} title={mine ? 'Nessuna attività assegnata a te' : 'Nessuna attività'}
-        description="Le attività si scrivono nelle note di un cliente, di un cantiere o di un preventivo. Qui le trovi tutte insieme, con quelle in scadenza per prime." />
+        description="Le attività si scrivono nelle note interne di un cliente, di un cantiere o di un preventivo. Qui le trovi tutte insieme, con quelle in scadenza per prime." />
       : <>
         {!todo.length && <p className="catalog__intro">Tutto fatto.</p>}
         {taskGroups(todo).map(group => <section key={group.id} className="catalog__group" aria-labelledby={`tasks-${group.id}`}>

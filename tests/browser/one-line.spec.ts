@@ -11,7 +11,7 @@ const isCut = (target: Locator) => target.evaluate(node => node.scrollWidth > no
 test('long subjects in the quote list stay on one line', async ({ page }) => {
   await page.goto('/tests/visual/client-archive.html?view=quotes');
   const row = page.locator('[data-quote-id]').filter({ hasText: 'Ristrutturazione uffici piano terra' });
-  const title = row.locator('.arch-table__title button, .arch-row__title');
+  const title = row.locator('.arch-row__title');
   expect(await lines(title)).toBe(1);
   expect(await isCut(title)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

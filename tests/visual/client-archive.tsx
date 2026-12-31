@@ -9,6 +9,7 @@ import { customerMatches } from '../../src/domain/customer';
 import { matchKey, quoteKey } from '../../src/domain/quote';
 import { inlineClientInfo } from '../../src/domain/quoteArchive';
 import { romeDate } from '../../src/domain/quoteLifecycle';
+import { ACTION_TARGET, type StatusAction } from '../../src/domain/quoteLifecycle';
 import type { CommercialRecord } from '../../src/domain/commercialStats';
 import type { CommercialData } from '../../src/hooks/useCommercialData';
 import '../../src/index.css';
@@ -59,6 +60,10 @@ const seed: Client[] = params.has('demo') ? demo() : params.get('view') === 'emp
 // ?many=N appends N synthetic clients (oldest first-created last), the very last one named "Ultimo Nascosto".
 const many = Math.min(2000, Number(params.get('many')) || 0);
 for (let i = 0; i < many; i++) seed.push(mk(`m${i}`, i === many - 1 ? 'Ultimo Nascosto' : `Prova Sintetica ${i}`, new Date(Date.UTC(2024, 0, 1) - i * 86400000).toISOString()));
+
+// ?stock=N appends N synthetic quotes to one client, older than the others.
+const stock = Math.min(2000, Number(params.get('stock')) || 0);
+if (stock) seed[1]?.quotes.push(...Array.from({ length: stock }, (_, i) => quote(`s${i}`, `Lavoro sintetico ${i}`, QuoteType.INTERNI, 100, 200 + i)));
 
 const isoAgo = (n: number) => new Date(today.getTime() - n * 86_400_000).toISOString();
 const crm = (): CommercialData | null => params.has('crm') || params.has('demo') ? {
@@ -117,8 +122,8 @@ function Fixture() {
   const commerce = {
     commercial,
     onFollowUp: (quoteId: string, on: string | null, _snoozed: boolean, assignee?: string | null) => { patch(quoteId, { followUpOn: on, ...(assignee === undefined ? {} : { followUpAssignee: assignee }) }); setCreated(`followup:${quoteId}:${on ? 'set' : 'done'}`); },
-    onOutcome: (quoteId: string, outcome: 'accept' | 'reject', reason?: string) => {
-      patch(quoteId, { status: outcome === 'accept' ? 'accepted' : 'rejected', statusChangedAt: today.toISOString(), followUpOn: null });
+    onOutcome: (quoteId: string, outcome: StatusAction, reason?: string) => {
+      patch(quoteId, { status: ACTION_TARGET[outcome], statusChangedAt: today.toISOString(), ...(outcome === 'send' ? {} : { followUpOn: null }) });
       setCreated(`outcome:${quoteId}:${outcome}:${reason ?? ''}`);
     },
   };
@@ -129,6 +134,13 @@ function Fixture() {
   const [documents, setDocuments] = useState(params.get('view')?.startsWith('quotes') ?? false);
   const [created, setCreated] = useState('');
   const live = clients.filter(x => !deleted.includes(x.info.id));
+  // ?renamefails: the title cannot be saved.
+  const rename = async (client: string, id: string, subject: string) => {
+    if (params.has('renamefails')) return false;
+    setClients(list => list.map(item => item.info.id === client ? { ...item, quotes: item.quotes.map(q => q.id === id ? { ...q, subject } : q) } : item));
+    setCreated(`rename:${client}:${id}:${subject}`);
+    return true;
+  };
   const filtered = useMemo(() => sortClients(live.filter(({ info, quotes }) => customerMatches(info, search) || quotes.some(q => quoteKey(q).includes(matchKey(search)))), sort), [live, search, sort]);
   const current = live.find(c => c.info.id === sheet);
   // Nested as in the app: the page margins depend on it.
@@ -136,7 +148,7 @@ function Fixture() {
     {params.has('push') ? <div className="settings-page"><div className="settings-content"><h1>Notifiche</h1><NotificationsPanel userId="u1" state={params.get('push') as PushState} /></div></div>
       : params.get('view') === 'tasks' && !current ? <TasksScreen clients={live} notes={notesSource} team={demoTeam} backLabel="Home" onBack={() => {}} onOpenTask={task => { if (task.quoteId || task.siteId) setCreated(`open:${task.quoteId ?? task.siteId}`); else setSheet(task.clientId); }} />
       : current ? <ClientDetails {...commerce} notes={notesSource} team={params.has('demo') ? demoTeam : undefined} client={current} onBack={() => setSheet(null)} backLabel={documents ? 'Preventivi' : 'Clienti'} companyName={params.has('demo') ? 'Imbianchino Prova' : undefined} onEditClient={() => {}}
-      onCreateQuote={(type, subject) => setCreated(`${current.info.id}:${type}:${subject ?? ''}`)} onOpenQuote={id => setCreated('open:' + id)} onDeleteQuote={id => setCreated('delete:' + id)} onOpenSite={id => setCreated('site:' + id)}
+      onCreateQuote={(type, subject) => setCreated(`${current.info.id}:${type}:${subject ?? ''}`)} onOpenQuote={id => setCreated('open:' + id)} onDeleteQuote={id => setCreated('delete:' + id)} onRenameQuote={(id, subject) => rename(current.info.id, id, subject)} onOpenSite={id => setCreated('site:' + id)}
       onDeleteClient={() => { setDeleted(d => [...d, current.info.id]); setSheet(null); }} />
       : <Dashboard {...commerce} notes={notesSource} team={params.has('demo') ? demoTeam : undefined} companyName={params.has('demo') ? 'Imbianchino Prova' : undefined} documents={documents} setDocuments={setDocuments} onOpenQuote={(id, client) => setCreated(`open:${id}:${client}`)}
         clients={live} filteredClients={filtered} preferenceScope="fixture"
@@ -144,13 +156,15 @@ function Fixture() {
         onCreateClient={() => setCreated('new-client')} onImportClients={() => setCreated('import')} onOpenClient={id => setSheet(id)} onDeleteClient={id => setDeleted(d => [...d, id])}
         onUpdateClient={info => setClients(list => list.map(item => item.info.id === info.id ? { ...item, info } : item))}
         onDeleteQuote={(client, id) => setCreated(`delete:${client}:${id}`)}
+        onDuplicateQuote={(client, source) => setCreated(`duplicate:${client}:${source.id}`)}
+        onEditClient={id => setCreated(`edit:${id}`)} onNewClientForQuote={() => setCreated('new-client-for-quote')} onRenameQuote={rename}
         onCreateQuote={(target, type, subject) => {
           if (target.kind === 'new') setClients(list => [{ info: inlineClientInfo(target.id, target.name, target.phone), quotes: [] } as unknown as Client, ...list]);
           setCreated(`${target.kind === 'new' ? 'new:' + target.name + (target.phone ? ' tel ' + target.phone : '') : target.clientId}:${type}:${subject ?? ''}`);
         }} />}
     {!params.has('shot') && <p><button type="button" className="myllo-button myllo-button--ghost" onClick={() => { setSheet(null); setDocuments(!documents); }}>Clienti / Preventivi</button></p>}
     <p data-testid="deleted" className="sr-only">{deleted.join(',')}</p>
-    <p data-testid="created" className="sr-only">{created}</p>
+    <p data-testid="created" className="sr-only">{created}</p><output data-testid="stored-notes" data-notes={JSON.stringify(notes)} hidden />
   </main></div>;
 }
 createRoot(document.getElementById('root')!).render(<CrmContext.Provider value={!params.has('crmoff')}><NotesContext.Provider value={!params.has('notesoff')}><Fixture /></NotesContext.Provider></CrmContext.Provider>);

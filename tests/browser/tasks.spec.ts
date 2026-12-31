@@ -48,7 +48,7 @@ test('a call is given to a person with its day', async ({ page }) => {
   await dialog.getByLabel('Chi lo richiama').selectOption({ label: 'Marco Prova' });
   await dialog.getByRole('button', { name: 'Domani' }).click();
   await expect(page.getByTestId('created')).toHaveText(/^followup:d1a:set/);
-  await page.getByRole('button', { name: 'Ricordami di richiamare' }).click();
+  await page.getByRole('button', { name: 'Imposta un richiamo' }).click();
   await expect(dialog.getByLabel('Chi lo richiama')).toHaveValue('u2');
 });
 
@@ -68,6 +68,9 @@ for (const [state, title, action] of [
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
   if (action) await expect(page.getByRole('button', { name: action })).toBeEnabled();
   else await expect(page.locator('.settings-page').getByRole('button')).toHaveCount(0);
+  // The details stay closed until they are asked for.
+  await expect(page.getByText('Alle 8 del mattino')).toBeHidden();
+  await page.getByText('Quando arrivano gli avvisi').click();
   await expect(page.getByText('Alle 8 del mattino')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

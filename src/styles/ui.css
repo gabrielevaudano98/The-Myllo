@@ -80,6 +80,16 @@ textarea.ui-input { min-height: 6rem; resize: vertical; }
 .ui-segmented__option:disabled { opacity: .5; cursor: not-allowed; }
 .ui-segmented-field { display: grid; gap: var(--space-2); min-width: 0; border: 0; padding: 0; margin: 0; }
 
+/* ---------- Switch ---------- */
+.ui-switch { display: inline-grid; place-items: center; flex: none; min-inline-size: 56px; min-block-size: var(--size-target); padding: 0; border: 0; border-radius: var(--radius-pill); background: transparent; cursor: pointer; }
+.ui-switch__track { display: flex; align-items: center; inline-size: 52px; block-size: 30px; padding: 3px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-pill); background: var(--color-sunken); transition: background-color var(--duration-base) var(--ease-out), border-color var(--duration-base) var(--ease-out); }
+.ui-switch__thumb { inline-size: 22px; block-size: 22px; border: 1px solid transparent; /* drawn by forced colours */ border-radius: 50%; background: var(--color-line-strong); transition: transform var(--duration-base) var(--ease-out), background-color var(--duration-base) var(--ease-out); }
+.ui-switch[aria-checked="true"] .ui-switch__track { border-color: var(--color-primary); background: var(--color-primary); }
+.ui-switch[aria-checked="true"] .ui-switch__thumb { transform: translateX(22px); background: var(--color-on-primary); }
+.ui-switch:disabled { opacity: .5; cursor: not-allowed; }
+.ui-switch[aria-busy="true"] { cursor: progress; }
+@media (prefers-reduced-motion: reduce) { .ui-switch__track, .ui-switch__thumb { transition: none; } }
+
 /* ---------- Card / panel ---------- */
 .ui-card { min-width: 0; background: var(--color-surface); color: var(--color-ink); border: 1px solid var(--color-line); border-radius: var(--radius-lg); padding: var(--space-5); }
 .ui-card--sunken { background: var(--color-sunken); }
@@ -144,15 +154,23 @@ textarea.ui-input { min-height: 6rem; resize: vertical; }
 .ui-menu { position: relative; display: inline-flex; flex: none; }
 .ui-menu__list {
   position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: var(--z-menu);
-  min-inline-size: 12rem; max-inline-size: calc(100vw - 24px); padding: var(--space-1); margin: 0; list-style: none;
+  inline-size: max-content; min-inline-size: 12rem; max-inline-size: calc(100vw - 24px); padding: var(--space-1); margin: 0; list-style: none;
   background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius-lg); box-shadow: var(--shadow-2);
 }
 .ui-menu--start .ui-menu__list { inset-inline: 0 auto; }
+/* The bottom bar of a phone is not room for the menu (read by Menu.tsx). */
+.ui-menu__list { overflow-y: auto; overscroll-behavior: contain; scroll-padding-block-end: var(--app-bottom-nav-height, 0px); }
+.ui-menu__list[data-up] { top: auto; bottom: calc(100% + 4px); }
+.ui-menu__group + .ui-menu__group { margin-block-start: var(--space-1); padding-block-start: var(--space-1); border-block-start: 1px solid var(--color-line); }
+.ui-menu__heading { max-inline-size: 16rem; padding: var(--space-2) var(--space-3) var(--space-1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: var(--ui-font); font-size: var(--text-caption, .8125rem); color: var(--color-ink-muted); }
+a.ui-menu__item { text-decoration: none; }
 .ui-menu__item {
   display: flex; align-items: center; gap: var(--space-3); inline-size: 100%; min-height: var(--size-target);
   padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent;
   font: inherit; font-family: var(--ui-font); font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-ink); text-align: start; cursor: pointer;
 }
+.ui-menu__check { flex: none; margin-inline-start: auto; color: var(--color-primary); }
+.ui-menu__item[aria-checked="true"] { font-weight: var(--weight-semibold); }
 .ui-menu__item:hover, .ui-menu__item:focus-visible { background: var(--color-sunken); }
 .ui-menu__item:focus-visible { outline-offset: -3px; }
 .ui-menu__item--danger { color: var(--color-danger); }

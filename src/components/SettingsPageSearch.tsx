@@ -39,7 +39,7 @@ export function SettingsSearch({ groups, query, onQueryChange, onOpen }: Setting
             return (
               <li key={match.key}>
                 <SettingsLink route={match.entry.route} className="settings-link" onOpen={() => onOpen(match)}>
-                  <Icon size={20} aria-hidden="true" />
+                  <span className="settings-link__icon" aria-hidden="true"><Icon size={20} /></span>
                   <span className="settings-link__text">
                     <span className="settings-link__title">{match.title}</span>
                     <span className="settings-link__summary">{match.context}</span>

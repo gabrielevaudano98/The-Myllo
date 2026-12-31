@@ -1,3 +1,5 @@
+import { SettingsFrame } from '../../src/components/SettingsFrame';
+import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CatalogPicker, SaveToCatalogButton } from '../../src/components/CatalogPicker';
@@ -70,6 +72,6 @@ function Manager() {
 createRoot(document.getElementById('root')!).render(
   <main className="studio workspace" style={{ padding: 16 }}>
     {view !== 'screen' && <h1>Listino e modelli</h1>}
-    {view === 'screen' ? <Screen /> : view === 'template' ? <Templates /> : view === 'templates' ? <Manager /> : <Picker />}
+    {view === 'screen' ? <SettingsFrame current="prezzi" settings={DEFAULT_SETTINGS} onOpen={() => {}}><Screen /></SettingsFrame> : view === 'template' ? <Templates /> : view === 'templates' ? <Manager /> : <Picker />}
   </main>,
 );

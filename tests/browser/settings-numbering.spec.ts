@@ -39,7 +39,7 @@ async function open(page: Page, baseURL: string, query = '') {
   await page.goto(`/tests/visual/regression.html?view=settings-router&workspace=ws_fixture-user${query}#/impostazioni/numerazione`);
   return server;
 }
-const code = (page: Page) => page.locator('.numbering-preview__code');
+const code = (page: Page) => page.locator('.numbering-code');
 const audit = async (page: Page) => {
   const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
   expect(violations, JSON.stringify(violations.map(v => [v.id, v.nodes.map(n => n.target.join(' '))]))).toEqual([]);
@@ -55,9 +55,11 @@ test('the next code follows every choice and is saved as shown', async ({ page, 
   await expect(page.getByText('Dal 1° gennaio si riparte da 2027/1.')).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Ogni anno' })).toBeChecked();
   // The examples are what one compares: none is cut.
-  expect(await page.locator('.numbering-layout__code').evaluateAll(nodes => nodes.filter(n => n.scrollWidth > n.clientWidth).length)).toBe(0);
+  expect(await page.locator('.numbering-example').evaluateAll(nodes => nodes.filter(n => n.scrollWidth > n.clientWidth).length)).toBe(0);
   await page.getByRole('button', { name: 'Salva' }).click();
   await expect(page.getByText(/^Salvato · /)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused(); // «Salva» is gone
+  await expect(page.getByRole('button', { name: 'Salva' })).toHaveCount(0);
   expect(server.saves[0]).toMatchObject({ p_workspace_id: 'ws_fixture-user', p_layout: 'year_number', p_restart: 'year', p_next: null });
 
   await page.getByLabel('Prossimo numero').fill('84');
@@ -73,7 +75,7 @@ test('the next code follows every choice and is saved as shown', async ({ page, 
 
   // The index tells it too.
   await page.locator('.settings-head').getByRole('button', { name: 'Impostazioni' }).click();
-  await expect(page.getByRole('link', { name: /^Numerazione/ })).toContainText('Il prossimo sarà PREV-2026-084');
+  await expect(page.getByRole('link', { name: /^Numerazione/ })).toContainText('Prossimo PREV-2026-084');
 });
 
 test('wrong and used numbers are explained on the field', async ({ page, baseURL }) => {

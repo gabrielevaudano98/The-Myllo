@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, Minus, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Minus, Plus, Trash2 } from 'lucide-react';
 import { IconButton, SegmentedControl } from '../../../components/ui';
 import { NumberField } from '../../../components/ui/NumberInput';
 import { Dimensions, Opening, SurfaceType } from '../../../types';
@@ -72,41 +72,68 @@ export const DimensionsSection: React.FC<DimensionsSectionProps> = ({
     );
   };
 
+  // «Avanti» on the phone keyboard walks the measures in order; the last one closes the keyboard.
+  const order: MeasureField[] = calcMode === 'auto'
+    ? (hasWalls ? ['length', 'width', 'height'] : ['length', 'width'])
+    : [...(hasWalls ? ['manualWalls' as const] : []), ...(hasCeiling ? ['manualCeiling' as const] : [])];
+  const keys = (field: MeasureField) => {
+    const next = order[order.indexOf(field) + 1];
+    return {
+      enterKeyHint: next ? 'next' as const : 'done' as const,
+      onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        if (next) document.getElementById(measureFieldId(next))?.focus();
+        else event.currentTarget.blur();
+      },
+    };
+  };
+
   const measure = (field: 'length' | 'width' | 'height', label: string, hint?: string) => (
-    <NumberField id={measureFieldId(field)} label={label} unit="m" unitName="in metri" hint={hint}
-      value={dims[field]} emptyValue={NaN} showZero error={errors[field]} onBlur={() => onTouch(field)}
+    <NumberField id={measureFieldId(field)} {...keys(field)} label={label} unit="m" unitName="in metri" hint={hint}
+      value={dims[field]} emptyValue={NaN} showZero aria-invalid={errors[field] ? true : undefined} aria-describedby={errors[field] ? `${measureFieldId(field)}-problem` : undefined} onBlur={() => onTouch(field)}
       onChange={value => setDims({ ...dims, [field]: value })} />
   );
 
   return (
     <section className="room-section" aria-labelledby="room-measures-title">
-      <h2 id="room-measures-title" className="sr-only">Misure</h2>
+      <div className="room-section__head">
+        <h2 id="room-measures-title" className="room-section__title">Misure</h2>
+        <button type="button" className="room-link" onClick={() => setCalcMode(calcMode === 'auto' ? 'manual' : 'auto')}>
+          {calcMode === 'auto' ? 'Ho già i m²' : 'Calcola dalle misure'}
+        </button>
+      </div>
 
       {calcMode === 'auto' ? (
         <div className={`room-measures ${hasWalls ? '' : 'room-measures--two'}`}>
           {measure('length', 'Lunghezza')}
           {measure('width', 'Larghezza')}
           {hasWalls && measure('height', 'Altezza')}
+          {/* The three fields are narrow: what is wrong is said in one box under them, on the whole width. */}
+          {order.some(field => errors[field]) && <div className="room-measures__problems" role="alert">
+            <AlertTriangle size={20} aria-hidden />
+            <ul>{order.filter(field => errors[field]).map(field => <li key={field} id={`${measureFieldId(field)}-problem`}>{errors[field]}</li>)}</ul>
+          </div>}
         </div>
       ) : (
         <div className="room-measures room-measures--two">
-          {hasWalls && <NumberField id={measureFieldId('manualWalls')} label="Superficie pareti" unit="m²" unitName="in metri quadrati"
+          {hasWalls && <NumberField id={measureFieldId('manualWalls')} {...keys('manualWalls')} label="Superficie pareti" unit="m²" unitName="in metri quadrati"
             hint="Al netto di porte e finestre" value={manualWalls} emptyValue={NaN} showZero error={errors.manualWalls}
             onBlur={() => onTouch('manualWalls')} onChange={setManualWalls} />}
-          {hasCeiling && <NumberField id={measureFieldId('manualCeiling')} label="Superficie soffitto" unit="m²" unitName="in metri quadrati"
+          {hasCeiling && <NumberField id={measureFieldId('manualCeiling')} {...keys('manualCeiling')} label="Superficie soffitto" unit="m²" unitName="in metri quadrati"
             value={manualCeiling} emptyValue={NaN} showZero error={errors.manualCeiling}
             onBlur={() => onTouch('manualCeiling')} onChange={setManualCeiling} />}
         </div>
       )}
 
-      <SegmentedControl label="Superfici da trattare" hideLabel options={SURFACES} value={surfaceType} onChange={setSurfaceType} />
-      <button type="button" className="room-link" onClick={() => setCalcMode(calcMode === 'auto' ? 'manual' : 'auto')}>
-        {calcMode === 'auto' ? 'Ho già i m²' : 'Calcola dalle misure'}
-      </button>
+      <SegmentedControl label="Che cosa si dipinge?" className="room-surfaces" options={SURFACES} value={surfaceType} onChange={setSurfaceType} />
 
       {calcMode === 'auto' && hasWalls && (
         <div className="room-openings" role="group" aria-labelledby="room-openings-title">
-          <h3 id="room-openings-title" className="sr-only" tabIndex={-1}>Porte e finestre</h3>
+          <div>
+            <h3 id="room-openings-title" className="room-subtitle" tabIndex={-1}>Porte e finestre</h3>
+            <p className="room-hint">Quante ce ne sono: tolgo io la loro superficie dalle pareti.</p>
+          </div>
           <div className="room-counters">
             {counter('door', 'Porte', 'porta')}
             {counter('window', 'Finestre', 'finestra')}

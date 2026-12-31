@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button, TextField, type ButtonVariant } from '../../components/ui';
+import { blurField, keepFocus } from '../utils/keepFocus';
 
 interface DiscountFieldProps {
   discountText: string;
@@ -25,8 +26,6 @@ interface PanelProps {
   discount: string | null;
   /** Formatted total, or «Da verificare» while an amount is invalid. */
   total: string;
-  /** Short composition, e.g. «3 lavorazioni · 2 testi pronti». */
-  composition: string;
   /** Amount of the optional rows, kept out of the total. */
   optional?: string | null;
   /** #59: breakdown of a document with «Prezzi e IVA»; replaces subtotal, discount and total. */
@@ -37,15 +36,14 @@ interface PanelProps {
 /**
  * Live summary (#44): a sticky column on desktop. On phones only the step bar (children) stays,
  * fixed at the bottom with the total. Read only: amounts come computed from domain/quote and are
- * changed in «Prezzi e testi».
+ * changed in «Prezzi».
  */
-export function QuoteSummaryPanel({ subtotal, discount, total, composition, optional, pricing, children }: PanelProps) {
+export function QuoteSummaryPanel({ subtotal, discount, total, optional, pricing, children }: PanelProps) {
   return (
     <aside className="quote-summary quote-side" aria-labelledby="quote-amounts-title">
       <section className="quote-side__amounts">
         <div className="quote-side__head">
           <h2 id="quote-amounts-title">Importi</h2>
-          {composition && <p className="quote-side__meta">{composition}</p>}
         </div>
         {pricing ?? <>
           {discount && <dl className="quote-side__rows">
@@ -86,7 +84,7 @@ interface StepBarProps {
 const ActionButton = ({ action, className }: { action: StepAction; className: string }) => {
   const short = action.short && action.label.startsWith(action.short) ? action.short : null;
   return (
-    <Button className={className} variant={action.variant} size="lg" onClick={action.onClick} disabled={action.disabled} loading={action.loading} iconEnd={action.icon}>
+    <Button className={className} variant={action.variant} size="lg" {...keepFocus} onClick={() => { blurField(); action.onClick(); }} disabled={action.disabled} loading={action.loading} iconEnd={action.icon}>
       {short ? <span>{short}<span className="quote-stepbar__rest">{action.label.slice(short.length)}</span></span> : action.label}
     </Button>
   );

@@ -19,7 +19,7 @@ const openTopic = async (page: Page, name: string) => {
 };
 
 test('app page: theme choice and version', async ({ page }) => {
-  await openTopic(page, 'Aspetto e spazio');
+  await openTopic(page, 'Tema e spazio');
   const theme = page.getByRole('radiogroup', { name: 'Tema dell’app' });
   await expect(theme.getByRole('radio')).toHaveText(['Chiaro', 'Scuro', 'Sistema']);
   await expect(theme.getByRole('radio', { name: 'Chiaro' })).toHaveAttribute('aria-checked', 'true');
@@ -30,7 +30,7 @@ test('company page validates inline, previews the PDF header and saves', async (
   await openTopic(page, 'Dati aziendali');
   const company = page.getByRole('form', { name: 'Dati aziendali' });
   const save = company.getByRole('button', { name: 'Salva', exact: true });
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveCount(0);
 
   const email = company.getByRole('textbox', { name: /Email o PEC/ });
   await company.getByRole('textbox', { name: /Codice fiscale/ }).fill('');
@@ -48,7 +48,7 @@ test('company page validates inline, previews the PDF header and saves', async (
   await expect(company.getByRole('group', { name: 'Anteprima intestazione del PDF' })).toContainText('Bottega sintetica');
   await save.click();
   await expect(company.getByRole('status').filter({ hasText: /Salvato/ })).toBeVisible();
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveCount(0);
 });
 
 test('PDF page validates the QR address and shows the target', async ({ page }) => {
@@ -145,7 +145,7 @@ test('slow local write and full storage never report a false save; retry retains
   await expect(company.getByRole('status')).toHaveText('Salvataggio…');
   await expect(company.getByRole('status')).toContainText(/Salvato sul dispositivo · \d{2}:\d{2}/);
   await expect(name).toHaveValue('Bottega da conservare');
-  await expect(company.getByRole('button', { name: 'Salva', exact: true })).toBeDisabled();
+  await expect(company.getByRole('button', { name: 'Salva', exact: true })).toHaveCount(0);
 });
 
 test('offline settings commit reports a local copy, not a cloud confirmation', async ({ page }) => {
@@ -155,7 +155,7 @@ test('offline settings commit reports a local copy, not a cloud confirmation', a
   await company.getByRole('textbox', { name: /Ragione sociale/ }).fill('Bottega offline');
   await company.getByRole('button', { name: 'Salva', exact: true }).click();
   await expect(company.getByRole('status')).toContainText(/Salvato offline · \d{2}:\d{2}/);
-  await expect(company.getByRole('button', { name: 'Salva', exact: true })).toBeDisabled();
+  await expect(company.getByRole('button', { name: 'Salva', exact: true })).toHaveCount(0);
 });
 
 test('a Collaboratore reads the company settings without being able to change them', async ({ page }) => {

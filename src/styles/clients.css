@@ -21,7 +21,7 @@
 .clients__bar > .archive__chips + .clients__tools::before, .clients__tools > .arch-select::before { content: ""; position: absolute; inset-inline-start: 0; inset-block-start: calc(50% - 14px); block-size: 28px; border-inline-start: 1px solid var(--color-line); pointer-events: none; }
 .clients__tools[data-more] { margin-inline-start: 28px; }
 /* More situations past the edge: the arrow stands right before the line, and goes when the last one is in sight. */
-.clients__more { position: absolute; inset-inline-start: -36px; inset-block-start: calc(50% - var(--size-target) / 2); display: grid; place-items: center; inline-size: 36px; block-size: var(--size-target); padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-primary); cursor: pointer; }
+.clients__more { position: absolute; inset-inline-start: -40px; inset-block-start: calc(50% - var(--size-target) / 2); display: grid; place-items: center; inline-size: var(--size-target); block-size: var(--size-target); padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-primary); cursor: pointer; }
 .clients__more:hover { background: var(--color-sunken); }
 .clients__tools:first-child { flex: 1; margin: 0; }
 .clients__tools:first-child > .arch-search { flex: 1; }
@@ -91,17 +91,21 @@
 .clients .archive__status .arch-select__prefix { display: inline; padding-inline-start: var(--space-3); }
 .archive.clients .arch-select > select.arch-select__control:not([multiple]) { padding-inline: var(--space-2) 36px; font-size: var(--text-small); field-sizing: content; }
 
-/* «Nuovo cliente» on a phone: the full row of the brand on top of the list, its «+» in the column of the initials. */
+/* «Nuovo cliente» on a phone: a button of its own above the list, its «+» in the column of the initials. */
 .clients__new {
-  display: flex; align-items: center; gap: var(--space-3); inline-size: 100%; min-block-size: 64px; margin-block-end: var(--space-3); padding: var(--space-3) var(--space-4);
+  display: flex; align-items: center; gap: var(--space-3); inline-size: 100%; min-block-size: 64px; margin-block-end: var(--space-4); padding: var(--space-3) var(--space-4);
   border: 0; border-radius: var(--radius-lg); background: var(--color-primary); color: var(--color-on-primary);
   font: inherit; font-weight: var(--weight-semibold); text-align: start; cursor: pointer;
 }
 .clients__new:hover { background: var(--color-primary-hover); }
 .clients__new-mark { flex: none; display: grid; place-items: center; inline-size: 40px; block-size: 40px; border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-primary); }
-.clients__new:has(+ .clients__list > .arch-list) { margin-block-end: 0; border-end-start-radius: 0; border-end-end-radius: 0; }
-.clients__new + .clients__list > .arch-list { border-block-start: 0; border-start-start-radius: 0; border-start-end-radius: 0; }
-.clients__new + .clients__list > .arch-list > .client-row:first-child { border-start-start-radius: 0; border-start-end-radius: 0; }
+/* Leaving the top of the screen it gathers around its «+» with the scroll (--gather, from 0 to 1), and from there the drop falls. */
+.clients__new[data-gathering] {
+  --side: calc(var(--space-4) - 6px);
+  clip-path: inset(calc((50% - 26px) * var(--gather)) calc((100% - var(--side) - 52px) * var(--gather)) calc((50% - 26px) * var(--gather)) calc(var(--side) * var(--gather)) round calc(var(--radius-lg) + (26px - var(--radius-lg)) * var(--gather)));
+}
+/* The words go before the edge reaches them. */
+.clients__new[data-gathering] > .clients__new-label { opacity: calc(1 - var(--gather) * 2); }
 /* The same button once that row has scrolled away: a drop falls above the bottom bar, flattens and spreads into the button. */
 .clients__drop {
   --fall: 850ms; --drop: 52px; --drop-open: 11.75rem;
@@ -139,6 +143,8 @@
 @media (prefers-reduced-motion: reduce) {
   .clients__drop, .clients__drop > span, .clients__new[data-landing] > .clients__new-mark { animation: none !important; }
   .clients__drop[data-state="returning"] { visibility: hidden; }
+  .clients__new[data-gathering] { clip-path: none; }
+  .clients__new[data-gathering] > .clients__new-label { opacity: 1; }
 }
 /* Clear of the phones on the smallest screens. */
 @media (max-width: 359px) { .clients__drop { --drop-open: 10.75rem; } }
@@ -186,6 +192,76 @@
   .client-row .arch-row__mark { display: none; }
   .client-row .arch-row__aside { grid-column: 1; }
 }
+
+/* ---------- Quote rows: the client rows, with number and date in a column of their own ---------- */
+.quote-row__when, .quote-row__date { font-variant-numeric: tabular-nums; }
+.quote-row .arch-row__detail, .quote-row__date { display: none; }
+.quote-row .arch-row__slot:empty::before { display: none; }
+.client-row.quote-row .arch-row__slot { inline-size: 9.5rem; }
+.quote-row__outcome { padding-inline: var(--space-3); white-space: nowrap; }
+/* The edge says what a row needs or how it ended; the sign and the words beside it say it without colour. */
+.quote-row[data-state="call"] { --edge: var(--color-accent-fill); background: var(--color-warning-surface); }
+.quote-row[data-state="call"]:hover { background: color-mix(in srgb, var(--color-warning-surface) 85%, var(--color-accent-fill)); }
+/* Sent: out with the customer, in the colour of the brand. */
+.quote-row[data-state="waiting"] { --edge: var(--color-primary); }
+.quote-row .client-state[data-state="waiting"] { color: var(--color-primary); }
+/* A draft is not a finished sheet yet: dashed all round, on the paper of the page. */
+.quote-row[data-state="draft"] { background: var(--color-canvas); }
+.quote-row[data-state="draft"]:hover { background: var(--color-sunken); }
+/* The dashes take the place of the solid line around the list and between the rows: one border only. */
+.clients .arch-list > .quote-row[data-state="draft"] { outline: 1px solid var(--color-canvas); border-block-start-color: transparent; }
+.clients .arch-list > .quote-row[data-state="draft"] + .arch-row { border-block-start-color: transparent; }
+.quote-row[data-state="draft"]::after { content: ""; position: absolute; z-index: 1; inset: -1px; border: 1.5px dashed var(--color-line-strong); border-radius: inherit; pointer-events: none; }
+.quote-row[data-state="draft"] + .quote-row[data-state="draft"]::after { border-block-start: 0; }
+.quote-row[data-state="draft"] .arch-row__mark { background: transparent; border: 1.5px dashed var(--color-line-strong); color: var(--color-ink-muted); }
+.quote-row .client-state[data-state="draft"] { color: var(--color-ink-muted); }
+.quote-row[data-state="accepted"] { --edge: var(--color-success); }
+.quote-row[data-state="rejected"] { --edge: var(--color-danger); }
+.quote-row:is([data-state="waiting"], [data-state="call"], [data-state="accepted"], [data-state="rejected"])::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 5px; background: var(--edge); pointer-events: none; }
+.quote-row .client-state > svg { display: inline-block; vertical-align: -3px; margin-inline-end: var(--space-1); }
+/* Closed without the job: it steps back, but stays readable. */
+.quote-row[data-state="rejected"] :is(.arch-row__title, .arch-row__amount, .quote-row__number) { color: var(--color-ink-muted); font-weight: var(--weight-regular); }
+.quote-row[data-state="rejected"] .arch-row__mark { background: var(--color-sunken); color: var(--color-ink-muted); }
+.quote-row .client-state[data-state="rejected"] { color: var(--color-danger); font-weight: var(--weight-semibold); }
+/* The title in its place, while it is changed. */
+.arch-row[data-editing] .arch-row__main { cursor: default; }
+.arch-row[data-editing] :is(.arch-row__menu, .arch-row__slot) { visibility: hidden; }
+.title-editor { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-1); align-items: center; }
+.title-editor__error { grid-column: 1 / -1; font-size: var(--text-small); color: var(--color-danger); }
+.quote-row .arch-row__meta .spaced { flex-wrap: nowrap; }
+.quote-row .client-state { flex: 0 1 auto; }
+.quote-row__client { flex: 1 1 0; }
+.client-row.quote-row .arch-row__meta .spaced > :first-child { min-inline-size: 0; }
+@container clients-list (min-width: 56rem) {
+  /* Client names line up under each other, like the towns of the clients. */
+  .client-row.quote-row .arch-row__meta .spaced > :first-child:not(:only-child) { min-inline-size: 9rem; }
+}
+@container clients-list (min-width: 38rem) {
+  .quote-row .arch-row__text { grid-template-columns: minmax(0, 1fr) 7rem; column-gap: var(--space-4); align-items: center; }
+  .quote-row .arch-row__title, .quote-row .arch-row__text > .arch-row__meta:not(.arch-row__detail) { grid-column: 1; }
+  .quote-row .arch-row__detail { display: block; grid-column: 2; grid-row: 1 / span 2; }
+  .quote-row__when { display: grid; gap: 2px; white-space: nowrap; }
+  .quote-row__number { color: var(--color-ink); }
+}
+/* On a phone: title, state and client, amount and date; «…» beside them, and the outcome button on its own line below. */
+@media (max-width: 599px) {
+  .client-row.quote-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px; }
+  .client-row.quote-row .arch-row__main { grid-row: 1; grid-column: 1; align-content: center; padding-inline: var(--space-3) 0; column-gap: var(--space-3); }
+  .quote-row .arch-row__menu { display: block; grid-column: 2; grid-row: 1; justify-self: center; align-self: center; }
+  /* Under the words, in line with them. */
+  .client-row.quote-row .arch-row__slot { grid-column: 1 / -1; grid-row: 2; inline-size: auto; justify-items: start; padding: 0 var(--space-3) var(--space-3) calc(40px + 2 * var(--space-3)); }
+  .client-row.quote-row .arch-row__slot:empty { display: none; }
+  .arch-row[data-editing] :is(.arch-row__menu, .arch-row__slot) { display: none; }
+  .client-row.quote-row[data-editing] .arch-row__main { grid-column: 1 / -1; padding-inline-end: var(--space-3); }
+  .quote-row .arch-row__menu::before, .quote-row .arch-row__slot::before { display: none; }
+  .quote-row__type { display: none; }
+  .quote-row__date.quote-row__date { display: inline-flex; flex-wrap: nowrap; column-gap: var(--space-3); margin-inline-start: var(--space-2); }
+  .quote-row .arch-row__meta:not(.arch-row__detail) .spaced > * { flex: 0 1 auto; min-inline-size: 0; }
+  .quote-row .arch-row__meta:not(.arch-row__detail) .spaced > .client-state { flex: 0 0 auto; }
+  .quote-row .arch-row__meta:not(.arch-row__detail) .spaced > .quote-row__client { flex: 1 1 0; }
+}
+
+@media (max-width: 359px) { .client-row.quote-row .arch-row__slot { padding-inline-start: var(--space-3); } }
 
 /* ---------- Sheet: who and how to reach them ---------- */
 .client-sheet__back { margin-block-end: var(--space-2); }

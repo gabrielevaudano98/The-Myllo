@@ -20,7 +20,7 @@ test('logo upload joins the company save flow, can be removed and rejects unsupp
   const save = company.getByRole('button', { name: 'Salva', exact: true });
   const input = company.getByTestId('settings-logo-file');
   await expect(company.getByRole('button', { name: 'Carica logo' })).toBeVisible();
-  await expect(save).toBeDisabled();
+  await expect(save).toHaveCount(0);
   // The synthetic fixture ships an invalid codice fiscale (the existing spec clears it too).
   await company.getByRole('textbox', { name: /Codice fiscale/ }).fill('');
 

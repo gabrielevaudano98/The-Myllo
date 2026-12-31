@@ -26,7 +26,7 @@ export interface QuoteShareBarProps {
   onShare: (channel: ShareChannel) => Promise<ShareOutcome>;
   /** After an external channel: «Sì, l'ho mandato» → revision recorded and status Inviato. Resolves with what to say about the link. */
   onConfirmSent: (channel: ShareChannel) => void | Promise<ShareNotice | void>;
-  /** «Ricordami di richiamare» offered after the confirmation (slot home-todo). */
+  /** «Imposta un richiamo» offered after the confirmation (slot home-todo). */
   onRemindLater?: (days: 3 | 7) => void;
   /** Default: the best one for the contacts (`primaryChannel`). */
   primary?: ShareChannel;

@@ -6,6 +6,7 @@ import './client.css';
 import { label, publicLang, type LabelKey, type PublicLang } from './i18n.ts';
 import { buildQuoteView, questionLinks, type PublicQuotePayload, type QuoteView, type ViewRow } from './document.ts';
 import { applyLook } from './look.ts';
+import { imageSize, SAFE_TEXT_IMAGE } from '../domain/richText.ts';
 import { privacyNotice } from './privacy.ts';
 
 const ENDPOINT = '/api/public-quote';
@@ -57,7 +58,20 @@ function message(title: LabelKey, text: LabelKey, retry = false) {
   heading.focus();
 }
 
-/** Rich text of the professional (sanitized by the editor) shown as plain paragraphs and lists. */
+const MARKS: Record<string, 'strong' | 'em' | 'u' | 's' | 'mark'> = { B: 'strong', STRONG: 'strong', I: 'em', EM: 'em', U: 'u', S: 's', MARK: 'mark' };
+
+/** Words with their marks and links, rebuilt one by one: nothing of the original markup is inserted. */
+function inline(node: Node): Child[] {
+  return Array.from(node.childNodes).flatMap((child): Child[] => {
+    if (!(child instanceof HTMLElement)) return [child.textContent ?? ''];
+    const href = child.tagName === 'A' ? child.getAttribute('href') ?? '' : '';
+    if (/^(?:https?:\/\/|mailto:|tel:)/i.test(href)) return [el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, ...inline(child))];
+    const mark = MARKS[child.tagName];
+    return mark ? [el(mark, {}, ...inline(child))] : inline(child);
+  });
+}
+
+/** Rich text of the professional shown with the few elements the editor knows. */
 function richText(html: string): Node[] {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   doc.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
@@ -65,14 +79,24 @@ function richText(html: string): Node[] {
   for (const node of Array.from(doc.body.childNodes)) {
     if (node instanceof HTMLElement && (node.tagName === 'UL' || node.tagName === 'OL')) {
       const list = el(node.tagName === 'UL' ? 'ul' : 'ol', { class: 'c-list' });
-      for (const item of Array.from(node.querySelectorAll('li'))) list.append(el('li', {}, item.textContent ?? ''));
+      for (const item of Array.from(node.querySelectorAll('li'))) list.append(el('li', {}, ...inline(item)));
       out.push(list);
-    } else {
-      const value = (node.textContent ?? '').trim();
-      if (value) out.push(el('p', { class: 'c-pre' }, value));
+    } else if (node instanceof HTMLImageElement) {
+      const src = node.getAttribute('src') ?? '';
+      if (SAFE_TEXT_IMAGE.test(src)) out.push(el('img', { class: 'c-picture', src, alt: node.alt, 'data-size': imageSize(node.dataset.size) }));
+    } else if (node instanceof HTMLHRElement) {
+      out.push(el('hr', { class: 'c-rule' }));
+    } else if ((node.textContent ?? '').trim()) {
+      const title = node instanceof HTMLElement && /^H[1-4]$/.test(node.tagName);
+      out.push(title ? el('h4', {}, ...inline(node)) : el('p', { class: 'c-pre' }, ...(node instanceof HTMLElement ? inline(node) : [(node.textContent ?? '').trim()])));
     }
   }
   return out;
+}
+
+function clauses(modules: QuoteView['modules'], title: string) {
+  return modules.length ? el('section', {}, el('h2', {}, title),
+    ...modules.flatMap(module => [module.title ? el('h3', {}, module.title) : null, ...richText(module.html)].filter(Boolean) as Node[])) : null;
 }
 
 function rowsTable(rows: ViewRow[], caption: string) {
@@ -127,8 +151,7 @@ function renderQuote(payload: PublicQuotePayload) {
       el('strong', {}, view.headline.amount),
       view.vatNote ? el('span', { class: 'c-meta' }, view.vatNote) : null),
     pdfAction(payload),
-    view.modules.length ? el('section', {}, el('h2', {}, t('works')),
-      ...view.modules.flatMap(module => [module.title ? el('h3', {}, module.title) : null, ...richText(module.html)].filter(Boolean) as Node[])) : null,
+    clauses(view.modules.filter(module => !module.end), t('works')),
     el('section', {}, el('h2', {}, t('detail')),
       ...view.sections.map(section => el('div', { class: 'c-section' },
         section.title ? el('h3', { class: 'c-section-head' }, el('span', {}, section.title), section.amount ? el('span', {}, section.amount) : null) : null,
@@ -137,6 +160,7 @@ function renderQuote(payload: PublicQuotePayload) {
       totalsList(view.totals),
       view.payment.length ? el('div', {}, el('h3', {}, t('payment')), totalsList(view.payment)) : null),
     view.optional.length ? el('section', {}, el('h2', {}, t('optional')), el('p', { class: 'c-meta' }, t('optionalNote')), rowsTable(view.optional, t('optional'))) : null,
+    clauses(view.modules.filter(module => module.end), t('moreInfo')),
     view.notes ? el('section', {}, el('h2', {}, t('notes')), el('p', { class: 'c-pre' }, view.notes)) : null,
     view.conditions ? el('section', {}, el('h2', {}, t('conditions')), el('p', { class: 'c-pre' }, view.conditions)) : null,
     view.bankInfo ? el('section', {}, el('h2', {}, t('payment')), el('p', { class: 'c-pre' }, view.bankInfo)) : null);

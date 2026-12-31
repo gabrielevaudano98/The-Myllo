@@ -60,6 +60,7 @@ export function CatalogPicker({ query, onQueryChange, results, onPick, onAddFree
       <Field label={label}>
         {control => (
           <input {...control} className="ui-input" type="text" autoComplete="off" value={query}
+            placeholder={results === null ? undefined : 'Scrivi o cerca nei tuoi prezzi'}
             {...(results === null ? {} : {
               role: 'combobox' as const, 'aria-expanded': expanded, 'aria-controls': listId, 'aria-autocomplete': 'list' as const,
               'aria-activedescendant': expanded ? optionId(current) : undefined,

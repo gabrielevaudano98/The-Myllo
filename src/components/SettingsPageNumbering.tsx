@@ -21,15 +21,16 @@ const longDate = (day: string) => {
 };
 
 /** Impostazioni › «Numerazione»: how the code of a new quote is written, with the next one always in sight. */
-export function NumberingPanel({ status, value, onRetry, onSave, readOnly }: QuoteNumberingState & { readOnly: boolean }) {
+export function NumberingPanel({ status, value, onRetry, onSave, readOnly, onSettled }: QuoteNumberingState & { readOnly: boolean; onSettled: () => void }) {
   if (status === 'loading') return <Card><div role="status" aria-label="Caricamento della numerazione"><Skeleton lines={4} /></div></Card>;
   if (status === 'unavailable') return <Card><InlineStatus tone="info">La scelta della numerazione non è ancora disponibile. I preventivi continuano con 1, 2, 3.</InlineStatus></Card>;
   if (!value) return <Card><InlineStatus tone="warning" title="Non riesco a leggere la numerazione" action={<Button type="button" variant="outline" onClick={onRetry}>Riprova</Button>}>
     Controlla la connessione. I preventivi continuano con la numerazione di sempre.</InlineStatus></Card>;
-  return <NumberingForm saved={value} onSave={onSave} readOnly={readOnly} />;
+  return <NumberingForm saved={value} onSave={onSave} readOnly={readOnly} onSettled={onSettled} />;
 }
 
-function NumberingForm({ saved, onSave, readOnly }: { saved: QuoteNumbering; onSave: QuoteNumberingState['onSave']; readOnly: boolean }) {
+/** `onSettled`: the bar with the pressed button goes away, the focus needs another place. */
+function NumberingForm({ saved, onSave, readOnly, onSettled }: { saved: QuoteNumbering; onSave: QuoteNumberingState['onSave']; readOnly: boolean; onSettled: () => void }) {
   const [edits, setEdits] = useState<Partial<QuoteNumbering>>({});
   const [nextText, setNextText] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
@@ -70,6 +71,7 @@ function NumberingForm({ saved, onSave, readOnly }: { saved: QuoteNumbering; onS
       await onSave(draft, draft.next !== saved.next);
       reset();
       setPhase({ kind: 'saved', at: new Date() });
+      onSettled();
     } catch (error) {
       if (error instanceof NumberTakenError) {
         setTaken(error.free);
@@ -87,55 +89,64 @@ function NumberingForm({ saved, onSave, readOnly }: { saved: QuoteNumbering; onS
     : saveStatusView({ state: phase.kind === 'saving' || phase.kind === 'failed' ? phase.kind : dirty ? 'dirty' : 'idle' });
 
   return (
-    <Card>
-      <form className="settings-form" noValidate onSubmit={event => void save(event)} aria-label="Numerazione">
-        <fieldset disabled={busy || readOnly} style={{ display: 'contents' }}>
-          <div className="numbering-preview" aria-live="polite">
-            <p className="numbering-preview__label">Il prossimo preventivo sarà</p>
-            <p className="numbering-preview__code">{code(shown.next)}</p>
-            <p className="numbering-preview__after">Poi {code(shown.next + 1)} e {code(shown.next + 2)}.{restart && ` Dal ${longDate(restart.date)} si riparte da ${restart.code}.`}</p>
+    <fieldset disabled={busy || readOnly} style={{ display: 'contents' }}>
+      <form className="settings-form settings-split" noValidate onSubmit={event => void save(event)} aria-label="Numerazione">
+        <div className="settings-split__fields">
+          <div className="ui-card settings-block">
+            <div className="settings-choices" role="radiogroup" aria-labelledby={`${ids}-layout`}>
+              <h2 id={`${ids}-layout`} className="settings-subtitle">Come si scrive</h2>
+              {NUMBERING_LAYOUTS.map(({ value, label }) => (
+                <label key={value} className="settings-choice">
+                  <input type="radio" name={`${ids}-layout`} value={value} checked={draft.layout === value} onChange={() => edit(withLayout(draft, value))} />
+                  <span className="settings-choice__text">
+                    <span className="settings-choice__title">{label}</span>
+                    <span className="settings-muted numbering-example">{formatQuoteCode({ ...shown, layout: value }, shown.next, day)}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {restarts.length > 1 && <RestartControl label="Il numero riparte da 1" value={draft.restart} onChange={value => edit({ restart: value })}
+              options={restarts.map(value => ({ value, label: RESTART_LABELS[value] }))} />}
           </div>
-
-          <div className="numbering-layouts" role="radiogroup" aria-labelledby={`${ids}-layout`}>
-            <p id={`${ids}-layout`} className="ui-field__label">Come si scrive</p>
-            {NUMBERING_LAYOUTS.map(({ value, label }) => (
-              <label key={value} className="numbering-layout">
-                <input type="radio" name={`${ids}-layout`} value={value} checked={draft.layout === value} onChange={() => edit(withLayout(draft, value))} />
-                <span className="numbering-layout__name">{label}</span>
-                <span className="numbering-layout__code">{formatQuoteCode({ ...shown, layout: value }, shown.next, day)}</span>
-              </label>
-            ))}
-          </div>
-
-          {restarts.length > 1 && <RestartControl label="Il numero riparte da 1" value={draft.restart} onChange={value => edit({ restart: value })}
-            options={restarts.map(value => ({ value, label: RESTART_LABELS[value] }))} />}
-
-          <div className="settings-fields">
+          <div className="ui-card">
             <TextField id="numbering-next" label="Prossimo numero" inputMode="numeric" autoComplete="off" error={nextError}
               hint="Per continuare un conto già iniziato."
               value={nextText ?? String(saved.next)} onBlur={() => setTouched(true)} onChange={event => { setNextText(event.target.value); changed(); }} />
+          </div>
+          <div className="ui-card settings-block">
+            <h2 className="settings-subtitle">Dettagli del codice</h2>
             <TextField id="numbering-prefix" label="Testo iniziale" optional autoComplete="off" spellCheck={false} placeholder="PREV-" maxLength={PREFIX_MAX} error={errors.prefix}
               hint="Resta uguale in tutti i codici."
               value={draft.prefix} onChange={event => edit({ prefix: event.target.value.trimStart() })} />
-            <Select id="numbering-digits" label="Zeri davanti" value={String(draft.digits)} onChange={event => edit({ digits: Number(event.target.value) })}
-              options={[1, 2, 3, 4, 5].map(digits => ({ value: String(digits), label: digits === 1 ? 'Nessuno (1)' : '1'.padStart(digits, '0') }))} />
-            {draft.layout !== 'number' && <Select id="numbering-separator" label="Segno tra anno e numero" value={draft.separator}
-              onChange={event => edit({ separator: event.target.value as NumberingSeparator })}
-              options={[{ value: '/', label: 'Barra  /' }, { value: '-', label: 'Trattino  -' }, { value: '.', label: 'Punto  .' }]} />}
+            <div className="settings-fields">
+              <Select id="numbering-digits" label="Zeri davanti" value={String(draft.digits)} onChange={event => edit({ digits: Number(event.target.value) })}
+                options={[1, 2, 3, 4, 5].map(digits => ({ value: String(digits), label: digits === 1 ? 'Nessuno (1)' : '1'.padStart(digits, '0') }))} />
+              {draft.layout !== 'number' && <Select id="numbering-separator" label="Segno tra anno e numero" value={draft.separator}
+                onChange={event => edit({ separator: event.target.value as NumberingSeparator })}
+                options={[{ value: '/', label: 'Barra  /' }, { value: '-', label: 'Trattino  -' }, { value: '.', label: 'Punto  .' }]} />}
+            </div>
           </div>
-        </fieldset>
-        {!readOnly && <div className="settings-save" data-dirty={dirty || undefined}>
+        </div>
+        <div className="settings-preview" role="group" aria-label="Il prossimo preventivo">
+          <p className="settings-preview__caption">Il prossimo preventivo sarà</p>
+          <div className="settings-preview__sheet" aria-live="polite">
+            <p className="numbering-code">{code(shown.next)}</p>
+            <p className="settings-muted">Poi {code(shown.next + 1)} e {code(shown.next + 2)}.{restart && ` Dal ${longDate(restart.date)} si riparte da ${restart.code}.`}</p>
+          </div>
+          <p className="settings-muted">I preventivi già fatti tengono il loro codice.</p>
+        </div>
+        {!readOnly && (dirty || phase.kind !== 'idle') && <div className="settings-save settings-save--bar" data-dirty={dirty || undefined}>
           <div className="settings-save__status">
             {phase.kind === 'failed'
               ? <InlineStatus tone={view.tone} title={view.text}>{phase.message}</InlineStatus>
               : <InlineStatus tone={view.tone} quiet live="polite">{view.text}</InlineStatus>}
           </div>
           <div className="settings-save__actions">
-            {dirty && <Button type="button" variant="ghost" disabled={busy} onClick={() => { reset(); setPhase({ kind: 'idle' }); }}>Scarta</Button>}
-            <Button type="submit" loading={busy} disabled={!dirty || busy}>Salva</Button>
+            {dirty && <Button type="button" variant="ghost" onClick={() => { reset(); setPhase({ kind: 'idle' }); onSettled(); }}>Scarta</Button>}
+            {(dirty || busy) && <Button type="submit" loading={busy} disabled={busy}>Salva</Button>}
           </div>
         </div>}
       </form>
-    </Card>
+    </fieldset>
   );
 }

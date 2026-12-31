@@ -84,14 +84,14 @@ export function WorkSiteFields({ value, clientAddress, onChange, readOnly }: Wor
               <TextField label="Città" autoComplete="off" value={site.city ?? ''} onChange={e => set({ city: e.target.value })} />
               <TextField label="Prov." maxLength={2} autoCapitalize="characters" autoComplete="off" value={site.province ?? ''} onChange={e => set({ province: e.target.value })} />
             </div>
-            <TextAreaField label="Note pratiche (piano, citofono, accesso)" hint="Chiavi, parcheggio, animali in casa…" rows={3}
+            <TextAreaField label="Indicazioni sul posto (piano, citofono, accesso)" hint="Chiavi, parcheggio, animali in casa…" rows={3}
               value={site.notes ?? ''} onChange={e => set({ notes: e.target.value })} />
             <label className="work-site__check">
               <input type="checkbox" checked={site.notesInPdf === true} onChange={e => set({ notesInPdf: e.target.checked })} />
-              <span>Stampa le note nel PDF</span>
+              <span>Stampa le indicazioni nel PDF</span>
             </label>
             <p className="work-site__text work-site__text--muted">
-              {site.notesInPdf ? 'Il cliente leggerà queste note nel PDF.' : 'Le note restano a te: non vanno nel PDF.'}
+              {site.notesInPdf ? 'Il cliente leggerà queste indicazioni nel PDF.' : 'Le indicazioni restano a te: non vanno nel PDF.'}
             </p>
             <MapsLink site={site} />
           </>

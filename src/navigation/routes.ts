@@ -11,14 +11,14 @@ export const SETTINGS_PAGE_TITLES = {
   azienda: 'Dati aziendali',
   collaboratori: 'Collaboratori',
   numerazione: 'Numerazione',
-  condizioni: 'IVA, validità e acconto',
+  condizioni: 'IVA e acconto',
   pdf: 'Condizioni e QR del PDF',
   email: 'Risposte alle email',
-  richiami: 'Stati e richiami',
-  note: 'Note e attività',
+  richiami: 'Funzioni',
+  note: 'Funzioni',
   notifiche: 'Notifiche',
   account: 'Account e accessi',
-  app: 'Aspetto e spazio',
+  app: 'Tema e spazio',
 } as const;
 export type SettingsPageId = keyof typeof SETTINGS_PAGE_TITLES;
 
@@ -219,7 +219,7 @@ export function destinationLabel(route: Route, lookup: LabelLookup = {}): string
     case 'site': return 'Cantiere';
     case 'quote-photos': return 'Prima e dopo';
     case 'pdf-style': return 'Aspetto del PDF';
-    case 'import-export': return 'Importa, esporta e privacy';
+    case 'import-export': return 'Dati e privacy';
     case 'invite': return 'Invito';
     case 'client': case 'client-edit': return lookup.clientName?.(route.clientId) || 'Cliente';
     case 'quote': case 'room': return lookup.quoteLabel?.(route.quoteId) || 'Preventivo';

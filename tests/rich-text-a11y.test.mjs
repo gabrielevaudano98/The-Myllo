@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { nextToolbarIndex } from '../src/utils/richTextToolbar.ts';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-const editor = read('src/components/RichTextEditor.tsx');
+const shell = read('src/components/RichTextEditor.tsx');
+const area = read('src/components/richtext/RichTextArea.tsx');
 
 test('arrow, Home and End keys move between toolbar buttons and wrap around', () => {
   assert.equal(nextToolbarIndex(0, 'ArrowRight', 4), 1);
@@ -16,45 +17,23 @@ test('arrow, Home and End keys move between toolbar buttons and wrap around', ()
   assert.equal(nextToolbarIndex(0, 'ArrowRight', 0), null);
 });
 
-test('editor exposes accessible name and hint from props with a default label', () => {
-  assert.match(editor, /label\?: string/);
-  assert.match(editor, /hint\?: string/);
-  assert.match(editor, /label = DEFAULT_LABEL/);
-  assert.match(editor, /aria-labelledby=\{labelId\}/);
-  assert.match(editor, /<p className="ui-field__label" id=\{labelId\}>\{label\}<\/p>/);
-  assert.match(editor, /aria-describedby=\{hint \? hintId : undefined\}/);
-  assert.match(editor, /<p id=\{hintId\} className="ui-field__hint">\{hint\}<\/p>/);
-  assert.doesNotMatch(editor, /aria-label="Descrizione del lavoro"/);
+test('the label, the hint and the engine loaded on demand', () => {
+  assert.match(shell, /label = DEFAULT_LABEL/);
+  assert.match(shell, /<span id=\{labelId\}>\{label\}<\/span>/);
+  assert.match(shell, /<p id=\{hintId\} className="ui-field__hint">\{hint\}<\/p>/);
+  assert.match(shell, /import\('\.\/richtext\/RichTextArea'\)/);
+  assert.doesNotMatch(shell, /from '@tiptap/, 'the first load must not carry the editor');
+  assert.match(area, /'aria-labelledby': labelId/);
+  assert.match(area, /'aria-describedby': hintId/);
 });
 
-test('toolbar is a labelled role="toolbar" with roving tabindex', () => {
-  assert.match(editor, /role="toolbar"/);
-  assert.match(editor, /aria-label=\{`Formattazione: \$\{label\}`\}/);
-  assert.match(editor, /tabIndex: focusIndex === index \? 0 : -1/);
-  assert.match(editor, /onKeyDown=\{onToolbarKeyDown\}/);
-});
-
-test('bold and italic buttons expose pressed state from queryCommandState', () => {
-  assert.match(editor, /aria-pressed=\{pressed\.bold\}/);
-  assert.match(editor, /aria-pressed=\{pressed\.italic\}/);
-  assert.match(editor, /document\.queryCommandState\('bold'\)/);
-  assert.match(editor, /document\.queryCommandState\('italic'\)/);
-  assert.match(editor, /document\.addEventListener\('selectionchange', updateFormatState\)/);
-  assert.match(editor, /onKeyUp=\{updateFormatState\}/);
-  assert.match(editor, /onMouseUp=\{updateFormatState\}/);
-});
-
-test('selection is saved on blur/mousedown and restored before toolbar commands', () => {
-  assert.match(editor, /onBlur=\{saveSelection\}/);
-  assert.match(editor, /onMouseDown: saveSelection/);
-  assert.match(editor, /selection\.addRange\(saved\)/);
-  assert.match(editor, /const execCommand = [\s\S]*?focusEditorAtSavedSelection\(\);\s*document\.execCommand/);
-  assert.match(editor, /const handleList = \(\) => \{\s*focusEditorAtSavedSelection\(\);/);
-});
-
-test('toolbar buttons keep their icons-only names', () => {
-  for (const name of ['Grassetto', 'Corsivo', 'Titolo', 'Elenco puntato']) {
-    assert.match(editor, new RegExp(`label="${name}"`));
+test('one labelled toolbar with roving tabindex and every tool named in words', () => {
+  assert.match(area, /role="toolbar"/);
+  assert.match(area, /aria-label=\{`Formattazione: \$\{label\}`\}/);
+  assert.match(area, /nextToolbarIndex/);
+  assert.match(area, /aria-pressed/);
+  for (const name of ['Grassetto', 'Corsivo', 'Sottolineato', 'Barrato', 'Evidenziato', 'Titolo', 'Sottotitolo', 'Elenco puntato', 'Elenco numerato', 'Collegamento', 'Immagine', 'Linea di separazione', 'Annulla modifica', 'Ripeti modifica']) {
+    assert.ok(area.includes(`'${name}'`) || area.includes(`"${name}"`), name);
   }
 });
 
@@ -65,9 +44,7 @@ test('modules call sites pass an explicit label', () => {
 });
 
 test('rich text uses the shared icon primitive and semantic CSS', () => {
-  assert.match(editor, /import \{ IconButton \} from '\.\.\/\.\.\/components\/ui'/);
-  assert.equal((editor.match(/<IconButton\b/g) || []).length, 4);
-  assert.doesNotMatch(editor, /\b(?:bg-white|(?:text|bg|border)-slate-\d+|ring-brand-\d+|transition-all|prose-sm|outline-none)\b/);
+  assert.doesNotMatch(shell + area, /\b(?:bg-white|(?:text|bg|border)-slate-\d+|ring-brand-\d+|transition-all|prose-sm|outline-none)\b/);
   const css = read('src/styles/rich-text.css');
   assert.match(css, /font-size: var\(--text-body\)/);
   assert.match(css, /:focus-visible\s*\{\s*outline: 3px solid var\(--color-focus\)/);

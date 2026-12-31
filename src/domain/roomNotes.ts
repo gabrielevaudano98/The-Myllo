@@ -10,9 +10,9 @@ import type { CalculatedRoom } from '../../types.ts';
  * until the user opens the room and explicitly confirms publication. Notes written after #80 are
  * flagged as reviewed on save because the form states that they appear in the PDF.
  */
-export const INTERNAL_NOTE_LABEL = 'Nota interna — non va nel PDF';
-export const CLIENT_NOTE_LABEL = 'Nota per il cliente — compare nel PDF';
-export const PENDING_NOTE_LABEL = 'Nota da rivedere — non va nel PDF finché non confermata';
+export const INTERNAL_NOTE_LABEL = 'Note interne — non vanno nel PDF';
+export const CLIENT_NOTE_LABEL = 'Note per il cliente — compaiono nel PDF';
+export const PENDING_NOTE_LABEL = 'Note da rivedere — non vanno nel PDF finché non confermate';
 
 type RoomNotes = Pick<CalculatedRoom, 'clientNotes' | 'clientNotesReviewed'>;
 

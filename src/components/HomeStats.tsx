@@ -47,8 +47,8 @@ export const HomeStats: React.FC<HomeStatsProps> = ({ kind, stats, onOpen, onRem
           </span>
           {q.amount && <span className="home-row__amount">{money(q.amount.cents / 100)}<span className="home-row__basis">{BASIS_LABELS[q.amount.basis]}</span></span>}
         </button>
-        {onRemind && kind === 'awaiting' && !q.record.followUpOn && <Menu label={`Ricordami di richiamare ${q.clientName}`}
-          trigger={<><BellPlus size={18} aria-hidden="true" /><span className="sr-only">Ricordami di richiamare {q.clientName}</span></>}
+        {onRemind && kind === 'awaiting' && !q.record.followUpOn && <Menu label={`Imposta un richiamo ${q.clientName}`}
+          trigger={<><BellPlus size={18} aria-hidden="true" /><span className="sr-only">Imposta un richiamo {q.clientName}</span></>}
           items={([3, 7] as const).map(days => ({ id: `${days}`, label: `Richiamare tra ${days} giorni`, onSelect: () => onRemind(q.quoteId, days) }))} />}
       </li>}
     </HomeRows>}

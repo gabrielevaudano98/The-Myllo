@@ -14,8 +14,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-2);
+  gap: 0;
+  padding: var(--space-1) 0;
+}
+.rich-text__bar {
+  position: relative;
+  min-inline-size: 0;
   background: var(--color-sunken);
   border-block-end: 1px solid var(--color-line);
   border-start-start-radius: var(--radius-md);
@@ -41,7 +45,7 @@
   outline: 3px solid var(--color-focus);
   outline-offset: -3px;
 }
-.rich-text__editor :is(h1, h2, h3) {
+.rich-text__editor :is(h1, h2, h3, h4) {
   font-family: var(--font-ui);
   font-size: var(--text-lead);
   font-weight: var(--weight-semibold);
@@ -56,3 +60,33 @@
 .rich-text__editor ul { list-style-type: disc; }
 .rich-text__editor ol { list-style-type: decimal; }
 .rich-text__editor p + p { margin-block-start: var(--space-2); }
+
+.rich-text__editor h4 { font-size: var(--text-body); }
+.rich-text__toolbar .rich-text__format { border-radius: var(--radius-sm); }
+.rich-text__toolbar .rich-text__format[aria-disabled="true"] { opacity: .4; cursor: default; }
+.rich-text__editor a { color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
+.rich-text__editor mark { border-radius: 2px; background: color-mix(in srgb, var(--color-accent-fill) 45%, transparent); color: inherit; }
+.rich-text__editor hr { margin-block: var(--space-4); border: 0; border-block-start: 1px solid var(--color-line-strong); }
+.rich-text__editor img, .rich-text__preview img { display: block; inline-size: 60%; block-size: auto; border-radius: var(--radius-sm); }
+.rich-text__editor img { margin-block: var(--space-3); }
+:is(.rich-text__editor, .rich-text__preview) img[data-size="small"] { inline-size: 35%; }
+:is(.rich-text__editor, .rich-text__preview) img[data-size="large"] { inline-size: 100%; }
+.rich-text__editor .ProseMirror-selectednode { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.rich-text__editor p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: inline-start; block-size: 0; color: var(--color-ink-muted); pointer-events: none; }
+.rich-text__surface--waiting { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); color: var(--color-ink-muted); }
+.rich-text__form { display: grid; gap: var(--space-4); }
+.rich-text__preview { display: grid; place-items: center; padding: var(--space-3); border: 1px solid var(--color-line); border-radius: var(--radius-md); background: var(--color-sunken); }
+.rich-text__preview img { max-block-size: 40vh; object-fit: contain; }
+.rich-text__remove { margin-inline-end: auto; color: var(--color-danger); }
+@media (min-width: 700px) {
+  .rich-text__toolbar { padding: var(--space-1) var(--space-2); }
+  .rich-text__toolbar .rich-text__format--group { margin-inline-start: var(--space-2); }
+}
+/* Phones and tablets, on their side too: always one line that scrolls. More tools on the right fade out under an arrow. */
+@media (max-width: 1023px), (pointer: coarse) {
+  .rich-text__toolbar { flex-wrap: nowrap; padding: var(--space-1); overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: var(--space-1) calc(var(--size-target) + var(--space-2)); scrollbar-width: none; }
+  .rich-text__toolbar::-webkit-scrollbar { display: none; }
+  .rich-text__toolbar > .rich-text__format { flex: none; }
+}
+.rich-text__bar[data-more] > .rich-text__toolbar { mask-image: linear-gradient(to left, transparent var(--size-target), #000 calc(var(--size-target) + 32px)); }
+.rich-text__more { position: absolute; inset-inline-end: 0; inset-block: 0; display: grid; place-items: center; inline-size: var(--size-target); padding: 0; border: 0; background: transparent; color: var(--color-primary); cursor: pointer; }

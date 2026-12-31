@@ -89,10 +89,11 @@ function applyTransition(st, action, actor, revisionId, reason, eventId) {
   const done = replayed => ({ data: { ...st, replayed }, error: null, status: 200 });
   if (eventId && events.some(e => e.id === eventId)) return done(true);
   if (action === 'archive' || action === 'unarchive') { st.archived_at = action === 'archive' ? '2026-12-21T10:00:00Z' : null; return done(false); }
-  const target = action === 'accept' ? 'accepted' : 'rejected';
+  const target = { accept: 'accepted', reject: 'rejected', send: 'sent', draft: 'draft' }[action];
   if (revisionId && revisionId !== st.last_sent_revision_id) return refused('MY409', 'MYLLO_REVISION_SUPERSEDED');
   if (st.status === target) return done(true);
-  if (st.status !== 'sent') return refused('MY409', 'MYLLO_TRANSITION_NOT_ALLOWED');
+  const offered = st.status === 'sent' || (st.status === 'draft' && st.last_sent_revision_id);
+  if (actor === 'client' && !(['accepted', 'rejected'].includes(target) && offered)) return refused('MY409', 'MYLLO_TRANSITION_NOT_ALLOWED'); // 0020: only the customer is bound
   Object.assign(st, { status: target, status_by: actor, reject_reason: reason ?? null });
   events.push({ id: eventId ?? `e${events.length}`, kind: target, actor });
   return done(false);
@@ -300,16 +301,28 @@ test('control: if the acceptance touched the quotes row (rejected design), the s
   await app.setUserScope(undefined);
 });
 
+test('«Cambia stato»: a draft goes to rejected, sent and back to draft, each change reaches the server', async () => {
+  const scope = await open();
+  let state = null;
+  for (const [action, status] of [['reject', 'rejected'], ['send', 'sent'], ['draft', 'draft']]) {
+    ({ state } = await ops.stageTransition({ quoteId: 'q1', action }, state, scope));
+    assert.equal(state.status, status);
+    assert.equal(await app.processQueue(scope), 'confirmed');
+    assert.equal(server.tables.quote_status.find(row => row.quote_id === 'q1').status, status);
+  }
+  await app.setUserScope(undefined);
+});
+
 test('a refused transition stays visible in the queue, never lost', async () => {
   const scope = await open();
-  // The device believes q1 was sent, the server has it as a draft (e.g. the send never reached it).
-  await ops.stageTransition({ quoteId: 'q1', action: 'accept' }, { quoteId: 'q1', status: 'sent' }, scope);
+  // The device saw a revision that is not the last sent one on the server.
+  await ops.stageTransition({ quoteId: 'q1', action: 'accept' }, { quoteId: 'q1', status: 'sent', lastSentRevisionId: uuid() }, scope);
   assert.equal(await app.processQueue(scope), 'error');
   const status = await app.queueStatus(scope);
   assert.equal(status.blocked, 1);
   assert.equal(status.blockedOperations[0].type, 'transitionQuote');
   assert.equal(status.blockedOperations[0].label, 'Segna come accettato');
-  await assert.rejects(ops.stageTransition({ quoteId: 'q1', action: 'accept' }, { quoteId: 'q1', status: 'draft' }, scope), err => err.code === 'QUOTE_TRANSITION_NOT_ALLOWED');
+  await assert.rejects(ops.stageTransition({ quoteId: 'q1', action: 'accept', reason: 'price' }, { quoteId: 'q1', status: 'draft' }, scope), err => err.code === 'QUOTE_TRANSITION_NOT_ALLOWED');
   await app.setUserScope(undefined);
 });
 
@@ -402,9 +415,9 @@ test('QuoteStatusChip: null renders nothing; read-only rows are text; with actio
   const row = html(ui.QuoteStatusChip, { view: sent, size: 'sm', now });
   assert.match(row, /Inviato · 5 giorni fa/);
   assert.doesNotMatch(row, /<button/);
-  const header = html(ui.QuoteStatusChip, { view: sent, onMark: () => {}, onArchive: () => {}, now });
+  const header = html(ui.QuoteStatusChip, { view: sent, onMark: () => {}, now });
   assert.match(header, /<button[^>]*aria-haspopup="menu"/);
-  assert.match(header, /aria-label="Stato del preventivo: Inviato · 5 giorni fa. Cambia stato"|Inviato · 5 giorni fa/);
+  assert.match(header, /Inviato · 5 giorni fa/);
   const expired = html(ui.QuoteStatusChip, { view: { ...sent, expired: true, validUntil: '2026-12-15' }, now });
   assert.match(expired, /Scaduto il 15 dic/);
   assert.match(expired, /data-status="expired"/);

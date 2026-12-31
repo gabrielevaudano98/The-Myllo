@@ -17,9 +17,9 @@ const leaveDialog = (page: Page) => page.getByRole('alertdialog', { name: 'Testo
 test('modules: destination, cancel, leave guard and single confirm', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?modules=1');
   await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
-  // #134: ready texts live in step 2 (Prezzi e testi), after the work.
-  await phase(page, /Prezzi e testi/).click();
-  await expect(page.getByRole('heading', { name: 'Testi pronti' })).toBeVisible();
+  // #134: ready texts live in step 3 (Documento), after the work.
+  await phase(page, /Documento/).click();
+  await expect(page.getByRole('heading', { name: 'Testi del documento' })).toBeVisible();
   // GENERICA quote: system templates limited to other types are not offered, whatever their ID.
   await expect(page.getByRole('button', { name: /Ripristino e rasatura/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Finitura decorativa/ })).toBeVisible();
@@ -47,7 +47,7 @@ test('modules: destination, cancel, leave guard and single confirm', async ({ pa
   expect(await storedModules(page)).toEqual([]);
 
   // Double confirm inserts exactly one instance and focus returns to it.
-  await phase(page, /Prezzi e testi/).click();
+  await phase(page, /Documento/).click();
   await page.getByRole('button', { name: 'Scrivi un testo nuovo' }).click();
   await page.getByRole('textbox', { name: 'Titolo del testo' }).fill('Garanzia');
   // Two activations before React re-renders, as a fast double tap would produce.
@@ -66,7 +66,7 @@ test('modules: destination, cancel, leave guard and single confirm', async ({ pa
   expect(modules[0].title).toBe('Garanzia biennale');
 
   // Two identical-looking selections stay independent: templates are matched by origin ID.
-  await phase(page, /Prezzi e testi/).click();
+  await phase(page, /Documento/).click();
   const template = (name: string) => page.getByRole('button', { name: new RegExp(`^${name} (Aggiungi|Nel preventivo)`) });
   await template('Ripristino e rasatura').click();
   await template('Finitura decorativa').click();
@@ -81,7 +81,7 @@ test('modules: destination, cancel, leave guard and single confirm', async ({ pa
 test('clauses: move up/down keeps focus, announces position and disables boundaries (#100)', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?modules=1');
   await expect(page.getByRole('heading', { level: 1, name: 'Restauro pareti e porte' })).toBeVisible();
-  await phase(page, /Prezzi e testi/).click();
+  await phase(page, /Documento/).click();
   const template = (name: string) => page.getByRole('button', { name: new RegExp(`^${name} (Aggiungi|Nel preventivo)`) });
   await template('Ripristino e rasatura').click();
   await template('Finitura decorativa').click();
@@ -89,26 +89,37 @@ test('clauses: move up/down keeps focus, announces position and disables boundar
   const first = await order();
   expect(first).toHaveLength(2);
 
+  const menu = (name: string) => page.getByRole('button', { name: `Altre azioni per ${name}` });
+  const item = (name: string) => page.getByRole('menuitem', { name });
   // First item cannot move up; last cannot move down.
-  await expect(page.getByRole('button', { name: `Sposta sopra ${first[0]}` })).toBeDisabled();
-  await expect(page.getByRole('button', { name: `Sposta sotto ${first[1]}` })).toBeDisabled();
+  await menu(first[0]).click();
+  await expect(item('Sposta sopra')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await menu(first[1]).click();
+  await expect(item('Sposta sotto')).toBeDisabled();
 
-  // Move the second clause up: order persisted, focus on its own "Sposta sopra", live announcement.
-  await page.getByRole('button', { name: `Sposta sopra ${first[1]}` }).click();
+  // Move the second clause up: order persisted, focus back on its own menu, live announcement.
+  await item('Sposta sopra').click();
   await expect.poll(order).toEqual([first[1], first[0]]);
   await expect(page.getByText('Spostato in posizione 1 di 2', { exact: true })).toBeAttached();
-  await expect(page.getByRole('button', { name: `Sposta sopra ${first[1]}` })).toBeDisabled();
-  await expect(page.getByRole('button', { name: `Sposta sotto ${first[1]}` })).toBeFocused();
+  await expect(menu(first[1])).toBeFocused();
+
+  // «Rimuovi» asks nothing: «Annulla» puts the text back where it was.
+  await menu(first[1]).click();
+  await item('Rimuovi').click();
+  await expect.poll(order).toEqual([first[0]]);
+  await page.locator('.myllo-toast').getByRole('button', { name: 'Annulla' }).click();
+  await expect.poll(order).toEqual([first[1], first[0]]);
 
   // Reopening the step keeps the instance order (persisted in the quote, not the templates).
   await phase(page, /Lavori/).click();
-  await phase(page, /Prezzi e testi/).click();
+  await phase(page, /Documento/).click();
   await expect.poll(order).toEqual([first[1], first[0]]);
 });
 
 test('removing an edited template copy asks explicitly, cancelling keeps its content and focus', async ({ page }) => {
   await page.goto('/tests/visual/quote.html?modules=1');
-  await phase(page, /Prezzi e testi/).click();
+  await phase(page, /Documento/).click();
   const template = page.getByRole('button', { name: /^Ripristino e rasatura (Aggiungi|Nel preventivo)/ });
   await template.click();
   await page.getByRole('button', { name: 'Modifica Ripristino e rasatura' }).click();

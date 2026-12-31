@@ -212,17 +212,7 @@ BEGIN
   r := public.myllo_transition_quote('t005-q1', 'accept');
   ASSERT (r ->> 'replayed')::boolean, 'doppio tocco';
   ASSERT (SELECT count(*) FROM public.quote_events WHERE quote_id = 't005-q1' AND kind = 'accepted') = 1, 'un solo evento';
-  -- accepted → rejected non ammesso; bozza → accettato non ammesso.
-  BEGIN
-    PERFORM public.myllo_transition_quote('t005-q1', 'reject');
-    RAISE EXCEPTION 'accepted -> rejected';
-  EXCEPTION WHEN SQLSTATE 'MY409' THEN NULL;
-  END;
-  BEGIN
-    PERFORM public.myllo_transition_quote('t005-q3', 'accept');
-    RAISE EXCEPTION 'draft -> accepted';
-  EXCEPTION WHEN SQLSTATE 'MY409' THEN NULL;
-  END;
+  -- accepted → rejected e bozza → accettato: dalla 0020 sono ammessi per l'impresa (0020_change_status.sql).
   -- Motivo solo per il rifiuto e solo fra le scelte rapide.
   BEGIN
     PERFORM public.myllo_transition_quote('t005-q1', 'accept', NULL, 'price');
