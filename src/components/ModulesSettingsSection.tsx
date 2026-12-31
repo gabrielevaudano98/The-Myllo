@@ -1,10 +1,10 @@
-import React, { useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Edit, Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { CustomModule, QuoteType } from '../../types';
 import { countImages, TEMPLATE_IMAGES_MAX, TEXT_IMAGES_MAX } from '../domain/richText';
 import { RichTextEditor } from './RichTextEditor';
 import { ConfirmationModal } from './ConfirmationModal';
-import { Button, Card, EmptyState, IconButton, SegmentedControl, TextField } from '../../components/ui';
+import { Button, Card, EmptyState, Menu, SegmentedControl, TextField } from '../../components/ui';
 import { ALL_QUOTE_TYPES, isDestinationSelected, moduleDestinationLabel, moduleQuoteTypes, placeOf, toggleModuleDestination, withPlace, type ModulePlace } from '../domain/modules';
 
 const PlaceControl = SegmentedControl<ModulePlace>;
@@ -38,7 +38,15 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
     });
     onEditingChange?.(true);
   }
+  /** Text to focus when the list is back: the one just closed, or the button that opened the editor. */
+  const closed = useRef<string | null>(null);
+  useEffect(() => {
+    if (draft || closed.current === null) return;
+    (editButtons.current.get(closed.current) ?? newButtonRef.current)?.focus();
+    closed.current = null;
+  }, [draft]);
   function close() {
+    closed.current = draft?.id ?? '';
     setDraft(null);
     onEditingChange?.(false);
   }
@@ -68,30 +76,39 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
     requestAnimationFrame(() => (neighbor ? editButtons.current.get(neighbor.id) : newButtonRef.current)?.focus());
   }
   return <div className="settings-stack">
-    <Card title={`${savedModules.length} ${savedModules.length === 1 ? 'testo' : 'testi'}`}
-      actions={<Button ref={newButtonRef} onClick={() => open()} disabled={locked} iconStart={<Plus size={18} aria-hidden/>}>Nuovo testo</Button>}>
-      {!savedModules.length && <EmptyState title="Nessun testo ancora" description="Scrivi una volta una descrizione o una clausola e inseriscila nei preventivi." headingLevel={3}/>}
-      <div className="module-list">
-        {savedModules.map((module, index) => <div key={module.id} className="module-row">
-          <div className="min-w-0">
-            <h3>{module.title || 'Senza titolo'}</h3>
-            <p className="settings-muted">{moduleDestinationLabel(module)}</p>
-          </div>
-          <div className="module-actions">
-            <IconButton variant="ghost" icon={<ArrowUp size={18}/>} label={`Sposta su ${module.title}`} disabled={locked || index === 0} onClick={() => move(index, -1)}/>
-            <IconButton variant="ghost" icon={<ArrowDown size={18}/>} label={`Sposta giù ${module.title}`} disabled={locked || index === savedModules.length - 1} onClick={() => move(index, 1)}/>
-            <IconButton ref={element => { if (element) editButtons.current.set(module.id, element); else editButtons.current.delete(module.id); }} variant="outline" icon={<Edit size={18}/>} label={`Modifica ${module.title}`} disabled={locked} onClick={() => open(module)}/>
-            <IconButton variant="danger" icon={<Trash2 size={18}/>} label={`Elimina ${module.title}`} disabled={locked} onClick={() => { if (!locked) setPendingRemove(module); }}/>
-          </div>
-        </div>)}
+    {!draft && <Card padding="none" className="module-card">
+      <div className="module-card__head">
+        <h2 className="ui-card__title">{savedModules.length === 1 ? '1 testo' : `${savedModules.length} testi`}</h2>
+        {!disabled && <Button ref={newButtonRef} onClick={() => open()} iconStart={<Plus size={18} aria-hidden/>}>Nuovo testo</Button>}
       </div>
-    </Card>
+      {!savedModules.length && <EmptyState title="Nessun testo ancora" description="Scrivi una volta una descrizione o una clausola e inseriscila nei preventivi." headingLevel={3}/>}
+      <ul className="module-list">
+        {savedModules.map((module, index) => {
+          const name = module.title || 'Senza titolo';
+          const text = <span className="module-row__text">
+            <span className="module-row__title">{name}</span>
+            <span className="settings-muted">{moduleDestinationLabel(module)}</span>
+          </span>;
+          return <li key={module.id} className="module-row">
+            {disabled ? <div className="module-row__open">{text}</div> : <>
+              <button type="button" ref={element => { if (element) editButtons.current.set(module.id, element); else editButtons.current.delete(module.id); }}
+                className="module-row__open" onClick={() => open(module)}><span className="sr-only">Modifica </span>{text}<ChevronRight size={18} aria-hidden="true"/></button>
+              <Menu label={`Altre azioni per ${name}`} items={[
+                { id: 'up', label: 'Sposta sopra', icon: <ArrowUp size={18}/>, disabled: index === 0, onSelect: () => move(index, -1) },
+                { id: 'down', label: 'Sposta sotto', icon: <ArrowDown size={18}/>, disabled: index === savedModules.length - 1, onSelect: () => move(index, 1) },
+                { id: 'remove', label: 'Elimina', icon: <Trash2 size={18}/>, tone: 'danger', separated: true, onSelect: () => setPendingRemove(module) },
+              ]}/>
+            </>}
+          </li>;
+        })}
+      </ul>
+    </Card>}
     {draft && <Card aria-label="Editor del testo" title={newModule ? 'Nuovo testo' : 'Modifica testo'}>
       <div className="settings-stack">
         <TextField label="Titolo" autoFocus value={draft.title || ''} onChange={event => setDraft({ ...draft, title: event.target.value })}/>
         <div className="settings-stack">
           <h3 className="settings-subtitle">Dove usarlo</h3>
-          <p className="settings-muted" id="module-types-help">Il testo compare solo nei tipi di preventivo che scegli. Quelli già inseriti non cambiano.</p>
+          <p className="settings-muted" id="module-types-help">Il testo compare solo nei tipi di preventivo che scegli.</p>
           <div className="module-types" role="group" aria-label="Tipologie" aria-describedby="module-types-help">
             {destinations.map(([choice, label]) => <button key={choice} type="button" aria-pressed={isDestinationSelected(draft.appliesTo, choice)} onClick={() => {
               setDraft({ ...draft, appliesTo: toggleModuleDestination(draft.appliesTo, choice) });
@@ -105,12 +122,12 @@ export const ModulesSettingsSection: React.FC<Props> = ({ savedModules, onChange
           options={[{ value: 'start', label: 'Prima dei costi' }, { value: 'end', label: 'Alla fine' }]} />
         <div className="module-actions">
           <Button variant="outline" onClick={close}>Annulla</Button>
-          <Button disabled={!draft.title?.trim()} onClick={confirm}>Conferma testo</Button>
+          <Button disabled={!draft.title?.trim()} onClick={confirm}>Salva testo</Button>
         </div>
       </div>
     </Card>}
     <ConfirmationModal isOpen={pendingRemove !== null} title={`Eliminare il testo “${pendingRemove?.title || 'Senza titolo'}”?`}
-      message="Sparisce dall’elenco quando salvi le modifiche. I preventivi che lo usano non cambiano."
+      message="I preventivi che lo usano non cambiano."
       confirmLabel="Elimina testo" isDanger onCancel={() => setPendingRemove(null)} onConfirm={confirmRemove} />
   </div>;
 };

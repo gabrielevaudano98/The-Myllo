@@ -80,6 +80,16 @@ textarea.ui-input { min-height: 6rem; resize: vertical; }
 .ui-segmented__option:disabled { opacity: .5; cursor: not-allowed; }
 .ui-segmented-field { display: grid; gap: var(--space-2); min-width: 0; border: 0; padding: 0; margin: 0; }
 
+/* ---------- Switch ---------- */
+.ui-switch { display: inline-grid; place-items: center; flex: none; min-inline-size: 56px; min-block-size: var(--size-target); padding: 0; border: 0; border-radius: var(--radius-pill); background: transparent; cursor: pointer; }
+.ui-switch__track { display: flex; align-items: center; inline-size: 52px; block-size: 30px; padding: 3px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-pill); background: var(--color-sunken); transition: background-color var(--duration-base) var(--ease-out), border-color var(--duration-base) var(--ease-out); }
+.ui-switch__thumb { inline-size: 22px; block-size: 22px; border: 1px solid transparent; /* drawn by forced colours */ border-radius: 50%; background: var(--color-line-strong); transition: transform var(--duration-base) var(--ease-out), background-color var(--duration-base) var(--ease-out); }
+.ui-switch[aria-checked="true"] .ui-switch__track { border-color: var(--color-primary); background: var(--color-primary); }
+.ui-switch[aria-checked="true"] .ui-switch__thumb { transform: translateX(22px); background: var(--color-on-primary); }
+.ui-switch:disabled { opacity: .5; cursor: not-allowed; }
+.ui-switch[aria-busy="true"] { cursor: progress; }
+@media (prefers-reduced-motion: reduce) { .ui-switch__track, .ui-switch__thumb { transition: none; } }
+
 /* ---------- Card / panel ---------- */
 .ui-card { min-width: 0; background: var(--color-surface); color: var(--color-ink); border: 1px solid var(--color-line); border-radius: var(--radius-lg); padding: var(--space-5); }
 .ui-card--sunken { background: var(--color-sunken); }

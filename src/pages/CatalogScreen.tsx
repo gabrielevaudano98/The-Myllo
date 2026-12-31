@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Download, ListChecks, Plus, Upload } from 'lucide-react';
-import { Button, Dialog, EmptyState, InlineStatus, Select, TextAreaField, TextField } from '../../components/ui';
+import { Button, Menu, Dialog, EmptyState, InlineStatus, Select, TextAreaField, TextField } from '../../components/ui';
 import { BackLink } from '../components/BackLink';
 import { CatalogImport } from '../components/CatalogImport';
 import { CatalogStarter } from '../components/CatalogStarter';
@@ -30,6 +30,7 @@ export interface CatalogViewProps {
   onSave: (item: CatalogItem, isNew: boolean) => Promise<void>;
   onRemove: (item: CatalogItem) => Promise<void>;
   onBack: () => void;
+  backLabel?: string;
   /** Rendered after the price list: the «Modelli» section (#54). */
   footer?: React.ReactNode;
 }
@@ -95,7 +96,7 @@ function ItemForm({ item, canDelete, onSave, onRemove, onClose }: {
 }
 
 /** The screen without data access (used by the component page of the browser tests). */
-export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, canDelete, canEdit, onSave, onRemove, onBack, footer }) => {
+export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, canDelete, canEdit, onSave, onRemove, onBack, backLabel = 'Impostazioni', footer }) => {
   const [query, setQuery] = useState('');
   const [showInactive, setShowInactive] = useState(false);
   /** undefined: closed; null: new entry. */
@@ -115,9 +116,9 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, c
 
   return (
     <div className="catalog">
-      <div><BackLink label="Impostazioni" onClick={onBack} /></div>
+      <div><BackLink label={backLabel} onClick={onBack} /></div>
       <h1 className="catalog__title">I miei prezzi</h1>
-      <p className="catalog__intro">Le lavorazioni che fai, con i tuoi prezzi: le ritrovi pronte in ogni preventivo. Se cambi un prezzo, i preventivi già fatti non cambiano.</p>
+      <p className="catalog__intro">Le ritrovi pronte in ogni preventivo. Quelli già fatti non cambiano.</p>
       {state === 'loading' && <p className="catalog__muted" role="status">Carico i tuoi prezzi…</p>}
       {state === 'unavailable' && <InlineStatus tone="info">Il listino non è ancora disponibile.</InlineStatus>}
       {state === 'unknown' && <InlineStatus tone="offline">Il listino si apre quando torni online.</InlineStatus>}
@@ -129,7 +130,14 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, c
       )}
       {state === 'ready' && items.length > 0 && (
         <>
-          {usable && <div className="catalog__actions">{add}</div>}
+          <div className="catalog__bar">
+            {usable && add}
+            <Menu label="Altre azioni sui prezzi" items={[
+              ...(usable && starters.length ? [{ id: 'starters', label: 'Aggiungi dalle comuni', icon: <ListChecks size={18} />, onSelect: () => setStarting(true) }] : []),
+              ...(usable ? [{ id: 'import', label: 'Importa da Excel o CSV', icon: <Upload size={18} />, onSelect: () => setImporting(true) }] : []),
+              { id: 'export', label: 'Esporta CSV', icon: <Download size={18} />, onSelect: () => downloadCsv('listino.csv', exportCatalogCsv(items)) },
+            ]} />
+          </div>
           <TextField label="Cerca" type="search" value={query} onChange={event => setQuery(event.target.value)} />
           {inactive > 0 && (
             <label className="catalog-check">
@@ -160,11 +168,6 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, c
               </section>
             );
           })}
-          <div className="catalog__actions">
-            {usable && starters.length > 0 && <Button variant="outline" iconStart={<ListChecks size={18} aria-hidden="true" />} onClick={() => setStarting(true)}>Aggiungi dalle comuni</Button>}
-            {usable && upload}
-            <Button variant="ghost" iconStart={<Download size={18} aria-hidden="true" />} onClick={() => downloadCsv('listino.csv', exportCatalogCsv(items))}>Esporta CSV</Button>
-          </div>
         </>
       )}
       {footer}
@@ -183,7 +186,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({ items, state, fresh, c
 };
 
 /** «I miei prezzi» (#53): the device copy first, refreshed from the server; changes work offline. */
-export const CatalogScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+export const CatalogScreen: React.FC<{ onBack: () => void; backLabel?: string }> = ({ onBack, backLabel }) => {
   const { userId } = useSession();
   const [data, setData] = useState<{ items: CatalogItem[]; state: CatalogViewProps['state']; fresh: boolean }>({ items: [], state: 'loading', fresh: true });
 
@@ -211,7 +214,7 @@ export const CatalogScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const role = userId ? activeRole(userId) : 'viewer';
   const templates = useQuoteTemplates(true);
 
-  return <CatalogView {...data} onBack={onBack} canEdit={role !== 'viewer'} canDelete={role === 'owner'}
+  return <CatalogView {...data} onBack={onBack} backLabel={backLabel} canEdit={role !== 'viewer'} canDelete={role === 'owner'}
     footer={<TemplateManager templates={templates.all} state={templates.state} fresh={templates.fresh} onRename={templates.rename} onRemove={templates.remove}
       onAddStarter={role !== 'viewer' ? templates.save : undefined} />}
     onSave={async (item, isNew) => {

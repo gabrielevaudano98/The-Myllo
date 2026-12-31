@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BackLink } from '../components/BackLink';
 import { Button, InlineStatus } from '../../components/ui';
 import { ModulesSettingsSection } from '../components/ModulesSettingsSection';
 import { ConfirmationModal } from '../components/ConfirmationModal';
-import { CompanySettings } from '../../types';
-import { saveFeedback, type SaveOutcome, type SettingsCommand } from '../domain/settingsSave';
+import { CompanySettings, type CustomModule } from '../../types';
+import type { SaveOutcome, SettingsCommand } from '../domain/settingsSave';
 import { useRole } from '../hooks/useRole';
 import '../styles/settings.css';
 
@@ -12,55 +12,56 @@ interface Props {
   settings: CompanySettings;
   onSaveSettings: (c: SettingsCommand) => Promise<SaveOutcome>;
   onBack: () => void;
+  backLabel?: string;
 }
 
-export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onBack }) => {
-  const [localModules, setLocalModules] = useState(settings.savedModules || []);
-  const [savedModules, setSavedModules] = useState(settings.savedModules || []);
+/** «Testi pronti»: every change (text, order, deletion) is saved as it is made. */
+export const ModulesSettings: React.FC<Props> = ({ settings, onSaveSettings, onBack, backLabel = 'Impostazioni' }) => {
+  const [modules, setModules] = useState(settings.savedModules || []);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
-  const hasChanges = JSON.stringify(localModules) !== JSON.stringify(savedModules);
+  const [failure, setFailure] = useState('');
+  const wanted = useRef(modules);
+  const running = useRef(false);
   const { role } = useRole();
   const readOnly = role !== null && role !== 'owner'; // a Collaboratore uses the modules, the Titolare changes them (#55)
-  const locked = saving || editing;
+  const unsaved = editing || saving || !!failure;
   useEffect(() => {
-    if (!hasChanges && !editing && !saving) return;
+    if (!unsaved) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [hasChanges, editing, saving]);
-  const handleSave = async () => {
-    if (locked || !hasChanges) return;
+  }, [unsaved]);
+
+  /** One write at a time, always ending with the latest list. */
+  const persist = async () => {
+    if (running.current) return;
+    running.current = true;
     setSaving(true);
-    setFeedback(null);
+    setFailure('');
     try {
-      const outcome = await onSaveSettings({ type: 'replace-modules', modules: localModules });
-      if (outcome.kind === 'saved') setSavedModules(localModules);
-      const next = saveFeedback(outcome);
-      setFeedback(next.tone === 'error' ? { ...next, message: `${next.message} Le modifiche sono ancora qui: puoi riprovare.` } : next);
-    } finally { setSaving(false); }
+      let written: CustomModule[] | null = null;
+      while (written !== wanted.current) {
+        const next: CustomModule[] = wanted.current;
+        const outcome: SaveOutcome = await onSaveSettings({ type: 'replace-modules', modules: next });
+        if (outcome.kind === 'failed') { setFailure(outcome.message); break; }
+        written = next;
+      }
+    } catch { setFailure('Salvataggio non riuscito. Le modifiche sono ancora qui.'); }
+    finally { running.current = false; setSaving(false); }
   };
+  const change = (next: CustomModule[]) => { wanted.current = next; setModules(next); void persist(); };
+
   return <div className="settings-page module-page">
-    <BackLink label="Impostazioni" disabled={saving} onClick={() => {
-      if (!hasChanges && !editing) onBack();
-      else setConfirmLeave(true);
-    }} />
-    <h1>Testi pronti</h1>
-    <ModulesSettingsSection savedModules={localModules} onChange={modules => { setFeedback(null); setLocalModules(modules); }} onEditingChange={setEditing} disabled={saving || readOnly}/>
-    {readOnly ? <InlineStatus tone="info">Puoi usare questi testi nei preventivi. Li cambia solo il Titolare dell’impresa.</InlineStatus> : <div className="settings-save">
-      <div className="settings-save__status">
-        {feedback?.tone === 'error' ? <InlineStatus tone="danger" title="Non salvato">{feedback.message}</InlineStatus>
-          : editing ? <InlineStatus tone="warning" quiet>Conferma o annulla il testo prima di salvare.</InlineStatus>
-          : hasChanges ? <InlineStatus tone="warning" quiet>Modifiche non salvate</InlineStatus>
-          : feedback?.tone === 'success' ? <InlineStatus tone="success" quiet>{feedback.message}</InlineStatus> : null}
-      </div>
-      <div className="module-actions">
-        <Button variant="ghost" disabled={!hasChanges || locked} onClick={() => setLocalModules(savedModules)}>Annulla modifiche</Button>
-        <Button loading={saving} disabled={!hasChanges || locked} onClick={() => void handleSave()}>{saving ? 'Salvataggio…' : 'Salva modifiche'}</Button>
-      </div>
-    </div>}
+    <div className="settings-head">
+      <BackLink label={backLabel} onClick={() => { if (unsaved) setConfirmLeave(true); else onBack(); }} />
+      <h1>Testi pronti</h1>
+      <p className="settings-intro">Li scrivi una volta e li riusi nei preventivi.</p>
+    </div>
+    {readOnly && <InlineStatus tone="info">Puoi usare questi testi nei preventivi. Li cambia solo il Titolare dell’impresa.</InlineStatus>}
+    {failure && <InlineStatus tone="danger" title="Non salvato" action={<Button variant="outline" loading={saving} onClick={() => void persist()}>Riprova</Button>}>{failure}</InlineStatus>}
+    <ModulesSettingsSection savedModules={modules} onChange={change} onEditingChange={setEditing} disabled={readOnly}/>
     <ConfirmationModal isOpen={confirmLeave} title="Uscire senza salvare?"
       message="Le modifiche ai testi non salvate andranno perse." confirmLabel="Esci senza salvare" isDanger
       onCancel={() => setConfirmLeave(false)} onConfirm={() => { setConfirmLeave(false); onBack(); }} />

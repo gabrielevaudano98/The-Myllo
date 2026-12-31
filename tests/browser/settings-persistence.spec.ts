@@ -82,7 +82,7 @@ test('online: company data edited, saved, synced and still there after a reload'
   await expect(page.getByRole('heading', { name: 'Dati aziendali', level: 1 })).toBeVisible();
   await expect(company.getByRole('textbox', { name: /Ragione sociale/ })).toHaveValue('Bottega persistente');
   await expect(company.getByRole('textbox', { name: /Email o PEC/ })).toHaveValue('info@example.invalid');
-  await expect(company.getByRole('button', { name: 'Salva', exact: true })).toBeDisabled();
+  await expect(company.getByRole('button', { name: 'Salva', exact: true })).toHaveCount(0);
   expect(remote.upserts).toBe(1);
 });
 
@@ -133,7 +133,7 @@ test('QR address: invalid values are refused and not saved, a valid one is norma
 
 test('the version shown in Informazioni is the package.json version', async ({ context, page }) => {
   await installBackend(context, true);
-  await openSettings(page, 'app', 'Aspetto e spazio');
+  await openSettings(page, 'app', 'Tema e spazio');
   await expect(page.getByTestId('app-version')).toContainText(`v${pkgVersion}`);
 });
 

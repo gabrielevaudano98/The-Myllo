@@ -128,7 +128,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
       <div className="settings-head">
         <BackLink label={backLabel} onClick={onBack} disabled={saving} />
         <h1>Aspetto del PDF</h1>
-        <p className="settings-muted">Vale per i prossimi PDF e per la pagina che apre il cliente. I preventivi già inviati restano come sono.</p>
+        <p className="settings-muted">Vale per i prossimi preventivi. Quelli già inviati non cambiano.</p>
       </div>
       <div className="pdf-style__layout">
         <section className="pdf-style__preview" aria-label="Anteprima">
@@ -141,7 +141,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
 
         <form className="settings-form pdf-style__form" aria-label="Aspetto del PDF" onSubmit={event => { event.preventDefault(); void save(); }}>
           {readOnly && <InlineStatus tone="info">Puoi vedere l’aspetto dei preventivi. Lo cambia solo il Titolare dell’impresa.</InlineStatus>}
-          <fieldset className="pdf-style__group" disabled={saving || readOnly}>
+          <div className="ui-card"><fieldset className="pdf-style__group" disabled={saving || readOnly}>
             <legend>Scegli un template</legend>
             <div className="pdf-style__templates">
               {PDF_TEMPLATES.map(template => (
@@ -152,11 +152,10 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
                 </label>
               ))}
             </div>
-            <p className="settings-muted pdf-style__hint">{PDF_TEMPLATES.find(template => template.value === style.template)?.hint}{' '}
-              {!readOnly && 'Usalo così oppure cambia colore e carattere qui sotto.'}</p>
-          </fieldset>
+            <p className="settings-muted pdf-style__hint">{PDF_TEMPLATES.find(template => template.value === style.template)?.hint}</p>
+          </fieldset></div>
 
-          <fieldset className="pdf-style__group" disabled={saving || readOnly}>
+          <div className="ui-card"><fieldset className="pdf-style__group" disabled={saving || readOnly}>
             <legend>Colore</legend>
             <div className="pdf-style__colors">
               {PDF_COLORS.map(color => (
@@ -172,12 +171,12 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
                 <span>Il tuo colore</span>
               </label>
             </div>
-          </fieldset>
+          </fieldset></div>
 
-          <fieldset disabled={saving || readOnly} style={{ display: 'contents' }}>
+          <div className="ui-card"><fieldset className="pdf-style__group pdf-style__pair" disabled={saving || readOnly}>
             <SegmentedControl label="Carattere" options={[...PDF_FONTS]} value={style.font} onChange={font => change({ font })} />
             {hasLogo && <SegmentedControl label="Grandezza del logo" options={[...PDF_LOGO_SIZES]} value={style.logoSize} onChange={logoSize => change({ logoSize })} />}
-          </fieldset>
+          </fieldset></div>
 
           {!hasLogo && !readOnly && <div className="settings-row"><p className="settings-muted">Non hai ancora caricato un logo.</p>
             <Button variant="outline" onClick={onOpenCompany}>Vai ai dati aziendali</Button></div>}
@@ -188,7 +187,7 @@ export const PdfStyleScreen: React.FC<Props> = ({ settings, onSaveSettings, onBa
           </div>
           {openError && <InlineStatus tone="danger">Non riesco a scaricare il PDF di prova. Riprova.</InlineStatus>}
 
-          {!readOnly && <div className="settings-save" data-dirty={dirty || undefined}>
+          {!readOnly && (dirty || saving || feedback) && <div className="settings-save settings-save--bar" data-dirty={dirty || undefined}>
             <div className="settings-save__status">
               {feedback?.tone === 'error' ? <InlineStatus tone="danger" title="Non salvato">{feedback.message}</InlineStatus>
                 : dirty ? <InlineStatus tone="warning" quiet>Modifiche non salvate</InlineStatus>

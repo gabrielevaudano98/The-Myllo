@@ -11,10 +11,11 @@ export const StoragePanel: React.FC<{ userId: string }> = ({ userId }) => {
   const [busy, setBusy] = useState(false);
   const previewRef = useRef<HTMLParagraphElement>(null);
   const openerRef = useRef<HTMLDivElement>(null);
+  const doneRef = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
   useEffect(() => {
     if (confirming) previewRef.current?.focus();
-    else if (restoreFocus.current) { restoreFocus.current = false; openerRef.current?.querySelector('button')?.focus(); }
+    else if (restoreFocus.current) { restoreFocus.current = false; (openerRef.current?.querySelector<HTMLElement>('button:not(:disabled)') ?? doneRef.current)?.focus(); }
   }, [confirming]);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
@@ -31,10 +32,10 @@ export const StoragePanel: React.FC<{ userId: string }> = ({ userId }) => {
     setBusy(true);
     try {
       const done = await cleanupStorage(picked, userId);
-      setMessage({ tone: 'ok', text: `Liberati ${formatBytes(done.bytes)} (${done.count} elementi). Le foto non ancora caricate non sono state toccate.` });
-      restoreFocus.current = true;
-      setConfirming(false);
+      setMessage({ tone: 'ok', text: `Liberati ${formatBytes(done.bytes)}. Le foto ancora da mettere online sono al loro posto.` });
       await load();
+      restoreFocus.current = true;
+      setConfirming(false); // the focus goes to the outcome when nothing is left to free
     } catch { setMessage({ tone: 'error', text: 'Pulizia non riuscita. Nessun dato è stato eliminato.' }); }
     finally { setBusy(false); }
   };
@@ -45,10 +46,10 @@ export const StoragePanel: React.FC<{ userId: string }> = ({ userId }) => {
   const { classification: c } = report;
   const est = summarizeEstimate(report.estimate);
   const plan = cleanupPlan(c, picked);
-  const rows: { key: CleanupCategory; label: string; hint: string; count: number; bytes: number }[] = [
-    { key: 'orphan', label: 'Dati inutilizzati', hint: 'Foto non più collegate ad alcun preventivo.', count: c.orphan.count, bytes: c.orphan.bytes },
-    { key: 'rebuildable', label: 'Cache ricostruibile', hint: 'Foto dei render di preventivi già sincronizzati: si riscaricano dal server.', count: c.rebuildable.count, bytes: c.rebuildable.bytes },
-  ];
+  const rows = [
+    { key: 'orphan', label: 'Foto non più usate', hint: 'Non fanno più parte di nessun preventivo.', count: c.orphan.count, bytes: c.orphan.bytes },
+    { key: 'rebuildable', label: 'Foto già salvate online', hint: 'Se servono di nuovo, Myllo le riscarica.', count: c.rebuildable.count, bytes: c.rebuildable.bytes },
+  ].filter((row): row is { key: CleanupCategory; label: string; hint: string; count: number; bytes: number } => row.count > 0);
   const percent = Math.round(est.ratio * 100);
   return (
     <Card title="Spazio sul dispositivo" data-testid="storage-panel">
@@ -61,37 +62,38 @@ export const StoragePanel: React.FC<{ userId: string }> = ({ userId }) => {
             <div className="settings-meter" data-level={est.level} role="progressbar" aria-label="Spazio usato" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
               <div style={{ width: `${percent}%` }} />
             </div>
-            {est.level !== 'ok' && <InlineStatus tone="warning">Spazio quasi esaurito: libera i dati recuperabili prima di aggiungere altre foto.</InlineStatus>}
+            {est.level !== 'ok' && <InlineStatus tone="warning">Spazio quasi esaurito: liberane un po’ prima di aggiungere altre foto.</InlineStatus>}
           </div>
-        ) : <p className="settings-muted" data-testid="storage-no-estimate">Il browser non fornisce una stima dello spazio disponibile. Qui sotto trovi comunque cosa occupano le foto salvate su questo dispositivo.</p>}
+        ) : <p className="settings-muted" data-testid="storage-no-estimate">Questo browser non dice quanto spazio resta. Qui sotto vedi quanto occupano le foto.</p>}
 
-        <div data-testid="storage-local-only">
-          <p className="settings-subtitle">Originali solo su questo dispositivo: {formatBytes(c.localOnly.bytes)} ({c.localOnly.count})</p>
-          <p className="settings-muted">Foto non ancora sincronizzate. La pulizia non le elimina mai.</p>
-        </div>
-        {c.blocked && <InlineStatus tone="warning">Alcune operazioni in coda non sono leggibili da questa versione: la pulizia è disattivata per proteggere i tuoi dati.</InlineStatus>}
+        {c.localOnly.count > 0 && <div data-testid="storage-local-only">
+          <p className="settings-subtitle">Foto ancora da mettere online: {formatBytes(c.localOnly.bytes)} ({c.localOnly.count})</p>
+          <p className="settings-muted">Per ora sono solo su questo dispositivo: la pulizia non le tocca mai.</p>
+        </div>}
+        {c.blocked && <InlineStatus tone="warning">Ci sono modifiche in attesa che questa versione non sa leggere: per proteggerle, la pulizia è ferma. Aggiorna Myllo.</InlineStatus>}
 
-        <fieldset className="settings-checks" disabled={c.blocked || busy}>
-          <legend className="settings-subtitle">Dati liberabili</legend>
+        {!rows.length && !message && <p className="settings-muted">Non c’è niente da liberare.</p>}
+        {rows.length > 0 && <fieldset className="settings-checks" disabled={c.blocked || busy}>
+          <legend className="settings-subtitle">Cosa puoi eliminare</legend>
           {rows.map(row => (
             <label key={row.key} className="settings-check">
               <input type="checkbox" checked={picked.includes(row.key)} disabled={row.count === 0} onChange={() => toggle(row.key)} />
               <span><span className="settings-check__label">{row.label}: {formatBytes(row.bytes)} ({row.count})</span><span className="settings-muted">{row.hint}</span></span>
             </label>
           ))}
-        </fieldset>
+        </fieldset>}
 
-        {message && <InlineStatus tone={message.tone === 'error' ? 'danger' : 'success'} quiet={message.tone === 'ok'}>{message.text}</InlineStatus>}
+        {message && <div ref={doneRef} tabIndex={-1}><InlineStatus tone={message.tone === 'error' ? 'danger' : 'success'} quiet={message.tone === 'ok'}>{message.text}</InlineStatus></div>}
         {confirming ? (
           <div role="group" aria-label="Conferma pulizia" className="settings-stack" data-testid="storage-preview">
-            <p ref={previewRef} tabIndex={-1}>Anteprima: verranno eliminati {plan.count} elementi per circa {formatBytes(plan.bytes)}. Nessun originale non sincronizzato sarà toccato.</p>
+            <p ref={previewRef} tabIndex={-1}>{plan.count === 1 ? 'Verrà eliminata 1 foto' : `Verranno eliminate ${plan.count} foto`} da questo dispositivo, circa {formatBytes(plan.bytes)}. Quelle ancora da mettere online restano.</p>
             <div className="settings-logo__actions">
-              <Button onClick={run} disabled={busy || plan.count === 0}>Conferma pulizia</Button>
+              <Button onClick={run} disabled={busy || plan.count === 0}>Libera spazio</Button>
               <Button variant="outline" onClick={() => { restoreFocus.current = true; setConfirming(false); }} disabled={busy}>Annulla</Button>
             </div>
           </div>
-        ) : (
-          <div ref={openerRef}><Button variant="outline" onClick={() => setConfirming(true)} disabled={c.blocked || plan.count === 0}>Anteprima pulizia</Button></div>
+        ) : rows.length > 0 && (
+          <div ref={openerRef}><Button variant="outline" onClick={() => setConfirming(true)} disabled={c.blocked || plan.count === 0}>Libera spazio…</Button></div>
         )}
       </div>
     </Card>

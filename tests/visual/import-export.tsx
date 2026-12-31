@@ -1,3 +1,5 @@
+import { SettingsFrame } from '../../src/components/SettingsFrame';
+import { DEFAULT_SETTINGS } from '../../src/constants/defaults';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ImportView } from '../../src/pages/ImportExportScreen';
@@ -15,14 +17,14 @@ const existing: ClientInfo[] = [{ id: 'a', name: 'Mario Rossi', phone: '+39 333 
 
 function Fixture() {
   const [log, setLog] = useState('');
-  return <main className="studio workspace" style={{ padding: 16 }}>
-    <div className="your-data">
-      <h1>Importa, esporta e privacy</h1>
+  return <main className="studio workspace workspace-main">
+    <SettingsFrame current="dati" settings={DEFAULT_SETTINGS} onOpen={() => {}}><div className="your-data">
+      <h1>Dati e privacy</h1>
       <ImportView existing={existing} onImport={async changes => setLog(changes.map(c => `${c.operation}:${c.client.name}`).join(','))} />
       <YourDataView isOwner={params.get('role') !== 'member'} shared={params.get('role') === 'member'}
         onExport={async kind => setLog(kind)} onCloseAccount={async () => setLog('closed')} />
       <output data-testid="log">{log}</output>
-    </div>
+    </div></SettingsFrame>
   </main>;
 }
 
