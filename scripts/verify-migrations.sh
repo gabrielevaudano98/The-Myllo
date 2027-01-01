@@ -113,12 +113,20 @@ myllo_invite_preview myllo_accept_invite myllo_revoke_invite myllo_remove_member
 myllo_rename_workspace myllo_record_export myllo_record_revision myllo_transition_quote myllo_purge_quote myllo_purge_client
 myllo_purge_expired_trash myllo_create_share myllo_revoke_share
 myllo_take_send_slot myllo_set_follow_up myllo_delete_workspace myllo_uid myllo_accept_agreement myllo_attach_revision_pdf
-myllo_push_save myllo_push_remove myllo_assign_follow_up"
+myllo_push_save myllo_push_remove myllo_assign_follow_up myllo_quote_numbering myllo_set_quote_numbering"
 EXTRA="$(P -c "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE p.prosecdef AND n.nspname = 'public' AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
     AND NOT p.proname = ANY (string_to_array(regexp_replace('$(echo $DEFINER_RPC)', '\\s+', ' ', 'g'), ' '))")"
 [ -z "$EXTRA" ] || { printf 'FAIL: SECURITY DEFINER interna eseguibile da authenticated\n%s\n' "$EXTRA"; exit 1; }
 ok "security gates: authenticated executes only the allow-listed SECURITY DEFINER RPCs"
+
+# 3b-bis. 0019: the server writes the codes exactly as the preview of the app (same cases as tests/quote-numbering.test.mjs).
+node -e '
+const q=s=>"$j$"+s+"$j$";
+for(const k of JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")))
+  console.log(`DO $t$ BEGIN ASSERT public.myllo_format_quote_code(${q(k.prefix)}, ${q(k.layout)}, ${q(k.separator)}, ${k.digits}, ${k.number}, ${q(k.day)}::date) = ${q(k.code)}, ${q(k.code)}; END $t$;`);
+' "$ROOT/tests/fixtures/quote-codes.json" | P >/dev/null || { echo "FAIL: 0019 codes differ from the app"; exit 1; }
+ok "0019 writes the same codes as the app"
 
 # 3c. SQL assertion tests, one session each, always rolled back.
 for f in $(ls "$ROOT"/database/tests/*.sql | sort); do
@@ -164,7 +172,7 @@ ok "failed transaction leaves no partial write"
 P -c "SET ROLE authenticated; SET app.uid='userA'; INSERT INTO quotes(id,client_id,user_id) VALUES('q-n1','c1','userA')" >/dev/null
 N1="$(P -c "SELECT quote_number FROM quotes WHERE id='q-n1'")"
 P -c "SET ROLE authenticated; SET app.uid='userA'; DELETE FROM quotes WHERE id='q-n1'; INSERT INTO quotes(id,client_id,user_id) VALUES('q-n2','c1','userA')" >/dev/null
-[ "$(P -c "SELECT quote_number > $N1 FROM quotes WHERE id='q-n2'")" = t ] || { echo "FAIL: quote number reused"; exit 1; }
+[ "$(P -c "SELECT quote_number::bigint > $N1 FROM quotes WHERE id='q-n2'")" = t ] || { echo "FAIL: quote number reused"; exit 1; }
 [ "$(P -c "SELECT count(*) - count(DISTINCT (coalesce(to_jsonb(q) ->> 'workspace_id', ''), quote_number)) FROM quotes q")" = 0 ] || { echo "FAIL: duplicate quote numbers"; exit 1; }
 P -c "DELETE FROM quotes WHERE id='q-n2'; DELETE FROM company_settings" >/dev/null
 [ "$(SNAP)" = "$BEFORE" ] || { echo "FAIL: cleanup changed data"; exit 1; }

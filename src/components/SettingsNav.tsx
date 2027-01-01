@@ -1,12 +1,12 @@
 import React, { useEffect, useRef } from 'react';
-import { Bell, ChevronRight, Database, FileText, Layers, Mail, Paintbrush, Palette, ToggleRight, Building2, ReceiptEuro, Tags, Trash2, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { Bell, ChevronRight, Database, FileText, Hash, Layers, Mail, Paintbrush, Palette, ToggleRight, Building2, ReceiptEuro, Tags, Trash2, UserRound, Users, type LucideIcon } from 'lucide-react';
 import { formatRoute, type Route } from '../navigation/routes';
 import type { CompanySettings } from '../../types';
 import { HeroArt } from './HeroArt';
 import type { SettingsEntry, SettingsEntryGroup, SettingsEntryId } from './SettingsPageEntries';
 
 export const SETTINGS_ICONS: Record<SettingsEntryId, LucideIcon> = {
-  azienda: Building2, collaboratori: Users, prezzi: Tags, moduli: Layers, condizioni: ReceiptEuro, pdf: FileText, 'aspetto-pdf': Paintbrush, email: Mail, richiami: ToggleRight, note: ToggleRight, notifiche: Bell,
+  azienda: Building2, collaboratori: Users, prezzi: Tags, moduli: Layers, condizioni: ReceiptEuro, numerazione: Hash, pdf: FileText, 'aspetto-pdf': Paintbrush, email: Mail, richiami: ToggleRight, note: ToggleRight, notifiche: Bell,
   account: UserRound, dati: Database, eliminati: Trash2, app: Palette,
 };
 

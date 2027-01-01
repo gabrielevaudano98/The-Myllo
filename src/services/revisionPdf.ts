@@ -10,6 +10,7 @@ import { getAttachmentUrl } from './attachments/urls';
 import { AttachmentError, dataUrlBytes } from './attachments/upload';
 import type { RevisionDetail } from './remote/revisions';
 import { loadPdfService, preparePdfExport } from './pdfLoader';
+import { fileSafeCode } from '../domain/quoteNumbering';
 import { logger } from './logger';
 
 export const RECONSTRUCTION_NOTICE = 'PDF ricostruito dai dati inviati: la grafica può essere diversa e mancano le foto. Il file originale non è stato salvato.';
@@ -130,7 +131,7 @@ const NO_STORED_FILE = new Set(['NOT_FOUND', 'NOT_READY', 'NOT_CONFIGURED']);
 export async function openRevisionPdf(revisionId: string, options: { userId: string; printedRef?: string; revisionNo?: number },
   deps: OpenRevisionPdfDeps = defaultOpenDeps): Promise<OpenedRevisionPdf> {
   const { userId } = options;
-  const baseName = (ref?: string, no?: number) => `Preventivo_${ref || revisionId.slice(0, 6)}${no ? `_rev${no}` : ''}`;
+  const baseName = (ref?: string, no?: number) => `Preventivo_${fileSafeCode(ref || revisionId.slice(0, 6))}${no ? `_rev${no}` : ''}`;
   const name = baseName(options.printedRef, options.revisionNo);
 
   if (deps.online()) {

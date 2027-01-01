@@ -69,8 +69,10 @@ test('every field reached by the search has its own target', () => {
   assert.equal(searchSettings(index(), 'scadenza')[0].target, 'settings-validityDays');
 });
 
-test('blocks of three topics; the parts that can be switched off share one page', () => {
-  assert.deepEqual(index().map(group => group.entries.length), [2, 3, 3, 3, 3]);
+test('blocks of three or four topics; the parts that can be switched off share one page', () => {
+  assert.deepEqual(index().map(group => group.entries.length), [2, 4, 3, 3, 3]);
+  assert.equal(entry(index(), 'numerazione').summary, ''); // not known yet
+  assert.equal(entry(index(company, { nextQuoteCode: '2026/16' }), 'numerazione').summary, 'Prossimo 2026/16');
   const funzioni = settings => entry(index({ ...company, ...settings }), 'richiami').summary;
   assert.equal(funzioni({}), '');
   assert.equal(funzioni({ crm: false }), '1 spenta');

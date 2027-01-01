@@ -4,7 +4,9 @@ import { Button, Card, InlineStatus, SegmentedControl, Switch } from '../../comp
 import type { CompanyLogo, CompanySettings, Pricing } from '../../types';
 import { useSession } from '../contexts/SessionContext';
 import { useCollaborators, useWorkspaceList } from '../hooks/useMembers';
+import { useQuoteNumbering } from '../hooks/useNumbering';
 import { useRole } from '../hooks/useRole';
+import { formatQuoteCode, italianDay } from '../domain/quoteNumbering';
 import type { SaveOutcome, SettingsCommand } from '../domain/settingsSave';
 import { createDraftStore, pruneEdits, type SettingsEdits } from '../domain/settingsDraft';
 import { SECTION_KEYS, sectionEdits, sectionErrors, type SettingsSection } from '../domain/settingsValidation';
@@ -22,6 +24,7 @@ import { NotificationsPanel } from './NotificationsPanel';
 import { SettingsIndex, SettingsNav } from './SettingsNav';
 import { EmailFields, EmailPreview } from './SettingsPageEmail';
 import { CompanyFields, CompanyPreview } from './SettingsPageCompany';
+import { NumberingPanel } from './SettingsPageNumbering';
 import { PdfFields, PdfPreview } from './SettingsPagePdf';
 import { SettingsSearch } from './SettingsPageSearch';
 import { sameTerms, TermsFields, TermsPreview } from './SettingsPageTerms';
@@ -67,6 +70,7 @@ const PARTS: Record<'crm' | 'notes', { label: string; on: string; off: string }>
 const INTRO: Record<SettingsPageId, string> = {
   azienda: 'Compaiono in testa ai preventivi.',
   collaboratori: 'Chi lavora con te sugli stessi preventivi.',
+  numerazione: 'Il codice che ogni nuovo preventivo riceve da solo.',
   condizioni: 'I nuovi preventivi partono così.',
   pdf: 'Cosa compare in fondo al preventivo.',
   email: 'Dove ti rispondono i clienti.',
@@ -85,6 +89,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState('');
   const collaborators = useCollaborators(settings.name);
+  const numbering = useQuoteNumbering();
   // The company belongs to the Titolare: a Collaboratore reads it (#55).
   const { role } = useRole();
   const readOnly = role !== null && role !== 'owner';
@@ -113,6 +118,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
   const title = useRef<HTMLHeadingElement>(null);
   const target = useRef<string | null>(null);
   const shownPage = useRef(page);
+  const waiting = page === 'numerazione' && numbering.status === 'loading';
   useEffect(() => {
     if (shownPage.current === page) return;
     shownPage.current = page;
@@ -120,7 +126,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
     setShown({});
     setQuery('');
     const part = target.current ? document.getElementById(target.current) : null;
-    target.current = null;
+    if (!waiting) target.current = null;
     // A choice takes the focus on what is chosen, a panel on its title or on the button that opens it.
     const element = part?.matches('input, select, textarea, button') ? part : part?.querySelector<HTMLElement>('input:checked') ?? part?.querySelector<HTMLElement>('h2, button') ?? title.current;
     if (!element) return;
@@ -130,7 +136,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
     // After the router has moved the new screen to the top.
     const frame = requestAnimationFrame(() => part.scrollIntoView({ block: 'center' }));
     return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new page moves the focus
   }, [page]);
+  // «Numerazione» comes from the server: the field chosen in the search takes the focus once it is there, unless the person moved on.
+  useEffect(() => {
+    if (waiting || page !== 'numerazione' || !target.current) return;
+    const part = document.getElementById(target.current);
+    target.current = null;
+    if (!part || (document.activeElement !== title.current && document.activeElement !== document.body)) return;
+    (part.matches('input, select') ? part : part.querySelector<HTMLElement>('input:checked'))?.focus({ preventScroll: true });
+    part.scrollIntoView({ block: 'center' });
+  }, [page, waiting]);
 
   const edit = (patch: SettingsEdits) => { setEdits(previous => ({ ...previous, ...patch })); setPhase(previous => previous.kind === 'saving' ? previous : { kind: 'idle' }); };
   const change = (key: keyof CompanySettings, value: string) => edit({ [key]: value });
@@ -191,7 +207,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
   const device = session?.user.id && settings.notes !== false ? pushState(session.user.id) : null;
   const push = device === 'on' || device === 'off' ? device : undefined;
   const groups = settingsIndex({ settings, accountEmail: session?.user.email, theme, severalWorkspaces: workspaceList.workspaces.length > 1,
-    collaborators: { count: collaborators.members?.length ?? 1, invites: collaborators.invites.length, owner: !readOnly }, readOnly, push });
+    collaborators: { count: collaborators.members?.length ?? 1, invites: collaborators.invites.length, owner: !readOnly }, readOnly, push,
+      nextQuoteCode: numbering.value ? formatQuoteCode(numbering.value, numbering.value.next, italianDay()) : undefined });
 
   if (!page) {
     const unsaved = new Set<SettingsEntryId>((Object.keys(FORM_OF) as SettingsPageId[]).filter(id => sectionDirty(FORM_OF[id]!)));
@@ -244,6 +261,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
           onLogo={(logo: CompanyLogo | null) => edit({ logo })} />, <CompanyPreview values={values} />);
       case 'pdf':
         return form('pdf', <PdfFields values={values} error={visibleError('pdf')} onChange={change} onTouched={touch} />, <PdfPreview values={values} />);
+      case 'numerazione':
+        return <NumberingPanel {...numbering} readOnly={readOnly} onSettled={() => title.current?.focus({ preventScroll: true })} />;
       case 'condizioni':
         return form('terms', <TermsFields value={values.pricingDefaults} error={visibleError('terms')('pricingDefaults')}
           onChange={(next: Pricing | undefined) => edit({ pricingDefaults: sameTerms(next, settings.pricingDefaults) ? settings.pricingDefaults : next })} />,
@@ -291,13 +310,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
         <SettingsNav groups={groups} current={page === 'note' ? 'richiami' : page} onOpen={entry => {
           if (entry.id !== page) onOpen(entry.route, { replace: entry.route.name === 'settings' });
         }} />
-        <div className="settings-content" data-split={FORM_OF[page] ? true : undefined}>
+        <div className="settings-content" data-split={FORM_OF[page] || page === 'numerazione' ? true : undefined}>
           <div className="settings-head">
             {backLabel !== null && <BackLink label={backLabel} onClick={onBack} />}
             <h1 ref={title} tabIndex={-1}>{SETTINGS_PAGE_TITLES[page]}</h1>
             <p className="settings-intro">{INTRO[page]}</p>
           </div>
-          {readOnly && (FORM_OF[page] || page === 'richiami' || page === 'note') && <InlineStatus tone="info">Puoi leggere questi dati. Li cambia solo il Titolare dell’impresa.</InlineStatus>}
+          {readOnly && (FORM_OF[page] || page === 'richiami' || page === 'note' || page === 'numerazione') && <InlineStatus tone="info">Puoi leggere questi dati. Li cambia solo il Titolare dell’impresa.</InlineStatus>}
           {body()}
         </div>
       </div>

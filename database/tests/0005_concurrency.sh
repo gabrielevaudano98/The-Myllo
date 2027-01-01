@@ -33,7 +33,7 @@ for p in "${pids[@]}"; do wait "$p"; done
 check() { [ "$(Q -c "$1")" = "$2" ] || { echo "FAIL 0005 concorrenza: $3 (atteso $2, ottenuto $(Q -c "$1"))"; exit 1; }; }
 check "SELECT count(*) FROM public.quotes WHERE workspace_id = 't005c-wa'" 30 "righe A"
 check "SELECT count(*) FROM public.quotes WHERE workspace_id = 't005c-wb'" 15 "righe B"
-check "SELECT count(DISTINCT quote_number) = count(*) AND min(quote_number) = 1 AND max(quote_number) = 30 FROM public.quotes WHERE workspace_id = 't005c-wa'" t "A unici e contigui 1..30"
-check "SELECT count(DISTINCT quote_number) = count(*) AND min(quote_number) = 1 AND max(quote_number) = 15 FROM public.quotes WHERE workspace_id = 't005c-wb'" t "B unici e contigui 1..15"
+check "SELECT count(DISTINCT quote_number) = count(*) AND min(quote_number::bigint) = 1 AND max(quote_number::bigint) = 30 FROM public.quotes WHERE workspace_id = 't005c-wa'" t "A unici e contigui 1..30"
+check "SELECT count(DISTINCT quote_number) = count(*) AND min(quote_number::bigint) = 1 AND max(quote_number::bigint) = 15 FROM public.quotes WHERE workspace_id = 't005c-wb'" t "B unici e contigui 1..15"
 check "SELECT next_quote_no FROM public.workspace_counters WHERE workspace_id = 't005c-wa'" 31 "contatore A"
 check "SELECT next_quote_no FROM public.workspace_counters WHERE workspace_id = 't005c-wb'" 16 "contatore B"

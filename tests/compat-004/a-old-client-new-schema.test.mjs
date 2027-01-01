@@ -25,9 +25,9 @@ before(async () => {
   await old.db.createQuote('c1', quote('q1', EXTENSIONS), A);
   await old.db.createQuote('c1', quote('q2'), A);
   await old.db.upsertCompanySettings(A, { name: 'Impresa sintetica' });
-  const beforeRows = cluster.json('SELECT id, quote_number, quote_data FROM public.quotes ORDER BY id');
+  const beforeRows = cluster.json('SELECT id, quote_number::text, quote_data FROM public.quotes ORDER BY id');
   cluster.migrate(...versions().filter(v => v > '0003'));
-  assert.deepEqual(cluster.json('SELECT id, quote_number, quote_data FROM public.quotes ORDER BY id'), beforeRows, 'migrations change no document');
+  assert.deepEqual(cluster.json('SELECT id, quote_number::text, quote_data FROM public.quotes ORDER BY id'), beforeRows, 'migrations change no document');
   current = await loadBuild('current');
 });
 after(() => cluster?.stop());

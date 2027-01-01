@@ -29,6 +29,8 @@ export interface SettingsIndexInput {
   severalWorkspaces?: boolean;
   theme: 'light' | 'dark' | 'system';
   collaborators: { count: number; invites: number; owner: boolean };
+  /** The code of the next quote, once the server told it. */
+  nextQuoteCode?: string;
   /** A Collaboratore reads the company settings: nothing is left for them to complete. */
   readOnly?: boolean;
   /** Notifications on this device; undefined where they cannot be switched on. */
@@ -61,7 +63,7 @@ function pdfStyleSummary(settings: CompanySettings): string {
 const THEME = { light: 'Chiaro', dark: 'Scuro', system: 'Automatico' } as const;
 
 /** Groups follow the question the person has in mind, not the parts of the app. The first one is the company, shown as a panel, with who works in it. */
-export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme, collaborators, readOnly, push }: SettingsIndexInput): SettingsEntryGroup[] {
+export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme, collaborators, nextQuoteCode, readOnly, push }: SettingsIndexInput): SettingsEntryGroup[] {
   const page = (id: SettingsPageId, rest: Omit<SettingsEntry, 'id' | 'title' | 'route'>): SettingsEntry =>
     ({ id, title: SETTINGS_PAGE_TITLES[id], route: { name: 'settings', page: id }, ...rest });
   const missing = missingCompanyData(settings);
@@ -98,6 +100,18 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
           { label: 'IVA dei nuovi preventivi', words: 'aliquota forfettario 22 10 4', target: 'settings-pricingDefaults' },
           { label: 'Validità dell’offerta', words: 'scadenza giorni', target: 'settings-validityDays' },
           { label: 'Acconto alla conferma', words: 'anticipo caparra pagamento', target: 'settings-depositPct' },
+        ],
+      }),
+      page('numerazione', {
+        summary: nextQuoteCode ? `Prossimo ${nextQuoteCode}` : '',
+        words: 'numero numeri codice codici progressivo protocollo formato anno mese prefisso sigla contatore',
+        parts: [
+          { label: 'Prossimo numero', words: 'continua conto partenza inizio', target: 'numbering-next' },
+          { label: 'Testo iniziale del codice', words: 'prefisso sigla lettere', target: 'numbering-prefix' },
+          { label: 'Zeri davanti al numero', words: 'cifre 001', target: 'numbering-digits' },
+          // Shown only once the code carries the year: the choice of the format is where they start.
+          { label: 'Ripartenza da 1 ogni anno o mese', words: 'riparte ricomincia azzera annuale mensile', target: 'numbering-layout' },
+          { label: 'Segno tra anno e numero', words: 'separatore barra trattino punto', target: 'numbering-layout' },
         ],
       }),
     ] },

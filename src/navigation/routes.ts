@@ -10,6 +10,7 @@ export type Section = 'home' | 'clients' | 'quotes' | 'settings';
 export const SETTINGS_PAGE_TITLES = {
   azienda: 'Dati aziendali',
   collaboratori: 'Collaboratori',
+  numerazione: 'Numerazione',
   condizioni: 'IVA e acconto',
   pdf: 'Condizioni e QR del PDF',
   email: 'Risposte alle email',

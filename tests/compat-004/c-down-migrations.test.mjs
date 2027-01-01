@@ -16,6 +16,7 @@ let cluster, me, app;
 // What docs/ROLLBACK.md documents; the test keeps the two in step.
 const DESTROYS = {
   '0020': [], // only the function and the event kinds; states and events stay
+  '0019': ['workspace_counters.prefix', 'workspace_counters.layout', 'workspace_counters.separator', 'workspace_counters.digits', 'workspace_counters.restart', 'workspace_counters.period'],
   '0018': ['push_devices', 'notification_log', 'quote_status.follow_up_assignee'],
   '0017': ['client_notes'],
   '0016': ['work_sites'],
@@ -34,7 +35,7 @@ const DESTROYS = {
 };
 const after004 = () => versions().filter(v => v >= '0004').reverse();
 const documents = () => ({
-  quotes: cluster.json('SELECT id, client_id, quote_number, quote_data FROM public.quotes ORDER BY id'),
+  quotes: cluster.json('SELECT id, client_id, quote_number::text, quote_data FROM public.quotes ORDER BY id'),
   clients: cluster.json('SELECT id, name, address, deleted_at FROM public.clients ORDER BY id'),
   settings: cluster.json('SELECT settings FROM public.company_settings ORDER BY settings::text'),
 });

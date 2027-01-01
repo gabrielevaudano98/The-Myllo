@@ -58,7 +58,7 @@ const createQuote = async () => { if (params.has('error')) throw new Error('fixt
 // &role=member: the same person inside someone else's impresa, as a Collaboratore.
 if (params.get('role') === 'member') localStorage.setItem('myllo:workspaces:fixture-user', JSON.stringify({ active: 'ws_other', memberships: [{ workspaceId: 'ws_other', role: 'member' }], lost: [] }));
 // Fake session: no auth client, network or IndexedDB in the visual fixture.
-const session = { session: { session: { id: 'fixture-session', userId: 'fixture-user' }, user: { id: 'fixture-user' } }, isLoading: false, userId: 'fixture-user', refreshSession: async () => false, signOut: async () => { if (params.get('signout') === 'fail') throw new Error('fixture'); }, sessionError: false, workspaceId: null, lostWorkspaceId: null };
+const session = { session: { session: { id: 'fixture-session', userId: 'fixture-user' }, user: { id: 'fixture-user' } }, isLoading: false, userId: 'fixture-user', refreshSession: async () => false, signOut: async () => { if (params.get('signout') === 'fail') throw new Error('fixture'); }, sessionError: false, workspaceId: params.get('workspace'), lostWorkspaceId: null };
 const savedRoom = async () => ({ ok: true as const, syncPending: false });
 const savedSettings = async () => ({ kind: 'saved' as const, settings, sync: 'scheduled' as const });
 
