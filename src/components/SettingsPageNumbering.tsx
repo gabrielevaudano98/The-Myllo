@@ -93,7 +93,7 @@ function NumberingForm({ saved, onSave, readOnly, onSettled }: { saved: QuoteNum
       <form className="settings-form settings-split" noValidate onSubmit={event => void save(event)} aria-label="Numerazione">
         <div className="settings-split__fields">
           <div className="ui-card settings-block">
-            <div className="settings-choices" role="radiogroup" aria-labelledby={`${ids}-layout`}>
+            <div id="numbering-layout" className="settings-choices" role="radiogroup" aria-labelledby={`${ids}-layout`}>
               <h2 id={`${ids}-layout`} className="settings-subtitle">Come si scrive</h2>
               {NUMBERING_LAYOUTS.map(({ value, label }) => (
                 <label key={value} className="settings-choice">

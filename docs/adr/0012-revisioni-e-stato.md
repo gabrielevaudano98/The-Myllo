@@ -1,6 +1,6 @@
 # ADR 0012 — Revisioni inviate, stato commerciale e numerazione (#56, #52)
 
-Stato: accettata come piano per la milestone 0.0.4 (perimetro ridotto del 21 dicembre 2026). **Nessuna migrazione eseguita**: la 0005 si prova nel cluster locale e su branch Neon con Data API vero; in produzione solo con OK esplicito del proprietario. Fonti: `studio-004/01-architettura.md` (§2 #56, #52), `02-icp.md` (#52, #56, principi 2–4), `03-revisione-avversaria.md` (R-03, R-04, R-06, R-07, R-08, R-09, R-10, R-12, R-25, R-37, R-40, R-42; §4 e §5, autorevoli). Dipende da [ADR 0011](0011-impresa-e-ruoli.md).
+Stato: accettata come piano per la milestone 0.0.4 (perimetro ridotto del 21 dicembre 2026). Migrazioni 0005 e 0019 applicate in produzione (date in [database/migrations/README.md](../../database/migrations/README.md)). Il §5 è aggiornato dalla 0019: `quote_number` è `text`. Il resto descrive lo schema al momento della decisione. Fonti: `studio-004/01-architettura.md` (§2 #56, #52), `02-icp.md` (#52, #56, principi 2–4), `03-revisione-avversaria.md` (R-03, R-04, R-06, R-07, R-08, R-09, R-10, R-12, R-25, R-37, R-40, R-42; §4 e §5, autorevoli). Dipende da [ADR 0011](0011-impresa-e-ruoli.md).
 
 ## Contesto
 
@@ -62,7 +62,7 @@ Niente `doc_number` accanto a `quote_number` (R-04: due numeri diversi per lo st
 2. tabella `workspace_counters (workspace_id PK, next_quote_no)`, valore iniziale = `max(quote_number)` dell'impresa + 1;
 3. trigger `BEFORE INSERT` che **sovrascrive** `NEW.quote_number` con il contatore dell'impresa (lock di riga, nessuna race; l'identity `BY DEFAULT` lo consente e il client già non manda il numero).
 
-**I numeri esistenti non cambiano**, nessuna build vede numeri diversi, `send-quote` resta invariato. Il numero si assegna alla prima sincronizzazione come oggi. Il formato «2026/045» è solo un'opzione di **visualizzazione** per i preventivi nuovi, memorizzata nello snapshot (Could, 0.0.5). Prenotare blocchi di numeri offline è rinviato.
+**I numeri esistenti non cambiano**, nessuna build vede numeri diversi, `send-quote` resta invariato. Il numero si assegna alla prima sincronizzazione come oggi. Il formato «2026/045» come sola visualizzazione è superato dalla 0019, qui sotto. Prenotare blocchi di numeri offline è rinviato.
 
 **Aggiornamento del 28 dicembre 2026 (migrazione 0019).** Il formato lo sceglie l'impresa in Impostazioni › Numerazione e non è solo visualizzazione: il server scrive il codice («2026/15») in `quote_number`, che diventa `text`. La colonna resta una sola (R-04), quindi le build già installate, i PDF e `send-quote` leggono lo stesso codice senza modifiche. Il trigger, il lock per impresa e l'immutabilità restano; si aggiungono la ripartenza per anno o mese (ora italiana, giorno in cui il preventivo arriva al server) e il salto dei codici già usati.
 

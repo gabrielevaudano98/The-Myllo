@@ -17,7 +17,7 @@ export interface QuoteNumberingState {
 }
 
 export function useQuoteNumbering(api: NumberingApi = numberingApi, ensureWorkspace: () => Promise<unknown> = membersApi.ensureWorkspace): QuoteNumberingState {
-  const { userId, workspaceId } = useSession();
+  const { userId, workspaceId, provisional } = useSession();
   const [data, setData] = useState<{ status: NumberingStatus; value: QuoteNumbering | null }>({ status: 'loading', value: null });
   // A late answer never replaces the one of a newer request (another impresa, a save in between).
   const request = useRef(0);
@@ -26,6 +26,8 @@ export function useQuoteNumbering(api: NumberingApi = numberingApi, ensureWorksp
   const load = useCallback(async () => {
     const mine = ++request.current;
     if (!userId) return;
+    // Remote work waits for a verified session; offline there is none to wait for.
+    if (provisional) { if (!navigator.onLine) setData({ status: 'failed', value: null }); return; }
     if (!workspaceId) { setData({ status: 'unavailable', value: null }); return; }
     try {
       let value: QuoteNumbering;
@@ -44,7 +46,7 @@ export function useQuoteNumbering(api: NumberingApi = numberingApi, ensureWorksp
       setData(previous => previous.value ? previous : { status: unavailable ? 'unavailable' : 'failed', value: null });
       if (!unavailable) logger.warn('numbering.load_failed', { error });
     }
-  }, [api, ensureWorkspace, userId, workspaceId]);
+  }, [api, ensureWorkspace, userId, workspaceId, provisional]);
 
   useEffect(() => {
     setData({ status: 'loading', value: null });
@@ -57,6 +59,7 @@ export function useQuoteNumbering(api: NumberingApi = numberingApi, ensureWorksp
     ...data,
     onRetry: () => { setData({ status: 'loading', value: null }); void load(); },
     onSave: async (value, setNext) => {
+      if (provisional) throw new Error('numbering: session not verified');
       const saved = await api.save(workspaceId!, value, setNext);
       forget();
       setData({ status: 'ready', value: saved });

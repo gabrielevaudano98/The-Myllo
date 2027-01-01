@@ -7,7 +7,7 @@ const START = { prefix: '', layout: 'number', separator: '/', digits: 1, restart
 
 type Mode = 'ok' | 'missing' | 'down' | 'taken';
 async function open(page: Page, baseURL: string, query = '') {
-  const server = { value: { ...START }, mode: 'ok' as Mode, saves: [] as Record<string, unknown>[] };
+  const server = { value: { ...START }, mode: 'ok' as Mode, saves: [] as Record<string, unknown>[], hold: null as Promise<void> | null };
   const cors = { 'Access-Control-Allow-Origin': baseURL, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
   await page.clock.setFixedTime(new Date('2026-12-28T10:00:00Z'));
   await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true }));
@@ -26,6 +26,7 @@ async function open(page: Page, baseURL: string, query = '') {
     const read = url.pathname.endsWith('/myllo_quote_numbering');
     const write = url.pathname.endsWith('/myllo_set_quote_numbering');
     if (!read && !write) return reply(200, []);
+    if (read && server.hold) await server.hold;
     if (server.mode === 'missing') return reply(404, { code: 'PGRST202', message: 'function not found' });
     if (server.mode === 'down') return reply(503, { message: 'unavailable' });
     if (write) {
@@ -117,4 +118,18 @@ test('a server without the choice says so', async ({ page, baseURL }) => {
   await page.reload();
   await expect(page.getByText(/non è ancora disponibile/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Salva' })).toHaveCount(0);
+});
+
+test('the search leads to a field, also while the numbering is still on its way', async ({ page, baseURL }) => {
+  const server = await open(page, baseURL!);
+  await expect(code(page)).toHaveText('16');
+  let release = () => {};
+  server.hold = new Promise<void>(resolve => { release = resolve; });
+  await page.goto('/tests/visual/regression.html?view=settings-router&workspace=ws_fixture-user#/impostazioni');
+  await page.reload();
+  await page.getByRole('searchbox').fill('zeri');
+  await page.getByRole('link', { name: /^Zeri davanti/ }).click();
+  await expect(page.getByRole('status', { name: 'Caricamento della numerazione' })).toBeVisible();
+  release();
+  await expect(page.getByLabel('Zeri davanti')).toBeFocused();
 });

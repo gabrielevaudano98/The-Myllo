@@ -63,7 +63,7 @@ export interface NumberingErrors { prefix?: string; next?: string }
 export function numberingErrors({ prefix, next }: Pick<QuoteNumbering, 'prefix' | 'next'>): NumberingErrors {
   const errors: NumberingErrors = {};
   if (prefix && !PREFIX.test(prefix)) {
-    errors.prefix = prefix.length > PREFIX_MAX ? `Al massimo ${PREFIX_MAX} caratteri.` : 'Inizia con una lettera o un numero. Poi puoi usare anche spazi e i segni - / . _ °';
+    errors.prefix = prefix.length > PREFIX_MAX ? `Al massimo ${PREFIX_MAX} caratteri.` : 'Inizia con una lettera senza accento o un numero. Poi puoi usare anche spazi e i segni - / . _ °';
   }
   if (!Number.isInteger(next) || next < 1 || next > NUMBERING_MAX_NEXT) errors.next = 'Scrivi un numero intero da 1 in su.';
   return errors;

@@ -78,6 +78,11 @@ END $$;
 
 -- Permessi: il Collaboratore legge e non scrive, l'altra impresa non vede nulla.
 SET ROLE authenticated;
+SET app.uid = 't019-ua';
+DO $$
+BEGIN
+  ASSERT public.myllo_set_quote_numbering('t019-wa', '', 'number_year', '-', 1, 'never') ->> 'layout' = 'number_year', 'scrittura del Titolare';
+END $$;
 SET app.uid = 't019-um';
 DO $$
 BEGIN
@@ -98,5 +103,6 @@ END $$;
 RESET ROLE;
 DO $$
 BEGIN
-  ASSERT NOT has_function_privilege('anonymous', 'public.myllo_quote_numbering(text)', 'EXECUTE'), 'anonymous execute';
+  ASSERT NOT has_function_privilege('anonymous', 'public.myllo_quote_numbering(text)', 'EXECUTE')
+    AND NOT has_function_privilege('anonymous', 'public.myllo_set_quote_numbering(text, text, text, text, integer, text, bigint)', 'EXECUTE'), 'anonymous execute';
 END $$;

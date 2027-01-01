@@ -108,6 +108,10 @@ export function settingsIndex({ settings, accountEmail, severalWorkspaces, theme
         parts: [
           { label: 'Prossimo numero', words: 'continua conto partenza inizio', target: 'numbering-next' },
           { label: 'Testo iniziale del codice', words: 'prefisso sigla lettere', target: 'numbering-prefix' },
+          { label: 'Zeri davanti al numero', words: 'cifre 001', target: 'numbering-digits' },
+          // Shown only once the code carries the year: the choice of the format is where they start.
+          { label: 'Ripartenza da 1 ogni anno o mese', words: 'riparte ricomincia azzera annuale mensile', target: 'numbering-layout' },
+          { label: 'Segno tra anno e numero', words: 'separatore barra trattino punto', target: 'numbering-layout' },
         ],
       }),
     ] },

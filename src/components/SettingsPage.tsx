@@ -118,6 +118,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
   const title = useRef<HTMLHeadingElement>(null);
   const target = useRef<string | null>(null);
   const shownPage = useRef(page);
+  const waiting = page === 'numerazione' && numbering.status === 'loading';
   useEffect(() => {
     if (shownPage.current === page) return;
     shownPage.current = page;
@@ -125,7 +126,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
     setShown({});
     setQuery('');
     const part = target.current ? document.getElementById(target.current) : null;
-    target.current = null;
+    if (!waiting) target.current = null;
     // A choice takes the focus on what is chosen, a panel on its title or on the button that opens it.
     const element = part?.matches('input, select, textarea, button') ? part : part?.querySelector<HTMLElement>('input:checked') ?? part?.querySelector<HTMLElement>('h2, button') ?? title.current;
     if (!element) return;
@@ -135,7 +136,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ page, theme, setThem
     // After the router has moved the new screen to the top.
     const frame = requestAnimationFrame(() => part.scrollIntoView({ block: 'center' }));
     return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new page moves the focus
   }, [page]);
+  // «Numerazione» comes from the server: the field chosen in the search takes the focus once it is there, unless the person moved on.
+  useEffect(() => {
+    if (waiting || page !== 'numerazione' || !target.current) return;
+    const part = document.getElementById(target.current);
+    target.current = null;
+    if (!part || (document.activeElement !== title.current && document.activeElement !== document.body)) return;
+    (part.matches('input, select') ? part : part.querySelector<HTMLElement>('input:checked'))?.focus({ preventScroll: true });
+    part.scrollIntoView({ block: 'center' });
+  }, [page, waiting]);
 
   const edit = (patch: SettingsEdits) => { setEdits(previous => ({ ...previous, ...patch })); setPhase(previous => previous.kind === 'saving' ? previous : { kind: 'idle' }); };
   const change = (key: keyof CompanySettings, value: string) => edit({ [key]: value });

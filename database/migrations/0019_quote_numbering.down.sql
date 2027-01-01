@@ -4,8 +4,8 @@
 BEGIN;
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM public.quotes WHERE quote_number !~ '^[1-9][0-9]{0,17}$')
-     OR EXISTS (SELECT 1 FROM public.quote_revisions WHERE quote_number !~ '^[1-9][0-9]{0,17}$') THEN
+  IF EXISTS (SELECT 1 FROM public.quotes WHERE quote_number !~ '^[1-9][0-9]{0,18}$')
+     OR EXISTS (SELECT 1 FROM public.quote_revisions WHERE quote_number !~ '^[1-9][0-9]{0,18}$') THEN
     RAISE EXCEPTION '0019 down: ci sono preventivi con un codice che non è un numero';
   END IF;
 END
